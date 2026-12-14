@@ -13,7 +13,8 @@ Download [AimMaster.exe](https://github.com/V3rkku1/AimMaster/raw/claude/inspiri
 - **Resolution**: e.g. `1920x1440`. Fullscreen switches the monitor mode, like Valorant.
 - **FOV**: horizontal, Valorant uses 103.
 
-Controls: left click shoot, R restart round, ESC pause, SPACE play again on results, F11 fullscreen.
+Controls: left click shoot, R restart round, ESC pause, SPACE play again on results, F11 windowed / borderless.
+Display modes: WINDOWED, FULLSCREEN (exclusive, switches monitor resolution), BORDERLESS (windowed fullscreen; the game renders at your resolution and stretches it to the screen, e.g. 1920x1440 = 4:3 stretched).
 
 ## Build
 Linux cross-compile (needs `mingw-w64` and the raylib 5.5 `win64_mingw-w64` release):

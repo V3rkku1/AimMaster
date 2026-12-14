@@ -30,7 +30,7 @@ extern const unsigned char font_ttf[], font_ttf_end[];
 #ifndef ROUND
 #define ROUND 60.0f
 #endif
-#define VERSION "v1.7"
+#define VERSION "v1.8"
 
 static const Color C_ACCENT = {0, 212, 255, 255}, C_TEXT = {235, 240, 248, 255}, C_MUTED = {140, 150, 168, 255},
                    C_GOLD = {255, 196, 70, 255}, C_RED = {255, 84, 104, 255}, C_BG = {8, 9, 13, 255};
@@ -103,7 +103,7 @@ static void load_settings(void) {
     if (S.w < 640 || S.h < 480) S.w = 1920, S.h = 1440;
     S.fov = Clamp(S.fov, 70, 130);
     S.dpi = Clamp(S.dpi, 100, 32000);
-    S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.mode = abs(S.mode) % NM;
+    S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM;
     S.gun = abs(S.gun) % 4, S.gunSound = abs(S.gunSound) % 5, S.hitSound = abs(S.hitSound) % 5;
     save_settings();
 }
@@ -630,8 +630,11 @@ static void crosshair(float cx, float cy, float k) {
     for (int i = 0; i < n; i++) DrawRectangleRec(r[i], c);
 }
 
+// fullscreen: 0 windowed, 1 exclusive fullscreen (switches the monitor mode), 2 borderless (game renders at S.w x S.h, stretched to the monitor)
 static void apply_window(void) {
     if (IsWindowFullscreen()) ToggleFullscreen();
+    if (IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE)) ToggleBorderlessWindowed();
+    if (S.fullscreen == 2) { ToggleBorderlessWindowed(); return; }
     SetWindowSize(S.w, S.h);
     if (S.fullscreen) ToggleFullscreen();
     else SetWindowPosition((GetMonitorWidth(GetCurrentMonitor()) - S.w) / 2, (GetMonitorHeight(GetCurrentMonitor()) - S.h) / 2);
@@ -677,11 +680,12 @@ static void settings_screen(int W, int H) {
         }
     } else if (tab == 1) {
         int fs = S.fullscreen;
-        cycler(3, ROW(0), "DISPLAY MODE", "Fullscreen switches the monitor resolution", fs ? "FULLSCREEN" : "WINDOWED", &fs, 2);
+        const char *dm[3] = {"WINDOWED", "FULLSCREEN", "BORDERLESS"}, *dh[3] = {"A normal window", "Exclusive. Switches the monitor resolution", "Windowed fullscreen. Fast alt-tab, resolution is stretched to fill"};
+        cycler(3, ROW(0), "DISPLAY MODE", dh[fs], dm[fs], &fs, 3);
         S.fullscreen = fs;
         int ri = -1;
         for (int i = 0; i < NRES; i++) if (RES[i][0] == S.w && RES[i][1] == S.h) ri = i;
-        if (cycler(4, ROW(1), "RESOLUTION", "Applied when you leave settings", TextFormat("%d x %d", S.w, S.h), &ri, NRES)) S.w = RES[ri][0], S.h = RES[ri][1];
+        if (cycler(4, ROW(1), "RESOLUTION", S.fullscreen == 2 ? "Render resolution. 4:3 = stretched like Valorant" : "Applied when you leave settings", TextFormat("%d x %d", S.w, S.h), &ri, NRES)) S.w = RES[ri][0], S.h = RES[ri][1];
         int fi = 0;
         for (int i = 0; i < 8; i++) if (FPS_OPTS[i] == S.fps) fi = i;
         if (cycler(5, ROW(2), "FPS LIMIT", NULL, S.fps ? TextFormat("%d", S.fps) : "UNLIMITED", &fi, 8)) S.fps = FPS_OPTS[fi], SetTargetFPS(S.fps);
@@ -900,7 +904,7 @@ int main(int argc, char **argv) {
     load_settings();
     SetConfigFlags(FLAG_MSAA_4X_HINT);
     InitWindow(S.w, S.h, "AimMaster");
-    if (S.fullscreen) ToggleFullscreen();
+    if (S.fullscreen) apply_window();
     apply_vsync();
     SetTargetFPS(S.fps);
     SetExitKey(0);
@@ -935,15 +939,23 @@ int main(int argc, char **argv) {
     cube.materials[0].shader = sphere.materials[0].shader = sphereLo.materials[0].shader = cyl.materials[0].shader = sh;
 
     int quit = 0;
+    RenderTexture rt = {0};
     while (!WindowShouldClose() && !quit) {
         float now = (float)GetTime(), dt = GetFrameTime();
-        int W = GetScreenWidth(), H = GetScreenHeight();
-        U = H / 1080.0f;
+        int SW = GetScreenWidth(), SH = GetScreenHeight(), stretch = S.fullscreen == 2 && (SW != S.w || SH != S.h);
+        int W = stretch ? S.w : SW, H = stretch ? S.h : SH;
+        if (stretch && (rt.texture.width != W || rt.texture.height != H)) {
+            if (rt.id) UnloadRenderTexture(rt);
+            rt = LoadRenderTexture(W, H);
+            SetTextureFilter(rt.texture, TEXTURE_FILTER_BILINEAR);
+        }
+        SetMouseScale(stretch ? (float)W / SW : 1, stretch ? (float)H / SH : 1); // UI clicks map into the render; aim uses raw delta
+        U = fminf(H / 1080.0f, W / 1440.0f); // fits 4:3 and 5:4 as well as wide screens
         Vector3 eye = {0, EYE, 0};
         Vector2 md = {0, 0};
 
         // ---------- update ----------
-        if (IsKeyPressed(KEY_F11)) S.fullscreen = !S.fullscreen, prevFs = S.fullscreen, apply_window(), save_settings();
+        if (IsKeyPressed(KEY_F11)) S.fullscreen = S.fullscreen ? 0 : 2, prevFs = S.fullscreen, apply_window(), save_settings();
         if (state == PLAY || state == COUNTDOWN) {
             md = GetMouseDelta();
             if (skipDelta) skipDelta = 0, md = (Vector2){0, 0}; // first delta after grabbing the cursor is a jump
@@ -1031,6 +1043,7 @@ int main(int argc, char **argv) {
         SetShaderValue(sh, fxLoc, &qf, SHADER_UNIFORM_FLOAT);
 
         BeginDrawing();
+        if (stretch) BeginTextureMode(rt);
         ClearBackground((Color){11, 12, 17, 255});
         BeginMode3D(cam);
         draw_room();
@@ -1133,6 +1146,7 @@ int main(int argc, char **argv) {
         if (S.showFps) txt(TextFormat("%d FPS", GetFPS()), 12 * U, H - 34 * U, 22, C_MUTED);
         float fa = 1 - Clamp((now - fadeT) / 0.3f, 0, 1); // screen transition, eased
         if (fa > 0) DrawRectangle(0, 0, W, H, Fade(C_BG, 0.75f * fa * fa * (3 - 2 * fa)));
+        if (stretch) EndTextureMode(), DrawTexturePro(rt.texture, (Rectangle){0, 0, (float)W, (float)-H}, (Rectangle){0, 0, (float)SW, (float)SH}, (Vector2){0, 0}, 0, WHITE);
         EndDrawing();
     }
     CloseAudioDevice();
