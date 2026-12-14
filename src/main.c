@@ -1,8 +1,9 @@
-// AimMaster - Gridshot FPS. C + raylib only.
+// AimMaster - aim trainer FPS (Gridshot, Spidershot, Microshot, Sixshot, Tracking, Reflex). C + raylib only.
 // Skipped: asset loading at runtime (font embedded via .incbin, gun = shaded primitives, sounds synthesized), physics, ECS, UI lib.
 #include "raylib.h"
 #include "raymath.h"
 #include "rlgl.h"
+#include "cgltf.h" // no CGLTF_IMPLEMENTATION: links against the copy inside raylib
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,15 +30,27 @@ extern const unsigned char font_ttf[], font_ttf_end[];
 #ifndef ROUND
 #define ROUND 60.0f
 #endif
-#define VERSION "v1.5"
+#define VERSION "v1.6"
 
 static const Color C_ACCENT = {0, 212, 255, 255}, C_TEXT = {235, 240, 248, 255}, C_MUTED = {140, 150, 168, 255},
                    C_GOLD = {255, 196, 70, 255}, C_RED = {255, 84, 104, 255}, C_BG = {8, 9, 13, 255};
 
+// ---------- playlist ----------
+#define NM 6
+typedef struct { const char *name, *tag, *desc; int n; float r; Color a, b; } Mode;
+static const Mode MODES[NM] = {
+    {"Gridshot", "3 TARGETS", "Three targets on a 3x3 grid. Flick fast, stay accurate.", 3, RADIUS, {0, 120, 255, 255}, {0, 220, 210, 255}},
+    {"Spidershot", "1 TARGET", "Center, out, back to center. Flicks from the crosshair.", 1, RADIUS, {235, 50, 80, 255}, {255, 150, 60, 255}},
+    {"Microshot", "3 SMALL", "Tiny targets anywhere on the wall. Precision over speed.", 3, 0.18f, {110, 60, 255, 255}, {230, 90, 255, 255}},
+    {"Sixshot", "6 TARGETS", "Six targets at once. Plan your path through them.", 6, 0.35f, {255, 150, 0, 255}, {255, 70, 50, 255}},
+    {"Tracking", "HOLD FIRE", "One target that never stops. Hold the mouse and stay on it.", 1, 0.4f, {0, 180, 110, 255}, {0, 130, 230, 255}},
+    {"Reflex", "REACTION", "Targets flash in for 0.9 s. Shoot before they vanish.", 1, 0.38f, {200, 30, 70, 255}, {110, 30, 170, 255}},
+};
+
 // ---------- settings ----------
 typedef struct {
     float sens, dpi, fov, volume, chLen, chGap, chThick;
-    int w, h, fullscreen, fps, best, showFps, chColor, chDot, chOutline, recent[8];
+    int w, h, fullscreen, fps, showFps, chColor, chDot, chOutline, mode, best[NM], recent[NM][8];
     int quality, gun, gunSound, hitSound, uiSounds, targetColor; // quality: 0 minimal, 1 low, 2 medium, 3 high
     float cScale, cX, cY, cZ, cRot; // custom gun model transform
 } Settings;
@@ -49,10 +62,8 @@ static const char *SETTINGS_FILE = "settings.txt";
 static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"valorant_sens", &S.sens, 0}, {"dpi", &S.dpi, 0}, {"fov", &S.fov, 0}, {"volume", &S.volume, 0},
     {"width", 0, &S.w}, {"height", 0, &S.h}, {"fullscreen", 0, &S.fullscreen}, {"fps_cap", 0, &S.fps},
-    {"show_fps", 0, &S.showFps}, {"best", 0, &S.best}, {"ch_color", 0, &S.chColor}, {"ch_length", &S.chLen, 0},
+    {"show_fps", 0, &S.showFps}, {"mode", 0, &S.mode}, {"ch_color", 0, &S.chColor}, {"ch_length", &S.chLen, 0},
     {"ch_gap", &S.chGap, 0}, {"ch_thickness", &S.chThick, 0}, {"ch_dot", 0, &S.chDot}, {"ch_outline", 0, &S.chOutline},
-    {"recent0", 0, &S.recent[0]}, {"recent1", 0, &S.recent[1]}, {"recent2", 0, &S.recent[2]}, {"recent3", 0, &S.recent[3]},
-    {"recent4", 0, &S.recent[4]}, {"recent5", 0, &S.recent[5]}, {"recent6", 0, &S.recent[6]}, {"recent7", 0, &S.recent[7]},
     {"quality", 0, &S.quality}, {"gun", 0, &S.gun}, {"gun_sound", 0, &S.gunSound}, {"hit_sound", 0, &S.hitSound},
     {"ui_sounds", 0, &S.uiSounds}, {"target_color", 0, &S.targetColor}, {"custom_scale", &S.cScale, 0},
     {"custom_x", &S.cX, 0}, {"custom_y", &S.cY, 0}, {"custom_z", &S.cZ, 0}, {"custom_rotation", &S.cRot, 0},
@@ -65,23 +76,32 @@ static void save_settings(void) {
     for (int i = 0; i < NKEYS; i++)
         if (KEYS[i].f) fprintf(f, "%s=%g\n", KEYS[i].k, *KEYS[i].f);
         else fprintf(f, "%s=%d\n", KEYS[i].k, *KEYS[i].i);
+    for (int m = 0; m < NM; m++) {
+        fprintf(f, "best_%d=%d\n", m, S.best[m]);
+        for (int i = 0; i < 8; i++) fprintf(f, "recent_%d_%d=%d\n", m, i, S.recent[m][i]);
+    }
     fclose(f);
 }
 
 static void load_settings(void) {
     FILE *f = fopen(SETTINGS_FILE, "r");
     if (f) {
-        char k[32]; float v;
-        while (fscanf(f, " %31[^=]=%f", k, &v) == 2)
+        char k[32]; float v; int a, b;
+        while (fscanf(f, " %31[^=]=%f", k, &v) == 2) {
+            if (sscanf(k, "recent_%d_%d", &a, &b) == 2 && a >= 0 && a < NM && b >= 0 && b < 8) S.recent[a][b] = (int)v;
+            else if (sscanf(k, "best_%d", &a) == 1 && a >= 0 && a < NM) S.best[a] = (int)v;
+            else if (sscanf(k, "recent%d", &b) == 1 && b >= 0 && b < 8) S.recent[0][b] = (int)v; // v1.5 files: Gridshot only
+            else if (!strcmp(k, "best")) S.best[0] = (int)v;
             for (int i = 0; i < NKEYS; i++)
                 if (!strcmp(k, KEYS[i].k)) { if (KEYS[i].f) *KEYS[i].f = v; else *KEYS[i].i = (int)v; }
+        }
         fclose(f);
     }
     if (S.sens <= 0) S.sens = 0.4f;
     if (S.w < 640 || S.h < 480) S.w = 1920, S.h = 1440;
     S.fov = Clamp(S.fov, 70, 130);
     S.dpi = Clamp(S.dpi, 100, 32000);
-    S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4;
+    S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.mode = abs(S.mode) % NM;
     S.gun = abs(S.gun) % 4, S.gunSound = abs(S.gunSound) % 4, S.hitSound = abs(S.hitSound) % 4;
     save_settings();
 }
@@ -143,20 +163,20 @@ static Model cube, sphere, sphereLo, cyl;
 static Shader sh;
 static int emLoc;
 static const char *VS =
-    "#version 330\nin vec3 vertexPosition; in vec3 vertexNormal;\n"
-    "uniform mat4 mvp; uniform mat4 matModel; uniform mat4 matNormal;\nout vec3 n; out vec3 wp;\n"
-    "void main(){ wp=vec3(matModel*vec4(vertexPosition,1.0)); n=normalize(vec3(matNormal*vec4(vertexNormal,0.0)));"
+    "#version 330\nin vec3 vertexPosition; in vec3 vertexNormal; in vec2 vertexTexCoord;\n"
+    "uniform mat4 mvp; uniform mat4 matModel; uniform mat4 matNormal;\nout vec3 n; out vec3 wp; out vec2 uv;\n"
+    "void main(){ uv=vertexTexCoord; wp=vec3(matModel*vec4(vertexPosition,1.0)); n=normalize(vec3(matNormal*vec4(vertexNormal,0.0)));"
     " gl_Position=mvp*vec4(vertexPosition,1.0); }\n";
 static const char *FS =
-    "#version 330\nin vec3 n; in vec3 wp; uniform vec4 colDiffuse; uniform vec3 camPos; uniform float emissive; uniform float fx; out vec4 o;\n"
-    "void main(){ vec3 N=normalize(n); vec3 L=normalize(vec3(0.35,1.0,0.55)); vec3 V=normalize(camPos-wp);"
+    "#version 330\nin vec3 n; in vec3 wp; in vec2 uv; uniform sampler2D texture0; uniform vec4 colDiffuse; uniform vec3 camPos; uniform float emissive; uniform float fx; out vec4 o;\n"
+    "void main(){ vec4 t=texture(texture0,uv); vec4 col=colDiffuse*t; vec3 N=normalize(n); vec3 L=normalize(vec3(0.35,1.0,0.55)); vec3 V=normalize(camPos-wp);"
     " float d=max(dot(N,L),0.0); float s=pow(max(dot(reflect(-L,N),V),0.0),32.0);"
     " float rim=pow(1.0-max(dot(N,V),0.0),2.5);"
-    " vec3 c=colDiffuse.rgb*(fx<0.5?0.6+0.4*d:0.28+0.72*d);"  // fx = graphics quality
-    " if(fx>1.5) c+=vec3(0.45*s)+colDiffuse.rgb*rim*(0.2+emissive);"
-    " c=mix(c,colDiffuse.rgb,emissive*0.6);"
+    " vec3 c=col.rgb*(fx<0.5?0.6+0.4*d:0.28+0.72*d);"  // fx = graphics quality
+    " if(fx>1.5) c+=vec3(0.45*s)+col.rgb*rim*(0.2+emissive);"
+    " c=mix(c,col.rgb,emissive*0.6);"
     " if(fx>1.5) c=mix(c,vec3(0.045,0.05,0.07),clamp((length(camPos-wp)-6.0)/28.0,0.0,0.7));"  // distance fog
-    " o=vec4(c,colDiffuse.a); }\n";
+    " o=vec4(c,col.a); }\n";
 
 static void set_em(float e) { SetShaderValue(sh, emLoc, &e, SHADER_UNIFORM_FLOAT); }
 static void box(Vector3 p, Vector3 size, Color c) { DrawModelEx(cube, p, (Vector3){0, 1, 0}, 0, size, c); }
@@ -210,8 +230,9 @@ static void draw_room(void) {
 // ---------- game state ----------
 enum { MENU, SETTINGS, COUNTDOWN, PLAY, RESULTS, PAUSE };
 static int state = MENU, settingsReturn = MENU, pausedFrom = PLAY, tab = 0;
-static int targets[3] = {0, 4, 8}, score, hits, shotsFired, lastPts, newBest, skipDelta;
-static float yaw, pitch, t0, lastKill, ttkSum, kick, kickSide, hitT = -9, dispScore, spawnT[3], fadeT, pausedAt, resultT;
+static Vector3 tp[6], trackV; // target positions; tracking velocity
+static int alive[6], spiderOut, score, hits, shotsFired, lastPts, newBest, skipDelta;
+static float yaw, pitch, t0, lastKill, ttkSum, kick, kickSide, hitT = -9, dispScore, spawnT[6], nextT, turnT, fadeT, pausedAt, resultT;
 static Vector2 sway;
 typedef struct { Vector3 p, v; float life; Color c; } Particle;
 static Particle parts[192];
@@ -229,14 +250,29 @@ static void burst(Vector3 p, Color c, int n, float speed) {
     }
 }
 
+// New spot for target i, apart from the others. Gridshot uses the 3x3 grid, Spidershot alternates center / out.
+static void spawn(int i, float at) {
+    const Mode *M = &MODES[S.mode];
+    Vector3 c = {0, EYE, -WALL_D}, p;
+    if (S.mode == 1) spiderOut = !spiderOut;
+    alive[i] = 0;
+    for (int tries = 0, ok = 0; !ok && tries < 100; tries++) {
+        p = S.mode == 0 ? grid_pos(GetRandomValue(0, 8)) : S.mode == 1 && !spiderOut ? c : (Vector3){(frand() * 2 - 1) * 2.0f, EYE + (frand() * 2 - 1) * 2.0f, -WALL_D};
+        ok = S.mode != 1 || !spiderOut || Vector3Distance(p, c) > 1.4f;
+        for (int j = 0; j < M->n; j++) ok &= !alive[j] || Vector3Distance(p, tp[j]) > 2 * M->r + 0.3f;
+    }
+    tp[i] = p, alive[i] = 1, spawnT[i] = at;
+}
+static void layout(float at) { // all targets of the selected mode
+    memset(alive, 0, sizeof alive), spiderOut = 1, turnT = 0;
+    for (int i = 0; i < MODES[S.mode].n; i++) spawn(i, at);
+}
+
 static void start_round(void) {
     float now = (float)GetTime();
-    for (int i = 0; i < 3; i++) {
-        int nt;
-        do nt = GetRandomValue(0, 8);
-        while ((i > 0 && nt == targets[0]) || (i > 1 && nt == targets[1]));
-        targets[i] = nt, spawnT[i] = now + 3;
-    }
+    layout(now + 3);
+    if (S.mode == 5) alive[0] = 0, nextT = now + 3.5f; // reflex: first target after the countdown
+    save_settings();
     score = hits = shotsFired = 0, ttkSum = dispScore = 0, yaw = pitch = 0, t0 = now, skipDelta = 1;
     memset(parts, 0, sizeof parts), memset(decals, 0, sizeof decals);
     DisableCursor();
@@ -245,14 +281,61 @@ static void start_round(void) {
 
 static void resume(void) {
     float d = (float)GetTime() - pausedAt; // shift all timers by the paused time
-    t0 += d, lastKill += d, spawnT[0] += d, spawnT[1] += d, spawnT[2] += d, skipDelta = 1;
+    t0 += d, lastKill += d, nextT += d, turnT += d, skipDelta = 1;
+    for (int i = 0; i < 6; i++) spawnT[i] += d;
     DisableCursor(), go(pausedFrom);
 }
 
 // Custom gun: first of these files found next to the exe. Formats are the ones raylib loads.
 static const char *CUSTOM_FILES[] = {"gun.glb", "gun.gltf", "gun.obj", "gun.iqm", "gun.m3d", "gun.vox"};
 static Model customGun;
+static float customEm[64]; // per raylib material: 1 = glows
 static const char *customName, *customError;
+
+// raylib's glTF loader reads only TEXCOORD_0/1, ignores KHR_texture_transform and never shows emissive.
+// Re-read the UV set each base texture uses, apply its transform, turn untextured emissive materials into glow.
+static void fix_gltf(const char *path) {
+    cgltf_options o = {0};
+    cgltf_data *d = NULL;
+    if (cgltf_parse_file(&o, path, &d) != cgltf_result_success) return;
+    if (cgltf_load_buffers(&o, d, path) == cgltf_result_success) {
+        for (int m = 0; m < (int)d->materials_count && m + 1 < customGun.materialCount && m + 1 < 64; m++) {
+            cgltf_material *mt = &d->materials[m];
+            float *e = mt->emissive_factor, mx = fmaxf(fmaxf(e[0], e[1]), e[2]);
+            if (mt->pbr_metallic_roughness.base_color_texture.texture || mx <= 0.01f) continue;
+            customGun.materials[m + 1].maps[MATERIAL_MAP_ALBEDO].color = (Color){(unsigned char)(255 * e[0] / mx), (unsigned char)(255 * e[1] / mx), (unsigned char)(255 * e[2] / mx), 255};
+            customEm[m + 1] = 1;
+        }
+        int mi = 0; // same walk order as raylib: nodes, then triangle primitives
+        for (size_t i = 0; i < d->nodes_count; i++) {
+            cgltf_mesh *me = d->nodes[i].mesh;
+            if (!me) continue;
+            for (size_t p = 0; p < me->primitives_count && mi < customGun.meshCount; p++) {
+                cgltf_primitive *pr = &me->primitives[p];
+                if (pr->type != cgltf_primitive_type_triangles) continue;
+                Mesh *mesh = &customGun.meshes[mi++];
+                cgltf_texture_view *tv = pr->material ? &pr->material->pbr_metallic_roughness.base_color_texture : NULL;
+                if (!tv || !tv->texture || !mesh->texcoords || (tv->texcoord == 0 && !tv->has_transform)) continue;
+                int set = tv->has_transform && tv->transform.has_texcoord ? tv->transform.texcoord : tv->texcoord;
+                cgltf_accessor *acc = NULL;
+                for (size_t a = 0; a < pr->attributes_count; a++)
+                    if (pr->attributes[a].type == cgltf_attribute_type_texcoord && pr->attributes[a].index == set) acc = pr->attributes[a].data;
+                if (!acc || (int)acc->count != mesh->vertexCount) continue;
+                cgltf_texture_transform t = tv->has_transform ? tv->transform : (cgltf_texture_transform){{0, 0}, 0, {1, 1}};
+                float cr = cosf(t.rotation), sr = sinf(t.rotation);
+                for (int v = 0; v < mesh->vertexCount; v++) {
+                    float uv[2] = {0};
+                    cgltf_accessor_read_float(acc, v, uv, 2);
+                    float u = uv[0] * t.scale[0], w = uv[1] * t.scale[1];
+                    mesh->texcoords[2 * v] = t.offset[0] + cr * u + sr * w;
+                    mesh->texcoords[2 * v + 1] = t.offset[1] - sr * u + cr * w;
+                }
+                UpdateMeshBuffer(*mesh, 1, mesh->texcoords, mesh->vertexCount * 2 * sizeof(float), 0);
+            }
+        }
+    }
+    cgltf_free(d);
+}
 static void load_custom_gun(void) {
     if (customName || customError) return;
     for (int i = 0; i < 6; i++) {
@@ -264,14 +347,14 @@ static void load_custom_gun(void) {
             if (!ok) { customError = "gun.obj needs UVs and normals: re-export with them, or use .glb"; return; }
         }
         customGun = LoadModel(CUSTOM_FILES[i]), customName = CUSTOM_FILES[i];
+        if (i < 2) fix_gltf(CUSTOM_FILES[i]);
         // auto-fit: center, turn the longest horizontal axis to z, scale to rifle length (~1 unit). Sliders fine-tune from here.
         BoundingBox bb = GetModelBoundingBox(customGun);
         Vector3 sz = Vector3Subtract(bb.max, bb.min), c = Vector3Scale(Vector3Add(bb.min, bb.max), 0.5f);
         float len = fmaxf(fmaxf(sz.x, sz.y), sz.z);
         customGun.transform = MatrixMultiply(MatrixMultiply(customGun.transform, MatrixTranslate(-c.x, -c.y, -c.z)), MatrixScale(1 / len, 1 / len, 1 / len));
         if (sz.x > sz.z) customGun.transform = MatrixMultiply(customGun.transform, MatrixRotateY(PI / 2));
-        for (int m = 0; m < customGun.materialCount; m++) // untextured parts get the game's lighting; textured keep raylib's shader
-            if (customGun.materials[m].maps[MATERIAL_MAP_ALBEDO].texture.id == rlGetTextureIdDefault()) customGun.materials[m].shader = sh;
+        for (int m = 0; m < customGun.materialCount; m++) customGun.materials[m].shader = sh; // game lighting, textures sampled
         return;
     }
 }
@@ -290,7 +373,14 @@ static void draw_gun(Vector3 pos, float t, int flash) {
     rlScalef(0.6f, 0.6f, 0.6f);
     float muzzle = rifle ? -0.66f : -0.21f;
     if (custom) {
-        DrawModelEx(customGun, (Vector3){S.cX, S.cY, S.cZ}, (Vector3){0, 1, 0}, S.cRot, (Vector3){S.cScale, S.cScale, S.cScale}, WHITE);
+        Matrix tf = MatrixMultiply(customGun.transform, MatrixMultiply(MatrixMultiply(MatrixScale(S.cScale, S.cScale, S.cScale), MatrixRotateY(S.cRot * DEG2RAD)), MatrixTranslate(S.cX, S.cY, S.cZ)));
+        for (int pass = 0; pass < 2; pass++) // opaque first, see-through parts (glass) after
+            for (int i = 0; i < customGun.meshCount; i++) {
+                int m = customGun.meshMaterial[i];
+                if ((customGun.materials[m].maps[MATERIAL_MAP_ALBEDO].color.a < 255) != pass) continue;
+                set_em(m < 64 ? customEm[m] : 0);
+                DrawMesh(customGun.meshes[i], customGun.materials[m], tf);
+            }
     } else if (!rifle) { // pistol
         box((Vector3){0, 0.03f, -0.05f}, (Vector3){0.05f, 0.045f, 0.26f}, body);      // slide
         for (int i = 0; i < 4; i++) box((Vector3){0, 0.035f, 0.03f + i * 0.014f}, (Vector3){0.052f, 0.03f, 0.006f}, dark); // serrations
@@ -384,8 +474,8 @@ static float U; // UI scale (1080p = 1)
 static Font F;
 static Sound sTick, sHover, gunS[3][4], hitS[3];
 static void ui(Sound s) { if (S.uiSounds) PlaySound(s); }
-static float hov[48];
-static int wasOver[48], dragId = -1, typeId = -1;
+static float hov[64];
+static int wasOver[64], dragId = -1, typeId = -1;
 static const Color TG_COLORS[6] = {{0, 212, 255, 255}, {255, 70, 80, 255}, {255, 220, 40, 255}, {40, 255, 130, 255}, {255, 80, 220, 255}, {235, 240, 248, 255}};
 static const char *TG_NAMES[6] = {"CYAN", "RED", "YELLOW", "GREEN", "PINK", "WHITE"};
 static char tbuf[16];
@@ -607,12 +697,126 @@ static void settings_screen(int W, int H) {
     if (button(38, "RESET DEFAULTS", px + pw - 360 * U, H - 110 * U, 360 * U, 0)) { // keeps display mode and scores
         Settings keep = S;
         S = DEF;
-        S.w = keep.w, S.h = keep.h, S.fullscreen = keep.fullscreen, S.best = keep.best;
-        memcpy(S.recent, keep.recent, sizeof S.recent);
+        S.w = keep.w, S.h = keep.h, S.fullscreen = keep.fullscreen, S.mode = keep.mode;
+        memcpy(S.best, keep.best, sizeof S.best), memcpy(S.recent, keep.recent, sizeof S.recent);
         SetTargetFPS(S.fps), SetMasterVolume(S.volume / 100);
     }
     if (button(30, "BACK", px, H - 110 * U, 300 * U, 1) || (IsKeyPressed(KEY_ESCAPE) && typeId < 0)) close_settings();
     if (IsKeyPressed(KEY_ESCAPE)) typeId = -1;
+}
+
+// ---------- home: TV-app style. Live 3D scene behind, hero for the selected mode, playlist row of cards ----------
+static float rowScroll, focus[NM];
+static void select_mode(int m) {
+    if (m == S.mode) return;
+    S.mode = m, layout((float)GetTime() - 1);
+    ui(sTick);
+}
+static int pill(int id, const char *label, float x, float y, int primary, int play) { // rounded pill button, returns click
+    float w = tw(label, 30) + (play ? 92 : 64) * U;
+    Rectangle r = {x, y, w, 64 * U};
+    int over = hover_track(id, r);
+    float h = hov[id];
+    DrawRectangleRounded(r, 1, 16, primary ? Fade(WHITE, 0.88f + 0.12f * h) : Fade(WHITE, 0.14f + 0.1f * h));
+    Color tc = primary ? (Color){10, 10, 14, 255} : C_TEXT;
+    float tx = r.x + 32 * U;
+    if (play) DrawTriangle((Vector2){tx, r.y + 20 * U}, (Vector2){tx, r.y + 44 * U}, (Vector2){tx + 20 * U, r.y + 32 * U}, tc), tx += 34 * U;
+    txt(label, tx, r.y + 15 * U, 30, tc);
+    return over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) ? ui(sTick), 1 : 0;
+}
+static void card(int i, Rectangle r, float f) { // f = focus 0..1
+    const Mode *M = &MODES[i];
+    float s = 1 + 0.07f * f;
+    r = (Rectangle){r.x - r.width * (s - 1) / 2, r.y - r.height * (s - 1) / 2, r.width * s, r.height * s};
+    DrawRectangleRounded((Rectangle){r.x, r.y + 14 * U * f, r.width, r.height}, 0.1f, 12, Fade(BLACK, 0.55f * f)); // lift shadow
+    DrawRectangleRounded(r, 0.1f, 12, ColorLerp(M->a, M->b, 0.15f));
+    BeginScissorMode((int)r.x, (int)r.y, (int)r.width, (int)r.height);
+    Vector2 o = {r.x + r.width * 0.72f, r.y + r.height * 0.38f};
+    DrawCircleGradient((int)o.x, (int)o.y, r.height * 0.75f, Fade(M->b, 0.9f), Fade(M->b, 0)); // light blob
+    for (int k = 0; k < M->n; k++) { // the mode's targets as art
+        static const float SLOT[6][2] = {{0.5f, 0.26f}, {0.73f, 0.18f}, {0.63f, 0.5f}, {0.86f, 0.44f}, {0.41f, 0.54f}, {0.92f, 0.14f}};
+        int sl = (k + i) % 6;
+        Vector2 p = M->n == 1 ? o : (Vector2){r.x + r.width * SLOT[sl][0], r.y + r.height * SLOT[sl][1]};
+        float rad = M->r * 62 * U * s;
+        if (i == 4) for (int j = 1; j < 14; j++) DrawCircleV((Vector2){p.x - j * 9 * U * s, p.y + sinf(j * 0.45f) * 10 * U * s}, rad * (1 - j / 16.0f) * 0.5f, Fade(WHITE, 0.25f * (1 - j / 14.0f)));
+        if (i == 5) DrawRing(p, rad * 1.5f, rad * 1.5f + 3 * U * s, 0, 360, 48, Fade(WHITE, 0.5f));
+        DrawCircleV(p, rad * 1.35f, Fade(WHITE, 0.18f));
+        DrawCircleV(p, rad, WHITE);
+    }
+    EndScissorMode();
+    txt(M->name, r.x + 22 * U * s, r.y + r.height - 58 * U * s, 40 * s, WHITE);
+    if (S.best[i]) txt(TextFormat("BEST %d", S.best[i]), r.x + 22 * U * s, r.y + 16 * U * s, 20 * s, Fade(WHITE, 0.85f));
+    if (f > 0.01f) DrawRectangleRoundedLinesEx((Rectangle){r.x - 6 * U, r.y - 6 * U, r.width + 12 * U, r.height + 12 * U}, 0.12f, 12, 3.5f * U, Fade(WHITE, f));
+}
+static int menu_screen(int W, int H) { // returns 1 to quit
+    const Mode *M = &MODES[S.mode];
+    float dt = GetFrameTime(), x0 = W * 0.06f;
+    int quit = 0, any = 0;
+    for (int i = 0; i < M->n; i++) any |= alive[i];
+    if (!any) layout((float)GetTime() - 1);
+    DrawRectangleGradientH(0, 0, (int)(W * 0.65f), H, Fade(C_BG, 0.95f), Fade(C_BG, 0));
+    DrawRectangleGradientV(0, (int)(H * 0.42f), W, (int)(H * 0.58f) + 1, Fade(C_BG, 0), C_BG);
+    DrawRectangleGradientV(0, 0, W, (int)(150 * U), Fade(C_BG, 0.75f), Fade(C_BG, 0));
+    // top bar: logo, nav pill, aim profile
+    txt("AIM", x0, 36 * U, 40, C_TEXT), txt("MASTER", x0 + tw("AIM", 40) + 4 * U, 36 * U, 40, C_ACCENT);
+    const char *nav[3] = {"Home", "Settings", "Quit"};
+    float nw = 0;
+    for (int i = 0; i < 3; i++) nw += tw(nav[i], 26) + 52 * U;
+    Rectangle bar = {W / 2 - nw / 2 - 6 * U, 30 * U, nw + 12 * U, 58 * U};
+    DrawRectangleRounded(bar, 1, 16, Fade((Color){40, 44, 56, 255}, 0.7f));
+    DrawRectangleRoundedLinesEx(bar, 1, 16, 1.2f, Fade(WHITE, 0.12f));
+    for (int i = 0, x = (int)(bar.x + 6 * U); i < 3; i++) {
+        Rectangle r = {(float)x, bar.y + 6 * U, tw(nav[i], 26) + 52 * U, 46 * U};
+        int over = hover_track(44 + i, r);
+        DrawRectangleRounded(r, 1, 16, i == 0 ? WHITE : Fade(WHITE, 0.14f * hov[44 + i]));
+        ctxt(nav[i], r.x + r.width / 2, r.y + 9 * U, 26, i == 0 ? (Color){10, 10, 14, 255} : C_TEXT);
+        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && i) { ui(sTick); if (i == 1) open_settings(MENU); else quit = 1; }
+        x += (int)r.width;
+    }
+    const char *prof = TextFormat("SENS %.3g   %.1f CM/360   FOV %.0f", S.sens, cm360(S.sens, S.dpi), S.fov);
+    txt(prof, W - x0 - tw(prof, 22), 48 * U, 22, C_MUTED);
+    // hero
+    float y = H * 0.2f;
+    DrawRectangleRounded((Rectangle){x0, y, 8 * U, 26 * U}, 1, 4, M->b);
+    txt("AIMMASTER  PLAYLIST", x0 + 18 * U, y, 24, Fade(C_TEXT, 0.85f));
+    txt(M->name, x0 - 4 * U, y + 26 * U, 132, C_TEXT);
+    float mx = x0;
+    const char *meta[3] = {"60 SEC", M->tag, S.best[S.mode] ? TextFormat("BEST %d", S.best[S.mode]) : "NOT PLAYED YET"};
+    for (int i = 0; i < 3; i++) {
+        if (i == 0) {
+            Rectangle c = {mx, y + 172 * U, tw(meta[0], 22) + 20 * U, 32 * U};
+            DrawRectangleRoundedLinesEx(c, 0.4f, 8, 1.5f, Fade(C_TEXT, 0.6f));
+            txt(meta[0], c.x + 10 * U, c.y + 4 * U, 22, C_TEXT);
+            mx += c.width + 16 * U;
+        } else {
+            DrawCircleV((Vector2){mx, y + 188 * U}, 3 * U, C_MUTED);
+            txt(meta[i], mx + 14 * U, y + 175 * U, 26, i == 2 ? C_GOLD : C_TEXT);
+            mx += tw(meta[i], 26) + 34 * U;
+        }
+    }
+    txt(M->desc, x0, y + 222 * U, 30, Fade(C_TEXT, 0.75f));
+    if (pill(0, "Play", x0, y + 280 * U, 1, 1) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) start_round();
+    if (pill(1, "Settings", x0 + tw("Play", 30) + 110 * U, y + 280 * U, 0, 0)) open_settings(MENU);
+    // playlist row: hover focuses (follows the pointer only while it moves), click plays, arrow keys move focus
+    float cw = 330 * U, ch = 186 * U, gap = 30 * U, ry = H - ch - 120 * U;
+    txt("Playlist", x0, ry - 52 * U, 32, C_TEXT);
+    if (IsKeyPressed(KEY_RIGHT)) select_mode((S.mode + 1) % NM);
+    if (IsKeyPressed(KEY_LEFT)) select_mode((S.mode + NM - 1) % NM);
+    rowScroll = Lerp(rowScroll, fmaxf(0, S.mode * (cw + gap) - (W - 2 * x0 - cw)), Clamp(dt * 10, 0, 1));
+    Vector2 m = GetMousePosition(), md = GetMouseDelta();
+    for (int pass = 0; pass < 2; pass++) // focused card last so it sits on top
+        for (int i = 0; i < NM; i++) {
+            if ((i == S.mode) != pass) continue;
+            Rectangle r = {x0 + i * (cw + gap) - rowScroll, ry, cw, ch};
+            if (CheckCollisionPointRec(m, r) && state == MENU) {
+                if (md.x || md.y) select_mode(i);
+                if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) select_mode(i), start_round();
+            }
+            focus[i] = Lerp(focus[i], (float)(i == S.mode), Clamp(dt * 12, 0, 1));
+            card(i, r, focus[i]);
+        }
+    txt(VERSION "   ARROWS + ENTER   ESC = PAUSE   R = RESTART   F11 = FULLSCREEN", x0, H - 48 * U, 20, Fade(C_MUTED, 0.7f));
+    return quit;
 }
 
 static int selftest(void) {
@@ -623,6 +827,13 @@ static int selftest(void) {
     int ok = hit && !miss && (int)roundf(360 / (YAW_PER_COUNT * 0.4f)) == 12857 && // sens 0.4: 12857 counts per 360
              fabsf(cm360(0.4f, 800) - 40.8f) < 0.1f && font_ttf_end - font_ttf > 1000 &&
              kill_points(0.2f, 1) > kill_points(0.8f, 1) && kill_points(0.8f, 1) > kill_points(0.8f, 0.5f);
+    for (S.mode = 0; S.mode < NM; S.mode++) { // every mode spawns its targets apart and on the panel
+        layout(0);
+        for (int i = 0; i < MODES[S.mode].n; i++) {
+            ok &= alive[i] && fabsf(tp[i].x) <= 2.0f && fabsf(tp[i].y - EYE) <= 2.0f;
+            for (int j = 0; j < i; j++) ok &= Vector3Distance(tp[i], tp[j]) > 2 * MODES[S.mode].r;
+        }
+    }
     printf(ok ? "selftest ok\n" : "selftest FAIL\n");
     return !ok;
 }
@@ -657,6 +868,7 @@ int main(int argc, char **argv) {
     emLoc = GetShaderLocation(sh, "emissive");
     int fxLoc = GetShaderLocation(sh, "fx");
     if (S.gun == 3) load_custom_gun();
+    layout(0);
     cube = LoadModelFromMesh(GenMeshCube(1, 1, 1));
     sphere = LoadModelFromMesh(GenMeshSphere(1, 32, 32));
     sphereLo = LoadModelFromMesh(GenMeshSphere(1, 14, 14));
@@ -685,26 +897,40 @@ int main(int argc, char **argv) {
         sway = Vector2Lerp(sway, (Vector2){Clamp(-md.x * 0.00025f, -0.025f, 0.025f), Clamp(md.y * 0.00025f, -0.02f, 0.02f)}, Clamp(dt * 8, 0, 1));
         if (state == COUNTDOWN && now - t0 >= 3) state = PLAY, t0 = lastKill = now;
         if (state == PLAY) {
-            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            const Mode *M = &MODES[S.mode];
+            if (S.mode == 4) { // tracking: wander, change direction now and then, bounce off the panel edges
+                if (now > turnT) {
+                    float a = frand() * 2 * PI, sp = 1.2f + frand() * 1.8f;
+                    trackV = (Vector3){cosf(a) * sp, sinf(a) * sp, 0}, turnT = now + 0.5f + frand() * 0.9f;
+                }
+                tp[0] = Vector3Add(tp[0], Vector3Scale(trackV, dt));
+                if (fabsf(tp[0].x) > 2.0f) trackV.x = -trackV.x, tp[0].x = Clamp(tp[0].x, -2.0f, 2.0f);
+                if (fabsf(tp[0].y - EYE) > 2.0f) trackV.y = -trackV.y, tp[0].y = Clamp(tp[0].y, EYE - 2.0f, EYE + 2.0f);
+            }
+            if (S.mode == 5) { // reflex: appear after a random delay, vanish after 0.9 s (counts as a miss)
+                if (!alive[0] && now >= nextT) spawn(0, now);
+                else if (alive[0] && now - spawnT[0] > 0.9f) alive[0] = 0, shotsFired++, nextT = now + 0.4f + frand() * 0.8f;
+            }
+            int fire = S.mode == 4 ? IsMouseButtonDown(MOUSE_BUTTON_LEFT) && now >= nextT : IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+            if (fire) {
+                if (S.mode == 4) nextT = now + 0.1f; // 10 shots/s while held
                 shotsFired++;
                 kick = 1, kickSide = frand() * 2 - 1;
                 if (S.gunSound < 3) PlaySound(gunS[S.gunSound][shotsFired % 4]);
                 Ray ray = {eye, forward_dir(yaw, pitch)};
                 int hitAny = 0;
-                for (int i = 0; i < 3 && !hitAny; i++) {
-                    Vector3 p = grid_pos(targets[i]);
-                    if (!GetRayCollisionSphere(ray, p, RADIUS).hit) continue;
+                for (int i = 0; i < M->n && !hitAny; i++) {
+                    Vector3 p = tp[i];
+                    if (!alive[i] || !GetRayCollisionSphere(ray, p, M->r).hit) continue;
                     hitAny = 1, hits++;
-                    float ttk = now - lastKill;
+                    float ttk = S.mode == 5 ? now - spawnT[i] : now - lastKill; // reflex scores reaction time
                     lastKill = now, ttkSum += ttk;
-                    lastPts = kill_points(ttk, (float)hits / shotsFired);
+                    lastPts = S.mode == 4 ? 100 : kill_points(ttk, (float)hits / shotsFired);
                     score += lastPts, hitT = now;
                     if (S.hitSound < 3) PlaySound(hitS[S.hitSound]);
-                    if (S.quality >= 2) burst(p, TG_COLORS[S.targetColor], S.quality == 3 ? 16 : 8, 5);
-                    int nt;
-                    do nt = GetRandomValue(0, 8);
-                    while (nt == targets[0] || nt == targets[1] || nt == targets[2]);
-                    targets[i] = nt, spawnT[i] = now;
+                    if (S.quality >= 2) burst(p, TG_COLORS[S.targetColor], S.mode == 4 ? 3 : S.quality == 3 ? 16 : 8, 5);
+                    if (S.mode == 5) alive[i] = 0, nextT = now + 0.4f + frand() * 0.8f;
+                    else if (S.mode != 4) spawn(i, now);
                 }
                 if (!hitAny && ray.direction.z < 0 && S.quality >= 2) { // bullet hole + sparks on the wall
                     Vector3 p = Vector3Add(eye, Vector3Scale(ray.direction, (WALL_Z - eye.z) / ray.direction.z));
@@ -713,10 +939,10 @@ int main(int argc, char **argv) {
                 }
             }
             if (now - t0 >= ROUND) {
-                newBest = score > S.best;
-                if (newBest) S.best = score;
-                memmove(S.recent + 1, S.recent, 7 * sizeof(int));
-                S.recent[0] = score;
+                newBest = score > S.best[S.mode];
+                if (newBest) S.best[S.mode] = score;
+                memmove(S.recent[S.mode] + 1, S.recent[S.mode], 7 * sizeof(int));
+                S.recent[S.mode][0] = score;
                 save_settings();
                 resultT = now;
                 EnableCursor();
@@ -738,7 +964,7 @@ int main(int argc, char **argv) {
         int inMenu = state == MENU || (state == SETTINGS && settingsReturn == MENU);
         int showGun = state == PLAY || state == COUNTDOWN || state == PAUSE || (state == SETTINGS && settingsReturn == PAUSE);
         Camera3D cam = {eye, Vector3Add(eye, forward_dir(yaw, pitch)), {0, 1, 0}, 0, CAMERA_PERSPECTIVE};
-        if (inMenu) cam.target = Vector3Add(eye, forward_dir(sinf(now * 0.15f) * 25 - 8, sinf(now * 0.23f) * 6));
+        if (inMenu) cam.target = Vector3Add(eye, forward_dir(sinf(now * 0.12f) * 6 - 16, sinf(now * 0.2f) * 3 + 2));
         cam.fovy = 2 * atanf(tanf(S.fov * DEG2RAD / 2) / ((float)W / H)) * RAD2DEG; // fixed horizontal FOV like Valorant
         SetShaderValue(sh, camLoc, &eye, SHADER_UNIFORM_VEC3);
         float qf = (float)S.quality;
@@ -753,13 +979,11 @@ int main(int argc, char **argv) {
             if (decals[i].t > 0 && a > 0 && !inMenu) box((Vector3){decals[i].p.x, decals[i].p.y, WALL_Z + 0.005f}, (Vector3){0.1f, 0.1f, 0.01f}, Fade((Color){4, 5, 8, 255}, a));
         }
         set_em(0.35f);
-        if (!inMenu)
-            for (int i = 0; i < 3; i++) {
-                float k = Clamp((now - spawnT[i]) / 0.09f, 0, 1);
-                ball(grid_pos(targets[i]), RADIUS * (0.4f + 0.6f * (1 - (1 - k) * (1 - k))), TG_COLORS[S.targetColor]);
-            }
-        else
-            for (int i = 0; i < 9; i += 2) ball(grid_pos(i), RADIUS * (0.8f + 0.2f * sinf(now * 2 + i)), TG_COLORS[S.targetColor]);
+        for (int i = 0; i < MODES[S.mode].n; i++) {
+            if (!alive[i]) continue;
+            float k = Clamp((now - spawnT[i]) / 0.09f, 0, 1), sc = inMenu ? 0.85f + 0.15f * sinf(now * 2 + i) : 0.4f + 0.6f * (1 - (1 - k) * (1 - k));
+            ball(tp[i], MODES[S.mode].r * sc, TG_COLORS[S.targetColor]);
+        }
         set_em(1);
         for (int i = 0; i < 192; i++)
             if (parts[i].life > 0) ball(parts[i].p, 0.05f * parts[i].life / 0.45f, parts[i].c);
@@ -802,37 +1026,12 @@ int main(int argc, char **argv) {
                 ctxt("GET READY", W / 2.0f, H / 2 + 60 * U, 28, C_MUTED);
             }
         }
-        if (!showGun || state == PAUSE || state == SETTINGS)
+        if (state != MENU && (!showGun || state == PAUSE || state == SETTINGS))
             DrawRectangleGradientH(0, 0, W, H, Fade(C_BG, 0.96f), Fade(C_BG, state == MENU ? 0.45f : 0.8f));
 
         // ---------- screens ----------
         if (state == MENU) {
-            float x = W * 0.08f, y = H * 0.14f;
-            txt("AIM TRAINER", x, y, 26, C_ACCENT);
-            DrawRectangle((int)(x + tw("AIM TRAINER", 26) + 14 * U), (int)(y + 15 * U), (int)(60 * U), (int)(2 * U), C_ACCENT);
-            txt("AIM", x, y + 30 * U, 150, C_TEXT);
-            txt("MASTER", x + tw("AIM", 150) + 8 * U, y + 30 * U, 150, C_ACCENT);
-            txt("GRIDSHOT  /  VALORANT SENS MATCH  /  RAW INPUT", x + 4 * U, y + 190 * U, 26, C_MUTED);
-            float by = H * 0.48f, bw = 440 * U;
-            if (button(0, "PLAY GRIDSHOT", x, by, bw, 1)) start_round();
-            if (button(1, "SETTINGS", x, by + 78 * U, bw, 0)) open_settings(MENU);
-            if (button(2, "QUIT", x, by + 156 * U, bw, 0)) quit = 1;
-            Rectangle card = {W - 480 * U - W * 0.06f, H * 0.48f, 480 * U, 330 * U};
-            panel(card, 0.65f);
-            txt("PERSONAL BEST", card.x + 28 * U, card.y + 22 * U, 22, C_MUTED);
-            txt(TextFormat("%d", S.best), card.x + 28 * U, card.y + 46 * U, 80, C_GOLD);
-            txt("RECENT", card.x + 28 * U, card.y + 140 * U, 20, C_MUTED);
-            int mx = 1;
-            for (int i = 0; i < 8; i++) mx = S.recent[i] > mx ? S.recent[i] : mx;
-            float bwid = (card.width - 56 * U) / 8, base = card.y + 240 * U;
-            for (int i = 0; i < 8; i++) {
-                int sc = S.recent[7 - i]; // oldest left, newest right
-                float bh = fmaxf(3 * U, 70 * U * sc / mx);
-                DrawRectangleRounded((Rectangle){card.x + 28 * U + i * bwid + 4 * U, base - bh, bwid - 8 * U, bh}, 0.3f, 4, i == 7 ? C_ACCENT : Fade(WHITE, sc ? 0.25f : 0.06f));
-            }
-            DrawRectangle((int)(card.x + 28 * U), (int)(card.y + 260 * U), (int)(card.width - 56 * U), 1, Fade(WHITE, 0.1f));
-            txt(TextFormat("SENS %.3g   %.1f CM/360   FOV %.0f", S.sens, cm360(S.sens, S.dpi), S.fov), card.x + 28 * U, card.y + 276 * U, 24, C_TEXT);
-            txt(VERSION "   ESC = PAUSE   R = RESTART   SPACE = PLAY AGAIN   F11 = FULLSCREEN", x, H - 56 * U, 22, Fade(C_MUTED, 0.7f));
+            quit = menu_screen(W, H);
         } else if (state == SETTINGS) {
             settings_screen(W, H);
         } else if (state == PAUSE) {
@@ -846,15 +1045,15 @@ int main(int argc, char **argv) {
             if (button(17, "MAIN MENU", bx, by + 228 * U, bw, 0)) go(MENU);
         } else if (state == RESULTS) {
             float k = Clamp((now - resultT) / 0.9f, 0, 1), shown = score * (1 - powf(1 - k, 3));
-            ctxt("ROUND COMPLETE", W / 2.0f, H * 0.1f, 34, C_ACCENT);
+            ctxt(TextFormat("%s  COMPLETE", TextToUpper(MODES[S.mode].name)), W / 2.0f, H * 0.1f, 34, C_ACCENT);
             ctxt(TextFormat("%d", (int)shown), W / 2.0f, H * 0.14f, 190, C_TEXT);
             if (newBest && k >= 1) {
                 Rectangle b = {W / 2 - 110 * U, H * 0.14f + 200 * U, 220 * U, 44 * U};
                 DrawRectangleRounded(b, 1, 8, C_GOLD);
                 ctxt("NEW BEST", W / 2.0f, b.y + 5 * U, 32, (Color){30, 20, 0, 255});
-            } else if (!newBest) ctxt(TextFormat("BEST  %d", S.best), W / 2.0f, H * 0.14f + 205 * U, 30, C_MUTED);
+            } else if (!newBest) ctxt(TextFormat("BEST  %d", S.best[S.mode]), W / 2.0f, H * 0.14f + 205 * U, 30, C_MUTED);
             float acc = shotsFired ? 100.0f * hits / shotsFired : 0, cw = 260 * U, cg = 20 * U, cx0 = W / 2 - (4 * cw + 3 * cg) / 2, cy0 = H * 0.5f;
-            const char *lab[4] = {"KILLS", "ACCURACY", "AVG TIME TO KILL", "KILLS / SEC"};
+            const char *lab[4] = {"KILLS", "ACCURACY", S.mode == 5 ? "AVG REACTION" : "AVG TIME TO KILL", "KILLS / SEC"};
             const char *val[4] = {TextFormat("%d", hits), TextFormat("%.1f%%", acc), TextFormat("%.0f ms", hits ? ttkSum / hits * 1000 : 0), TextFormat("%.2f", hits / ROUND)};
             for (int i = 0; i < 4; i++) {
                 float x = cx0 + i * (cw + cg);

@@ -1,6 +1,9 @@
 # AimMaster
 
-3D first-person aim trainer in C + raylib. Mode: Gridshot (3 targets on a 3x3 grid, 60 s).
+3D first-person aim trainer in C + raylib. Playlist (60 s each, best + recent scores per mode):
+Gridshot (3 targets, 3x3 grid), Spidershot (center / out), Microshot (3 small), Sixshot (6 at once),
+Tracking (moving target, hold fire), Reflex (0.9 s targets, scored by reaction time).
+Home screen: pick a card with the mouse or arrow keys, Enter to play.
 Detailed rifle viewmodel with hands, synthesized sounds, modern menu, pause menu, hit markers/particles, tabbed settings (sens + cm/360, video, graphics quality MINIMAL/LOW/MEDIUM/HIGH, gun model RIFLE/PISTOL/NONE, target color, gun/hit sounds, crosshair editor).
 
 ## Play (Windows)
@@ -27,4 +30,5 @@ Font: Rajdhani (SIL Open Font License, see `assets/OFL-Rajdhani.txt`).
 2. Settings > GRAPHICS > GUN MODEL > CUSTOM.
 3. The model is auto-centered and scaled to rifle size. Fine-tune with CUSTOM SCALE / POSITION / ROTATION (try ROTATION 180 if it faces backwards).
 
-Textures in glTF/GLB are used. OBJ must include UVs and normals. Animations are ignored. Custom models have no muzzle flash.
+Textures in glTF/GLB are used, including KHR_texture_transform, any UV set and emissive (glowing) parts. OBJ must include UVs and normals. Animations are ignored. Custom models have no muzzle flash.
+cgltf.h: MIT license (header only, used to read glTF details).
