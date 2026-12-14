@@ -1,7 +1,7 @@
 # AimMaster
 
 3D first-person aim trainer in C + raylib. Mode: Gridshot (3 targets on a 3x3 grid, 60 s).
-Detailed rifle viewmodel with hands, synthesized sounds, modern menu, pause menu, hit markers/particles, tabbed settings (sens + cm/360, video, audio, crosshair editor).
+Detailed rifle viewmodel with hands, synthesized sounds, modern menu, pause menu, hit markers/particles, tabbed settings (sens + cm/360, video, graphics quality MINIMAL/LOW/MEDIUM/HIGH, gun model RIFLE/PISTOL/NONE, target color, gun/hit sounds, crosshair editor).
 
 ## Play (Windows)
 Download [AimMaster.exe](https://github.com/V3rkku1/AimMaster/raw/claude/inspiring-lovelace-2b2lyh/AimMaster.exe) and run it. Settings are saved to `settings.txt` next to the exe.
@@ -10,7 +10,7 @@ Download [AimMaster.exe](https://github.com/V3rkku1/AimMaster/raw/claude/inspiri
 - **Resolution**: e.g. `1920x1440`. Fullscreen switches the monitor mode, like Valorant.
 - **FOV**: horizontal, Valorant uses 103.
 
-Controls: left click shoot, R restart round, ESC pause, SPACE play again on results.
+Controls: left click shoot, R restart round, ESC pause, SPACE play again on results, F11 fullscreen.
 
 ## Build
 Linux cross-compile (needs `mingw-w64` and the raylib 5.5 `win64_mingw-w64` release):
