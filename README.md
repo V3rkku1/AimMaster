@@ -25,6 +25,10 @@ Check: `AimMaster.exe --selftest`.
 
 Font: Rajdhani (SIL Open Font License, see `assets/OFL-Rajdhani.txt`).
 
+## Custom sounds
+Put `shoot.wav` (or `.ogg` / `.mp3` / `.flac`) and/or `kill.wav` next to `AimMaster.exe`,
+then Settings > AUDIO > GUN SOUND / KILL SOUND > CUSTOM. Short clips (under 1 s) feel best.
+
 ## Custom gun model
 1. Put your model next to `AimMaster.exe`, named `gun.glb` (best), `gun.gltf`, `gun.obj`, `gun.iqm`, `gun.m3d` or `gun.vox`.
 2. Settings > GRAPHICS > GUN MODEL > CUSTOM.

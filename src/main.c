@@ -30,7 +30,7 @@ extern const unsigned char font_ttf[], font_ttf_end[];
 #ifndef ROUND
 #define ROUND 60.0f
 #endif
-#define VERSION "v1.6"
+#define VERSION "v1.7"
 
 static const Color C_ACCENT = {0, 212, 255, 255}, C_TEXT = {235, 240, 248, 255}, C_MUTED = {140, 150, 168, 255},
                    C_GOLD = {255, 196, 70, 255}, C_RED = {255, 84, 104, 255}, C_BG = {8, 9, 13, 255};
@@ -52,10 +52,11 @@ typedef struct {
     float sens, dpi, fov, volume, chLen, chGap, chThick;
     int w, h, fullscreen, fps, showFps, chColor, chDot, chOutline, mode, best[NM], recent[NM][8];
     int quality, gun, gunSound, hitSound, uiSounds, targetColor; // quality: 0 minimal, 1 low, 2 medium, 3 high
+    int vsync, hitMarker, pointsPopup, scoreHud; // sounds: 3 = off, 4 = custom file
     float cScale, cX, cY, cZ, cRot; // custom gun model transform
 } Settings;
 #define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .w = 1920, .h = 1440, \
-                  .fullscreen = 1, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1, .cScale = 1}
+                  .fullscreen = 1, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1}
 static const Settings DEF = DEFAULTS;
 static Settings S = DEFAULTS;
 static const char *SETTINGS_FILE = "settings.txt";
@@ -67,6 +68,7 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"quality", 0, &S.quality}, {"gun", 0, &S.gun}, {"gun_sound", 0, &S.gunSound}, {"hit_sound", 0, &S.hitSound},
     {"ui_sounds", 0, &S.uiSounds}, {"target_color", 0, &S.targetColor}, {"custom_scale", &S.cScale, 0},
     {"custom_x", &S.cX, 0}, {"custom_y", &S.cY, 0}, {"custom_z", &S.cZ, 0}, {"custom_rotation", &S.cRot, 0},
+    {"vsync", 0, &S.vsync}, {"hit_marker", 0, &S.hitMarker}, {"points_popup", 0, &S.pointsPopup}, {"score_hud", 0, &S.scoreHud},
 };
 #define NKEYS (int)(sizeof(KEYS) / sizeof(KEYS[0]))
 
@@ -102,7 +104,7 @@ static void load_settings(void) {
     S.fov = Clamp(S.fov, 70, 130);
     S.dpi = Clamp(S.dpi, 100, 32000);
     S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.mode = abs(S.mode) % NM;
-    S.gun = abs(S.gun) % 4, S.gunSound = abs(S.gunSound) % 4, S.hitSound = abs(S.hitSound) % 4;
+    S.gun = abs(S.gun) % 4, S.gunSound = abs(S.gunSound) % 5, S.hitSound = abs(S.hitSound) % 5;
     save_settings();
 }
 
@@ -237,6 +239,9 @@ static Vector2 sway;
 typedef struct { Vector3 p, v; float life; Color c; } Particle;
 static Particle parts[192];
 static int partIdx;
+typedef struct { Vector3 p; float t, r; } Pop; // expanding fade-out shell where a target died
+static Pop pops[8];
+static int popIdx;
 typedef struct { Vector3 p; float t; } Decal;
 static Decal decals[32];
 static int decalIdx;
@@ -274,7 +279,7 @@ static void start_round(void) {
     if (S.mode == 5) alive[0] = 0, nextT = now + 3.5f; // reflex: first target after the countdown
     save_settings();
     score = hits = shotsFired = 0, ttkSum = dispScore = 0, yaw = pitch = 0, t0 = now, skipDelta = 1;
-    memset(parts, 0, sizeof parts), memset(decals, 0, sizeof decals);
+    memset(parts, 0, sizeof parts), memset(decals, 0, sizeof decals), memset(pops, 0, sizeof pops);
     DisableCursor();
     go(COUNTDOWN);
 }
@@ -474,6 +479,33 @@ static float U; // UI scale (1080p = 1)
 static Font F;
 static Sound sTick, sHover, gunS[3][4], hitS[3];
 static void ui(Sound s) { if (S.uiSounds) PlaySound(s); }
+// Custom sounds: first of these files found next to the exe. 4 aliases so fast shots overlap instead of cutting off.
+static const char *SHOT_FILES[] = {"shoot.wav", "shoot.ogg", "shoot.mp3", "shoot.flac"}, *KILL_FILES[] = {"kill.wav", "kill.ogg", "kill.mp3", "kill.flac"};
+static Sound shotC[4], killC[4];
+static const char *shotName, *killName;
+static const char *load_user_sound(const char **files, Sound *out) {
+    for (int i = 0; i < 4; i++) {
+        if (!FileExists(files[i])) continue;
+        Sound b = LoadSound(files[i]);
+        if (!IsSoundValid(b)) continue;
+        out[0] = b;
+        for (int k = 1; k < 4; k++) out[k] = LoadSoundAlias(b);
+        return files[i];
+    }
+    return NULL;
+}
+static void load_custom_sounds(void) {
+    if (!shotName && S.gunSound == 4) shotName = load_user_sound(SHOT_FILES, shotC);
+    if (!killName && S.hitSound == 4) killName = load_user_sound(KILL_FILES, killC);
+}
+static void play_gun(int i) {
+    if (S.gunSound < 3) PlaySound(gunS[S.gunSound][i % 4]);
+    else if (S.gunSound == 4 && shotName) PlaySound(shotC[i % 4]);
+}
+static void play_hit(int i) {
+    if (S.hitSound < 3) PlaySound(hitS[S.hitSound]);
+    else if (S.hitSound == 4 && killName) PlaySound(killC[i % 4]);
+}
 static float hov[64];
 static int wasOver[64], dragId = -1, typeId = -1;
 static const Color TG_COLORS[6] = {{0, 212, 255, 255}, {255, 70, 80, 255}, {255, 220, 40, 255}, {40, 255, 130, 255}, {255, 80, 220, 255}, {235, 240, 248, 255}};
@@ -605,6 +637,7 @@ static void apply_window(void) {
     else SetWindowPosition((GetMonitorWidth(GetCurrentMonitor()) - S.w) / 2, (GetMonitorHeight(GetCurrentMonitor()) - S.h) / 2);
 }
 
+static void apply_vsync(void) { if (S.vsync) SetWindowState(FLAG_VSYNC_HINT); else ClearWindowState(FLAG_VSYNC_HINT); }
 static int prevW, prevH, prevFs;
 static void open_settings(int from) { settingsReturn = from, prevW = S.w, prevH = S.h, prevFs = S.fullscreen, typeId = dragId = -1, go(SETTINGS); }
 static void close_settings(void) {
@@ -617,7 +650,7 @@ static void settings_screen(int W, int H) {
     float pw = fminf(1100 * U, W - 80 * U), px = W / 2 - pw / 2, py = H * 0.07f;
     txt("SETTINGS", px, py, 72, C_TEXT);
     txt("Changes save automatically", px + tw("SETTINGS", 72) + 24 * U, py + 38 * U, 22, C_MUTED);
-    const char *tabs[5] = {"GAMEPLAY", "VIDEO", "GRAPHICS", "AUDIO", "CROSSHAIR"};
+    const char *tabs[5] = {"GAMEPLAY", "DISPLAY", "GRAPHICS", "AUDIO", "CROSSHAIR"};
     float tx = px, ty = py + 96 * U;
     for (int i = 0; i < 5; i++) {
         Rectangle r = {tx, ty, tw(tabs[i], 26) + 50 * U, 48 * U};
@@ -653,6 +686,10 @@ static void settings_screen(int W, int H) {
         for (int i = 0; i < 8; i++) if (FPS_OPTS[i] == S.fps) fi = i;
         if (cycler(5, ROW(2), "FPS LIMIT", NULL, S.fps ? TextFormat("%d", S.fps) : "UNLIMITED", &fi, 8)) S.fps = FPS_OPTS[fi], SetTargetFPS(S.fps);
         toggle(6, ROW(3), "SHOW FPS", NULL, &S.showFps);
+        if (cycler(47, ROW(4), "VSYNC", "Smoother, no tearing. Off = lowest input delay", S.vsync ? "ON" : "OFF", &S.vsync, 2)) apply_vsync();
+        toggle(48, ROW(5), "HIT MARKER", "X on the crosshair when you hit", &S.hitMarker);
+        toggle(49, ROW(6), "POINTS POPUP", "+points next to the crosshair", &S.pointsPopup);
+        toggle(50, ROW(7), "SCORE COUNTER", "Score box in the top left while playing", &S.scoreHud);
     } else if (tab == 2) {
         const char *q[4] = {"MINIMAL", "LOW", "MEDIUM", "HIGH"};
         const char *qh[4] = {"Flat colors, no room, no effects", "Lit room, no extras", "Fog, neon, particles, bullet holes", "Everything + vignette"};
@@ -674,9 +711,12 @@ static void settings_screen(int W, int H) {
     } else if (tab == 3) {
         slider(7, ROW(0), "MASTER VOLUME", NULL, &S.volume, 0, 100, 1, "%.0f");
         SetMasterVolume(S.volume / 100);
-        const char *gs[4] = {"RIFLE", "PISTOL", "SILENCED", "OFF"}, *hs[4] = {"CHIME", "DING", "CLICK", "OFF"};
-        if (cycler(35, ROW(1), "GUN SOUND", NULL, gs[S.gunSound], &S.gunSound, 4) && S.gunSound < 3) PlaySound(gunS[S.gunSound][0]);
-        if (cycler(36, ROW(2), "HIT SOUND", NULL, hs[S.hitSound], &S.hitSound, 4) && S.hitSound < 3) PlaySound(hitS[S.hitSound]);
+        load_custom_sounds(); // picks up a file dropped in while the game runs
+        const char *gs[5] = {"RIFLE", "PISTOL", "SILENCED", "OFF", "CUSTOM"}, *hs[5] = {"CHIME", "DING", "CLICK", "OFF", "CUSTOM"};
+        const char *gh = S.gunSound != 4 ? NULL : shotName ? TextFormat("Loaded %s", shotName) : "Put shoot.wav / .ogg / .mp3 next to the exe";
+        if (cycler(35, ROW(1), "GUN SOUND", gh, gs[S.gunSound], &S.gunSound, 5)) load_custom_sounds(), play_gun(0);
+        const char *hh = S.hitSound != 4 ? NULL : killName ? TextFormat("Loaded %s", killName) : "Put kill.wav / .ogg / .mp3 next to the exe";
+        if (cycler(36, ROW(2), "KILL SOUND", hh, hs[S.hitSound], &S.hitSound, 5)) load_custom_sounds(), play_hit(0);
         toggle(37, ROW(3), "MENU SOUNDS", NULL, &S.uiSounds);
     } else {
         cycler(8, ROW(0), "COLOR", NULL, CH_NAMES[S.chColor], &S.chColor, 6);
@@ -706,10 +746,11 @@ static void settings_screen(int W, int H) {
 }
 
 // ---------- home: TV-app style. Live 3D scene behind, hero for the selected mode, playlist row of cards ----------
-static float rowScroll, focus[NM];
+static float rowScroll, focus[NM], modeT = -9;
+static Color amb = {0, 120, 255, 255}; // ambient glow, eases to the selected mode's color
 static void select_mode(int m) {
     if (m == S.mode) return;
-    S.mode = m, layout((float)GetTime() - 1);
+    S.mode = m, modeT = (float)GetTime(), layout(modeT - 1);
     ui(sTick);
 }
 static int pill(int id, const char *label, float x, float y, int primary, int play) { // rounded pill button, returns click
@@ -743,8 +784,10 @@ static void card(int i, Rectangle r, float f) { // f = focus 0..1
         DrawCircleV(p, rad * 1.35f, Fade(WHITE, 0.18f));
         DrawCircleV(p, rad, WHITE);
     }
+    DrawRectangleGradientV((int)r.x, (int)(r.y + r.height * 0.45f), (int)r.width + 1, (int)(r.height * 0.55f) + 1, Fade(BLACK, 0), Fade(BLACK, 0.35f));
     EndScissorMode();
-    txt(M->name, r.x + 22 * U * s, r.y + r.height - 58 * U * s, 40 * s, WHITE);
+    txt(M->name, r.x + 22 * U * s, r.y + r.height - 72 * U * s, 40 * s, WHITE);
+    txt(M->tag, r.x + 23 * U * s, r.y + r.height - 34 * U * s, 18 * s, Fade(WHITE, 0.75f * (0.4f + 0.6f * f)));
     if (S.best[i]) txt(TextFormat("BEST %d", S.best[i]), r.x + 22 * U * s, r.y + 16 * U * s, 20 * s, Fade(WHITE, 0.85f));
     if (f > 0.01f) DrawRectangleRoundedLinesEx((Rectangle){r.x - 6 * U, r.y - 6 * U, r.width + 12 * U, r.height + 12 * U}, 0.12f, 12, 3.5f * U, Fade(WHITE, f));
 }
@@ -754,6 +797,8 @@ static int menu_screen(int W, int H) { // returns 1 to quit
     int quit = 0, any = 0;
     for (int i = 0; i < M->n; i++) any |= alive[i];
     if (!any) layout((float)GetTime() - 1);
+    amb = ColorLerp(amb, M->a, Clamp(dt * 4, 0, 1));
+    DrawCircleGradient((int)(W * 0.7f), (int)(H * 0.42f), H * 0.75f, Fade(amb, 0.22f), Fade(amb, 0));
     DrawRectangleGradientH(0, 0, (int)(W * 0.65f), H, Fade(C_BG, 0.95f), Fade(C_BG, 0));
     DrawRectangleGradientV(0, (int)(H * 0.42f), W, (int)(H * 0.58f) + 1, Fade(C_BG, 0), C_BG);
     DrawRectangleGradientV(0, 0, W, (int)(150 * U), Fade(C_BG, 0.75f), Fade(C_BG, 0));
@@ -776,27 +821,39 @@ static int menu_screen(int W, int H) { // returns 1 to quit
     const char *prof = TextFormat("SENS %.3g   %.1f CM/360   FOV %.0f", S.sens, cm360(S.sens, S.dpi), S.fov);
     txt(prof, W - x0 - tw(prof, 22), 48 * U, 22, C_MUTED);
     // hero
-    float y = H * 0.2f;
+    float y = H * 0.2f, k = Clamp((GetTime() - modeT) / 0.35f, 0, 1), a = 1 - (1 - k) * (1 - k) * (1 - k); // hero slides + fades in on mode change
+    float hx = x0 + (1 - a) * 40 * U;
     DrawRectangleRounded((Rectangle){x0, y, 8 * U, 26 * U}, 1, 4, M->b);
     txt("AIMMASTER  PLAYLIST", x0 + 18 * U, y, 24, Fade(C_TEXT, 0.85f));
-    txt(M->name, x0 - 4 * U, y + 26 * U, 132, C_TEXT);
-    float mx = x0;
+    txt(M->name, hx - 4 * U, y + 26 * U, 132, Fade(C_TEXT, a));
+    float mx = hx;
     const char *meta[3] = {"60 SEC", M->tag, S.best[S.mode] ? TextFormat("BEST %d", S.best[S.mode]) : "NOT PLAYED YET"};
     for (int i = 0; i < 3; i++) {
         if (i == 0) {
             Rectangle c = {mx, y + 172 * U, tw(meta[0], 22) + 20 * U, 32 * U};
-            DrawRectangleRoundedLinesEx(c, 0.4f, 8, 1.5f, Fade(C_TEXT, 0.6f));
-            txt(meta[0], c.x + 10 * U, c.y + 4 * U, 22, C_TEXT);
+            DrawRectangleRoundedLinesEx(c, 0.4f, 8, 1.5f, Fade(C_TEXT, 0.6f * a));
+            txt(meta[0], c.x + 10 * U, c.y + 4 * U, 22, Fade(C_TEXT, a));
             mx += c.width + 16 * U;
         } else {
-            DrawCircleV((Vector2){mx, y + 188 * U}, 3 * U, C_MUTED);
-            txt(meta[i], mx + 14 * U, y + 175 * U, 26, i == 2 ? C_GOLD : C_TEXT);
+            DrawCircleV((Vector2){mx, y + 188 * U}, 3 * U, Fade(C_MUTED, a));
+            txt(meta[i], mx + 14 * U, y + 175 * U, 26, Fade(i == 2 ? C_GOLD : C_TEXT, a));
             mx += tw(meta[i], 26) + 34 * U;
         }
     }
-    txt(M->desc, x0, y + 222 * U, 30, Fade(C_TEXT, 0.75f));
+    txt(M->desc, hx, y + 222 * U, 30, Fade(C_TEXT, 0.75f * a));
     if (pill(0, "Play", x0, y + 280 * U, 1, 1) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) start_round();
-    if (pill(1, "Settings", x0 + tw("Play", 30) + 110 * U, y + 280 * U, 0, 0)) open_settings(MENU);
+    float sx = x0 + tw("Play", 30) + 110 * U;
+    if (pill(1, "Settings", sx, y + 280 * U, 0, 0)) open_settings(MENU);
+    // recent scores of this mode, newest right
+    int top = 1;
+    for (int i = 0; i < 8; i++) top = S.recent[S.mode][i] > top ? S.recent[S.mode][i] : top;
+    float bx = sx + tw("Settings", 30) + 100 * U;
+    txt("RECENT", bx, y + 280 * U, 18, C_MUTED);
+    for (int i = 0; i < 8; i++) {
+        int sc = S.recent[S.mode][7 - i];
+        float bh = fmaxf(3 * U, 38 * U * sc / top * a);
+        DrawRectangleRounded((Rectangle){bx + i * 14 * U, y + 344 * U - bh, 9 * U, bh}, 1, 4, i == 7 && sc ? M->b : Fade(WHITE, sc ? 0.3f : 0.08f));
+    }
     // playlist row: hover focuses (follows the pointer only while it moves), click plays, arrow keys move focus
     float cw = 330 * U, ch = 186 * U, gap = 30 * U, ry = H - ch - 120 * U;
     txt("Playlist", x0, ry - 52 * U, 32, C_TEXT);
@@ -844,11 +901,13 @@ int main(int argc, char **argv) {
     SetConfigFlags(FLAG_MSAA_4X_HINT);
     InitWindow(S.w, S.h, "AimMaster");
     if (S.fullscreen) ToggleFullscreen();
+    apply_vsync();
     SetTargetFPS(S.fps);
     SetExitKey(0);
     if (glfwRawMouseMotionSupported()) glfwSetInputMode(glfwGetCurrentContext(), 0x00033005, 1); // GLFW_RAW_MOUSE_MOTION: no OS accel
     InitAudioDevice();
     SetMasterVolume(S.volume / 100);
+    load_custom_sounds();
     Sound gunBase[3] = {make_sound(0.35f, 0), make_sound(0.25f, 4), make_sound(0.2f, 5)};
     for (int g = 0; g < 3; g++)
         for (int i = 0; i < 4; i++) gunS[g][i] = IsSoundValid(gunBase[g]) ? LoadSoundAlias(gunBase[g]) : gunBase[g]; // alias crashes without an audio device
@@ -916,7 +975,7 @@ int main(int argc, char **argv) {
                 if (S.mode == 4) nextT = now + 0.1f; // 10 shots/s while held
                 shotsFired++;
                 kick = 1, kickSide = frand() * 2 - 1;
-                if (S.gunSound < 3) PlaySound(gunS[S.gunSound][shotsFired % 4]);
+                play_gun(shotsFired);
                 Ray ray = {eye, forward_dir(yaw, pitch)};
                 int hitAny = 0;
                 for (int i = 0; i < M->n && !hitAny; i++) {
@@ -927,7 +986,8 @@ int main(int argc, char **argv) {
                     lastKill = now, ttkSum += ttk;
                     lastPts = S.mode == 4 ? 100 : kill_points(ttk, (float)hits / shotsFired);
                     score += lastPts, hitT = now;
-                    if (S.hitSound < 3) PlaySound(hitS[S.hitSound]);
+                    play_hit(hits);
+                    if (S.mode != 4) pops[popIdx++ % 8] = (Pop){p, now, M->r};
                     if (S.quality >= 2) burst(p, TG_COLORS[S.targetColor], S.mode == 4 ? 3 : S.quality == 3 ? 16 : 8, 5);
                     if (S.mode == 5) alive[i] = 0, nextT = now + 0.4f + frand() * 0.8f;
                     else if (S.mode != 4) spawn(i, now);
@@ -984,6 +1044,10 @@ int main(int argc, char **argv) {
             float k = Clamp((now - spawnT[i]) / 0.09f, 0, 1), sc = inMenu ? 0.85f + 0.15f * sinf(now * 2 + i) : 0.4f + 0.6f * (1 - (1 - k) * (1 - k));
             ball(tp[i], MODES[S.mode].r * sc, TG_COLORS[S.targetColor]);
         }
+        for (int i = 0; i < 8; i++) {
+            float k = (now - pops[i].t) / 0.18f;
+            if (pops[i].t > 0 && k < 1 && !inMenu && S.quality) ball(pops[i].p, pops[i].r * (1 + 0.7f * k), Fade(TG_COLORS[S.targetColor], 0.5f * (1 - k)));
+        }
         set_em(1);
         for (int i = 0; i < 192; i++)
             if (parts[i].life > 0) ball(parts[i].p, 0.05f * parts[i].life / 0.45f, parts[i].c);
@@ -997,12 +1061,12 @@ int main(int argc, char **argv) {
             int cx = W / 2, cy = H / 2;
             crosshair((float)cx, (float)cy, 1);
             float ha = 1 - (now - hitT) / 0.18f;
-            if (ha > 0 && state == PLAY) // hit marker
+            if (ha > 0 && state == PLAY && S.hitMarker) // hit marker
                 for (int sx = -1; sx <= 1; sx += 2)
                     for (int sy = -1; sy <= 1; sy += 2)
                         DrawLineEx((Vector2){cx + sx * 9 * U, cy + sy * 9 * U}, (Vector2){cx + sx * 17 * U, cy + sy * 17 * U}, 2.5f * U, Fade(WHITE, ha));
             float pa = 1 - (now - hitT) / 0.6f;
-            if (pa > 0 && state == PLAY) txt(TextFormat("+%d", lastPts), cx + 28 * U, cy - 50 * U - (1 - pa) * 30 * U, 30, Fade(C_ACCENT, pa));
+            if (pa > 0 && state == PLAY && S.pointsPopup) txt(TextFormat("+%d", lastPts), cx + 28 * U, cy - 50 * U - (1 - pa) * 30 * U, 30, Fade(C_ACCENT, pa));
 
             int frozen = state == PAUSE || state == SETTINGS, running = state == PLAY || (frozen && pausedFrom == PLAY);
             float left = running ? fmaxf(0, ROUND - ((frozen ? pausedAt : now) - t0)) : ROUND;
@@ -1012,9 +1076,11 @@ int main(int argc, char **argv) {
             ctxt(TextFormat("%.1f", left), W / 2.0f, tp.y + 4 * U, 64, left < 10 ? C_RED : C_TEXT);
             DrawRectangleRounded((Rectangle){tp.x + 20 * U, tp.y + tp.height - 12 * U, tp.width - 40 * U, 4 * U}, 1, 4, Fade(WHITE, 0.1f));
             DrawRectangleRounded((Rectangle){tp.x + 20 * U, tp.y + tp.height - 12 * U, (tp.width - 40 * U) * left / ROUND, 4 * U}, 1, 4, left < 10 ? C_RED : C_ACCENT);
-            panel((Rectangle){24 * U, 20 * U, 260 * U, 86 * U}, 0.55f);
-            txt("SCORE", 44 * U, 26 * U, 20, C_MUTED);
-            txt(TextFormat("%d", (int)roundf(dispScore)), 44 * U, 44 * U, 54, C_TEXT);
+            if (S.scoreHud) {
+                panel((Rectangle){24 * U, 20 * U, 260 * U, 86 * U}, 0.55f);
+                txt("SCORE", 44 * U, 26 * U, 20, C_MUTED);
+                txt(TextFormat("%d", (int)roundf(dispScore)), 44 * U, 44 * U, 54, C_TEXT);
+            }
             panel((Rectangle){W - 324 * U, 20 * U, 300 * U, 86 * U}, 0.55f);
             txt("KILLS", W - 304 * U, 26 * U, 20, C_MUTED);
             txt(TextFormat("%d", hits), W - 304 * U, 44 * U, 54, C_TEXT);
@@ -1065,8 +1131,8 @@ int main(int argc, char **argv) {
             if (button(5, "MAIN MENU", W / 2 + 10 * U, cy0 + 170 * U, 440 * U, 0) || IsKeyPressed(KEY_ESCAPE)) go(MENU);
         }
         if (S.showFps) txt(TextFormat("%d FPS", GetFPS()), 12 * U, H - 34 * U, 22, C_MUTED);
-        float fa = 1 - (now - fadeT) / 0.25f; // screen transition
-        if (fa > 0) DrawRectangle(0, 0, W, H, Fade(C_BG, 0.7f * fa));
+        float fa = 1 - Clamp((now - fadeT) / 0.3f, 0, 1); // screen transition, eased
+        if (fa > 0) DrawRectangle(0, 0, W, H, Fade(C_BG, 0.75f * fa * fa * (3 - 2 * fa)));
         EndDrawing();
     }
     CloseAudioDevice();
