@@ -4,7 +4,7 @@
 Detailed rifle viewmodel with hands, synthesized sounds, modern menu, pause menu, hit markers/particles, tabbed settings (sens + cm/360, video, audio, crosshair editor).
 
 ## Play (Windows)
-Download `AimMaster.exe` from [Releases](https://github.com/V3rkku1/AimMaster/releases/latest) and run it. Settings are saved to `settings.txt` next to the exe.
+Download [AimMaster.exe](https://github.com/V3rkku1/AimMaster/raw/claude/inspiring-lovelace-2b2lyh/AimMaster.exe) and run it. Settings are saved to `settings.txt` next to the exe.
 
 - **Valorant sens**: same number + same mouse DPI = same feel (0.07 deg per mouse count x sens, raw mouse input).
 - **Resolution**: e.g. `1920x1440`. Fullscreen switches the monitor mode, like Valorant.
