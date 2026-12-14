@@ -25,6 +25,6 @@ Font: Rajdhani (SIL Open Font License, see `assets/OFL-Rajdhani.txt`).
 ## Custom gun model
 1. Put your model next to `AimMaster.exe`, named `gun.glb` (best), `gun.gltf`, `gun.obj`, `gun.iqm`, `gun.m3d` or `gun.vox`.
 2. Settings > GRAPHICS > GUN MODEL > CUSTOM.
-3. Use CUSTOM SCALE / POSITION / ROTATION until it sits right. glTF is meters (scale 1); OBJ is often cm (scale 0.01).
+3. The model is auto-centered and scaled to rifle size. Fine-tune with CUSTOM SCALE / POSITION / ROTATION (try ROTATION 180 if it faces backwards).
 
 Textures in glTF/GLB are used. OBJ must include UVs and normals. Animations are ignored. Custom models have no muzzle flash.

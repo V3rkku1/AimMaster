@@ -264,6 +264,12 @@ static void load_custom_gun(void) {
             if (!ok) { customError = "gun.obj needs UVs and normals: re-export with them, or use .glb"; return; }
         }
         customGun = LoadModel(CUSTOM_FILES[i]), customName = CUSTOM_FILES[i];
+        // auto-fit: center, turn the longest horizontal axis to z, scale to rifle length (~1 unit). Sliders fine-tune from here.
+        BoundingBox bb = GetModelBoundingBox(customGun);
+        Vector3 sz = Vector3Subtract(bb.max, bb.min), c = Vector3Scale(Vector3Add(bb.min, bb.max), 0.5f);
+        float len = fmaxf(fmaxf(sz.x, sz.y), sz.z);
+        customGun.transform = MatrixMultiply(MatrixMultiply(customGun.transform, MatrixTranslate(-c.x, -c.y, -c.z)), MatrixScale(1 / len, 1 / len, 1 / len));
+        if (sz.x > sz.z) customGun.transform = MatrixMultiply(customGun.transform, MatrixRotateY(PI / 2));
         for (int m = 0; m < customGun.materialCount; m++) // untextured parts get the game's lighting; textured keep raylib's shader
             if (customGun.materials[m].maps[MATERIAL_MAP_ALBEDO].texture.id == rlGetTextureIdDefault()) customGun.materials[m].shader = sh;
         return;
@@ -566,11 +572,11 @@ static void settings_screen(int W, int H) {
         const char *gh = S.gun != 3 ? NULL : customName ? TextFormat("Loaded %s", customName) : customError ? customError : "No file: put gun.glb / gun.gltf / gun.obj next to the exe";
         cycler(32, ROW(1), "GUN MODEL", gh, g[S.gun], &S.gun, 4);
         if (S.gun == 3) {
-            slider(39, ROW(3), "CUSTOM SCALE", "glTF is in meters (1). OBJ is often cm (0.01)", &S.cScale, 0.001f, 5, 0.001f, "%.3f");
+            slider(39, ROW(3), "CUSTOM SCALE", "Auto-fitted to rifle size. 1 = default", &S.cScale, 0.1f, 3, 0.01f, "%.2f");
             slider(40, ROW(4), "CUSTOM POSITION X", "Left / right", &S.cX, -1, 1, 0.01f, "%.2f");
             slider(41, ROW(5), "CUSTOM POSITION Y", "Down / up", &S.cY, -1, 1, 0.01f, "%.2f");
             slider(42, ROW(6), "CUSTOM POSITION Z", "Forward (-) / back (+)", &S.cZ, -1, 1, 0.01f, "%.2f");
-            slider(43, ROW(7), "CUSTOM ROTATION", "Turn until the barrel points forward", &S.cRot, 0, 360, 15, "%.0f");
+            slider(43, ROW(7), "CUSTOM ROTATION", "Try 180 if the gun faces backwards", &S.cRot, 0, 360, 15, "%.0f");
         }
         cycler(33, ROW(2), "TARGET COLOR", NULL, TG_NAMES[S.targetColor], &S.targetColor, 6);
         Rectangle sw = ROW(2);
