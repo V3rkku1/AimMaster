@@ -1,10 +1,10 @@
 # AimMaster
 
 3D first-person aim trainer in C + raylib. Mode: Gridshot (3 targets on a 3x3 grid, 60 s).
-Gun model, synthesized sounds, animated start menu, in-game settings.
+Gun model, synthesized sounds, modern menu (Rajdhani font, embedded), hit markers, in-game settings.
 
 ## Play (Windows)
-Download `AimMaster.exe` and run it. Settings are saved to `settings.txt` next to the exe.
+Download `AimMaster.exe` from [Releases](https://github.com/V3rkku1/AimMaster/releases/latest) and run it. Settings are saved to `settings.txt` next to the exe.
 
 - **Valorant sens**: same number + same mouse DPI = same feel (0.07 deg per mouse count x sens, raw mouse input).
 - **Resolution**: e.g. `1920x1440`. Fullscreen switches the monitor mode, like Valorant.
@@ -19,3 +19,5 @@ RAYLIB=path/to/raylib-5.5_win64_mingw-w64 ./build.sh
 ```
 Windows: same `gcc` command from `build.sh` inside w64devkit.
 Check: `AimMaster.exe --selftest`.
+
+Font: Rajdhani (SIL Open Font License, see `assets/OFL-Rajdhani.txt`).
