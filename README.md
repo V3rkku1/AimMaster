@@ -1,7 +1,7 @@
 # AimMaster
 
 3D first-person aim trainer in C + raylib. Mode: Gridshot (3 targets on a 3x3 grid, 60 s).
-Gun model, synthesized sounds, modern menu (Rajdhani font, embedded), hit markers, in-game settings.
+Detailed rifle viewmodel with hands, synthesized sounds, modern menu, pause menu, hit markers/particles, tabbed settings (sens + cm/360, video, audio, crosshair editor).
 
 ## Play (Windows)
 Download `AimMaster.exe` from [Releases](https://github.com/V3rkku1/AimMaster/releases/latest) and run it. Settings are saved to `settings.txt` next to the exe.
@@ -10,7 +10,7 @@ Download `AimMaster.exe` from [Releases](https://github.com/V3rkku1/AimMaster/re
 - **Resolution**: e.g. `1920x1440`. Fullscreen switches the monitor mode, like Valorant.
 - **FOV**: horizontal, Valorant uses 103.
 
-Controls: left click shoot, R restart round, ESC menu.
+Controls: left click shoot, R restart round, ESC pause, SPACE play again on results.
 
 ## Build
 Linux cross-compile (needs `mingw-w64` and the raylib 5.5 `win64_mingw-w64` release):
