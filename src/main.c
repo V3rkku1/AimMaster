@@ -29,7 +29,7 @@ extern const unsigned char font_ttf[], font_ttf_end[];
 #ifndef ROUND
 #define ROUND 60.0f
 #endif
-#define VERSION "v1.4"
+#define VERSION "v1.5"
 
 static const Color C_ACCENT = {0, 212, 255, 255}, C_TEXT = {235, 240, 248, 255}, C_MUTED = {140, 150, 168, 255},
                    C_GOLD = {255, 196, 70, 255}, C_RED = {255, 84, 104, 255}, C_BG = {8, 9, 13, 255};
@@ -39,9 +39,10 @@ typedef struct {
     float sens, dpi, fov, volume, chLen, chGap, chThick;
     int w, h, fullscreen, fps, best, showFps, chColor, chDot, chOutline, recent[8];
     int quality, gun, gunSound, hitSound, uiSounds, targetColor; // quality: 0 minimal, 1 low, 2 medium, 3 high
+    float cScale, cX, cY, cZ, cRot; // custom gun model transform
 } Settings;
 #define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .w = 1920, .h = 1440, \
-                  .fullscreen = 1, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1}
+                  .fullscreen = 1, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1, .cScale = 1}
 static const Settings DEF = DEFAULTS;
 static Settings S = DEFAULTS;
 static const char *SETTINGS_FILE = "settings.txt";
@@ -53,7 +54,8 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"recent0", 0, &S.recent[0]}, {"recent1", 0, &S.recent[1]}, {"recent2", 0, &S.recent[2]}, {"recent3", 0, &S.recent[3]},
     {"recent4", 0, &S.recent[4]}, {"recent5", 0, &S.recent[5]}, {"recent6", 0, &S.recent[6]}, {"recent7", 0, &S.recent[7]},
     {"quality", 0, &S.quality}, {"gun", 0, &S.gun}, {"gun_sound", 0, &S.gunSound}, {"hit_sound", 0, &S.hitSound},
-    {"ui_sounds", 0, &S.uiSounds}, {"target_color", 0, &S.targetColor},
+    {"ui_sounds", 0, &S.uiSounds}, {"target_color", 0, &S.targetColor}, {"custom_scale", &S.cScale, 0},
+    {"custom_x", &S.cX, 0}, {"custom_y", &S.cY, 0}, {"custom_z", &S.cZ, 0}, {"custom_rotation", &S.cRot, 0},
 };
 #define NKEYS (int)(sizeof(KEYS) / sizeof(KEYS[0]))
 
@@ -80,7 +82,7 @@ static void load_settings(void) {
     S.fov = Clamp(S.fov, 70, 130);
     S.dpi = Clamp(S.dpi, 100, 32000);
     S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4;
-    S.gun = abs(S.gun) % 3, S.gunSound = abs(S.gunSound) % 4, S.hitSound = abs(S.hitSound) % 4;
+    S.gun = abs(S.gun) % 4, S.gunSound = abs(S.gunSound) % 4, S.hitSound = abs(S.hitSound) % 4;
     save_settings();
 }
 
@@ -247,19 +249,43 @@ static void resume(void) {
     DisableCursor(), go(pausedFrom);
 }
 
+// Custom gun: first of these files found next to the exe. Formats are the ones raylib loads.
+static const char *CUSTOM_FILES[] = {"gun.glb", "gun.gltf", "gun.obj", "gun.iqm", "gun.m3d", "gun.vox"};
+static Model customGun;
+static const char *customName, *customError;
+static void load_custom_gun(void) {
+    if (customName || customError) return;
+    for (int i = 0; i < 6; i++) {
+        if (!FileExists(CUSTOM_FILES[i])) continue;
+        if (i == 2) { // raylib's OBJ loader crashes without UVs/normals: check first
+            char *t = LoadFileText(CUSTOM_FILES[i]);
+            int ok = t && strstr(t, "vt ") && strstr(t, "vn ");
+            UnloadFileText(t);
+            if (!ok) { customError = "gun.obj needs UVs and normals: re-export with them, or use .glb"; return; }
+        }
+        customGun = LoadModel(CUSTOM_FILES[i]), customName = CUSTOM_FILES[i];
+        for (int m = 0; m < customGun.materialCount; m++) // untextured parts get the game's lighting; textured keep raylib's shader
+            if (customGun.materials[m].maps[MATERIAL_MAP_ALBEDO].texture.id == rlGetTextureIdDefault()) customGun.materials[m].shader = sh;
+        return;
+    }
+}
+
 static void draw_gun(Vector3 pos, float t, int flash) {
     Color body = {72, 78, 92, 255}, dark = {44, 47, 56, 255}, metal = {124, 130, 146, 255}, glove = {52, 54, 62, 255}, sleeve = {82, 90, 110, 255};
     rlPushMatrix();
     rlTranslatef(pos.x, pos.y, pos.z);
     rlRotatef(-yaw, 0, 1, 0);
     rlRotatef(pitch, 1, 0, 0);
-    int rifle = S.gun == 0;
+    int custom = S.gun == 3 && customName, rifle = S.gun != 1; // custom uses the rifle position
+    if (custom) flash = 0; // shortcut: muzzle position of a custom model is unknown, so no flash
     rlTranslatef((rifle ? 0.19f : 0.14f) + sway.x, (rifle ? -0.2f : -0.16f) + sinf(t * 1.6f) * 0.004f + sway.y, (rifle ? -0.46f : -0.38f) + kick * 0.05f);
     rlRotatef(kick * (rifle ? 7 : 14) + sway.y * 120, 1, 0, 0);
     rlRotatef(-sway.x * 120 + kickSide * kick * 2, 0, 1, 0);
     rlScalef(0.6f, 0.6f, 0.6f);
     float muzzle = rifle ? -0.66f : -0.21f;
-    if (!rifle) { // pistol
+    if (custom) {
+        DrawModelEx(customGun, (Vector3){S.cX, S.cY, S.cZ}, (Vector3){0, 1, 0}, S.cRot, (Vector3){S.cScale, S.cScale, S.cScale}, WHITE);
+    } else if (!rifle) { // pistol
         box((Vector3){0, 0.03f, -0.05f}, (Vector3){0.05f, 0.045f, 0.26f}, body);      // slide
         for (int i = 0; i < 4; i++) box((Vector3){0, 0.035f, 0.03f + i * 0.014f}, (Vector3){0.052f, 0.03f, 0.006f}, dark); // serrations
         box((Vector3){0, -0.005f, -0.06f}, (Vector3){0.046f, 0.03f, 0.22f}, dark);    // frame
@@ -342,7 +368,7 @@ static void draw_gun(Vector3 pos, float t, int flash) {
         DrawSphere((Vector3){0, 0.03f, muzzle + 0.01f}, 0.022f, (Color){255, 240, 190, 255});
     }
     set_em(0.4f);
-    if (rifle) box((Vector3){0, 0.107f, -0.014f}, (Vector3){0.036f, 0.034f, 0.002f}, (Color){0, 200, 255, 40}); // optic glass, drawn last for blending
+    if (rifle && !custom) box((Vector3){0, 0.107f, -0.014f}, (Vector3){0.036f, 0.034f, 0.002f}, (Color){0, 200, 255, 40}); // optic glass, drawn last for blending
     set_em(0);
     rlPopMatrix();
 }
@@ -535,8 +561,17 @@ static void settings_screen(int W, int H) {
         const char *q[4] = {"MINIMAL", "LOW", "MEDIUM", "HIGH"};
         const char *qh[4] = {"Flat colors, no room, no effects", "Lit room, no extras", "Fog, neon, particles, bullet holes", "Everything + vignette"};
         cycler(31, ROW(0), "QUALITY", qh[S.quality], q[S.quality], &S.quality, 4);
-        const char *g[3] = {"RIFLE", "PISTOL", "NONE"};
-        cycler(32, ROW(1), "GUN MODEL", NULL, g[S.gun], &S.gun, 3);
+        const char *g[4] = {"RIFLE", "PISTOL", "NONE", "CUSTOM"};
+        if (S.gun == 3) load_custom_gun(); // picks up a file dropped in while the game runs
+        const char *gh = S.gun != 3 ? NULL : customName ? TextFormat("Loaded %s", customName) : customError ? customError : "No file: put gun.glb / gun.gltf / gun.obj next to the exe";
+        cycler(32, ROW(1), "GUN MODEL", gh, g[S.gun], &S.gun, 4);
+        if (S.gun == 3) {
+            slider(39, ROW(3), "CUSTOM SCALE", "glTF is in meters (1). OBJ is often cm (0.01)", &S.cScale, 0.001f, 5, 0.001f, "%.3f");
+            slider(40, ROW(4), "CUSTOM POSITION X", "Left / right", &S.cX, -1, 1, 0.01f, "%.2f");
+            slider(41, ROW(5), "CUSTOM POSITION Y", "Down / up", &S.cY, -1, 1, 0.01f, "%.2f");
+            slider(42, ROW(6), "CUSTOM POSITION Z", "Forward (-) / back (+)", &S.cZ, -1, 1, 0.01f, "%.2f");
+            slider(43, ROW(7), "CUSTOM ROTATION", "Turn until the barrel points forward", &S.cRot, 0, 360, 15, "%.0f");
+        }
         cycler(33, ROW(2), "TARGET COLOR", NULL, TG_NAMES[S.targetColor], &S.targetColor, 6);
         Rectangle sw = ROW(2);
         DrawCircleV((Vector2){sw.x + sw.width - 360 * U, sw.y + sw.height / 2}, 16 * U, TG_COLORS[S.targetColor]);
@@ -615,6 +650,7 @@ int main(int argc, char **argv) {
     int camLoc = GetShaderLocation(sh, "camPos");
     emLoc = GetShaderLocation(sh, "emissive");
     int fxLoc = GetShaderLocation(sh, "fx");
+    if (S.gun == 3) load_custom_gun();
     cube = LoadModelFromMesh(GenMeshCube(1, 1, 1));
     sphere = LoadModelFromMesh(GenMeshSphere(1, 32, 32));
     sphereLo = LoadModelFromMesh(GenMeshSphere(1, 14, 14));
