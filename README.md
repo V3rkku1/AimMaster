@@ -33,6 +33,9 @@ Shots fired above 34% of max speed (or in the air) get random spread, so counter
 The speed meter under the crosshair turns green when the next shot is accurate. Results show "Moving shots" (lower is better).
 The Valorant preset is tuned by feel, not from official numbers.
 
+## Site Clear
+Original attack-site map: spawn in the south, two doors (main lane and mid) into a site with crates, a pillar and corner pockets. Four bots hold random angles each round. Pre-aim at head height: a headshot kills instantly, a body takes 3 hits. A bot that sees you for its reaction time (about 0.45-0.75 s, slower at long range) kills you and you respawn. Its visor turns red while it aims. Clear all four for +500 and a new setup. Movement uses the CS2 preset if movement is off.
+
 ## Arenas
 Settings > Graphics > Arena: Midnight, Studio, Synthwave, Sandstone, Arctic, Ember.
 
