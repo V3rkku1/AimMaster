@@ -30,7 +30,7 @@ extern const unsigned char font_ttf[], font_ttf_end[];
 #ifndef ROUND
 #define ROUND 60.0f
 #endif
-#define VERSION "v2.0"
+#define VERSION "v2.1"
 
 static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
                    C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
@@ -54,7 +54,7 @@ typedef struct {
     int quality, gun, gunSound, hitSound, uiSounds, targetColor; // quality: 0 minimal, 1 low, 2 medium, 3 high
     int vsync, hitMarker, pointsPopup, scoreHud; // sounds: 3 = off, 4 = custom file
     float musicVol, trained; // trained = seconds played in total
-    int shuffle, plays[NM];
+    int shuffle, plays[NM], env; // env = arena theme
     float cScale, cX, cY, cZ, cRot; // custom gun model transform
 } Settings;
 #define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .w = 1920, .h = 1440, \
@@ -71,7 +71,7 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"ui_sounds", 0, &S.uiSounds}, {"target_color", 0, &S.targetColor}, {"custom_scale", &S.cScale, 0},
     {"custom_x", &S.cX, 0}, {"custom_y", &S.cY, 0}, {"custom_z", &S.cZ, 0}, {"custom_rotation", &S.cRot, 0},
     {"vsync", 0, &S.vsync}, {"hit_marker", 0, &S.hitMarker}, {"points_popup", 0, &S.pointsPopup}, {"score_hud", 0, &S.scoreHud},
-    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"trained_seconds", &S.trained, 0},
+    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"trained_seconds", &S.trained, 0},
 };
 #define NKEYS (int)(sizeof(KEYS) / sizeof(KEYS[0]))
 
@@ -107,7 +107,7 @@ static void load_settings(void) {
     if (S.w < 640 || S.h < 480) S.w = 1920, S.h = 1440;
     S.fov = Clamp(S.fov, 70, 130);
     S.dpi = Clamp(S.dpi, 100, 32000);
-    S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM;
+    S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % 3;
     S.gun = abs(S.gun) % 4, S.gunSound = abs(S.gunSound) % 5, S.hitSound = abs(S.hitSound) % 5;
     save_settings();
 }
@@ -168,23 +168,39 @@ static Sound make_sound(float secs, int kind) {
 static Model cube, sphere, sphereLo, cyl;
 static Shader sh;
 static int emLoc;
+// Arena themes: walls, sides, floor, ceiling, target board, neon, grid lines, sky (clear color), ceiling lights
+typedef struct { Color wall, side, floor, ceil, board, neon, line, clear, lamp; } Theme;
+static const Theme THEMES[3] = {
+    {{32, 36, 46, 255}, {26, 29, 38, 255}, {20, 22, 28, 255}, {16, 18, 23, 255}, {38, 43, 56, 255}, {0, 170, 220, 255}, {62, 72, 92, 255}, {11, 12, 17, 255}, {200, 220, 255, 255}},     // Midnight
+    {{190, 194, 200, 255}, {172, 176, 184, 255}, {146, 150, 158, 255}, {205, 207, 212, 255}, {222, 224, 228, 255}, {10, 132, 255, 255}, {112, 116, 126, 255}, {176, 180, 186, 255}, {255, 255, 255, 255}}, // Studio
+    {{34, 16, 58, 255}, {28, 12, 48, 255}, {16, 8, 30, 255}, {14, 6, 26, 255}, {44, 22, 74, 255}, {255, 60, 200, 255}, {255, 70, 210, 255}, {12, 6, 22, 255}, {80, 220, 255, 255}},          // Synthwave
+};
 static const char *VS =
     "#version 330\nin vec3 vertexPosition; in vec3 vertexNormal; in vec2 vertexTexCoord;\n"
     "uniform mat4 mvp; uniform mat4 matModel; uniform mat4 matNormal;\nout vec3 n; out vec3 wp; out vec2 uv;\n"
     "void main(){ uv=vertexTexCoord; wp=vec3(matModel*vec4(vertexPosition,1.0)); n=normalize(vec3(matNormal*vec4(vertexNormal,0.0)));"
     " gl_Position=mvp*vec4(vertexPosition,1.0); }\n";
 static const char *FS =
-    "#version 330\nin vec3 n; in vec3 wp; in vec2 uv; uniform sampler2D texture0; uniform vec4 colDiffuse; uniform vec3 camPos; uniform float emissive; uniform float fx; out vec4 o;\n"
+    "#version 330\nin vec3 n; in vec3 wp; in vec2 uv; uniform sampler2D texture0; uniform vec4 colDiffuse; uniform vec3 camPos; uniform float emissive; uniform float fx; uniform float surf; uniform vec3 lineCol; uniform vec3 fogCol; out vec4 o;\n"
     "void main(){ vec4 t=texture(texture0,uv); vec4 col=colDiffuse*t; vec3 N=normalize(n); vec3 L=normalize(vec3(0.35,1.0,0.55)); vec3 V=normalize(camPos-wp);"
     " float d=max(dot(N,L),0.0); float s=pow(max(dot(reflect(-L,N),V),0.0),32.0);"
     " float rim=pow(1.0-max(dot(N,V),0.0),2.5);"
     " vec3 c=col.rgb*(fx<0.5?0.6+0.4*d:0.28+0.72*d);"  // fx = graphics quality
     " if(fx>1.5) c+=vec3(0.45*s)+col.rgb*rim*(0.2+emissive);"
     " c=mix(c,col.rgb,emissive*0.6);"
-    " if(fx>1.5) c=mix(c,vec3(0.045,0.05,0.07),clamp((length(camPos-wp)-6.0)/28.0,0.0,0.7));"  // distance fog
+    // room surfaces: anti-aliased grid (1 m floor, 2 m walls), soft corner shadows, glow on the wall behind the targets
+    " if(surf>0.5&&fx>0.5){ vec3 A=abs(N); vec2 g=(A.y>0.5?wp.xz:(A.x>0.5?wp.zy:wp.xy))*(A.y>0.5?1.0:0.5);"
+    "  vec2 q=abs(fract(g-0.5)-0.5)/fwidth(g); c=mix(c,lineCol,(1.0-min(min(q.x,q.y),1.0))*0.55);"
+    "  float ay=A.y>0.5?1.0:clamp(wp.y/1.6,0.0,1.0)*clamp((10.0-wp.y)/1.6,0.0,1.0);"
+    "  float ax=A.x>0.5?1.0:clamp((14.0-abs(wp.x))/1.6,0.0,1.0); float az=A.z>0.5?1.0:clamp((wp.z+11.0)/1.6,0.0,1.0);"
+    "  c*=0.55+0.45*ay*ax*az;"
+    "  if(fx>1.5&&wp.z<-9.0){ vec2 dd=vec2(wp.x,wp.y-2.6); c+=lineCol*0.22*exp(-dot(dd,dd)/12.0); } }"
+    " if(fx>1.5) c=mix(c,fogCol,clamp((length(camPos-wp)-6.0)/28.0,0.0,0.7));"  // distance fog
     " o=vec4(c,col.a); }\n";
 
+static int surfLoc, lineLoc, fogLoc;
 static void set_em(float e) { SetShaderValue(sh, emLoc, &e, SHADER_UNIFORM_FLOAT); }
+static void set_surf(float f) { SetShaderValue(sh, surfLoc, &f, SHADER_UNIFORM_FLOAT); }
 static void box(Vector3 p, Vector3 size, Color c) { DrawModelEx(cube, p, (Vector3){0, 1, 0}, 0, size, c); }
 static void ball(Vector3 p, float r, Color c) { DrawModelEx(S.quality >= 2 ? sphere : sphereLo, p, (Vector3){0, 1, 0}, 0, (Vector3){r, r, r}, c); }
 static void cylz(float x, float y, float zFront, float len, float r, Color c) { // cylinder along +z from zFront
@@ -201,35 +217,33 @@ static void limb(Vector3 a, Vector3 b, float w, Color c) { // box stretched from
 }
 
 static void draw_room(void) {
-    Color wall = {32, 36, 46, 255}, side = {26, 29, 38, 255}, line = {38, 43, 54, 255};
+    const Theme *T = &THEMES[S.env];
     float pw = SPACING * 3.4f;
     set_em(0);
     if (S.quality == 0) { // minimal: back wall + target panel only
-        box((Vector3){0, 5, -WALL_D - 1}, (Vector3){28, 10, 0.2f}, (Color){22, 25, 32, 255});
-        box((Vector3){0, EYE, -WALL_D - 0.88f}, (Vector3){pw, pw, 0.04f}, (Color){34, 38, 48, 255});
+        box((Vector3){0, 5, -WALL_D - 1}, (Vector3){28, 10, 0.2f}, T->wall);
+        box((Vector3){0, EYE, -WALL_D - 0.88f}, (Vector3){pw, pw, 0.04f}, T->board);
         return;
     }
-    box((Vector3){0, -0.05f, -5}, (Vector3){28, 0.1f, 26}, (Color){20, 22, 28, 255});
-    box((Vector3){0, 10, -5}, (Vector3){28, 0.1f, 26}, (Color){16, 18, 23, 255});
-    box((Vector3){0, 5, -WALL_D - 1}, (Vector3){28, 10, 0.2f}, wall);
-    box((Vector3){-14, 5, -5}, (Vector3){0.2f, 10, 26}, side);
-    box((Vector3){14, 5, -5}, (Vector3){0.2f, 10, 26}, side);
-    box((Vector3){0, 5, 8}, (Vector3){28, 10, 0.2f}, side);
-    box((Vector3){0, EYE, -WALL_D - 0.88f}, (Vector3){pw, pw, 0.04f}, (Color){38, 43, 56, 255});
+    set_surf(1);
+    box((Vector3){0, -0.05f, -1.5f}, (Vector3){28, 0.1f, 19}, T->floor);
+    box((Vector3){0, 10.05f, -1.5f}, (Vector3){28, 0.1f, 19}, T->ceil);
+    box((Vector3){0, 5, -WALL_D - 1.1f}, (Vector3){28, 10, 0.2f}, T->wall);
+    box((Vector3){-14.1f, 5, -1.5f}, (Vector3){0.2f, 10, 19}, T->side);
+    box((Vector3){14.1f, 5, -1.5f}, (Vector3){0.2f, 10, 19}, T->side);
+    box((Vector3){0, 5, 8.1f}, (Vector3){28, 10, 0.2f}, T->side);
+    set_surf(0);
+    box((Vector3){0, EYE, -WALL_D - 0.88f}, (Vector3){pw, pw, 0.04f}, T->board);
     if (S.quality < 2) return; // low: no extras
-    for (int i = -13; i <= 13; i += 2) { // floor lines for depth
-        box((Vector3){(float)i, 0.01f, -5}, (Vector3){0.03f, 0.01f, 26}, line);
-        box((Vector3){0, 0.01f, -5 + i * 0.95f}, (Vector3){28, 0.01f, 0.03f}, line);
-    }
-    set_em(1); // neon strips
-    Color neon = {0, 170, 220, 255};
-    box((Vector3){0, EYE + pw / 2, -WALL_D - 0.85f}, (Vector3){pw, 0.03f, 0.03f}, neon);
-    box((Vector3){0, EYE - pw / 2, -WALL_D - 0.85f}, (Vector3){pw, 0.03f, 0.03f}, neon);
-    box((Vector3){-pw / 2, EYE, -WALL_D - 0.85f}, (Vector3){0.03f, pw, 0.03f}, neon);
-    box((Vector3){pw / 2, EYE, -WALL_D - 0.85f}, (Vector3){0.03f, pw, 0.03f}, neon);
-    box((Vector3){0, 0.04f, -WALL_D - 0.88f}, (Vector3){28, 0.05f, 0.05f}, neon);
-    box((Vector3){-13.88f, 0.04f, -5}, (Vector3){0.05f, 0.05f, 26}, neon);
-    box((Vector3){13.88f, 0.04f, -5}, (Vector3){0.05f, 0.05f, 26}, neon);
+    set_em(1);
+    for (int x = -6; x <= 6; x += 6) box((Vector3){(float)x, 9.98f, -2}, (Vector3){0.5f, 0.04f, 14}, T->lamp); // ceiling light strips
+    box((Vector3){0, EYE + pw / 2, -WALL_D - 0.85f}, (Vector3){pw, 0.03f, 0.03f}, T->neon); // board frame
+    box((Vector3){0, EYE - pw / 2, -WALL_D - 0.85f}, (Vector3){pw, 0.03f, 0.03f}, T->neon);
+    box((Vector3){-pw / 2, EYE, -WALL_D - 0.85f}, (Vector3){0.03f, pw, 0.03f}, T->neon);
+    box((Vector3){pw / 2, EYE, -WALL_D - 0.85f}, (Vector3){0.03f, pw, 0.03f}, T->neon);
+    box((Vector3){0, 0.04f, -WALL_D - 0.98f}, (Vector3){28, 0.05f, 0.05f}, T->neon); // floor edges
+    box((Vector3){-13.98f, 0.04f, -1.5f}, (Vector3){0.05f, 0.05f, 19}, T->neon);
+    box((Vector3){13.98f, 0.04f, -1.5f}, (Vector3){0.05f, 0.05f, 19}, T->neon);
     set_em(0);
 }
 
@@ -741,23 +755,25 @@ static void settings_screen(int W, int H) {
         toggle(49, ROW(6), "Points popup", "+points next to the crosshair", &S.pointsPopup);
         toggle(50, ROW(7), "Score counter", "Score box in the top left while playing", &S.scoreHud);
     } else if (tab == 2) {
-        group(cx, ry, rw, S.gun == 3 ? 8 : 3, rh);
+        group(cx, ry, rw, S.gun == 3 ? 9 : 4, rh);
         const char *q[4] = {"Minimal", "Low", "Medium", "High"};
         const char *qh[4] = {"Flat colors, no room, no effects", "Lit room, no extras", "Fog, neon, particles, bullet holes", "Everything + vignette"};
         seg(31, ROW(0), "Quality", qh[S.quality], q, &S.quality, 4);
         const char *g[4] = {"Rifle", "Pistol", "None", "Custom"};
         if (S.gun == 3) load_custom_gun(); // picks up a file dropped in while the game runs
         const char *gh = S.gun != 3 ? NULL : customName ? TextFormat("Loaded %s", customName) : customError ? customError : "Put gun.glb / gun.gltf / gun.obj next to the exe";
-        seg(32, ROW(1), "Gun model", gh, g, &S.gun, 4);
-        cycler(33, ROW(2), "Target color", NULL, TG_NAMES[S.targetColor], &S.targetColor, 6);
-        Rectangle sw = ROW(2);
+        const char *env[3] = {"Midnight", "Studio", "Synthwave"};
+        seg(34, ROW(1), "Arena", "Room style. Grid and glow need Low / Medium", env, &S.env, 3);
+        seg(32, ROW(2), "Gun model", gh, g, &S.gun, 4);
+        cycler(33, ROW(3), "Target color", NULL, TG_NAMES[S.targetColor], &S.targetColor, 6);
+        Rectangle sw = ROW(3);
         DrawCircleV((Vector2){sw.x + sw.width - 312 * U, sw.y + sw.height / 2}, 13 * U, TG_COLORS[S.targetColor]);
         if (S.gun == 3) {
-            slider(39, ROW(3), "Custom scale", "Auto-fitted to rifle size. 1 = default", &S.cScale, 0.1f, 3, 0.01f, "%.2f");
-            slider(40, ROW(4), "Custom position X", "Left / right", &S.cX, -1, 1, 0.01f, "%.2f");
-            slider(41, ROW(5), "Custom position Y", "Down / up", &S.cY, -1, 1, 0.01f, "%.2f");
-            slider(42, ROW(6), "Custom position Z", "Forward (-) / back (+)", &S.cZ, -1, 1, 0.01f, "%.2f");
-            slider(43, ROW(7), "Custom rotation", "Try 180 if the gun faces backwards", &S.cRot, 0, 360, 15, "%.0f");
+            slider(39, ROW(4), "Custom scale", "Auto-fitted to rifle size. 1 = default", &S.cScale, 0.1f, 3, 0.01f, "%.2f");
+            slider(40, ROW(5), "Custom position X", "Left / right", &S.cX, -1, 1, 0.01f, "%.2f");
+            slider(41, ROW(6), "Custom position Y", "Down / up", &S.cY, -1, 1, 0.01f, "%.2f");
+            slider(42, ROW(7), "Custom position Z", "Forward (-) / back (+)", &S.cZ, -1, 1, 0.01f, "%.2f");
+            slider(43, ROW(8), "Custom rotation", "Try 180 if the gun faces backwards", &S.cRot, 0, 360, 15, "%.0f");
         }
     } else if (tab == 3) {
         group(cx, ry, rw, 6, rh);
@@ -1070,6 +1086,7 @@ int main(int argc, char **argv) {
     int camLoc = GetShaderLocation(sh, "camPos");
     emLoc = GetShaderLocation(sh, "emissive");
     int fxLoc = GetShaderLocation(sh, "fx");
+    surfLoc = GetShaderLocation(sh, "surf"), lineLoc = GetShaderLocation(sh, "lineCol"), fogLoc = GetShaderLocation(sh, "fogCol");
     if (S.gun == 3) load_custom_gun();
     layout(0);
     cube = LoadModelFromMesh(GenMeshCube(1, 1, 1));
@@ -1184,10 +1201,13 @@ int main(int argc, char **argv) {
         SetShaderValue(sh, camLoc, &eye, SHADER_UNIFORM_VEC3);
         float qf = (float)S.quality;
         SetShaderValue(sh, fxLoc, &qf, SHADER_UNIFORM_FLOAT);
+        const Theme *T = &THEMES[S.env];
+        Vector3 lc = {T->line.r / 255.0f, T->line.g / 255.0f, T->line.b / 255.0f}, fc = {T->clear.r / 255.0f, T->clear.g / 255.0f, T->clear.b / 255.0f};
+        SetShaderValue(sh, lineLoc, &lc, SHADER_UNIFORM_VEC3), SetShaderValue(sh, fogLoc, &fc, SHADER_UNIFORM_VEC3);
 
         BeginDrawing();
         if (stretch) BeginTextureMode(rt);
-        ClearBackground((Color){11, 12, 17, 255});
+        ClearBackground(T->clear);
         BeginMode3D(cam);
         draw_room();
         for (int i = 0; i < 32; i++) {
@@ -1198,6 +1218,11 @@ int main(int argc, char **argv) {
         for (int i = 0; i < MODES[S.mode].n; i++) {
             if (!alive[i]) continue;
             float k = Clamp((now - spawnT[i]) / 0.09f, 0, 1), sc = inMenu ? 0.85f + 0.15f * sinf(now * 2 + i) : 0.4f + 0.6f * (1 - (1 - k) * (1 - k));
+            if (S.quality) { // soft contact shadow on the board, offset away from the light
+                set_em(0);
+                for (int j = 0; j < 3; j++) cylz(tp[i].x + 0.07f, tp[i].y - 0.1f, WALL_Z + 0.001f * j, 0.002f, MODES[S.mode].r * sc * (1.25f - 0.15f * j), Fade(BLACK, 0.12f));
+                set_em(0.35f);
+            }
             ball(tp[i], MODES[S.mode].r * sc, TG_COLORS[S.targetColor]);
         }
         for (int i = 0; i < 8; i++) {
@@ -1210,7 +1235,7 @@ int main(int argc, char **argv) {
         set_em(0);
         if (showGun && S.gun != 2) draw_gun(eye, now, kick > 0.6f);
         EndMode3D();
-        if (S.quality == 3) DrawTexturePro(vig, (Rectangle){0, 0, 256, 256}, (Rectangle){0, 0, (float)W, (float)H}, (Vector2){0, 0}, 0, WHITE);
+        if (S.quality == 3) DrawTexturePro(vig, (Rectangle){0, 0, 256, 256}, (Rectangle){0, 0, (float)W, (float)H}, (Vector2){0, 0}, 0, Fade(WHITE, S.env == 1 ? 0.4f : 1)); // lighter on the bright Studio arena
 
         // ---------- HUD ----------
         if (showGun) {
