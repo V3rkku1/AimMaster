@@ -45,6 +45,9 @@ Keys: M play/pause, N next, B previous. Music volume and shuffle: Settings > Aud
 Put `shoot.wav` (or `.ogg` / `.mp3` / `.flac`) and/or `kill.wav` next to `AimMaster.exe`,
 then Settings > AUDIO > GUN SOUND / KILL SOUND > CUSTOM. Short clips (under 1 s) feel best.
 
+## Viewmodel
+Original stylized rifle and pistol held in gloved, armored hands, drawn at its own 74° view-model FOV so it keeps its shape at any game FOV. Settings > GRAPHICS > GUN SKIN: Carbon, Ivory, Neon, Crimson.
+
 ## Custom gun model
 1. Put your model next to `AimMaster.exe`, named `gun.glb` (best), `gun.gltf`, `gun.obj`, `gun.iqm`, `gun.m3d` or `gun.vox`.
 2. Settings > GRAPHICS > GUN MODEL > CUSTOM.

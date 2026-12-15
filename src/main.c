@@ -30,7 +30,8 @@ extern const unsigned char font_ttf[], font_ttf_end[];
 #ifndef ROUND
 #define ROUND 60.0f
 #endif
-#define VERSION "v2.2"
+#define VM_FOV 74.0f // horizontal view-model FOV
+#define VERSION "v2.3"
 
 static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
                    C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
@@ -55,7 +56,7 @@ typedef struct {
     int quality, gun, gunSound, hitSound, uiSounds, targetColor; // quality: 0 minimal, 1 low, 2 medium, 3 high
     int vsync, hitMarker, pointsPopup, scoreHud; // sounds: 3 = off, 4 = custom file
     float musicVol, trained; // trained = seconds played in total
-    int shuffle, plays[NM], env, movement, speedMeter; // env = arena theme; movement 0 off, 1 CS2, 2 Valorant
+    int shuffle, plays[NM], env, movement, speedMeter, gunSkin; // env = arena theme; movement 0 off, 1 CS2, 2 Valorant
     float cScale, cX, cY, cZ, cRot; // custom gun model transform
 } Settings;
 #define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .w = 1920, .h = 1440, \
@@ -72,7 +73,7 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"ui_sounds", 0, &S.uiSounds}, {"target_color", 0, &S.targetColor}, {"custom_scale", &S.cScale, 0},
     {"custom_x", &S.cX, 0}, {"custom_y", &S.cY, 0}, {"custom_z", &S.cZ, 0}, {"custom_rotation", &S.cRot, 0},
     {"vsync", 0, &S.vsync}, {"hit_marker", 0, &S.hitMarker}, {"points_popup", 0, &S.pointsPopup}, {"score_hud", 0, &S.scoreHud},
-    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"speed_meter", 0, &S.speedMeter}, {"trained_seconds", &S.trained, 0},
+    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"speed_meter", 0, &S.speedMeter}, {"gun_skin", 0, &S.gunSkin}, {"trained_seconds", &S.trained, 0},
 };
 #define NKEYS (int)(sizeof(KEYS) / sizeof(KEYS[0]))
 
@@ -108,7 +109,7 @@ static void load_settings(void) {
     if (S.w < 640 || S.h < 480) S.w = 1920, S.h = 1440;
     S.fov = Clamp(S.fov, 70, 130);
     S.dpi = Clamp(S.dpi, 100, 32000);
-    S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3;
+    S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % 4;
     S.gun = abs(S.gun) % 4, S.gunSound = abs(S.gunSound) % 5, S.hitSound = abs(S.hitSound) % 5;
     save_settings();
 }
@@ -451,17 +452,159 @@ static void load_custom_gun(void) {
     }
 }
 
+// Gun skins: body, panels, metal, glow
+typedef struct { Color body, panel, metal, glow; } Skin;
+#define NSKIN 4
+static const char *SKIN_NAMES[NSKIN] = {"Carbon", "Ivory", "Neon", "Crimson"};
+static const Skin SKINS[NSKIN] = {
+    {{58, 62, 72, 255}, {34, 36, 44, 255}, {124, 130, 146, 255}, {0, 200, 255, 255}},
+    {{226, 218, 204, 255}, {58, 50, 44, 255}, {200, 164, 92, 255}, {255, 196, 90, 255}},
+    {{26, 26, 32, 255}, {44, 44, 58, 255}, {92, 96, 112, 255}, {255, 60, 200, 255}},
+    {{128, 26, 34, 255}, {30, 28, 32, 255}, {150, 150, 160, 255}, {255, 90, 60, 255}},
+};
+static const Color GLOVE = {38, 40, 48, 255}, SLEEVE = {54, 60, 76, 255};
+
+static void caps(Vector3 a, Vector3 b, float r, Color c) { // rounded rod from a to b
+    Vector3 d = Vector3Subtract(b, a);
+    float len = Vector3Length(d);
+    if (len > 1e-5f) {
+        Vector3 n = Vector3Scale(d, 1 / len), ax = Vector3CrossProduct((Vector3){0, 1, 0}, n);
+        if (Vector3Length(ax) < 1e-5f) ax = (Vector3){1, 0, 0};
+        DrawModelEx(cyl, a, Vector3Normalize(ax), acosf(Clamp(n.y, -1, 1)) * RAD2DEG, (Vector3){r, len, r}, c);
+    }
+    ball(a, r, c), ball(b, r, c);
+}
+static void finger(Vector3 a, Vector3 b, Vector3 c, Vector3 d, float r) { caps(a, b, r, GLOVE), caps(b, c, r * 0.95f, GLOVE), caps(c, d, r * 0.88f, GLOVE); }
+
+// Right hand around a vertical grip (grip-local: y down from 0 to -0.12, front = -z, half width gw).
+static void grip_hand(float gw, const Skin *k) {
+    float ys[3] = {-0.036f, -0.062f, -0.088f};
+    for (int i = 0; i < 3; i++) // middle, ring, pinky wrap the front to the left side
+        finger((Vector3){gw + 0.012f, ys[i], 0.012f}, (Vector3){gw + 0.008f, ys[i], -0.03f}, (Vector3){0, ys[i] - 0.002f, -0.043f}, (Vector3){-gw - 0.004f, ys[i] - 0.003f, -0.024f}, 0.0118f - i * 0.0006f);
+    finger((Vector3){gw + 0.014f, -0.008f, 0.004f}, (Vector3){gw + 0.01f, -0.004f, -0.035f}, (Vector3){gw * 0.3f, 0.0f, -0.058f}, (Vector3){0, 0.0f, -0.062f}, 0.011f); // index on the trigger
+    finger((Vector3){gw + 0.016f, 0.0f, 0.036f}, (Vector3){gw * 0.2f, 0.012f, 0.03f}, (Vector3){-gw - 0.004f, 0.014f, 0.008f}, (Vector3){-gw - 0.006f, 0.012f, -0.012f}, 0.012f); // thumb over the left side
+    caps((Vector3){gw + 0.016f, -0.02f, 0.02f}, (Vector3){gw + 0.016f, -0.08f, 0.012f}, 0.02f, GLOVE); // palm / back of hand
+    caps((Vector3){-gw, -0.012f, 0.04f}, (Vector3){gw, -0.012f, 0.044f}, 0.017f, GLOVE);   // web behind the grip
+    box((Vector3){gw + 0.033f, -0.05f, 0.006f}, (Vector3){0.004f, 0.07f, 0.052f}, k->panel); // knuckle plate
+    set_em(0.8f);
+    box((Vector3){gw + 0.0355f, -0.05f, 0.006f}, (Vector3){0.0015f, 0.05f, 0.006f}, k->glow);
+    set_em(0);
+}
+
+static void forearm(Vector3 wrist, Vector3 elbow, const Skin *k) { // sleeve, armor plate, glowing cuff
+    caps(wrist, elbow, 0.042f, SLEEVE);
+    Vector3 d = Vector3Subtract(elbow, wrist), up = {0, 0.03f, 0};
+    limb(Vector3Add(Vector3Add(wrist, Vector3Scale(d, 0.25f)), up), Vector3Add(Vector3Add(wrist, Vector3Scale(d, 0.7f)), up), 0.05f, k->panel);
+    caps(wrist, Vector3Add(wrist, Vector3Scale(Vector3Normalize(d), 0.03f)), 0.045f, GLOVE); // cuff
+    set_em(1);
+    caps(Vector3Add(wrist, Vector3Scale(Vector3Normalize(d), 0.034f)), Vector3Add(wrist, Vector3Scale(Vector3Normalize(d), 0.038f)), 0.046f, k->glow);
+    set_em(0);
+}
+
+static void draw_rifle(const Skin *k) {
+    box((Vector3){0, 0.03f, 0.02f}, (Vector3){0.068f, 0.058f, 0.36f}, k->body);           // upper receiver
+    box((Vector3){0, 0.062f, 0.02f}, (Vector3){0.05f, 0.012f, 0.34f}, k->panel);          // top cover
+    for (int s = -1; s <= 1; s += 2) {
+        box((Vector3){s * 0.0345f, 0.03f, 0}, (Vector3){0.003f, 0.034f, 0.22f}, k->panel); // side panels
+        set_em(0.9f);
+        box((Vector3){s * 0.0362f, 0.014f, 0}, (Vector3){0.0015f, 0.004f, 0.24f}, k->glow);
+        set_em(0);
+    }
+    box((Vector3){0.035f, 0.04f, 0.075f}, (Vector3){0.005f, 0.02f, 0.06f}, k->metal);      // ejection port
+    box((Vector3){0, -0.012f, 0.07f}, (Vector3){0.056f, 0.04f, 0.2f}, k->panel);          // lower
+    cylz(0, 0.03f, -0.38f, 0.2f, 0.034f, k->body);                                        // handguard
+    for (int i = 0; i < 4; i++) box((Vector3){0, 0.03f, -0.36f + i * 0.045f}, (Vector3){0.071f, 0.012f, 0.02f}, k->panel); // vents
+    cylz(0, 0.03f, -0.392f, 0.014f, 0.037f, k->panel);                                    // front cap
+    caps((Vector3){0, 0.03f, -0.39f}, (Vector3){0, 0.03f, -0.585f}, 0.011f, k->metal);    // barrel
+    cylz(0, 0.03f, -0.66f, 0.075f, 0.02f, k->panel);                                      // muzzle device
+    for (int i = 0; i < 3; i++) box((Vector3){0, 0.03f, -0.645f + i * 0.02f}, (Vector3){0.042f, 0.008f, 0.006f}, k->metal);
+    box((Vector3){0, 0.072f, -0.09f}, (Vector3){0.03f, 0.008f, 0.5f}, k->panel);           // top rail
+    for (float z = -0.32f; z < 0.15f; z += 0.032f) box((Vector3){0, 0.078f, z}, (Vector3){0.034f, 0.005f, 0.012f}, k->panel);
+    box((Vector3){0, 0.085f, -0.33f}, (Vector3){0.01f, 0.022f, 0.01f}, k->panel);          // front sight
+    box((Vector3){0, -0.052f, -0.03f}, (Vector3){0.05f, 0.04f, 0.09f}, k->body);           // mag well
+    rlPushMatrix(); // curved magazine
+    rlTranslatef(0, -0.07f, -0.035f);
+    for (int i = 0; i < 3; i++) {
+        rlRotatef(9, 1, 0, 0);
+        box((Vector3){0, -0.025f, 0}, (Vector3){0.038f, 0.052f, 0.066f}, i == 2 ? k->body : k->panel);
+        rlTranslatef(0, -0.048f, 0);
+    }
+    set_em(0.9f);
+    box((Vector3){0.0195f, 0.02f, 0}, (Vector3){0.002f, 0.03f, 0.004f}, k->glow);
+    set_em(0);
+    rlPopMatrix();
+    caps((Vector3){0, -0.068f, 0.03f}, (Vector3){0, -0.068f, 0.1f}, 0.005f, k->body);     // trigger guard
+    caps((Vector3){0, -0.04f, 0.056f}, (Vector3){0, -0.058f, 0.05f}, 0.0035f, k->metal);  // trigger
+    cylz(0, 0.025f, 0.2f, 0.1f, 0.017f, k->metal);                                        // buffer tube
+    caps((Vector3){0, 0.045f, 0.2f}, (Vector3){0, 0.035f, 0.33f}, 0.011f, k->body);       // skeleton stock
+    caps((Vector3){0, -0.005f, 0.21f}, (Vector3){0, -0.05f, 0.33f}, 0.011f, k->body);
+    box((Vector3){0, -0.004f, 0.338f}, (Vector3){0.04f, 0.08f, 0.016f}, k->body);         // butt pad
+    // holographic sight
+    box((Vector3){0, 0.084f, 0.03f}, (Vector3){0.042f, 0.012f, 0.075f}, k->panel);
+    caps((Vector3){-0.022f, 0.088f, 0.0f}, (Vector3){-0.022f, 0.122f, 0.0f}, 0.004f, k->body);
+    caps((Vector3){0.022f, 0.088f, 0.0f}, (Vector3){0.022f, 0.122f, 0.0f}, 0.004f, k->body);
+    caps((Vector3){-0.022f, 0.122f, 0.0f}, (Vector3){0.022f, 0.122f, 0.0f}, 0.004f, k->body);
+    set_em(1);
+    ring3d((Vector3){0, 0.104f, -0.004f}, 0.0055f, 0.0068f, (Color){255, 50, 70, 255});
+    ball((Vector3){0, 0.104f, -0.004f}, 0.0016f, (Color){255, 50, 70, 255});
+    set_em(0);
+    // right hand on the grip, left hand under the handguard
+    rlPushMatrix();
+    rlTranslatef(0, -0.045f, 0.12f);
+    rlRotatef(-18, 1, 0, 0);
+    box((Vector3){0, -0.06f, 0}, (Vector3){0.044f, 0.12f, 0.058f}, k->panel);              // grip
+    grip_hand(0.022f, k);
+    rlPopMatrix();
+    forearm((Vector3){0.03f, -0.16f, 0.2f}, (Vector3){0.17f, -0.46f, 0.46f}, k);
+    for (int i = 0; i < 4; i++) { // fingers wrap the far side
+        float z = -0.232f - i * 0.023f;
+        finger((Vector3){-0.028f, -0.014f, z}, (Vector3){0.02f, -0.016f, z}, (Vector3){0.043f, 0.01f, z}, (Vector3){0.038f, 0.044f, z}, 0.0115f - i * 0.0005f);
+    }
+    finger((Vector3){-0.036f, -0.012f, -0.225f}, (Vector3){-0.042f, 0.02f, -0.25f}, (Vector3){-0.04f, 0.045f, -0.275f}, (Vector3){-0.032f, 0.058f, -0.29f}, 0.012f); // thumb
+    box((Vector3){-0.008f, -0.022f, -0.268f}, (Vector3){0.06f, 0.024f, 0.1f}, GLOVE);       // palm
+    box((Vector3){-0.036f, -0.03f, -0.262f}, (Vector3){0.026f, 0.05f, 0.09f}, GLOVE);       // back of hand
+    box((Vector3){-0.05f, -0.03f, -0.262f}, (Vector3){0.004f, 0.036f, 0.06f}, k->panel);
+    forearm((Vector3){-0.045f, -0.05f, -0.22f}, (Vector3){-0.34f, -0.36f, -0.02f}, k);
+}
+
+static void draw_pistol(const Skin *k) {
+    box((Vector3){0, 0.03f, -0.05f}, (Vector3){0.05f, 0.045f, 0.26f}, k->body);           // slide
+    box((Vector3){0, 0.054f, -0.05f}, (Vector3){0.036f, 0.006f, 0.24f}, k->panel);
+    for (int i = 0; i < 5; i++) box((Vector3){0, 0.035f, 0.03f + i * 0.012f}, (Vector3){0.052f, 0.03f, 0.005f}, k->panel); // serrations
+    box((Vector3){0, -0.005f, -0.06f}, (Vector3){0.046f, 0.03f, 0.22f}, k->panel);        // frame
+    caps((Vector3){0, 0.03f, -0.18f}, (Vector3){0, 0.03f, -0.2f}, 0.012f, k->metal);      // barrel tip
+    box((Vector3){0, 0.062f, 0.06f}, (Vector3){0.04f, 0.012f, 0.01f}, k->panel);          // rear sight
+    caps((Vector3){0, -0.03f, -0.08f}, (Vector3){0, -0.03f, -0.02f}, 0.005f, k->body);    // trigger guard
+    set_em(0.9f);
+    box((Vector3){0, 0.063f, -0.16f}, (Vector3){0.008f, 0.012f, 0.008f}, k->glow);        // front sight
+    for (int s = -1; s <= 1; s += 2) box((Vector3){s * 0.0256f, 0.02f, -0.05f}, (Vector3){0.0015f, 0.004f, 0.2f}, k->glow);
+    set_em(0);
+    rlPushMatrix();
+    rlTranslatef(0, -0.02f, 0.03f);
+    rlRotatef(-15, 1, 0, 0);
+    box((Vector3){0, -0.06f, 0}, (Vector3){0.042f, 0.12f, 0.055f}, k->panel);              // grip
+    grip_hand(0.021f, k);
+    for (int i = 0; i < 4; i++) { // support hand cups the shooting hand
+        float y = -0.03f - i * 0.024f;
+        finger((Vector3){-0.05f, y, 0.02f}, (Vector3){-0.045f, y, -0.04f}, (Vector3){0, y, -0.06f}, (Vector3){0.03f, y, -0.05f}, 0.0115f);
+    }
+    caps((Vector3){-0.052f, -0.03f, 0.01f}, (Vector3){-0.052f, -0.1f, 0.0f}, 0.02f, GLOVE); // support palm
+    rlPopMatrix();
+    forearm((Vector3){0.03f, -0.13f, 0.1f}, (Vector3){0.12f, -0.3f, 0.52f}, k);
+    forearm((Vector3){-0.06f, -0.13f, 0.08f}, (Vector3){-0.22f, -0.3f, 0.5f}, k);
+}
+
 static void draw_gun(Vector3 at, float t, int flash) {
-    Color body = {72, 78, 92, 255}, dark = {44, 47, 56, 255}, metal = {124, 130, 146, 255}, glove = {52, 54, 62, 255}, sleeve = {82, 90, 110, 255};
     rlPushMatrix();
     rlTranslatef(at.x, at.y, at.z);
     rlRotatef(-yaw, 0, 1, 0);
     rlRotatef(pitch, 1, 0, 0);
     int custom = S.gun == 3 && customName, rifle = S.gun != 1; // custom uses the rifle position
     if (custom) flash = 0; // shortcut: muzzle position of a custom model is unknown, so no flash
-    rlTranslatef((rifle ? 0.19f : 0.14f) + sway.x + sinf(t * 9) * 0.008f * fminf(moveFrac, 1), (rifle ? -0.2f : -0.16f) + sinf(t * 1.6f) * 0.004f + sway.y + fabsf(cosf(t * 9)) * 0.012f * fminf(moveFrac, 1) - pos.y * 0.02f, (rifle ? -0.46f : -0.38f) + kick * 0.05f);
+    rlTranslatef((custom ? 0.19f : rifle ? 0.13f : 0.09f) + sway.x + sinf(t * 9) * 0.008f * fminf(moveFrac, 1), (custom ? -0.2f : rifle ? -0.145f : -0.1f) + sinf(t * 1.6f) * 0.004f + sway.y + fabsf(cosf(t * 9)) * 0.012f * fminf(moveFrac, 1) - pos.y * 0.02f, (custom ? -0.46f : rifle ? -0.5f : -0.42f) + kick * 0.05f);
     rlRotatef(kick * (rifle ? 7 : 14) + sway.y * 120, 1, 0, 0);
     rlRotatef(-sway.x * 120 + kickSide * kick * 2, 0, 1, 0);
+    if (!custom) rlRotatef(rifle ? 7 : 4, 0, 1, 0), rlRotatef(rifle ? -5 : -3, 0, 0, 1); // cant: show the left side, like modern shooters
     rlScalef(0.6f, 0.6f, 0.6f);
     float muzzle = rifle ? -0.66f : -0.21f;
     if (custom) {
@@ -473,75 +616,8 @@ static void draw_gun(Vector3 at, float t, int flash) {
                 set_em(m < 64 ? customEm[m] : 0);
                 DrawMesh(customGun.meshes[i], customGun.materials[m], tf);
             }
-    } else if (!rifle) { // pistol
-        box((Vector3){0, 0.03f, -0.05f}, (Vector3){0.05f, 0.045f, 0.26f}, body);      // slide
-        for (int i = 0; i < 4; i++) box((Vector3){0, 0.035f, 0.03f + i * 0.014f}, (Vector3){0.052f, 0.03f, 0.006f}, dark); // serrations
-        box((Vector3){0, -0.005f, -0.06f}, (Vector3){0.046f, 0.03f, 0.22f}, dark);    // frame
-        cylz(0, 0.03f, -0.19f, 0.02f, 0.012f, metal);                                 // barrel tip
-        box((Vector3){0, 0.058f, 0.06f}, (Vector3){0.04f, 0.012f, 0.01f}, dark);      // rear sight
-        box((Vector3){0, -0.035f, -0.045f}, (Vector3){0.01f, 0.006f, 0.06f}, dark);   // trigger guard
-        box((Vector3){0, -0.025f, -0.035f}, (Vector3){0.006f, 0.02f, 0.006f}, metal); // trigger
-        rlPushMatrix();
-        rlTranslatef(0, -0.02f, 0.03f);
-        rlRotatef(-15, 1, 0, 0);
-        box((Vector3){0, -0.06f, 0}, (Vector3){0.044f, 0.12f, 0.055f}, dark);         // grip
-        box((Vector3){0, -0.065f, 0.005f}, (Vector3){0.064f, 0.085f, 0.07f}, glove);  // right hand
-        rlPopMatrix();
-        box((Vector3){-0.034f, -0.075f, 0.03f}, (Vector3){0.03f, 0.085f, 0.075f}, glove); // support hand
-        limb((Vector3){0.01f, -0.12f, 0.07f}, (Vector3){0.12f, -0.45f, 0.42f}, 0.08f, sleeve);
-        limb((Vector3){-0.035f, -0.12f, 0.06f}, (Vector3){-0.22f, -0.45f, 0.36f}, 0.08f, sleeve);
-        set_em(0.8f);
-        box((Vector3){0, 0.058f, -0.16f}, (Vector3){0.008f, 0.012f, 0.008f}, C_ACCENT); // glowing front sight
-        box((Vector3){0, 0.03f, -0.05f}, (Vector3){0.0505f, 0.004f, 0.2f}, C_ACCENT);   // slide stripe
-    } else {
-
-    box((Vector3){0, 0.03f, 0.03f}, (Vector3){0.07f, 0.05f, 0.34f}, body);        // upper receiver
-    box((Vector3){0, -0.015f, 0.05f}, (Vector3){0.06f, 0.05f, 0.2f}, dark);       // lower receiver
-    box((Vector3){0, 0.035f, 0.06f}, (Vector3){0.073f, 0.022f, 0.06f}, dark);     // ejection port
-    box((Vector3){0, 0.06f, 0.2f}, (Vector3){0.05f, 0.01f, 0.02f}, metal);        // charging handle
-    box((Vector3){0, 0.03f, -0.235f}, (Vector3){0.068f, 0.068f, 0.2f}, body);     // handguard
-    for (int i = 0; i < 3; i++) box((Vector3){0, 0.04f, -0.3f + i * 0.05f}, (Vector3){0.071f, 0.016f, 0.03f}, dark); // vents
-    box((Vector3){0, 0.061f, -0.075f}, (Vector3){0.036f, 0.012f, 0.51f}, dark);   // top rail
-    for (float z = -0.32f; z < 0.18f; z += 0.035f) box((Vector3){0, 0.069f, z}, (Vector3){0.042f, 0.006f, 0.014f}, dark);
-    box((Vector3){0, 0.075f, -0.31f}, (Vector3){0.012f, 0.03f, 0.012f}, dark);    // front sight
-    cylz(0, 0.03f, -0.56f, 0.24f, 0.011f, metal);                                 // barrel
-    cylz(0, 0.03f, -0.63f, 0.07f, 0.019f, dark);                                  // muzzle brake
-    box((Vector3){0, -0.055f, -0.03f}, (Vector3){0.05f, 0.04f, 0.08f}, body);     // mag well
-    rlPushMatrix();
-    rlTranslatef(0, -0.075f, -0.035f);
-    rlRotatef(12, 1, 0, 0);
-    box((Vector3){0, -0.06f, 0}, (Vector3){0.04f, 0.13f, 0.066f}, dark);          // magazine
-    box((Vector3){0, -0.128f, 0}, (Vector3){0.046f, 0.014f, 0.074f}, body);       // base plate
-    rlPopMatrix();
-    box((Vector3){0, -0.068f, 0.06f}, (Vector3){0.012f, 0.006f, 0.07f}, dark);    // trigger guard
-    box((Vector3){0, -0.052f, 0.055f}, (Vector3){0.006f, 0.024f, 0.006f}, metal); // trigger
-    cylz(0, 0.02f, 0.2f, 0.12f, 0.016f, metal);                                   // buffer tube
-    box((Vector3){0, 0.005f, 0.36f}, (Vector3){0.05f, 0.085f, 0.15f}, body);      // stock
-    box((Vector3){0, 0, 0.44f}, (Vector3){0.056f, 0.1f, 0.02f}, dark);            // butt pad
-    box((Vector3){0, 0.078f, 0.02f}, (Vector3){0.034f, 0.012f, 0.05f}, dark);     // optic mount
-    box((Vector3){0, 0.128f, 0.02f}, (Vector3){0.05f, 0.008f, 0.075f}, body);     // optic frame
-    box((Vector3){-0.022f, 0.105f, 0.02f}, (Vector3){0.008f, 0.042f, 0.075f}, body);
-    box((Vector3){0.022f, 0.105f, 0.02f}, (Vector3){0.008f, 0.042f, 0.075f}, body);
-    box((Vector3){0, 0.086f, 0.02f}, (Vector3){0.05f, 0.008f, 0.075f}, body);
-    // hands + sleeves
-    rlPushMatrix();
-    rlTranslatef(0, -0.045f, 0.12f);
-    rlRotatef(-18, 1, 0, 0);
-    box((Vector3){0, -0.065f, 0}, (Vector3){0.048f, 0.13f, 0.058f}, dark);        // grip
-    box((Vector3){0, -0.07f, 0.005f}, (Vector3){0.07f, 0.09f, 0.075f}, glove);    // right hand
-    rlPopMatrix();
-    limb((Vector3){0.01f, -0.13f, 0.17f}, (Vector3){0.17f, -0.45f, 0.44f}, 0.085f, sleeve);
-    box((Vector3){0, -0.012f, -0.27f}, (Vector3){0.082f, 0.05f, 0.1f}, glove);    // left hand
-    limb((Vector3){-0.02f, -0.04f, -0.25f}, (Vector3){-0.2f, -0.47f, 0.03f}, 0.08f, sleeve);
-    set_em(0.7f);
-    box((Vector3){0, 0.012f, -0.235f}, (Vector3){0.0705f, 0.006f, 0.17f}, C_ACCENT); // accent lights
-    box((Vector3){0, 0.049f, 0.36f}, (Vector3){0.02f, 0.004f, 0.12f}, C_ACCENT);
-    box((Vector3){0.021f, -0.135f, 0.04f}, (Vector3){0.003f, 0.08f, 0.006f}, C_ACCENT);
-    limb((Vector3){0.01f, -0.13f, 0.17f}, (Vector3){0.03f, -0.17f, 0.21f}, 0.092f, C_ACCENT); // sleeve cuffs
-    limb((Vector3){-0.02f, -0.04f, -0.25f}, (Vector3){-0.045f, -0.1f, -0.21f}, 0.088f, C_ACCENT);
-    set_em(1);
-    ball((Vector3){0, 0.107f, 0.0f}, 0.0035f, (Color){255, 40, 60, 255});            // red dot
-    }
+    } else if (!rifle) draw_pistol(&SKINS[S.gunSkin]);
+    else draw_rifle(&SKINS[S.gunSkin]);
     set_em(1);
     if (flash) { // star-shaped muzzle flash
         Color fl = {255, 200, 110, 255};
@@ -556,7 +632,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
         DrawSphere((Vector3){0, 0.03f, muzzle + 0.01f}, 0.022f, (Color){255, 240, 190, 255});
     }
     set_em(0.4f);
-    if (rifle && !custom) box((Vector3){0, 0.107f, -0.014f}, (Vector3){0.036f, 0.034f, 0.002f}, (Color){0, 200, 255, 40}); // optic glass, drawn last for blending
+    if (rifle && !custom) box((Vector3){0, 0.105f, 0.0f}, (Vector3){0.04f, 0.03f, 0.002f}, (Color){120, 220, 255, 36}); // optic glass, drawn last for blending
     set_em(0);
     rlPopMatrix();
 }
@@ -827,7 +903,7 @@ static void settings_screen(int W, int H) {
         toggle(49, ROW(6), "Points popup", "+points next to the crosshair", &S.pointsPopup);
         toggle(50, ROW(7), "Score counter", "Score box in the top left while playing", &S.scoreHud);
     } else if (tab == 2) {
-        group(cx, ry, rw, S.gun == 3 ? 9 : 4, rh);
+        group(cx, ry, rw, S.gun == 3 ? 10 : 5, rh);
         const char *q[4] = {"Minimal", "Low", "Medium", "High"};
         const char *qh[4] = {"Flat colors, no room, no effects", "Lit room, no extras", "Fog, neon, particles, bullet holes", "Everything + vignette"};
         seg(31, ROW(0), "Quality", qh[S.quality], q, &S.quality, 4);
@@ -836,15 +912,16 @@ static void settings_screen(int W, int H) {
         const char *gh = S.gun != 3 ? NULL : customName ? TextFormat("Loaded %s", customName) : customError ? customError : "Put gun.glb / gun.gltf / gun.obj next to the exe";
         cycler(34, ROW(1), "Arena", "Room style. Grid and glow need Low / Medium", ENV_NAMES[S.env], &S.env, NENV);
         seg(32, ROW(2), "Gun model", gh, g, &S.gun, 4);
-        cycler(33, ROW(3), "Target color", NULL, TG_NAMES[S.targetColor], &S.targetColor, 6);
-        Rectangle sw = ROW(3);
+        cycler(51, ROW(3), "Gun skin", "Rifle and pistol colors", SKIN_NAMES[S.gunSkin], &S.gunSkin, NSKIN);
+        cycler(33, ROW(4), "Target color", NULL, TG_NAMES[S.targetColor], &S.targetColor, 6);
+        Rectangle sw = ROW(4);
         DrawCircleV((Vector2){sw.x + sw.width - 312 * U, sw.y + sw.height / 2}, 13 * U, TG_COLORS[S.targetColor]);
         if (S.gun == 3) {
-            slider(39, ROW(4), "Custom scale", "Auto-fitted to rifle size. 1 = default", &S.cScale, 0.1f, 3, 0.01f, "%.2f");
-            slider(40, ROW(5), "Custom position X", "Left / right", &S.cX, -1, 1, 0.01f, "%.2f");
-            slider(41, ROW(6), "Custom position Y", "Down / up", &S.cY, -1, 1, 0.01f, "%.2f");
-            slider(42, ROW(7), "Custom position Z", "Forward (-) / back (+)", &S.cZ, -1, 1, 0.01f, "%.2f");
-            slider(43, ROW(8), "Custom rotation", "Try 180 if the gun faces backwards", &S.cRot, 0, 360, 15, "%.0f");
+            slider(39, ROW(5), "Custom scale", "Auto-fitted to rifle size. 1 = default", &S.cScale, 0.1f, 3, 0.01f, "%.2f");
+            slider(40, ROW(6), "Custom position X", "Left / right", &S.cX, -1, 1, 0.01f, "%.2f");
+            slider(41, ROW(7), "Custom position Y", "Down / up", &S.cY, -1, 1, 0.01f, "%.2f");
+            slider(42, ROW(8), "Custom position Z", "Forward (-) / back (+)", &S.cZ, -1, 1, 0.01f, "%.2f");
+            slider(43, ROW(9), "Custom rotation", "Try 180 if the gun faces backwards", &S.cRot, 0, 360, 15, "%.0f");
         }
     } else if (tab == 3) {
         group(cx, ry, rw, 6, rh);
@@ -1333,8 +1410,14 @@ int main(int argc, char **argv) {
         for (int i = 0; i < 192; i++)
             if (parts[i].life > 0) ball(parts[i].p, 0.05f * parts[i].life / 0.45f, parts[i].c);
         set_em(0);
-        if (showGun && S.gun != 2) draw_gun(eye, now, kick > 0.6f);
         EndMode3D();
+        if (showGun && S.gun != 2) { // own narrower FOV like CS2 viewmodel_fov, so the 103 world FOV doesn't stretch the gun
+            Camera3D vm = cam;
+            vm.fovy = 2 * atanf(tanf(VM_FOV * DEG2RAD / 2) / ((float)W / H)) * RAD2DEG;
+            BeginMode3D(vm);
+            draw_gun(eye, now, kick > 0.6f);
+            EndMode3D();
+        }
         if (S.quality == 3) DrawTexturePro(vig, (Rectangle){0, 0, 256, 256}, (Rectangle){0, 0, (float)W, (float)H}, (Vector2){0, 0}, 0, Fade(WHITE, THEMES[S.env].vig)); // lighter on bright arenas
 
         // ---------- HUD ----------
