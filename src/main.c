@@ -30,10 +30,10 @@ extern const unsigned char font_ttf[], font_ttf_end[];
 #ifndef ROUND
 #define ROUND 60.0f
 #endif
-#define VERSION "v1.8"
+#define VERSION "v2.0"
 
-static const Color C_ACCENT = {0, 212, 255, 255}, C_TEXT = {235, 240, 248, 255}, C_MUTED = {140, 150, 168, 255},
-                   C_GOLD = {255, 196, 70, 255}, C_RED = {255, 84, 104, 255}, C_BG = {8, 9, 13, 255};
+static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
+                   C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
 
 // ---------- playlist ----------
 #define NM 6
@@ -53,10 +53,12 @@ typedef struct {
     int w, h, fullscreen, fps, showFps, chColor, chDot, chOutline, mode, best[NM], recent[NM][8];
     int quality, gun, gunSound, hitSound, uiSounds, targetColor; // quality: 0 minimal, 1 low, 2 medium, 3 high
     int vsync, hitMarker, pointsPopup, scoreHud; // sounds: 3 = off, 4 = custom file
+    float musicVol, trained; // trained = seconds played in total
+    int shuffle, plays[NM];
     float cScale, cX, cY, cZ, cRot; // custom gun model transform
 } Settings;
 #define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .w = 1920, .h = 1440, \
-                  .fullscreen = 1, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1}
+                  .fullscreen = 1, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .musicVol = 40}
 static const Settings DEF = DEFAULTS;
 static Settings S = DEFAULTS;
 static const char *SETTINGS_FILE = "settings.txt";
@@ -69,6 +71,7 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"ui_sounds", 0, &S.uiSounds}, {"target_color", 0, &S.targetColor}, {"custom_scale", &S.cScale, 0},
     {"custom_x", &S.cX, 0}, {"custom_y", &S.cY, 0}, {"custom_z", &S.cZ, 0}, {"custom_rotation", &S.cRot, 0},
     {"vsync", 0, &S.vsync}, {"hit_marker", 0, &S.hitMarker}, {"points_popup", 0, &S.pointsPopup}, {"score_hud", 0, &S.scoreHud},
+    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"trained_seconds", &S.trained, 0},
 };
 #define NKEYS (int)(sizeof(KEYS) / sizeof(KEYS[0]))
 
@@ -79,7 +82,7 @@ static void save_settings(void) {
         if (KEYS[i].f) fprintf(f, "%s=%g\n", KEYS[i].k, *KEYS[i].f);
         else fprintf(f, "%s=%d\n", KEYS[i].k, *KEYS[i].i);
     for (int m = 0; m < NM; m++) {
-        fprintf(f, "best_%d=%d\n", m, S.best[m]);
+        fprintf(f, "best_%d=%d\nplays_%d=%d\n", m, S.best[m], m, S.plays[m]);
         for (int i = 0; i < 8; i++) fprintf(f, "recent_%d_%d=%d\n", m, i, S.recent[m][i]);
     }
     fclose(f);
@@ -92,6 +95,7 @@ static void load_settings(void) {
         while (fscanf(f, " %31[^=]=%f", k, &v) == 2) {
             if (sscanf(k, "recent_%d_%d", &a, &b) == 2 && a >= 0 && a < NM && b >= 0 && b < 8) S.recent[a][b] = (int)v;
             else if (sscanf(k, "best_%d", &a) == 1 && a >= 0 && a < NM) S.best[a] = (int)v;
+            else if (sscanf(k, "plays_%d", &a) == 1 && a >= 0 && a < NM) S.plays[a] = (int)v;
             else if (sscanf(k, "recent%d", &b) == 1 && b >= 0 && b < 8) S.recent[0][b] = (int)v; // v1.5 files: Gridshot only
             else if (!strcmp(k, "best")) S.best[0] = (int)v;
             for (int i = 0; i < NKEYS; i++)
@@ -233,7 +237,7 @@ static void draw_room(void) {
 enum { MENU, SETTINGS, COUNTDOWN, PLAY, RESULTS, PAUSE };
 static int state = MENU, settingsReturn = MENU, pausedFrom = PLAY, tab = 0;
 static Vector3 tp[6], trackV; // target positions; tracking velocity
-static int alive[6], spiderOut, score, hits, shotsFired, lastPts, newBest, skipDelta;
+static int alive[6], streak, bestStreak, spiderOut, score, hits, shotsFired, lastPts, newBest, skipDelta;
 static float yaw, pitch, t0, lastKill, ttkSum, kick, kickSide, hitT = -9, dispScore, spawnT[6], nextT, turnT, fadeT, pausedAt, resultT;
 static Vector2 sway;
 typedef struct { Vector3 p, v; float life; Color c; } Particle;
@@ -278,7 +282,7 @@ static void start_round(void) {
     layout(now + 3);
     if (S.mode == 5) alive[0] = 0, nextT = now + 3.5f; // reflex: first target after the countdown
     save_settings();
-    score = hits = shotsFired = 0, ttkSum = dispScore = 0, yaw = pitch = 0, t0 = now, skipDelta = 1;
+    score = hits = shotsFired = streak = bestStreak = 0, ttkSum = dispScore = 0, yaw = pitch = 0, t0 = now, skipDelta = 1;
     memset(parts, 0, sizeof parts), memset(decals, 0, sizeof decals), memset(pops, 0, sizeof pops);
     DisableCursor();
     go(COUNTDOWN);
@@ -482,6 +486,7 @@ static void ui(Sound s) { if (S.uiSounds) PlaySound(s); }
 // Custom sounds: first of these files found next to the exe. 4 aliases so fast shots overlap instead of cutting off.
 static const char *SHOT_FILES[] = {"shoot.wav", "shoot.ogg", "shoot.mp3", "shoot.flac"}, *KILL_FILES[] = {"kill.wav", "kill.ogg", "kill.mp3", "kill.flac"};
 static Sound shotC[4], killC[4];
+static FilePathList songs;
 static const char *shotName, *killName;
 static const char *load_user_sound(const char **files, Sound *out) {
     for (int i = 0; i < 4; i++) {
@@ -506,13 +511,13 @@ static void play_hit(int i) {
     if (S.hitSound < 3) PlaySound(hitS[S.hitSound]);
     else if (S.hitSound == 4 && killName) PlaySound(killC[i % 4]);
 }
-static float hov[64];
-static int wasOver[64], dragId = -1, typeId = -1;
+static float hov[96];
+static int wasOver[96], dragId = -1, typeId = -1;
 static const Color TG_COLORS[6] = {{0, 212, 255, 255}, {255, 70, 80, 255}, {255, 220, 40, 255}, {40, 255, 130, 255}, {255, 80, 220, 255}, {235, 240, 248, 255}};
-static const char *TG_NAMES[6] = {"CYAN", "RED", "YELLOW", "GREEN", "PINK", "WHITE"};
+static const char *TG_NAMES[6] = {"Cyan", "Red", "Yellow", "Green", "Pink", "White"};
 static char tbuf[16];
 static const Color CH_COLORS[6] = {{0, 255, 140, 255}, {0, 230, 255, 255}, {255, 240, 0, 255}, {255, 70, 220, 255}, {255, 70, 70, 255}, {255, 255, 255, 255}};
-static const char *CH_NAMES[6] = {"GREEN", "CYAN", "YELLOW", "PINK", "RED", "WHITE"};
+static const char *CH_NAMES[6] = {"Green", "Cyan", "Yellow", "Pink", "Red", "White"};
 static const int RES[][2] = {{1024, 768}, {1280, 720}, {1280, 960}, {1280, 1024}, {1440, 1080}, {1600, 900}, {1680, 1050},
                              {1920, 1080}, {1920, 1440}, {2560, 1080}, {2560, 1440}, {3440, 1440}, {3840, 2160}};
 #define NRES (int)(sizeof(RES) / sizeof(RES[0]))
@@ -523,9 +528,13 @@ static float tw(const char *s, float size) { return MeasureTextEx(F, s, size * U
 static void ctxt(const char *s, float cx, float y, float size, Color c) { txt(s, cx - tw(s, size) / 2, y, size, c); }
 static int clicked(Rectangle r) { return IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), r); }
 
+// Apple-style kit: radii in pixels, dark "material" panels, pill buttons, iOS switches, segmented controls.
+static void rrect(Rectangle r, float rad, Color c) { DrawRectangleRounded(r, fminf(1, 2 * rad / fminf(r.width, r.height)), 16, c); }
+static void rline(Rectangle r, float rad, float th, Color c) { DrawRectangleRoundedLinesEx(r, fminf(1, 2 * rad / fminf(r.width, r.height)), 16, th, c); }
+static const Color C_GLASS = {28, 28, 32, 255};
 static void panel(Rectangle r, float alpha) {
-    DrawRectangleRounded(r, 0.18f, 8, Fade((Color){10, 12, 18, 255}, alpha));
-    DrawRectangleRoundedLinesEx(r, 0.18f, 8, 1.5f, Fade(WHITE, 0.08f));
+    rrect(r, 18 * U, Fade(C_GLASS, alpha));
+    rline(r, 18 * U, 1, Fade(WHITE, 0.08f));
 }
 
 static int hover_track(int id, Rectangle r) { // returns hover, plays a soft tick on enter
@@ -537,35 +546,34 @@ static int hover_track(int id, Rectangle r) { // returns hover, plays a soft tic
 }
 
 static int button(int id, const char *label, float x, float y, float w, int primary) {
-    Rectangle r = {x, y, w, 62 * U};
+    Rectangle r = {x, y, w, 58 * U};
     int over = hover_track(id, r);
-    float h = hov[id];
-    Color fill = primary ? ColorLerp(Fade(C_ACCENT, 0.85f), C_ACCENT, h) : ColorLerp(Fade(WHITE, 0.06f), Fade(WHITE, 0.14f), h);
-    Rectangle rr = {r.x + h * 6 * U, r.y, r.width, r.height};
-    DrawRectangleRounded(rr, 0.3f, 8, fill);
-    if (!primary) DrawRectangleRoundedLinesEx(rr, 0.3f, 8, 1.5f, ColorLerp(Fade(WHITE, 0.12f), Fade(C_ACCENT, 0.9f), h));
-    Color tc = primary ? (Color){6, 16, 24, 255} : C_TEXT;
-    txt(label, rr.x + 26 * U, rr.y + 12 * U, 34, tc);
-    txt(">", rr.x + rr.width - 40 * U, rr.y + 12 * U, 34, Fade(tc, 0.3f + 0.7f * h));
+    float h = hov[id], s = over && IsMouseButtonDown(MOUSE_BUTTON_LEFT) ? 0.97f : 1; // press-in
+    Rectangle rr = {r.x + r.width * (1 - s) / 2, r.y + r.height * (1 - s) / 2, r.width * s, r.height * s};
+    rrect(rr, rr.height / 2, primary ? ColorBrightness(C_ACCENT, 0.15f * h) : Fade(WHITE, 0.1f + 0.07f * h));
+    ctxt(label, rr.x + rr.width / 2, rr.y + 13 * U, 30, WHITE);
     if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { ui(sTick); return 1; }
     return 0;
 }
 
+static void group(float x, float y, float w, int n, float rh) { // iOS grouped list background with separators
+    rrect((Rectangle){x, y, w, n * rh}, 14 * U, Fade(C_GLASS, 0.88f));
+    for (int i = 1; i < n; i++) DrawRectangle((int)(x + 20 * U), (int)(y + i * rh), (int)(w - 20 * U), 1, Fade(WHITE, 0.07f));
+}
+
 static void row_base(Rectangle row, const char *label, const char *hint) {
-    int over = CheckCollisionPointRec(GetMousePosition(), row);
-    panel(row, over ? 0.8f : 0.55f);
-    txt(label, row.x + 24 * U, row.y + (hint ? 10 : 20) * U, 28, over ? C_TEXT : (Color){200, 206, 218, 255});
-    if (hint) txt(hint, row.x + 24 * U, row.y + 40 * U, 19, C_MUTED);
+    if (CheckCollisionPointRec(GetMousePosition(), row)) rrect((Rectangle){row.x + 4 * U, row.y + 4 * U, row.width - 8 * U, row.height - 8 * U}, 10 * U, Fade(WHITE, 0.035f));
+    txt(label, row.x + 20 * U, row.y + (hint ? 9 : 19) * U, 26, C_TEXT);
+    if (hint) txt(hint, row.x + 20 * U, row.y + 37 * U, 18, C_MUTED);
 }
 
 // Drag, scroll or click the number to type a value.
 static void slider(int id, Rectangle row, const char *label, const char *hint, float *v, float mn, float mx, float step, const char *fmt) {
     row_base(row, label, hint);
     Vector2 m = GetMousePosition();
-    float vw = 130 * U;
-    Rectangle tr = {row.x + row.width * 0.44f, row.y + row.height / 2 - 3 * U, row.width * 0.56f - vw - 56 * U, 6 * U};
-    Rectangle vb = {row.x + row.width - vw - 20 * U, row.y + 14 * U, vw, row.height - 28 * U};
-    if (clicked((Rectangle){tr.x - 10 * U, row.y, tr.width + 20 * U, row.height})) dragId = id, typeId = -1;
+    Rectangle vb = {row.x + row.width - 112 * U, row.y + 13 * U, 92 * U, row.height - 26 * U};
+    Rectangle tr = {row.x + row.width * 0.45f, row.y + row.height / 2 - 2 * U, vb.x - 28 * U - row.x - row.width * 0.45f, 4 * U};
+    if (clicked((Rectangle){tr.x - 12 * U, row.y, tr.width + 24 * U, row.height})) dragId = id, typeId = -1;
     if (dragId == id) {
         if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) *v = mn + roundf(Clamp((m.x - tr.x) / tr.width, 0, 1) * (mx - mn) / step) * step;
         else dragId = -1;
@@ -575,7 +583,7 @@ static void slider(int id, Rectangle row, const char *label, const char *hint, f
     else if (typeId == id) {
         int c, len = (int)strlen(tbuf);
         while ((c = GetCharPressed()))
-            if (len < 10 && ((c >= '0' && c <= '9') || c == '.')) tbuf[len++] = (char)c, tbuf[len] = 0;
+            if (len < 10 && ((c >= '0' && c <= '9') || c == '.' || c == '-')) tbuf[len++] = (char)c, tbuf[len] = 0;
         if (IsKeyPressed(KEY_BACKSPACE) && len) tbuf[len - 1] = 0;
         if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             float f;
@@ -584,34 +592,66 @@ static void slider(int id, Rectangle row, const char *label, const char *hint, f
         }
     }
     float t = Clamp((*v - mn) / (mx - mn), 0, 1);
-    DrawRectangleRounded(tr, 1, 8, Fade(WHITE, 0.1f));
-    DrawRectangleRounded((Rectangle){tr.x, tr.y, fmaxf(tr.height, tr.width * t), tr.height}, 1, 8, C_ACCENT);
-    DrawCircleV((Vector2){tr.x + tr.width * t, tr.y + tr.height / 2}, (dragId == id ? 12 : 9) * U, WHITE);
-    DrawRectangleRounded(vb, 0.4f, 8, Fade(WHITE, typeId == id ? 0.14f : 0.06f));
-    if (typeId == id) DrawRectangleRoundedLinesEx(vb, 0.4f, 8, 2, C_ACCENT);
+    Vector2 k = {tr.x + tr.width * t, tr.y + tr.height / 2};
+    rrect(tr, 2 * U, Fade(WHITE, 0.16f));
+    rrect((Rectangle){tr.x, tr.y, fmaxf(tr.height, tr.width * t), tr.height}, 2 * U, C_ACCENT);
+    DrawCircleV((Vector2){k.x, k.y + 2 * U}, 13 * U, Fade(BLACK, 0.3f)); // knob shadow
+    DrawCircleV(k, (dragId == id ? 13 : 11.5f) * U, WHITE);
+    rrect(vb, 9 * U, Fade(WHITE, typeId == id ? 0.14f : 0.07f));
+    if (typeId == id) rline(vb, 9 * U, 2, C_ACCENT);
     const char *s = typeId == id ? TextFormat("%s%s", tbuf, ((int)(GetTime() * 2) % 2) ? "|" : " ") : TextFormat(fmt, *v);
-    ctxt(s, vb.x + vb.width / 2, vb.y + (vb.height - 30 * U) / 2, 30, typeId == id ? C_ACCENT : C_TEXT);
+    ctxt(s, vb.x + vb.width / 2, vb.y + (vb.height - 24 * U) / 2, 24, typeId == id ? C_ACCENT : C_TEXT);
 }
 
-// < value > selector. Click the value or arrows to change.
+// Popup-style value: click the right half for next, the left arrow for previous.
 static int cycler(int id, Rectangle row, const char *label, const char *hint, const char *val, int *idx, int n) {
     row_base(row, label, hint);
-    Rectangle vb = {row.x + row.width - 320 * U, row.y + 14 * U, 300 * U, row.height - 28 * U};
+    Rectangle vb = {row.x + row.width - 280 * U, row.y + 13 * U, 260 * U, row.height - 26 * U};
     Rectangle l = {vb.x, vb.y, 50 * U, vb.height};
     int over = hover_track(id, vb), changed = 0;
     if (clicked(l)) *idx = (*idx - 1 + n) % n, changed = 1;
     else if (clicked(vb)) *idx = (*idx + 1) % n, changed = 1;
     if (changed) ui(sTick);
-    DrawRectangleRounded(vb, 0.4f, 8, Fade(WHITE, 0.06f + 0.06f * hov[id]));
-    txt("<", vb.x + 18 * U, vb.y + 6 * U, 32, over ? C_ACCENT : C_MUTED);
-    txt(">", vb.x + vb.width - 32 * U, vb.y + 6 * U, 32, over ? C_ACCENT : C_MUTED);
-    ctxt(val, vb.x + vb.width / 2, vb.y + 6 * U, 30, C_TEXT);
+    rrect(vb, 9 * U, Fade(WHITE, 0.07f + 0.05f * hov[id]));
+    txt("<", vb.x + 16 * U, vb.y + 7 * U, 24, over ? C_ACCENT : C_MUTED);
+    txt(">", vb.x + vb.width - 28 * U, vb.y + 7 * U, 24, over ? C_ACCENT : C_MUTED);
+    ctxt(val, vb.x + vb.width / 2, vb.y + 7 * U, 24, C_TEXT);
     return changed;
 }
-static void toggle(int id, Rectangle row, const char *label, const char *hint, int *v) {
-    int i = !!*v;
-    cycler(id, row, label, hint, i ? "ON" : "OFF", &i, 2);
-    *v = i;
+
+static float segX[96], segW[96], knob[96];
+static int seg(int id, Rectangle row, const char *label, const char *hint, const char **opts, int *idx, int n) {
+    row_base(row, label, hint);
+    float w[6], tot = 0;
+    for (int i = 0; i < n; i++) tot += w[i] = tw(opts[i], 20) + 32 * U;
+    Rectangle c = {row.x + row.width - 20 * U - tot - 6 * U, row.y + row.height / 2 - 19 * U, tot + 6 * U, 38 * U};
+    rrect(c, 10 * U, Fade(WHITE, 0.08f));
+    int changed = 0;
+    float x = c.x + 3 * U, a = Clamp(GetFrameTime() * 16, 0, 1);
+    for (int i = 0; i < n; i++, x += w[i - 1]) {
+        if (clicked((Rectangle){x, c.y, w[i], c.height}) && *idx != i) *idx = i, changed = 1, ui(sTick);
+        if (i == *idx) {
+            if (segW[id] == 0) segX[id] = x - c.x, segW[id] = w[i]; // first frame: no slide
+            segX[id] = Lerp(segX[id], x - c.x, a), segW[id] = Lerp(segW[id], w[i], a);
+        }
+    }
+    rrect((Rectangle){c.x + segX[id], c.y + 3 * U, segW[id], c.height - 6 * U}, 8 * U, Fade(WHITE, 0.24f)); // sliding thumb
+    x = c.x + 3 * U;
+    for (int i = 0; i < n; i++) ctxt(opts[i], x + w[i] / 2, c.y + 8 * U, 20, i == *idx ? WHITE : Fade(C_TEXT, 0.7f)), x += w[i];
+    return changed;
+}
+
+static int toggle(int id, Rectangle row, const char *label, const char *hint, int *v) { // iOS switch; the whole row toggles
+    row_base(row, label, hint);
+    int changed = clicked(row);
+    if (changed) *v = !*v, ui(sTick);
+    knob[id] = Lerp(knob[id], (float)!!*v, Clamp(GetFrameTime() * 14, 0, 1));
+    Rectangle sw = {row.x + row.width - 20 * U - 58 * U, row.y + row.height / 2 - 17 * U, 58 * U, 34 * U};
+    rrect(sw, sw.height / 2, ColorLerp(Fade(WHITE, 0.18f), (Color){48, 209, 88, 255}, knob[id]));
+    Vector2 k = {sw.x + 17 * U + knob[id] * 24 * U, sw.y + 17 * U};
+    DrawCircleV((Vector2){k.x, k.y + 1.5f * U}, 14 * U, Fade(BLACK, 0.25f));
+    DrawCircleV(k, 14 * U, WHITE);
+    return changed;
 }
 
 static void crosshair(float cx, float cy, float k) {
@@ -650,103 +690,196 @@ static void close_settings(void) {
 }
 
 static void settings_screen(int W, int H) {
-    float pw = fminf(1100 * U, W - 80 * U), px = W / 2 - pw / 2, py = H * 0.07f;
-    txt("SETTINGS", px, py, 72, C_TEXT);
-    txt("Changes save automatically", px + tw("SETTINGS", 72) + 24 * U, py + 38 * U, 22, C_MUTED);
-    const char *tabs[5] = {"GAMEPLAY", "DISPLAY", "GRAPHICS", "AUDIO", "CROSSHAIR"};
-    float tx = px, ty = py + 96 * U;
+    float pw = fminf(1320 * U, W - 80 * U), px = W / 2 - pw / 2, py = H * 0.07f, sbw = 270 * U, cx = px + sbw + 34 * U, cw = pw - sbw - 34 * U;
+    panel((Rectangle){px - 24 * U, py - 24 * U, pw + 48 * U, H - 2 * py + 48 * U}, 0.82f); // window
+    rrect((Rectangle){px - 12 * U, py - 12 * U, sbw + 12 * U, H - 2 * py + 24 * U}, 14 * U, Fade(WHITE, 0.03f)); // sidebar
+    txt("Settings", px + 8 * U, py, 40, C_TEXT);
+    const char *tabs[5] = {"Gameplay", "Display", "Graphics", "Audio", "Crosshair"};
+    const Color ic[5] = {{10, 132, 255, 255}, {48, 209, 88, 255}, {191, 90, 242, 255}, {255, 55, 95, 255}, {255, 159, 10, 255}};
     for (int i = 0; i < 5; i++) {
-        Rectangle r = {tx, ty, tw(tabs[i], 26) + 50 * U, 48 * U};
+        Rectangle r = {px, py + 66 * U + i * 52 * U, sbw - 12 * U, 46 * U};
         int over = hover_track(20 + i, r);
         if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && tab != i) tab = i, typeId = dragId = -1, ui(sTick);
-        DrawRectangleRounded(r, 1, 8, tab == i ? C_ACCENT : Fade(WHITE, 0.05f + 0.08f * hov[20 + i]));
-        ctxt(tabs[i], r.x + r.width / 2, r.y + 10 * U, 26, tab == i ? (Color){6, 16, 24, 255} : C_TEXT);
-        tx += r.width + 10 * U;
+        if (tab == i) rrect(r, 9 * U, C_ACCENT);
+        else rrect(r, 9 * U, Fade(WHITE, 0.07f * hov[20 + i]));
+        Rectangle t = {r.x + 8 * U, r.y + 7 * U, 32 * U, 32 * U};
+        rrect(t, 8 * U, ic[i]);
+        char c[2] = {tabs[i][0], 0};
+        ctxt(c, t.x + t.width / 2, t.y + 3 * U, 24, WHITE);
+        txt(tabs[i], r.x + 52 * U, r.y + 10 * U, 25, WHITE);
     }
-    float ry = ty + 76 * U, rh = 74 * U, gap = 10 * U, rw = tab == 4 ? pw * 0.6f : pw;
-#define ROW(i) ((Rectangle){px, ry + (i) * (rh + gap), rw, rh})
+    txt("Changes save automatically", px + 8 * U, H - py - 30 * U, 18, C_MUTED);
+    txt(tabs[tab], cx, py, 40, C_TEXT);
+    float ry = py + 66 * U, rh = 64 * U, rw = tab == 4 ? cw * 0.58f : cw;
+#define ROW(i) ((Rectangle){cx, ry + (i) * rh, rw, rh})
     if (tab == 0) {
-        slider(0, ROW(0), "VALORANT SENSITIVITY", "Same number as in Valorant", &S.sens, 0.05f, 3, 0.01f, "%.3f");
-        slider(1, ROW(1), "MOUSE DPI", "Only used for the cm/360 readout", &S.dpi, 100, 6400, 50, "%.0f");
-        slider(2, ROW(2), "FIELD OF VIEW", "Horizontal. Valorant uses 103", &S.fov, 70, 130, 1, "%.0f");
-        Rectangle info = ROW(3);
-        info.height = 110 * U;
-        panel(info, 0.55f);
-        const char *lab[3] = {"eDPI", "CM / 360", "INCHES / 360"};
+        group(cx, ry, rw, 3, rh);
+        slider(0, ROW(0), "Valorant sensitivity", "Same number as in Valorant", &S.sens, 0.05f, 3, 0.01f, "%.3f");
+        slider(1, ROW(1), "Mouse DPI", "Only used for the cm/360 readout", &S.dpi, 100, 6400, 50, "%.0f");
+        slider(2, ROW(2), "Field of view", "Horizontal. Valorant uses 103", &S.fov, 70, 130, 1, "%.0f");
+        Rectangle info = {cx, ry + 3 * rh + 24 * U, rw, 110 * U};
+        rrect(info, 14 * U, Fade(C_GLASS, 0.88f));
+        const char *lab[3] = {"eDPI", "cm / 360", "inches / 360"};
         const char *val[3] = {TextFormat("%.0f", S.sens * S.dpi), TextFormat("%.1f", cm360(S.sens, S.dpi)), TextFormat("%.1f", cm360(S.sens, S.dpi) / 2.54f)};
         for (int i = 0; i < 3; i++) {
-            txt(lab[i], info.x + 24 * U + i * info.width / 3, info.y + 14 * U, 20, C_MUTED);
-            txt(val[i], info.x + 24 * U + i * info.width / 3, info.y + 40 * U, 54, i == 1 ? C_ACCENT : C_TEXT);
+            txt(lab[i], info.x + 24 * U + i * info.width / 3, info.y + 16 * U, 20, C_MUTED);
+            txt(val[i], info.x + 24 * U + i * info.width / 3, info.y + 40 * U, 52, i == 1 ? C_ACCENT : C_TEXT);
         }
     } else if (tab == 1) {
-        int fs = S.fullscreen;
-        const char *dm[3] = {"WINDOWED", "FULLSCREEN", "BORDERLESS"}, *dh[3] = {"A normal window", "Exclusive. Switches the monitor resolution", "Windowed fullscreen. Fast alt-tab, resolution is stretched to fill"};
-        cycler(3, ROW(0), "DISPLAY MODE", dh[fs], dm[fs], &fs, 3);
-        S.fullscreen = fs;
+        group(cx, ry, rw, 8, rh);
+        const char *dm[3] = {"Windowed", "Fullscreen", "Borderless"}, *dh[3] = {"A normal window", "Exclusive. Switches the monitor resolution", "Windowed fullscreen, resolution stretched to fill"};
+        seg(3, ROW(0), "Display mode", dh[S.fullscreen], dm, &S.fullscreen, 3);
         int ri = -1;
         for (int i = 0; i < NRES; i++) if (RES[i][0] == S.w && RES[i][1] == S.h) ri = i;
-        if (cycler(4, ROW(1), "RESOLUTION", S.fullscreen == 2 ? "Render resolution. 4:3 = stretched like Valorant" : "Applied when you leave settings", TextFormat("%d x %d", S.w, S.h), &ri, NRES)) S.w = RES[ri][0], S.h = RES[ri][1];
+        if (cycler(4, ROW(1), "Resolution", S.fullscreen == 2 ? "Render resolution. 4:3 = stretched like Valorant" : "Applied when you leave settings", TextFormat("%d x %d", S.w, S.h), &ri, NRES)) S.w = RES[ri][0], S.h = RES[ri][1];
         int fi = 0;
         for (int i = 0; i < 8; i++) if (FPS_OPTS[i] == S.fps) fi = i;
-        if (cycler(5, ROW(2), "FPS LIMIT", NULL, S.fps ? TextFormat("%d", S.fps) : "UNLIMITED", &fi, 8)) S.fps = FPS_OPTS[fi], SetTargetFPS(S.fps);
-        toggle(6, ROW(3), "SHOW FPS", NULL, &S.showFps);
-        if (cycler(47, ROW(4), "VSYNC", "Smoother, no tearing. Off = lowest input delay", S.vsync ? "ON" : "OFF", &S.vsync, 2)) apply_vsync();
-        toggle(48, ROW(5), "HIT MARKER", "X on the crosshair when you hit", &S.hitMarker);
-        toggle(49, ROW(6), "POINTS POPUP", "+points next to the crosshair", &S.pointsPopup);
-        toggle(50, ROW(7), "SCORE COUNTER", "Score box in the top left while playing", &S.scoreHud);
+        if (cycler(5, ROW(2), "FPS limit", NULL, S.fps ? TextFormat("%d", S.fps) : "Unlimited", &fi, 8)) S.fps = FPS_OPTS[fi], SetTargetFPS(S.fps);
+        toggle(6, ROW(3), "Show FPS", NULL, &S.showFps);
+        if (toggle(47, ROW(4), "VSync", "Smoother, no tearing. Off = lowest input delay", &S.vsync)) apply_vsync();
+        toggle(48, ROW(5), "Hit marker", "X on the crosshair when you hit", &S.hitMarker);
+        toggle(49, ROW(6), "Points popup", "+points next to the crosshair", &S.pointsPopup);
+        toggle(50, ROW(7), "Score counter", "Score box in the top left while playing", &S.scoreHud);
     } else if (tab == 2) {
-        const char *q[4] = {"MINIMAL", "LOW", "MEDIUM", "HIGH"};
+        group(cx, ry, rw, S.gun == 3 ? 8 : 3, rh);
+        const char *q[4] = {"Minimal", "Low", "Medium", "High"};
         const char *qh[4] = {"Flat colors, no room, no effects", "Lit room, no extras", "Fog, neon, particles, bullet holes", "Everything + vignette"};
-        cycler(31, ROW(0), "QUALITY", qh[S.quality], q[S.quality], &S.quality, 4);
-        const char *g[4] = {"RIFLE", "PISTOL", "NONE", "CUSTOM"};
+        seg(31, ROW(0), "Quality", qh[S.quality], q, &S.quality, 4);
+        const char *g[4] = {"Rifle", "Pistol", "None", "Custom"};
         if (S.gun == 3) load_custom_gun(); // picks up a file dropped in while the game runs
-        const char *gh = S.gun != 3 ? NULL : customName ? TextFormat("Loaded %s", customName) : customError ? customError : "No file: put gun.glb / gun.gltf / gun.obj next to the exe";
-        cycler(32, ROW(1), "GUN MODEL", gh, g[S.gun], &S.gun, 4);
-        if (S.gun == 3) {
-            slider(39, ROW(3), "CUSTOM SCALE", "Auto-fitted to rifle size. 1 = default", &S.cScale, 0.1f, 3, 0.01f, "%.2f");
-            slider(40, ROW(4), "CUSTOM POSITION X", "Left / right", &S.cX, -1, 1, 0.01f, "%.2f");
-            slider(41, ROW(5), "CUSTOM POSITION Y", "Down / up", &S.cY, -1, 1, 0.01f, "%.2f");
-            slider(42, ROW(6), "CUSTOM POSITION Z", "Forward (-) / back (+)", &S.cZ, -1, 1, 0.01f, "%.2f");
-            slider(43, ROW(7), "CUSTOM ROTATION", "Try 180 if the gun faces backwards", &S.cRot, 0, 360, 15, "%.0f");
-        }
-        cycler(33, ROW(2), "TARGET COLOR", NULL, TG_NAMES[S.targetColor], &S.targetColor, 6);
+        const char *gh = S.gun != 3 ? NULL : customName ? TextFormat("Loaded %s", customName) : customError ? customError : "Put gun.glb / gun.gltf / gun.obj next to the exe";
+        seg(32, ROW(1), "Gun model", gh, g, &S.gun, 4);
+        cycler(33, ROW(2), "Target color", NULL, TG_NAMES[S.targetColor], &S.targetColor, 6);
         Rectangle sw = ROW(2);
-        DrawCircleV((Vector2){sw.x + sw.width - 360 * U, sw.y + sw.height / 2}, 16 * U, TG_COLORS[S.targetColor]);
+        DrawCircleV((Vector2){sw.x + sw.width - 312 * U, sw.y + sw.height / 2}, 13 * U, TG_COLORS[S.targetColor]);
+        if (S.gun == 3) {
+            slider(39, ROW(3), "Custom scale", "Auto-fitted to rifle size. 1 = default", &S.cScale, 0.1f, 3, 0.01f, "%.2f");
+            slider(40, ROW(4), "Custom position X", "Left / right", &S.cX, -1, 1, 0.01f, "%.2f");
+            slider(41, ROW(5), "Custom position Y", "Down / up", &S.cY, -1, 1, 0.01f, "%.2f");
+            slider(42, ROW(6), "Custom position Z", "Forward (-) / back (+)", &S.cZ, -1, 1, 0.01f, "%.2f");
+            slider(43, ROW(7), "Custom rotation", "Try 180 if the gun faces backwards", &S.cRot, 0, 360, 15, "%.0f");
+        }
     } else if (tab == 3) {
-        slider(7, ROW(0), "MASTER VOLUME", NULL, &S.volume, 0, 100, 1, "%.0f");
+        group(cx, ry, rw, 6, rh);
+        slider(7, ROW(0), "Master volume", NULL, &S.volume, 0, 100, 1, "%.0f");
         SetMasterVolume(S.volume / 100);
         load_custom_sounds(); // picks up a file dropped in while the game runs
-        const char *gs[5] = {"RIFLE", "PISTOL", "SILENCED", "OFF", "CUSTOM"}, *hs[5] = {"CHIME", "DING", "CLICK", "OFF", "CUSTOM"};
+        const char *gs[5] = {"Rifle", "Pistol", "Silenced", "Off", "Custom"}, *hs[5] = {"Chime", "Ding", "Click", "Off", "Custom"};
         const char *gh = S.gunSound != 4 ? NULL : shotName ? TextFormat("Loaded %s", shotName) : "Put shoot.wav / .ogg / .mp3 next to the exe";
-        if (cycler(35, ROW(1), "GUN SOUND", gh, gs[S.gunSound], &S.gunSound, 5)) load_custom_sounds(), play_gun(0);
+        if (cycler(35, ROW(1), "Gun sound", gh, gs[S.gunSound], &S.gunSound, 5)) load_custom_sounds(), play_gun(0);
         const char *hh = S.hitSound != 4 ? NULL : killName ? TextFormat("Loaded %s", killName) : "Put kill.wav / .ogg / .mp3 next to the exe";
-        if (cycler(36, ROW(2), "KILL SOUND", hh, hs[S.hitSound], &S.hitSound, 5)) load_custom_sounds(), play_hit(0);
-        toggle(37, ROW(3), "MENU SOUNDS", NULL, &S.uiSounds);
+        if (cycler(36, ROW(2), "Kill sound", hh, hs[S.hitSound], &S.hitSound, 5)) load_custom_sounds(), play_hit(0);
+        toggle(37, ROW(3), "Menu sounds", NULL, &S.uiSounds);
+        slider(44, ROW(4), "Music volume", songs.count ? TextFormat("%d songs in the music folder", songs.count) : "Put songs in a folder called music next to the exe", &S.musicVol, 0, 100, 1, "%.0f");
+        toggle(45, ROW(5), "Shuffle", NULL, &S.shuffle);
     } else {
-        cycler(8, ROW(0), "COLOR", NULL, CH_NAMES[S.chColor], &S.chColor, 6);
-        toggle(9, ROW(1), "CENTER DOT", NULL, &S.chDot);
-        toggle(10, ROW(2), "OUTLINE", NULL, &S.chOutline);
-        slider(11, ROW(3), "LINE LENGTH", NULL, &S.chLen, 0, 20, 1, "%.0f");
-        slider(12, ROW(4), "GAP", NULL, &S.chGap, 0, 20, 1, "%.0f");
-        slider(13, ROW(5), "THICKNESS", NULL, &S.chThick, 1, 8, 1, "%.0f");
-        Rectangle pv = {px + rw + 16 * U, ry, pw - rw - 16 * U, 6 * rh + 5 * gap};
-        DrawRectangleRounded(pv, 0.06f, 8, (Color){30, 34, 44, 255});
-        DrawRectangleRoundedLinesEx(pv, 0.06f, 8, 1.5f, Fade(WHITE, 0.08f));
-        txt("PREVIEW", pv.x + 20 * U, pv.y + 14 * U, 20, C_MUTED);
+        group(cx, ry, rw, 6, rh);
+        cycler(8, ROW(0), "Color", NULL, CH_NAMES[S.chColor], &S.chColor, 6);
+        toggle(9, ROW(1), "Center dot", NULL, &S.chDot);
+        toggle(10, ROW(2), "Outline", NULL, &S.chOutline);
+        slider(11, ROW(3), "Line length", NULL, &S.chLen, 0, 20, 1, "%.0f");
+        slider(12, ROW(4), "Gap", NULL, &S.chGap, 0, 20, 1, "%.0f");
+        slider(13, ROW(5), "Thickness", NULL, &S.chThick, 1, 8, 1, "%.0f");
+        Rectangle pv = {cx + rw + 16 * U, ry, cw - rw - 16 * U, 6 * rh};
+        rrect(pv, 14 * U, (Color){44, 46, 54, 255});
+        txt("Preview", pv.x + 20 * U, pv.y + 14 * U, 20, C_MUTED);
         crosshair(pv.x + pv.width / 2, pv.y + pv.height * 0.38f, 4);
-        txt("ACTUAL SIZE", pv.x + 20 * U, pv.y + pv.height * 0.72f, 20, C_MUTED);
+        txt("Actual size", pv.x + 20 * U, pv.y + pv.height * 0.72f, 20, C_MUTED);
         crosshair(pv.x + pv.width / 2, pv.y + pv.height * 0.86f, 1);
     }
 #undef ROW
-    if (button(38, "RESET DEFAULTS", px + pw - 360 * U, H - 110 * U, 360 * U, 0)) { // keeps display mode and scores
+    if (button(38, "Reset Defaults", cx + cw - 260 * U, H - py - 58 * U, 260 * U, 0)) { // keeps display mode, scores, stats
         Settings keep = S;
         S = DEF;
-        S.w = keep.w, S.h = keep.h, S.fullscreen = keep.fullscreen, S.mode = keep.mode;
-        memcpy(S.best, keep.best, sizeof S.best), memcpy(S.recent, keep.recent, sizeof S.recent);
-        SetTargetFPS(S.fps), SetMasterVolume(S.volume / 100);
+        S.w = keep.w, S.h = keep.h, S.fullscreen = keep.fullscreen, S.mode = keep.mode, S.trained = keep.trained;
+        memcpy(S.best, keep.best, sizeof S.best), memcpy(S.recent, keep.recent, sizeof S.recent), memcpy(S.plays, keep.plays, sizeof S.plays);
+        SetTargetFPS(S.fps), SetMasterVolume(S.volume / 100), apply_vsync();
     }
-    if (button(30, "BACK", px, H - 110 * U, 300 * U, 1) || (IsKeyPressed(KEY_ESCAPE) && typeId < 0)) close_settings();
+    if (button(30, "Done", cx, H - py - 58 * U, 200 * U, 1) || (IsKeyPressed(KEY_ESCAPE) && typeId < 0)) close_settings();
     if (IsKeyPressed(KEY_ESCAPE)) typeId = -1;
+}
+
+// ---------- media player: songs from the "music" folder next to the exe. M = play/pause, N = next, B = previous ----------
+static Music mus;
+static int song = -1, musOn;
+static volatile float musLevel; // peak of the last mixed audio block, drives the visualizer
+static void mus_tap(void *buf, unsigned int frames) {
+    float *s = buf, pk = 0;
+    for (unsigned int i = 0; i < frames * 2; i++) pk = fmaxf(pk, fabsf(s[i])); // mixer format: float stereo
+    musLevel = pk;
+}
+static void play_song(int i) {
+    if (!songs.count || !IsAudioDeviceReady()) return; // no sound card: stream calls would block
+    if (IsMusicValid(mus)) DetachAudioStreamProcessor(mus.stream, mus_tap), UnloadMusicStream(mus);
+    song = (i % (int)songs.count + songs.count) % songs.count;
+    mus = LoadMusicStream(songs.paths[song]);
+    musOn = IsMusicValid(mus);
+    if (!musOn) return;
+    mus.looping = false;
+    SetMusicVolume(mus, S.musicVol / 100);
+    AttachAudioStreamProcessor(mus.stream, mus_tap);
+    PlayMusicStream(mus);
+}
+static void next_song(int dir) {
+    if (S.shuffle && songs.count > 1 && dir > 0) play_song(song + 1 + GetRandomValue(0, songs.count - 2));
+    else play_song(song < 0 ? 0 : song + dir);
+}
+static void play_pause(void) {
+    if (!IsMusicValid(mus)) next_song(1);
+    else if (musOn) PauseMusicStream(mus), musOn = 0;
+    else ResumeMusicStream(mus), musOn = 1;
+}
+static void update_music(void) {
+    if (IsKeyPressed(KEY_M)) play_pause();
+    if (IsKeyPressed(KEY_N)) next_song(1);
+    if (IsKeyPressed(KEY_B)) next_song(-1);
+    if (!IsMusicValid(mus)) return;
+    UpdateMusicStream(mus);
+    SetMusicVolume(mus, S.musicVol / 100);
+    if (musOn && !IsMusicStreamPlaying(mus)) next_song(1); // track ended
+    if (!musOn) musLevel *= 0.9f;
+}
+static int icon_btn(int id, Vector2 c, float r) {
+    int over = hover_track(id, (Rectangle){c.x - r, c.y - r, 2 * r, 2 * r});
+    DrawCircleV(c, r, Fade(WHITE, 0.12f * hov[id]));
+    return over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+}
+static void tri(Vector2 c, float s, int dir, Color col) { // play-style triangle pointing right (dir 1) or left (-1)
+    if (dir > 0) DrawTriangle((Vector2){c.x - s * 0.45f, c.y - s * 0.55f}, (Vector2){c.x - s * 0.45f, c.y + s * 0.55f}, (Vector2){c.x + s * 0.55f, c.y}, col);
+    else DrawTriangle((Vector2){c.x + s * 0.45f, c.y - s * 0.55f}, (Vector2){c.x - s * 0.55f, c.y}, (Vector2){c.x + s * 0.45f, c.y + s * 0.55f}, col); // counter-clockwise
+}
+static void media_player(float x, float y, float w) { // Now Playing card
+    Rectangle r = {x, y, w, 104 * U};
+    panel(r, 0.8f);
+    Rectangle art = {x + 16 * U, y + 16 * U, 72 * U, 72 * U};
+    rrect(art, 12 * U, songs.count ? (Color){255, 45, 85, 255} : Fade(WHITE, 0.1f));
+    float t = (float)GetTime();
+    for (int i = 0; i < 4; i++) { // visualizer bars
+        float h = (6 + 34 * sqrtf(musLevel) * (0.45f + 0.55f * fabsf(sinf(t * (5 + i * 1.7f) + i)))) * U;
+        rrect((Rectangle){art.x + 15 * U + i * 12 * U, art.y + art.height - 14 * U - h, 7 * U, h}, 3 * U, Fade(WHITE, 0.92f));
+    }
+    float tx = art.x + art.width + 16 * U, cx = x + w - 150 * U, avail = cx - tx - 10 * U;
+    static char name[64];
+    snprintf(name, sizeof name, "%s", song >= 0 ? GetFileNameWithoutExt(songs.paths[song]) : songs.count ? "Not Playing" : "No Music");
+    for (int n = (int)strlen(name); n > 3 && tw(name, 25) > avail; n--) strcpy(name + n - 4, "..."); // truncate to fit
+    txt(name, tx, y + 18 * U, 25, C_TEXT);
+    txt(songs.count ? TextFormat("AimMaster Radio   %d / %d%s", song + 1, songs.count, S.shuffle ? "   Shuffle" : "") : "Put songs in the music folder", tx, y + 46 * U, 18, C_MUTED);
+    Rectangle bar = {tx, y + 78 * U, avail, 4 * U};
+    rrect(bar, 2 * U, Fade(WHITE, 0.16f));
+    if (IsMusicValid(mus)) {
+        float len = GetMusicTimeLength(mus), pos = GetMusicTimePlayed(mus);
+        if (len > 0) rrect((Rectangle){bar.x, bar.y, fmaxf(bar.height, bar.width * pos / len), bar.height}, 2 * U, WHITE);
+        if (len > 0 && clicked((Rectangle){bar.x, bar.y - 8 * U, bar.width, 20 * U})) SeekMusicStream(mus, len * (GetMousePosition().x - bar.x) / bar.width);
+    }
+    Color ic = songs.count ? WHITE : Fade(WHITE, 0.3f);
+    Vector2 p = {cx + 22 * U, y + 52 * U}, pp = {cx + 72 * U, y + 52 * U}, n = {cx + 122 * U, y + 52 * U};
+    if (icon_btn(70, p, 22 * U)) next_song(-1);
+    tri((Vector2){p.x - 5 * U, p.y}, 14 * U, -1, ic), tri((Vector2){p.x + 6 * U, p.y}, 14 * U, -1, ic);
+    if (icon_btn(71, pp, 25 * U)) play_pause();
+    if (musOn) rrect((Rectangle){pp.x - 9 * U, pp.y - 11 * U, 6 * U, 22 * U}, 2 * U, ic), rrect((Rectangle){pp.x + 3 * U, pp.y - 11 * U, 6 * U, 22 * U}, 2 * U, ic);
+    else tri((Vector2){pp.x + 2 * U, pp.y}, 22 * U, 1, ic);
+    if (icon_btn(72, n, 22 * U)) next_song(1);
+    tri((Vector2){n.x - 6 * U, n.y}, 14 * U, 1, ic), tri((Vector2){n.x + 5 * U, n.y}, 14 * U, 1, ic);
 }
 
 // ---------- home: TV-app style. Live 3D scene behind, hero for the selected mode, playlist row of cards ----------
@@ -824,6 +957,8 @@ static int menu_screen(int W, int H) { // returns 1 to quit
     }
     const char *prof = TextFormat("SENS %.3g   %.1f CM/360   FOV %.0f", S.sens, cm360(S.sens, S.dpi), S.fov);
     txt(prof, W - x0 - tw(prof, 22), 48 * U, 22, C_MUTED);
+    float mw = fminf(440 * U, W * 0.36f);
+    media_player(W - x0 - mw, 104 * U, mw);
     // hero
     float y = H * 0.2f, k = Clamp((GetTime() - modeT) / 0.35f, 0, 1), a = 1 - (1 - k) * (1 - k) * (1 - k); // hero slides + fades in on mode change
     float hx = x0 + (1 - a) * 40 * U;
@@ -861,6 +996,10 @@ static int menu_screen(int W, int H) { // returns 1 to quit
     // playlist row: hover focuses (follows the pointer only while it moves), click plays, arrow keys move focus
     float cw = 330 * U, ch = 186 * U, gap = 30 * U, ry = H - ch - 120 * U;
     txt("Playlist", x0, ry - 52 * U, 32, C_TEXT);
+    int rounds = 0;
+    for (int i = 0; i < NM; i++) rounds += S.plays[i];
+    const char *st = TextFormat("%d rounds   /   %.0f min trained", rounds, S.trained / 60);
+    txt(st, W - x0 - tw(st, 22), ry - 46 * U, 22, C_MUTED);
     if (IsKeyPressed(KEY_RIGHT)) select_mode((S.mode + 1) % NM);
     if (IsKeyPressed(KEY_LEFT)) select_mode((S.mode + NM - 1) % NM);
     rowScroll = Lerp(rowScroll, fmaxf(0, S.mode * (cw + gap) - (W - 2 * x0 - cw)), Clamp(dt * 10, 0, 1));
@@ -876,7 +1015,7 @@ static int menu_screen(int W, int H) { // returns 1 to quit
             focus[i] = Lerp(focus[i], (float)(i == S.mode), Clamp(dt * 12, 0, 1));
             card(i, r, focus[i]);
         }
-    txt(VERSION "   ARROWS + ENTER   ESC = PAUSE   R = RESTART   F11 = FULLSCREEN", x0, H - 48 * U, 20, Fade(C_MUTED, 0.7f));
+    txt(VERSION "   ARROWS + ENTER   ESC PAUSE   R RESTART   F11 FULLSCREEN   M PLAY / PAUSE   N NEXT   B BACK", x0, H - 48 * U, 20, Fade(C_MUTED, 0.7f));
     return quit;
 }
 
@@ -912,6 +1051,7 @@ int main(int argc, char **argv) {
     InitAudioDevice();
     SetMasterVolume(S.volume / 100);
     load_custom_sounds();
+    if (DirectoryExists("music")) songs = LoadDirectoryFilesEx("music", ".mp3;.ogg;.wav;.flac;.qoa", false);
     Sound gunBase[3] = {make_sound(0.35f, 0), make_sound(0.25f, 4), make_sound(0.2f, 5)};
     for (int g = 0; g < 3; g++)
         for (int i = 0; i < 4; i++) gunS[g][i] = IsSoundValid(gunBase[g]) ? LoadSoundAlias(gunBase[g]) : gunBase[g]; // alias crashes without an audio device
@@ -941,6 +1081,7 @@ int main(int argc, char **argv) {
     int quit = 0;
     RenderTexture rt = {0};
     while (!WindowShouldClose() && !quit) {
+        if (typeId < 0) update_music();
         float now = (float)GetTime(), dt = GetFrameTime();
         int SW = GetScreenWidth(), SH = GetScreenHeight(), stretch = S.fullscreen == 2 && (SW != S.w || SH != S.h);
         int W = stretch ? S.w : SW, H = stretch ? S.h : SH;
@@ -980,7 +1121,7 @@ int main(int argc, char **argv) {
             }
             if (S.mode == 5) { // reflex: appear after a random delay, vanish after 0.9 s (counts as a miss)
                 if (!alive[0] && now >= nextT) spawn(0, now);
-                else if (alive[0] && now - spawnT[0] > 0.9f) alive[0] = 0, shotsFired++, nextT = now + 0.4f + frand() * 0.8f;
+                else if (alive[0] && now - spawnT[0] > 0.9f) alive[0] = 0, shotsFired++, streak = 0, nextT = now + 0.4f + frand() * 0.8f;
             }
             int fire = S.mode == 4 ? IsMouseButtonDown(MOUSE_BUTTON_LEFT) && now >= nextT : IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
             if (fire) {
@@ -993,7 +1134,7 @@ int main(int argc, char **argv) {
                 for (int i = 0; i < M->n && !hitAny; i++) {
                     Vector3 p = tp[i];
                     if (!alive[i] || !GetRayCollisionSphere(ray, p, M->r).hit) continue;
-                    hitAny = 1, hits++;
+                    hitAny = 1, hits++, streak++, bestStreak = streak > bestStreak ? streak : bestStreak;
                     float ttk = S.mode == 5 ? now - spawnT[i] : now - lastKill; // reflex scores reaction time
                     lastKill = now, ttkSum += ttk;
                     lastPts = S.mode == 4 ? 100 : kill_points(ttk, (float)hits / shotsFired);
@@ -1004,6 +1145,7 @@ int main(int argc, char **argv) {
                     if (S.mode == 5) alive[i] = 0, nextT = now + 0.4f + frand() * 0.8f;
                     else if (S.mode != 4) spawn(i, now);
                 }
+                if (!hitAny) streak = 0;
                 if (!hitAny && ray.direction.z < 0 && S.quality >= 2) { // bullet hole + sparks on the wall
                     Vector3 p = Vector3Add(eye, Vector3Scale(ray.direction, (WALL_Z - eye.z) / ray.direction.z));
                     decals[decalIdx++ % 32] = (Decal){p, now};
@@ -1015,6 +1157,7 @@ int main(int argc, char **argv) {
                 if (newBest) S.best[S.mode] = score;
                 memmove(S.recent[S.mode] + 1, S.recent[S.mode], 7 * sizeof(int));
                 S.recent[S.mode][0] = score;
+                S.plays[S.mode]++, S.trained += ROUND;
                 save_settings();
                 resultT = now;
                 EnableCursor();
@@ -1114,34 +1257,51 @@ int main(int argc, char **argv) {
         } else if (state == SETTINGS) {
             settings_screen(W, H);
         } else if (state == PAUSE) {
-            Rectangle p = {W / 2 - 260 * U, H / 2 - 230 * U, 520 * U, 460 * U};
+            Rectangle p = {W / 2 - 250 * U, H / 2 - 260 * U, 500 * U, 400 * U};
             panel(p, 0.85f);
-            ctxt("PAUSED", W / 2.0f, p.y + 28 * U, 64, C_TEXT);
-            float bx = p.x + 40 * U, bw = p.width - 80 * U, by = p.y + 120 * U;
-            if (button(14, "RESUME", bx, by, bw, 1)) resume();
-            if (button(15, "RESTART", bx, by + 76 * U, bw, 0)) start_round();
-            if (button(16, "SETTINGS", bx, by + 152 * U, bw, 0)) open_settings(PAUSE);
-            if (button(17, "MAIN MENU", bx, by + 228 * U, bw, 0)) go(MENU);
+            ctxt("Paused", W / 2.0f, p.y + 26 * U, 52, C_TEXT);
+            float bx = p.x + 36 * U, bw = p.width - 72 * U, by = p.y + 104 * U;
+            if (button(14, "Resume", bx, by, bw, 1)) resume();
+            if (button(15, "Restart", bx, by + 70 * U, bw, 0)) start_round();
+            if (button(16, "Settings", bx, by + 140 * U, bw, 0)) open_settings(PAUSE);
+            if (button(17, "Main Menu", bx, by + 210 * U, bw, 0)) go(MENU);
+            media_player(p.x, p.y + p.height + 16 * U, p.width);
         } else if (state == RESULTS) {
             float k = Clamp((now - resultT) / 0.9f, 0, 1), shown = score * (1 - powf(1 - k, 3));
-            ctxt(TextFormat("%s  COMPLETE", TextToUpper(MODES[S.mode].name)), W / 2.0f, H * 0.1f, 34, C_ACCENT);
-            ctxt(TextFormat("%d", (int)shown), W / 2.0f, H * 0.14f, 190, C_TEXT);
+            int best = S.best[S.mode], prev = S.recent[S.mode][1];
+            ctxt(MODES[S.mode].name, W / 2.0f, H * 0.08f, 34, C_MUTED);
+            ctxt(TextFormat("%d", (int)shown), W / 2.0f, H * 0.08f + 40 * U, 170, C_TEXT);
+            float cy = H * 0.08f + 226 * U;
             if (newBest && k >= 1) {
-                Rectangle b = {W / 2 - 110 * U, H * 0.14f + 200 * U, 220 * U, 44 * U};
-                DrawRectangleRounded(b, 1, 8, C_GOLD);
-                ctxt("NEW BEST", W / 2.0f, b.y + 5 * U, 32, (Color){30, 20, 0, 255});
-            } else if (!newBest) ctxt(TextFormat("BEST  %d", S.best[S.mode]), W / 2.0f, H * 0.14f + 205 * U, 30, C_MUTED);
-            float acc = shotsFired ? 100.0f * hits / shotsFired : 0, cw = 260 * U, cg = 20 * U, cx0 = W / 2 - (4 * cw + 3 * cg) / 2, cy0 = H * 0.5f;
-            const char *lab[4] = {"KILLS", "ACCURACY", S.mode == 5 ? "AVG REACTION" : "AVG TIME TO KILL", "KILLS / SEC"};
-            const char *val[4] = {TextFormat("%d", hits), TextFormat("%.1f%%", acc), TextFormat("%.0f ms", hits ? ttkSum / hits * 1000 : 0), TextFormat("%.2f", hits / ROUND)};
-            for (int i = 0; i < 4; i++) {
-                float x = cx0 + i * (cw + cg);
-                panel((Rectangle){x, cy0, cw, 120 * U}, 0.6f);
-                txt(lab[i], x + 22 * U, cy0 + 14 * U, 22, C_MUTED);
-                txt(val[i], x + 22 * U, cy0 + 44 * U, 58, i == 1 && acc >= 90 ? C_ACCENT : C_TEXT);
+                Rectangle b = {W / 2 - 100 * U, cy, 200 * U, 40 * U};
+                rrect(b, 20 * U, C_GOLD);
+                ctxt("New Best", W / 2.0f, b.y + 6 * U, 28, (Color){40, 28, 0, 255});
+            } else if (!newBest) ctxt(TextFormat("Best %d   /   %+d vs last round", best, prev ? score - prev : 0), W / 2.0f, cy + 6 * U, 26, C_MUTED);
+            float acc = shotsFired ? 100.0f * hits / shotsFired : 0, cw = 216 * U, cg = 16 * U, cx0 = W / 2 - (5 * cw + 4 * cg) / 2, cy0 = cy + 76 * U;
+            const char *lab[5] = {"Kills", "Accuracy", S.mode == 5 ? "Avg reaction" : "Avg time to kill", "Best streak", "Kills / sec"};
+            char val[5][24]; // own buffers: TextFormat only keeps 4
+            snprintf(val[0], 24, "%d", hits), snprintf(val[1], 24, "%.1f%%", acc), snprintf(val[2], 24, "%.0f ms", hits ? ttkSum / hits * 1000 : 0);
+            snprintf(val[3], 24, "%d", bestStreak), snprintf(val[4], 24, "%.2f", hits / ROUND);
+            for (int i = 0; i < 5; i++) {
+                float x = cx0 + i * (cw + cg), a = Clamp((now - resultT - 0.1f * i) / 0.4f, 0, 1); // cards rise in one by one
+                Rectangle c = {x, cy0 + (1 - a) * 20 * U, cw, 112 * U};
+                panel(c, 0.7f * a);
+                txt(lab[i], c.x + 20 * U, c.y + 14 * U, 20, Fade(C_MUTED, a));
+                txt(val[i], c.x + 20 * U, c.y + 42 * U, 50, Fade(i == 1 && acc >= 90 ? C_ACCENT : C_TEXT, a));
             }
-            if (button(4, "PLAY AGAIN", W / 2 - 450 * U, cy0 + 170 * U, 440 * U, 1) || IsKeyPressed(KEY_SPACE)) start_round();
-            if (button(5, "MAIN MENU", W / 2 + 10 * U, cy0 + 170 * U, 440 * U, 0) || IsKeyPressed(KEY_ESCAPE)) go(MENU);
+            float bw2 = (5 * cw + 4 * cg - 16 * U) / 2, by2 = cy0 + 140 * U;
+            if (button(4, "Play Again", cx0, by2, bw2, 1) || IsKeyPressed(KEY_SPACE)) start_round();
+            if (button(5, "Main Menu", cx0 + bw2 + 16 * U, by2, bw2, 0) || IsKeyPressed(KEY_ESCAPE)) go(MENU);
+            Rectangle ch = {cx0, by2 + 84 * U, 5 * cw + 4 * cg, 150 * U}; // recent rounds chart, oldest left
+            panel(ch, 0.7f);
+            txt("Recent rounds", ch.x + 20 * U, ch.y + 12 * U, 20, C_MUTED);
+            int top = 1, n = 0;
+            for (int i = 0; i < 8; i++) top = S.recent[S.mode][i] > top ? S.recent[S.mode][i] : top, n += S.recent[S.mode][i] > 0;
+            Vector2 pt[8];
+            for (int i = 0; i < 8; i++) pt[i] = (Vector2){ch.x + 40 * U + i * (ch.width - 80 * U) / 7, ch.y + ch.height - 22 * U - (ch.height - 64 * U) * S.recent[S.mode][7 - i] / top * k};
+            if (best) DrawLineEx((Vector2){ch.x + 20 * U, ch.y + ch.height - 22 * U - (ch.height - 64 * U) * best / top * k}, (Vector2){ch.x + ch.width - 20 * U, ch.y + ch.height - 22 * U - (ch.height - 64 * U) * best / top * k}, 1, Fade(C_GOLD, 0.4f));
+            for (int i = 8 - n; i < 7; i++) DrawLineEx(pt[i], pt[i + 1], 3 * U, C_ACCENT);
+            for (int i = 8 - n; i < 8; i++) DrawCircleV(pt[i], (i == 7 ? 6 : 4) * U, i == 7 ? WHITE : C_ACCENT);
         }
         if (S.showFps) txt(TextFormat("%d FPS", GetFPS()), 12 * U, H - 34 * U, 22, C_MUTED);
         float fa = 1 - Clamp((now - fadeT) / 0.3f, 0, 1); // screen transition, eased
@@ -1149,6 +1309,8 @@ int main(int argc, char **argv) {
         if (stretch) EndTextureMode(), DrawTexturePro(rt.texture, (Rectangle){0, 0, (float)W, (float)-H}, (Rectangle){0, 0, (float)SW, (float)SH}, (Vector2){0, 0}, 0, WHITE);
         EndDrawing();
     }
+    if (IsMusicValid(mus)) UnloadMusicStream(mus);
+    UnloadDirectoryFiles(songs);
     CloseAudioDevice();
     CloseWindow();
     return 0;

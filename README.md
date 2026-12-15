@@ -26,6 +26,11 @@ Check: `AimMaster.exe --selftest`.
 
 Font: Rajdhani (SIL Open Font License, see `assets/OFL-Rajdhani.txt`).
 
+## Music player
+Make a folder called `music` next to `AimMaster.exe` and put songs in it (mp3, ogg, wav, flac).
+Now Playing card on the home screen and pause menu: play/pause, next, previous, click the bar to seek.
+Keys: M play/pause, N next, B previous. Music volume and shuffle: Settings > Audio.
+
 ## Custom sounds
 Put `shoot.wav` (or `.ogg` / `.mp3` / `.flac`) and/or `kill.wav` next to `AimMaster.exe`,
 then Settings > AUDIO > GUN SOUND / KILL SOUND > CUSTOM. Short clips (under 1 s) feel best.
