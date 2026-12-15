@@ -1,3 +1,9 @@
 settings.txt
 raylib-*/
 music/
+map.glb
+map.gltf
+map.obj
+gun.glb
+gun.gltf
+gun.obj

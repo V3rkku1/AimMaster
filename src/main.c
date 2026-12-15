@@ -31,7 +31,7 @@ extern const unsigned char font_ttf[], font_ttf_end[];
 #define ROUND 60.0f
 #endif
 #define VM_FOV 74.0f // horizontal view-model FOV
-#define VERSION "v2.4"
+#define VERSION "v2.5"
 
 static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
                    C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
@@ -58,7 +58,7 @@ typedef struct {
     int quality, gun, gunSound, hitSound, uiSounds, targetColor; // quality: 0 minimal, 1 low, 2 medium, 3 high
     int vsync, hitMarker, pointsPopup, scoreHud; // sounds: 3 = off, 4 = custom file
     float musicVol, trained; // trained = seconds played in total
-    int shuffle, plays[NM], env, movement, speedMeter, gunSkin; // env = arena theme; movement 0 off, 1 CS2, 2 Valorant
+    int shuffle, plays[NM], env, movement, speedMeter, gunSkin, customMap; // env = arena theme; movement 0 off, 1 CS2, 2 Valorant
     float cScale, cX, cY, cZ, cRot; // custom gun model transform
 } Settings;
 #define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .w = 1920, .h = 1440, \
@@ -75,7 +75,7 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"ui_sounds", 0, &S.uiSounds}, {"target_color", 0, &S.targetColor}, {"custom_scale", &S.cScale, 0},
     {"custom_x", &S.cX, 0}, {"custom_y", &S.cY, 0}, {"custom_z", &S.cZ, 0}, {"custom_rotation", &S.cRot, 0},
     {"vsync", 0, &S.vsync}, {"hit_marker", 0, &S.hitMarker}, {"points_popup", 0, &S.pointsPopup}, {"score_hud", 0, &S.scoreHud},
-    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"speed_meter", 0, &S.speedMeter}, {"gun_skin", 0, &S.gunSkin}, {"trained_seconds", &S.trained, 0},
+    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"speed_meter", 0, &S.speedMeter}, {"gun_skin", 0, &S.gunSkin}, {"custom_map", 0, &S.customMap}, {"trained_seconds", &S.trained, 0},
 };
 #define NKEYS (int)(sizeof(KEYS) / sizeof(KEYS[0]))
 
@@ -199,7 +199,7 @@ static const char *FS =
     " float d=max(dot(N,L),0.0); float s=pow(max(dot(reflect(-L,N),V),0.0),32.0);"
     " float rim=pow(1.0-max(dot(N,V),0.0),2.5);"
     " vec3 c=col.rgb*(fx<0.5?0.6+0.4*d:0.28+0.72*d);"  // fx = graphics quality
-    " if(fx>1.5) c+=vec3(0.45*s)+col.rgb*rim*(0.2+emissive);"
+    " if(fx>1.5) c+=vec3((site>0.5?0.12:0.45)*s)+col.rgb*rim*(0.2+emissive);"  // big flat map floors would blow out
     " c=mix(c,col.rgb,emissive*0.6);"
     // room surfaces: anti-aliased grid (1 m floor, 2 m walls), soft corner shadows, glow on the wall behind the targets
     " if(surf>0.5&&fx>0.5){ vec3 A=abs(N); vec2 g=(A.y>0.5?wp.xz:(A.x>0.5?wp.zy:wp.xy))*(A.y>0.5?1.0:0.5);"
@@ -244,7 +244,111 @@ static const float BOT_SPOTS[][2] = {{-6, -8.2f}, {-11.5f, -13}, {-9, -16.5f}, {
 #define NSPOTS (int)(sizeof(BOT_SPOTS) / sizeof(BOT_SPOTS[0]))
 static const Vector3 SITE_SPAWN = {0, 0, 15};
 static BoundingBox blk_bb(const Blk *b) { return (BoundingBox){Vector3Subtract(b->c, Vector3Scale(b->s, 0.5f)), Vector3Add(b->c, Vector3Scale(b->s, 0.5f))}; }
+// ---------- custom map (map.glb / map.gltf / map.obj next to the exe): triangles bucketed in a 2D XZ grid so rays only test nearby ones ----------
+static Model cmap;
+static int cmapOk, mapLive; // mapLive: draw the custom map this frame
+static const char *cmapMsg = "Put map.glb / map.gltf / map.obj next to the exe";
+static char cmapBuf[96];
+#define CUSTOM (S.mode == SITE && S.customMap && cmapOk)
+#define GC 4.0f // grid cell size, m
+#define NS 1.25f // walk-graph spacing, m
+static Vector3 *mtri, *spots; // world-space triangles (3 verts each); walkable floor points of the main play area
+static int ntri, nspots, gw, gh, *cellStart, *cellTri;
+static float gx0, gz0;
+static RayCollision grid_ray(Ray r, float maxd) {
+    RayCollision best = {0};
+    best.distance = maxd;
+    float hl = sqrtf(r.direction.x * r.direction.x + r.direction.z * r.direction.z), step = hl > 1e-4f ? GC * 0.25f / hl : 1e9f;
+    int last = -1;
+    for (float t = 0; t <= best.distance + GC; t += step) { // march the cells under the ray, nearest hit wins
+        Vector3 p = Vector3Add(r.position, Vector3Scale(r.direction, t));
+        int cx = (int)floorf((p.x - gx0) / GC), cz = (int)floorf((p.z - gz0) / GC), c = cz * gw + cx;
+        if (cx < 0 || cz < 0 || cx >= gw || cz >= gh || c == last) continue;
+        last = c;
+        for (int k = cellStart[c]; k < cellStart[c + 1]; k++) {
+            Vector3 *v = &mtri[3 * cellTri[k]];
+            RayCollision rc = GetRayCollisionTriangle(r, v[0], v[1], v[2]);
+            if (rc.hit && rc.distance < best.distance) best = rc;
+        }
+    }
+    return best;
+}
+static void build_grid(Vector3 *t, int n) { // takes ownership of t
+    free(mtri), free(cellStart), free(cellTri);
+    mtri = t, ntri = n;
+    float x1 = -1e9f, z1 = -1e9f;
+    gx0 = gz0 = 1e9f;
+    for (int i = 0; i < 3 * n; i++) gx0 = fminf(gx0, t[i].x), gz0 = fminf(gz0, t[i].z), x1 = fmaxf(x1, t[i].x), z1 = fmaxf(z1, t[i].z);
+    gw = (int)((x1 - gx0) / GC) + 1, gh = (int)((z1 - gz0) / GC) + 1;
+    cellStart = calloc(gw * gh + 1, sizeof(int)), cellTri = NULL;
+    int *fill = NULL;
+    for (int pass = 0; pass < 2; pass++) { // count per cell, then fill (CSR layout)
+        for (int i = 0; i < n; i++) {
+            Vector3 *v = &t[3 * i];
+            int ax = (int)((fminf(fminf(v[0].x, v[1].x), v[2].x) - gx0) / GC), bx = (int)((fmaxf(fmaxf(v[0].x, v[1].x), v[2].x) - gx0) / GC);
+            int az = (int)((fminf(fminf(v[0].z, v[1].z), v[2].z) - gz0) / GC), bz = (int)((fmaxf(fmaxf(v[0].z, v[1].z), v[2].z) - gz0) / GC);
+            for (int z = az; z <= bz; z++)
+                for (int x = ax; x <= bx; x++) {
+                    if (pass == 0) cellStart[z * gw + x + 1]++;
+                    else cellTri[fill[z * gw + x]++] = i;
+                }
+        }
+        if (pass) break;
+        for (int c = 0; c < gw * gh; c++) cellStart[c + 1] += cellStart[c];
+        cellTri = malloc((cellStart[gw * gh] + 1) * sizeof(int)), fill = malloc(gw * gh * sizeof(int));
+        memcpy(fill, cellStart, gw * gh * sizeof(int));
+    }
+    free(fill);
+}
+static Vector3 *box_tris(const Blk *b, int n) { // 12 triangles per box (self-test maps)
+    static const int FACE[6][4] = {{0, 1, 3, 2}, {4, 6, 7, 5}, {0, 4, 5, 1}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 5, 7, 3}};
+    Vector3 *t = malloc(n * 36 * sizeof(Vector3)), v[8];
+    for (int k = 0; k < n; k++) {
+        for (int i = 0; i < 8; i++) v[i] = (Vector3){b[k].c.x + (i & 1 ? 0.5f : -0.5f) * b[k].s.x, b[k].c.y + (i & 2 ? 0.5f : -0.5f) * b[k].s.y, b[k].c.z + (i & 4 ? 0.5f : -0.5f) * b[k].s.z};
+        for (int f = 0; f < 6; f++) {
+            Vector3 *o = &t[(k * 12 + f * 2) * 3];
+            o[0] = v[FACE[f][0]], o[1] = v[FACE[f][1]], o[2] = v[FACE[f][2]], o[3] = v[FACE[f][0]], o[4] = v[FACE[f][2]], o[5] = v[FACE[f][3]];
+        }
+    }
+    return t;
+}
+static int find(int *par, int i) { while (par[i] != i) i = par[i] = par[par[i]]; return i; }
+static void build_spots(float ytop) { // floors with head room on a 1.25 m grid, linked where you can walk; keep the biggest area (drops roofs, skybox)
+    int cw = (int)(gw * GC / NS) + 1, ch = (int)(gh * GC / NS) + 1, nn = 0, *colStart = malloc((cw * ch + 1) * sizeof(int));
+    Vector3 *nd = malloc(cw * ch * 6 * sizeof(Vector3));
+    for (int c = 0; c < cw * ch; c++) { // cast down through each column, every floor under enough clearance is a node
+        colStart[c] = nn;
+        float x = gx0 + (c % cw + 0.5f) * NS, z = gz0 + (c / cw + 0.5f) * NS, ceil = 1e9f, y = ytop + 1;
+        for (int k = 0; k < 6; k++) {
+            RayCollision rc = grid_ray((Ray){{x, y, z}, {0, -1, 0}}, 1e5f);
+            if (!rc.hit) break;
+            if (fabsf(rc.normal.y) > 0.7f && ceil - rc.point.y > EYE + 0.3f) nd[nn++] = rc.point;
+            ceil = rc.point.y, y = rc.point.y - 0.05f;
+        }
+    }
+    colStart[cw * ch] = nn;
+    int *par = malloc((nn + 1) * sizeof(int)), *cnt = calloc(nn + 1, sizeof(int)), best = -1;
+    for (int i = 0; i < nn; i++) par[i] = i;
+    for (int c = 0; c < cw * ch; c++)
+        for (int j = 0; j < 2; j++) { // link to the +x and +z neighbor columns: small height step and nothing in between
+            int nb = j ? c + cw : c + 1;
+            if (j ? nb >= cw * ch : c % cw == cw - 1) continue;
+            for (int a = colStart[c]; a < colStart[c + 1]; a++)
+                for (int b = colStart[nb]; b < colStart[nb + 1]; b++)
+                    if (fabsf(nd[b].y - nd[a].y) < 0.8f && !grid_ray((Ray){{nd[a].x, fmaxf(nd[a].y, nd[b].y) + 0.8f, nd[a].z}, {(float)!j, 0, (float)j}}, NS).hit)
+                        par[find(par, a)] = find(par, b);
+        }
+    for (int i = 0; i < nn; i++) if (++cnt[find(par, i)] > (best < 0 ? 0 : cnt[best])) best = find(par, i);
+    free(spots), spots = malloc((nn + 1) * sizeof(Vector3)), nspots = 0;
+    for (int i = 0; i < nn; i++) if (find(par, i) == best) spots[nspots++] = nd[i];
+    free(nd), free(colStart), free(par), free(cnt);
+}
+static int roomy(Vector3 p) { // no wall within 0.5 m at chest height
+    for (int i = 0; i < 4; i++) if (grid_ray((Ray){{p.x, p.y + 1.5f, p.z}, {(float)(i == 0) - (i == 1), 0, (float)(i == 2) - (i == 3)}}, 0.5f).hit) return 0;
+    return 1;
+}
 static float map_hit(Ray r) { // distance to the nearest wall/crate along the ray, 1e9 if none
+    if (CUSTOM) { RayCollision rc = grid_ray(r, 400); return rc.hit ? rc.distance : 1e9f; }
     float d = 1e9f;
     for (int i = 0; i < NMAP; i++) {
         RayCollision rc = GetRayCollisionBox(r, blk_bb(&MAP[i]));
@@ -266,6 +370,7 @@ static const char *msg = "";
 
 static void draw_map(const Theme *T) {
     set_em(0), set_surf(1);
+    if (mapLive) { set_surf(0), DrawModel(cmap, (Vector3){0, 0, 0}, 1, (Color){215, 215, 220, 255}); return; }
     box((Vector3){0, -0.05f, -2}, (Vector3){31, 0.1f, 41}, T->floor);
     if (S.quality) box((Vector3){0, 6.05f, -2}, (Vector3){31, 0.1f, 41}, T->ceil);
     for (int i = 0; i < NMAP; i++) box(MAP[i].c, MAP[i].s, MAP[i].s.y < 4 ? ColorLerp(T->board, T->neon, 0.22f) : i < 4 ? T->wall : T->side); // crates tinted so cover reads at a glance
@@ -332,7 +437,14 @@ static int tracerIdx;
 typedef struct { float maxSpeed, accel, friction, stopSpeed, jump, gravity, accurate; } Move; // accurate = fraction of max speed
 static const Move MOVES[3] = {{0}, {5.46f, 5.5f, 5.2f, 2.03f, 7.67f, 20.32f, 0.34f}, {5.4f, 12, 12, 3, 6.2f, 20, 0.3f}};
 static Vector3 pos, vel; // feet position (y = jump height) and velocity
-static float footT, moveFrac;
+static float footT, moveFrac, jumpH; // jumpH: feet above the floor
+static int airborne;
+static void site_reset(void);
+static float floor_at(void) { // floor height under the player: 0 on built-in maps; steps up to 0.75 m count as floor
+    if (!CUSTOM) return 0;
+    RayCollision rc = grid_ray((Ray){{pos.x, pos.y + 0.75f, pos.z}, {0, -1, 0}}, 80);
+    return rc.hit ? rc.point.y : -1e9f;
+}
 static int shotsMoving;
 static Sound sStep;
 static float hspeed(void) { return sqrtf(vel.x * vel.x + vel.z * vel.z); }
@@ -342,7 +454,8 @@ static void move_player(float dt) {
     Vector3 wish = Vector3Add(Vector3Scale(f, (float)(IsKeyDown(KEY_W) - IsKeyDown(KEY_S))), Vector3Scale(rt, (float)(IsKeyDown(KEY_D) - IsKeyDown(KEY_A))));
     float wl = Vector3Length(wish), wishSpeed = mv->maxSpeed * (IsKeyDown(KEY_LEFT_SHIFT) ? 0.52f : 1); // shift = walk
     if (wl > 0) wish = Vector3Scale(wish, 1 / wl);
-    int ground = pos.y <= 0 && vel.y <= 0;
+    float fl = floor_at();
+    int ground = pos.y <= fl + 0.001f && vel.y <= 0;
     if (ground) {
         float sp = hspeed();
         if (sp > 0) { float k = fmaxf(sp - fmaxf(sp, mv->stopSpeed) * mv->friction * dt, 0) / sp; vel.x *= k, vel.z *= k; }
@@ -355,10 +468,23 @@ static void move_player(float dt) {
     }
     if (!ground) {
         vel.y -= mv->gravity * dt, pos.y += vel.y * dt;
-        if (pos.y <= 0) pos.y = 0, vel.y = 0;
+        if (pos.y <= fl) pos.y = fl, vel.y = 0;
     }
     pos.x += vel.x * dt, pos.z += vel.z * dt;
-    if (S.mode == SITE) { // push the 0.4 m player circle out of every block along the shallower axis (box-shaped corners: fine at this scale)
+    if (CUSTOM) { // 8 rays at knee and chest height push the player 0.45 m off walls and cancel velocity into them
+        for (int h = 0; h < 2; h++)
+            for (int i = 0; i < 8; i++) {
+                Vector3 d = {cosf(i * PI / 4), 0, sinf(i * PI / 4)};
+                RayCollision rc = grid_ray((Ray){{pos.x, pos.y + (h ? 2.0f : 0.9f), pos.z}, d}, 0.45f);
+                if (!rc.hit) continue;
+                float push = 0.45f - rc.distance, vd = vel.x * d.x + vel.z * d.z;
+                pos.x -= d.x * push, pos.z -= d.z * push;
+                if (vd > 0) vel.x -= d.x * vd, vel.z -= d.z * vd;
+            }
+        fl = floor_at();
+        if (fl < -1e8f) { site_reset(); return; } // fell out of the map
+        if (vel.y <= 0 && pos.y - fl < 0.45f) pos.y = fl; // follow steps, slopes and small drops
+    } else if (S.mode == SITE) { // push the 0.4 m player circle out of every block along the shallower axis (box-shaped corners: fine at this scale)
         for (int i = 0; i < NMAP; i++) {
             float dx = pos.x - MAP[i].c.x, dz = pos.z - MAP[i].c.z, px = MAP[i].s.x / 2 + 0.4f - fabsf(dx), pz = MAP[i].s.z / 2 + 0.4f - fabsf(dz);
             if (px <= 0 || pz <= 0) continue;
@@ -370,12 +496,12 @@ static void move_player(float dt) {
         if (pos.z < -6 || pos.z > 6) pos.z = Clamp(pos.z, -6, 6), vel.z = 0;
     }
     float hs = hspeed();
-    moveFrac = hs / mv->maxSpeed;
-    if (pos.y <= 0 && moveFrac > 0.6f && (footT += dt * hs / 2.2f) > 1) footT = 0, PlaySound(sStep); // walking (shift) is silent, like CS
+    moveFrac = hs / mv->maxSpeed, jumpH = pos.y - fl, airborne = jumpH > 0.001f;
+    if (!airborne && moveFrac > 0.6f && (footT += dt * hs / 2.2f) > 1) footT = 0, PlaySound(sStep); // walking (shift) is silent, like CS
 }
 static float inaccuracy(void) { // degrees of random spread for the next shot
     if (!MV) return 0;
-    if (pos.y > 0) return 7; // jumping
+    if (airborne) return 7; // jumping
     float f = hspeed() / MOVES[MV].maxSpeed, a = MOVES[MV].accurate;
     return f > a ? (f - a) / (1 - a) * 4 : 0;
 }
@@ -421,7 +547,26 @@ static void layout(float at) { // all targets of the selected mode
     for (int i = 0; i < MODES[S.mode].n; i++) spawn(i, at);
 }
 
+static Vector3 bot_head(const Bot *b, float now) { return (Vector3){b->p.x + sinf(now * 1.7f + b->phase) * 0.3f, b->p.y + EYE, b->p.z}; } // small strafe jiggle
 static void site_reset(void) { // player back to spawn, 4 bots on random distinct spots
+    if (CUSTOM) { // random roomy spawn; bots 12-70 m away and out of its sight (relaxed if the map has no such spots)
+        Vector3 sp = spots[GetRandomValue(0, nspots - 1)], c = {0};
+        for (int i = 0; i < 50 && !roomy(sp); i++) sp = spots[GetRandomValue(0, nspots - 1)];
+        int nb = 0;
+        for (int tries = 0; nb < 4 && tries < 4000; tries++) {
+            Vector3 b = spots[GetRandomValue(0, nspots - 1)];
+            float d = Vector3Distance(b, sp);
+            int ok = d > (tries < 3000 ? 12 : 4) && d < 70 && roomy(b);
+            for (int j = 0; j < nb; j++) ok &= Vector3Distance(b, bots[j].p) > 3;
+            if (!ok || (tries < 3000 && clear_line(Vector3Add(b, (Vector3){0, EYE, 0}), Vector3Add(sp, (Vector3){0, EYE, 0})))) continue;
+            bots[nb++] = (Bot){b, 100, 0, 0.45f + frand() * 0.3f, frand() * 6}, c = Vector3Add(c, b);
+        }
+        for (int i = nb; i < 4; i++) bots[i].hp = 0;
+        c = Vector3Scale(c, 1.0f / (nb ? nb : 1));
+        pos = sp, vel = (Vector3){0, 0, 0}, pitch = 0, lastKill = (float)GetTime();
+        yaw = atan2f(c.x - sp.x, -(c.z - sp.z)) * RAD2DEG; // face the bots' side of the map
+        return;
+    }
     int idx[NSPOTS];
     for (int i = 0; i < NSPOTS; i++) idx[i] = i;
     for (int i = 0; i < 4; i++) {
@@ -432,7 +577,6 @@ static void site_reset(void) { // player back to spawn, 4 bots on random distinc
     pos = SITE_SPAWN, vel = (Vector3){0, 0, 0}, yaw = pitch = 0, lastKill = (float)GetTime();
 }
 static float bot_react(const Bot *b, Vector3 h, Vector3 eye) { return b->react + Vector3Distance(h, eye) * 0.025f; } // slower at range: 17 m adds ~0.4 s
-static Vector3 bot_head(const Bot *b, float now) { return (Vector3){b->p.x + sinf(now * 1.7f + b->phase) * 0.3f, EYE, b->p.z}; } // small strafe jiggle
 
 static void start_round(void) {
     float now = (float)GetTime();
@@ -441,7 +585,7 @@ static void start_round(void) {
     save_settings();
     score = hits = kills = shotsFired = streak = bestStreak = 0, ttkSum = dispScore = 0, yaw = pitch = 0, t0 = now, skipDelta = 1;
     memset(parts, 0, sizeof parts), memset(decals, 0, sizeof decals), memset(pops, 0, sizeof pops), memset(tracers, 0, sizeof tracers);
-    pos = vel = (Vector3){0, 0, 0}, shotsMoving = 0, moveFrac = 0, deaths = heads = 0, msgT = deathT = -9;
+    pos = vel = (Vector3){0, 0, 0}, shotsMoving = 0, moveFrac = 0, jumpH = 0, airborne = 0, deaths = heads = 0, msgT = deathT = -9;
     if (S.mode == SITE) site_reset();
     DisableCursor();
     go(COUNTDOWN);
@@ -462,26 +606,26 @@ static const char *customName, *customError;
 
 // raylib's glTF loader reads only TEXCOORD_0/1, ignores KHR_texture_transform and never shows emissive.
 // Re-read the UV set each base texture uses, apply its transform, turn untextured emissive materials into glow.
-static void fix_gltf(const char *path) {
+static void fix_gltf(const char *path, Model *md, float *em) { // KHR_texture_transform, texcoord sets and emissive colors raylib skips
     cgltf_options o = {0};
     cgltf_data *d = NULL;
     if (cgltf_parse_file(&o, path, &d) != cgltf_result_success) return;
     if (cgltf_load_buffers(&o, d, path) == cgltf_result_success) {
-        for (int m = 0; m < (int)d->materials_count && m + 1 < customGun.materialCount && m + 1 < 64; m++) {
+        for (int m = 0; m < (int)d->materials_count && m + 1 < md->materialCount && m + 1 < 64; m++) {
             cgltf_material *mt = &d->materials[m];
             float *e = mt->emissive_factor, mx = fmaxf(fmaxf(e[0], e[1]), e[2]);
             if (mt->pbr_metallic_roughness.base_color_texture.texture || mx <= 0.01f) continue;
-            customGun.materials[m + 1].maps[MATERIAL_MAP_ALBEDO].color = (Color){(unsigned char)(255 * e[0] / mx), (unsigned char)(255 * e[1] / mx), (unsigned char)(255 * e[2] / mx), 255};
-            customEm[m + 1] = 1;
+            md->materials[m + 1].maps[MATERIAL_MAP_ALBEDO].color = (Color){(unsigned char)(255 * e[0] / mx), (unsigned char)(255 * e[1] / mx), (unsigned char)(255 * e[2] / mx), 255};
+            if (em) em[m + 1] = 1;
         }
         int mi = 0; // same walk order as raylib: nodes, then triangle primitives
         for (size_t i = 0; i < d->nodes_count; i++) {
             cgltf_mesh *me = d->nodes[i].mesh;
             if (!me) continue;
-            for (size_t p = 0; p < me->primitives_count && mi < customGun.meshCount; p++) {
+            for (size_t p = 0; p < me->primitives_count && mi < md->meshCount; p++) {
                 cgltf_primitive *pr = &me->primitives[p];
                 if (pr->type != cgltf_primitive_type_triangles) continue;
-                Mesh *mesh = &customGun.meshes[mi++];
+                Mesh *mesh = &md->meshes[mi++];
                 cgltf_texture_view *tv = pr->material ? &pr->material->pbr_metallic_roughness.base_color_texture : NULL;
                 if (!tv || !tv->texture || !mesh->texcoords || (tv->texcoord == 0 && !tv->has_transform)) continue;
                 int set = tv->has_transform && tv->transform.has_texcoord ? tv->transform.texcoord : tv->texcoord;
@@ -504,6 +648,52 @@ static void fix_gltf(const char *path) {
     }
     cgltf_free(d);
 }
+static void load_custom_map(void) {
+    static const char *FILES[3] = {"map.glb", "map.gltf", "map.obj"};
+    for (int f = 0; f < 3; f++) {
+        if (!FileExists(FILES[f])) continue;
+        if (f == 2) { // raylib's OBJ loader crashes without UVs/normals
+            char *t = LoadFileText(FILES[f]);
+            int ok = t && strstr(t, "vt ") && strstr(t, "vn ");
+            UnloadFileText(t);
+            if (!ok) { cmapMsg = "map.obj needs UVs and normals: re-export with them, or use .glb"; return; }
+        }
+        cmap = LoadModel(FILES[f]);
+        if (!cmap.meshCount) { cmapMsg = "Could not read the map file"; return; }
+        if (f < 2) fix_gltf(FILES[f], &cmap, NULL);
+        // shortcut: units and up axis are guessed (maps are wider than tall; over 600 wide = Source units). Add a scale setting if a map comes out wrong.
+        BoundingBox bb = GetModelBoundingBox(cmap);
+        Vector3 sz = Vector3Subtract(bb.max, bb.min);
+        float sc = fmaxf(fmaxf(sz.x, sz.y), sz.z) > 600 ? EYE / 64 : EYE / 1.63f; // CS2 eye height: 64 units = 1.63 m
+        cmap.transform = MatrixMultiply(sz.z < sz.y ? MatrixRotateX(-PI / 2) : MatrixIdentity(), MatrixScale(sc, sc, sc));
+        int n = 0;
+        for (int i = 0; i < cmap.meshCount; i++) n += cmap.meshes[i].triangleCount;
+        Vector3 *t = malloc((n + 1) * 3 * sizeof(Vector3));
+        float top = -1e9f;
+        n = 0;
+        for (int i = 0; i < cmap.meshCount; i++) {
+            Mesh *me = &cmap.meshes[i];
+            for (int k = 0; k < me->triangleCount; k++) {
+                int ok = 1;
+                for (int j = 0; j < 3; j++) {
+                    int vi = me->indices ? me->indices[3 * k + j] : 3 * k + j;
+                    if (vi >= me->vertexCount) { ok = 0; break; }
+                    t[3 * n + j] = Vector3Transform((Vector3){me->vertices[3 * vi], me->vertices[3 * vi + 1], me->vertices[3 * vi + 2]}, cmap.transform);
+                    top = fmaxf(top, t[3 * n + j].y);
+                }
+                n += ok;
+            }
+        }
+        if (!n) { free(t), cmapMsg = "The map has no triangles"; return; }
+        build_grid(t, n);
+        build_spots(top);
+        if (nspots < 30) { cmapMsg = "No walkable floor found in the map"; return; }
+        for (int m = 0; m < cmap.materialCount; m++) cmap.materials[m].shader = sh;
+        snprintf(cmapBuf, sizeof cmapBuf, "Using %s: %d triangles, %d spots", FILES[f], n, nspots), cmapMsg = cmapBuf, cmapOk = 1;
+        TraceLog(LOG_INFO, "MAP: %s", cmapBuf);
+        return;
+    }
+}
 static void load_custom_gun(void) {
     if (customName || customError) return;
     for (int i = 0; i < 6; i++) {
@@ -515,7 +705,7 @@ static void load_custom_gun(void) {
             if (!ok) { customError = "gun.obj needs UVs and normals: re-export with them, or use .glb"; return; }
         }
         customGun = LoadModel(CUSTOM_FILES[i]), customName = CUSTOM_FILES[i];
-        if (i < 2) fix_gltf(CUSTOM_FILES[i]);
+        if (i < 2) fix_gltf(CUSTOM_FILES[i], &customGun, customEm);
         // auto-fit: center, turn the longest horizontal axis to z, scale to rifle length (~1 unit). Sliders fine-tune from here.
         BoundingBox bb = GetModelBoundingBox(customGun);
         Vector3 sz = Vector3Subtract(bb.max, bb.min), c = Vector3Scale(Vector3Add(bb.min, bb.max), 0.5f);
@@ -676,7 +866,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
     rlRotatef(pitch, 1, 0, 0);
     int custom = S.gun == 3 && customName, rifle = S.gun != 1; // custom uses the rifle position
     if (custom) flash = 0; // shortcut: muzzle position of a custom model is unknown, so no flash
-    rlTranslatef((custom ? 0.19f : rifle ? 0.13f : 0.09f) + sway.x + sinf(t * 9) * 0.008f * fminf(moveFrac, 1), (custom ? -0.2f : rifle ? -0.145f : -0.1f) + sinf(t * 1.6f) * 0.004f + sway.y + fabsf(cosf(t * 9)) * 0.012f * fminf(moveFrac, 1) - pos.y * 0.02f, (custom ? -0.46f : rifle ? -0.5f : -0.42f) + kick * 0.05f);
+    rlTranslatef((custom ? 0.19f : rifle ? 0.13f : 0.09f) + sway.x + sinf(t * 9) * 0.008f * fminf(moveFrac, 1), (custom ? -0.2f : rifle ? -0.145f : -0.1f) + sinf(t * 1.6f) * 0.004f + sway.y + fabsf(cosf(t * 9)) * 0.012f * fminf(moveFrac, 1) - jumpH * 0.02f, (custom ? -0.46f : rifle ? -0.5f : -0.42f) + kick * 0.05f);
     rlRotatef(kick * (rifle ? 7 : 14) + sway.y * 120, 1, 0, 0);
     rlRotatef(-sway.x * 120 + kickSide * kick * 2, 0, 1, 0);
     if (!custom) rlRotatef(rifle ? 7 : 4, 0, 1, 0), rlRotatef(rifle ? -5 : -3, 0, 0, 1); // cant: show the left side, like modern shooters
@@ -947,14 +1137,15 @@ static void settings_screen(int W, int H) {
     float ry = py + 66 * U, rh = 64 * U, rw = tab == 4 ? cw * 0.58f : cw;
 #define ROW(i) ((Rectangle){cx, ry + (i) * rh, rw, rh})
     if (tab == 0) {
-        group(cx, ry, rw, 5, rh);
+        group(cx, ry, rw, 6, rh);
         slider(0, ROW(0), "Valorant sensitivity", "Same number as in Valorant", &S.sens, 0.05f, 3, 0.01f, "%.3f");
         slider(1, ROW(1), "Mouse DPI", "Only used for the cm/360 readout", &S.dpi, 100, 6400, 50, "%.0f");
         slider(2, ROW(2), "Field of view", "Horizontal. Valorant uses 103", &S.fov, 70, 130, 1, "%.0f");
         const char *mv[3] = {"Off", "CS2", "Valorant"};
         seg(14, ROW(3), "Movement", "WASD, Shift walk, Space jump. Shots while running are inaccurate", mv, &S.movement, 3);
         toggle(15, ROW(4), "Speed meter", "Speed under the crosshair, green = accurate", &S.speedMeter);
-        Rectangle info = {cx, ry + 5 * rh + 24 * U, rw, 110 * U};
+        toggle(53, ROW(5), "Custom map in Site Clear", cmapMsg, &S.customMap);
+        Rectangle info = {cx, ry + 6 * rh + 24 * U, rw, 110 * U};
         rrect(info, 14 * U, Fade(C_GLASS, 0.88f));
         const char *lab[3] = {"eDPI", "cm / 360", "inches / 360"};
         const char *val[3] = {TextFormat("%.0f", S.sens * S.dpi), TextFormat("%.1f", cm360(S.sens, S.dpi)), TextFormat("%.1f", cm360(S.sens, S.dpi) / 2.54f)};
@@ -1288,6 +1479,35 @@ static int selftest(void) {
     for (int i = 0; i < NSPOTS; i++) // bots stand clear of the blocks; none can see the spawn
         ok &= !in_block(BOT_SPOTS[i][0], BOT_SPOTS[i][1], 0.45f) && !clear_line((Vector3){BOT_SPOTS[i][0], EYE, BOT_SPOTS[i][1]}, (Vector3){SITE_SPAWN.x, EYE, SITE_SPAWN.z});
     ok &= !in_block(SITE_SPAWN.x, SITE_SPAWN.z, 0.4f);
+    // custom-map path on the built-in map turned into triangles: grid rays must match the box rays, walk graph must keep crate tops out
+    Blk bl[NMAP + 1];
+    memcpy(bl, MAP, sizeof MAP), bl[NMAP] = (Blk){{0, -0.05f, -2}, {31, 0.1f, 41}}; // + floor
+    build_grid(box_tris(bl, NMAP + 1), (NMAP + 1) * 12);
+    S.mode = SITE, S.customMap = 0;
+    for (int i = 0; i < 300; i++) {
+        Ray r = {{(frand() * 2 - 1) * 14, 0.2f + frand() * 5, -21 + frand() * 38}, Vector3Normalize((Vector3){frand() * 2 - 1, frand() * 0.3f, frand() * 2 - 1})}; // level or up: the box test has no floor
+        if (in_block(r.position.x, r.position.z, 0)) continue;
+        RayCollision g = grid_ray(r, 400);
+        float bx = map_hit(r);
+        ok &= g.hit ? fabsf(g.distance - bx) < 0.01f : bx > 399;
+    }
+    build_spots(6);
+    int nearSpawn = 0, high = 0;
+    for (int i = 0; i < nspots; i++) nearSpawn |= fabsf(spots[i].x - SITE_SPAWN.x) < 1.3f && fabsf(spots[i].z - SITE_SPAWN.z) < 1.3f, high |= spots[i].y > 0.5f;
+    ok &= nearSpawn && !high && nspots > 300;
+    Blk st[8] = {{{0, -0.05f, 0}, {20, 0.1f, 40}}, {{0, 1.5f, -9}, {4, 3, 6}}}; // floor, platform (top 3 m), six 0.5 m steps
+    for (int i = 0; i < 6; i++) st[2 + i] = (Blk){{0, 0.25f * (i + 1), -i - 0.5f}, {4, 0.5f * (i + 1), 1}};
+    build_grid(box_tris(st, 8), 8 * 12);
+    S.customMap = cmapOk = 1, pos = (Vector3){0, 0, 2}, vel = (Vector3){0};
+    for (int i = 0; i < 300; i++) vel.z = -4, move_player(1 / 128.0f); // walk up the stairs onto the platform
+    ok &= fabsf(pos.y - 3) < 0.01f && pos.z < -6;
+    pos = (Vector3){0, 3, -10};
+    for (int i = 0; i < 200; i++) vel.x = 4, move_player(1 / 128.0f); // walking off the platform's edge drops you to the floor
+    ok &= pos.y < 0.01f;
+    pos = (Vector3){0, 0, -15};
+    for (int i = 0; i < 200; i++) vel.z = 4, move_player(1 / 128.0f); // the platform's 3 m back wall stops you 0.45 m short
+    ok &= pos.y < 0.01f && fabsf(pos.z + 12.45f) < 0.05f;
+    cmapOk = 0;
     printf(ok ? "selftest ok\n" : "selftest FAIL\n");
     return !ok;
 }
@@ -1326,6 +1546,7 @@ int main(int argc, char **argv) {
     int fxLoc = GetShaderLocation(sh, "fx");
     surfLoc = GetShaderLocation(sh, "surf"), lineLoc = GetShaderLocation(sh, "lineCol"), fogLoc = GetShaderLocation(sh, "fogCol"), siteLoc = GetShaderLocation(sh, "site");
     if (S.gun == 3) load_custom_gun();
+    load_custom_map();
     layout(0);
     cube = LoadModelFromMesh(GenMeshCube(1, 1, 1));
     sphere = LoadModelFromMesh(GenMeshSphere(1, 32, 32));
@@ -1418,11 +1639,11 @@ int main(int argc, char **argv) {
                     for (int i = 0; i < 4; i++) {
                         if (bots[i].hp <= 0) continue;
                         Vector3 h = bot_head(&bots[i], now);
-                        RayCollision rh = GetRayCollisionSphere(ray, h, 0.3f), rb = GetRayCollisionBox(ray, (BoundingBox){{h.x - 0.42f, 0, h.z - 0.42f}, {h.x + 0.42f, EYE - 0.3f, h.z + 0.42f}});
+                        RayCollision rh = GetRayCollisionSphere(ray, h, 0.3f), rb = GetRayCollisionBox(ray, (BoundingBox){{h.x - 0.42f, h.y - EYE, h.z - 0.42f}, {h.x + 0.42f, h.y - 0.3f, h.z + 0.42f}});
                         if (rh.hit && rh.distance < best) best = rh.distance, bi = i, head = 1;
                         if (rb.hit && rb.distance < best) best = rb.distance, bi = i, head = 0;
                     }
-                    end = Vector3Add(eye, Vector3Scale(ray.direction, fminf(best, 60)));
+                    end = Vector3Add(eye, Vector3Scale(ray.direction, fminf(best, 200)));
                     if (bi >= 0) {
                         Bot *b = &bots[bi];
                         hitAny = 1, hits++, hitT = now;
@@ -1434,7 +1655,7 @@ int main(int argc, char **argv) {
                             lastPts = kill_points(ttk, (float)hits / shotsFired) + 50 * head, score += lastPts;
                             pops[popIdx++ % 8] = (Pop){bot_head(b, now), now, 0.3f};
                         }
-                    } else if (S.quality == 3 && best < 60) burst(end, (Color){255, 200, 120, 255}, 5, 2.5f);
+                    } else if (S.quality == 3 && best < 200) burst(end, (Color){255, 200, 120, 255}, 5, 2.5f);
                 }
                 for (int i = 0; i < M->n && !hitAny; i++) {
                     Vector3 p = tp[i];
@@ -1498,6 +1719,7 @@ int main(int argc, char **argv) {
         float siteF = S.mode == SITE;
         SetShaderValue(sh, siteLoc, &siteF, SHADER_UNIFORM_FLOAT);
 
+        mapLive = CUSTOM && !inMenu;
         BeginDrawing();
         if (stretch) BeginTextureMode(rt);
         ClearBackground(T->clear);
@@ -1535,6 +1757,9 @@ int main(int argc, char **argv) {
             Vector3 h = bot_head(b, now), d = Vector3Normalize((Vector3){eye.x - h.x, 0, eye.z - h.z}), sd = {-d.z * 0.42f, 0, d.x * 0.42f};
             float aim = b->seen ? Clamp((now - b->seen) / bot_react(b, h, eye), 0, 1) : 0;
             Color body = ColorLerp((Color){58, 62, 74, 255}, (Color){150, 40, 50, 255}, aim), tc = TG_COLORS[S.targetColor];
+            h.y = EYE; // drawn in the bot's floor frame
+            rlPushMatrix();
+            rlTranslatef(0, b->p.y, 0);
             set_em(0);
             caps((Vector3){h.x - sd.x * 0.4f, 0.15f, h.z - sd.z * 0.4f}, (Vector3){h.x - sd.x * 0.4f, 1.0f, h.z - sd.z * 0.4f}, 0.17f, (Color){40, 42, 50, 255}); // legs
             caps((Vector3){h.x + sd.x * 0.4f, 0.15f, h.z + sd.z * 0.4f}, (Vector3){h.x + sd.x * 0.4f, 1.0f, h.z + sd.z * 0.4f}, 0.17f, (Color){40, 42, 50, 255});
@@ -1545,6 +1770,7 @@ int main(int argc, char **argv) {
             set_em(0.9f);
             ball(Vector3Add(h, Vector3Add(Vector3Scale(d, 0.14f), (Vector3){0, 0.02f, 0})), 0.17f, aim > 0 ? ColorLerp(tc, RED, aim) : tc); // visor = head hitbox cue
             set_em(0);
+            rlPopMatrix();
         }
         set_em(1);
         for (int i = 0; i < 8; i++) { // bullet tracers

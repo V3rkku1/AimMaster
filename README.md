@@ -36,6 +36,13 @@ The Valorant preset is tuned by feel, not from official numbers.
 ## Site Clear
 Original attack-site map: spawn in the south, two doors (main lane and mid) into a site with crates, a pillar and corner pockets. Four bots hold random angles each round. Pre-aim at head height: a headshot kills instantly, a body takes 3 hits. A bot that sees you for its reaction time (about 0.45-0.75 s, slower at long range) kills you and you respawn. Its visor turns red while it aims. Clear all four for +500 and a new setup. Movement uses the CS2 preset if movement is off.
 
+### Custom map (e.g. your own CS2 install)
+1. Install [Source 2 Viewer](https://valveresourceformat.github.io), open `Counter-Strike Global Offensive/game/csgo/maps/<map>.vpk` and export the map as glTF (`.glb`).
+2. Rename it `map.glb` (or `map.gltf` / `map.obj` with UVs and normals) and put it next to `AimMaster.exe`.
+3. Settings > GAMEPLAY > CUSTOM MAP IN SITE CLEAR. The row shows the triangle and walkable-spot count once it loads.
+
+Scale and up axis are detected (Source units, Z-up, or meters, Y-up). Walkable floor is found by casting down a 1.25 m grid and keeping the largest connected area, so roofs and the skybox are skipped. Each life puts you on a random spot and 4 bots 12-70 m away, out of sight of your spawn. Maps belong to their owners: keep them local, never share or commit them.
+
 ## Arenas
 Settings > Graphics > Arena: Midnight, Studio, Synthwave, Sandstone, Arctic, Ember.
 
