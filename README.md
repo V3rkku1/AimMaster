@@ -26,6 +26,16 @@ Check: `AimMaster.exe --selftest`.
 
 Font: Rajdhani (SIL Open Font License, see `assets/OFL-Rajdhani.txt`).
 
+## Movement (CS2 / Valorant)
+Settings > Gameplay > Movement: Off, CS2 or Valorant. WASD move, Shift walk, Space jump.
+CS2 preset uses Source movement (215 u/s rifle speed, accelerate 5.5, friction 5.2, stopspeed 80, jump 302 u/s, gravity 800).
+Shots fired above 34% of max speed (or in the air) get random spread, so counter-strafe before shooting.
+The speed meter under the crosshair turns green when the next shot is accurate. Results show "Moving shots" (lower is better).
+The Valorant preset is tuned by feel, not from official numbers.
+
+## Arenas
+Settings > Graphics > Arena: Midnight, Studio, Synthwave, Sandstone, Arctic, Ember.
+
 ## Music player
 Make a folder called `music` next to `AimMaster.exe` and put songs in it (mp3, ogg, wav, flac).
 Now Playing card on the home screen and pause menu: play/pause, next, previous, click the bar to seek.

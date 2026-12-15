@@ -30,13 +30,14 @@ extern const unsigned char font_ttf[], font_ttf_end[];
 #ifndef ROUND
 #define ROUND 60.0f
 #endif
-#define VERSION "v2.1"
+#define VERSION "v2.2"
 
 static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
                    C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
 
 // ---------- playlist ----------
 #define NM 6
+#define NENV 6 // arenas
 typedef struct { const char *name, *tag, *desc; int n; float r; Color a, b; } Mode;
 static const Mode MODES[NM] = {
     {"Gridshot", "3 TARGETS", "Three targets on a 3x3 grid. Flick fast, stay accurate.", 3, RADIUS, {0, 120, 255, 255}, {0, 220, 210, 255}},
@@ -54,11 +55,11 @@ typedef struct {
     int quality, gun, gunSound, hitSound, uiSounds, targetColor; // quality: 0 minimal, 1 low, 2 medium, 3 high
     int vsync, hitMarker, pointsPopup, scoreHud; // sounds: 3 = off, 4 = custom file
     float musicVol, trained; // trained = seconds played in total
-    int shuffle, plays[NM], env; // env = arena theme
+    int shuffle, plays[NM], env, movement, speedMeter; // env = arena theme; movement 0 off, 1 CS2, 2 Valorant
     float cScale, cX, cY, cZ, cRot; // custom gun model transform
 } Settings;
 #define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .w = 1920, .h = 1440, \
-                  .fullscreen = 1, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .musicVol = 40}
+                  .fullscreen = 1, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .musicVol = 40, .movement = 1, .speedMeter = 1}
 static const Settings DEF = DEFAULTS;
 static Settings S = DEFAULTS;
 static const char *SETTINGS_FILE = "settings.txt";
@@ -71,7 +72,7 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"ui_sounds", 0, &S.uiSounds}, {"target_color", 0, &S.targetColor}, {"custom_scale", &S.cScale, 0},
     {"custom_x", &S.cX, 0}, {"custom_y", &S.cY, 0}, {"custom_z", &S.cZ, 0}, {"custom_rotation", &S.cRot, 0},
     {"vsync", 0, &S.vsync}, {"hit_marker", 0, &S.hitMarker}, {"points_popup", 0, &S.pointsPopup}, {"score_hud", 0, &S.scoreHud},
-    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"trained_seconds", &S.trained, 0},
+    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"speed_meter", 0, &S.speedMeter}, {"trained_seconds", &S.trained, 0},
 };
 #define NKEYS (int)(sizeof(KEYS) / sizeof(KEYS[0]))
 
@@ -107,7 +108,7 @@ static void load_settings(void) {
     if (S.w < 640 || S.h < 480) S.w = 1920, S.h = 1440;
     S.fov = Clamp(S.fov, 70, 130);
     S.dpi = Clamp(S.dpi, 100, 32000);
-    S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % 3;
+    S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3;
     S.gun = abs(S.gun) % 4, S.gunSound = abs(S.gunSound) % 5, S.hitSound = abs(S.hitSound) % 5;
     save_settings();
 }
@@ -149,6 +150,10 @@ static Sound make_sound(float secs, int kind) {
         } else if (kind == 6) { // ding
             ph += 2 * PI * 1760 / 44100, ph2 += 2 * PI * 3520 / 44100;
             s = sinf(ph) * expf(-t * 9) * 0.35f + sinf(ph2) * expf(-t * 20) * 0.1f;
+        } else if (kind == 8) { // footstep: low-passed thud
+            lp += ((frand() * 2 - 1) - lp) * 0.08f;
+            ph += 2 * PI * 70 / 44100;
+            s = lp * expf(-t * 40) * 2.2f + sinf(ph) * expf(-t * 45) * 0.4f;
         } else if (kind == 7) { // click
             ph += 2 * PI * 3000 / 44100;
             s = (frand() * 2 - 1) * expf(-t * 400) * 0.6f + sinf(ph) * expf(-t * 150) * 0.3f;
@@ -169,11 +174,16 @@ static Model cube, sphere, sphereLo, cyl;
 static Shader sh;
 static int emLoc;
 // Arena themes: walls, sides, floor, ceiling, target board, neon, grid lines, sky (clear color), ceiling lights
-typedef struct { Color wall, side, floor, ceil, board, neon, line, clear, lamp; } Theme;
-static const Theme THEMES[3] = {
-    {{32, 36, 46, 255}, {26, 29, 38, 255}, {20, 22, 28, 255}, {16, 18, 23, 255}, {38, 43, 56, 255}, {0, 170, 220, 255}, {62, 72, 92, 255}, {11, 12, 17, 255}, {200, 220, 255, 255}},     // Midnight
-    {{190, 194, 200, 255}, {172, 176, 184, 255}, {146, 150, 158, 255}, {205, 207, 212, 255}, {222, 224, 228, 255}, {10, 132, 255, 255}, {112, 116, 126, 255}, {176, 180, 186, 255}, {255, 255, 255, 255}}, // Studio
-    {{34, 16, 58, 255}, {28, 12, 48, 255}, {16, 8, 30, 255}, {14, 6, 26, 255}, {44, 22, 74, 255}, {255, 60, 200, 255}, {255, 70, 210, 255}, {12, 6, 22, 255}, {80, 220, 255, 255}},          // Synthwave
+typedef struct { Color wall, side, floor, ceil, board, neon, line, clear, lamp; float vig; } Theme;
+
+static const char *ENV_NAMES[NENV] = {"Midnight", "Studio", "Synthwave", "Sandstone", "Arctic", "Ember"};
+static const Theme THEMES[NENV] = {
+    {{32, 36, 46, 255}, {26, 29, 38, 255}, {20, 22, 28, 255}, {16, 18, 23, 255}, {38, 43, 56, 255}, {0, 170, 220, 255}, {62, 72, 92, 255}, {11, 12, 17, 255}, {200, 220, 255, 255}, 1},     // Midnight
+    {{190, 194, 200, 255}, {172, 176, 184, 255}, {146, 150, 158, 255}, {205, 207, 212, 255}, {222, 224, 228, 255}, {10, 132, 255, 255}, {112, 116, 126, 255}, {176, 180, 186, 255}, {255, 255, 255, 255}, 0.4f}, // Studio
+    {{34, 16, 58, 255}, {28, 12, 48, 255}, {16, 8, 30, 255}, {14, 6, 26, 255}, {44, 22, 74, 255}, {255, 60, 200, 255}, {255, 70, 210, 255}, {12, 6, 22, 255}, {80, 220, 255, 255}, 1},          // Synthwave
+    {{196, 168, 128, 255}, {178, 150, 112, 255}, {150, 122, 88, 255}, {210, 190, 160, 255}, {222, 204, 172, 255}, {255, 140, 40, 255}, {126, 100, 70, 255}, {188, 160, 122, 255}, {255, 236, 200, 255}, 0.5f}, // Sandstone
+    {{196, 216, 232, 255}, {176, 198, 216, 255}, {150, 172, 192, 255}, {214, 228, 240, 255}, {232, 240, 248, 255}, {0, 200, 255, 255}, {120, 150, 176, 255}, {182, 204, 222, 255}, {230, 245, 255, 255}, 0.4f}, // Arctic
+    {{40, 16, 14, 255}, {32, 12, 11, 255}, {22, 9, 8, 255}, {16, 6, 6, 255}, {52, 22, 18, 255}, {255, 90, 30, 255}, {150, 50, 24, 255}, {14, 6, 5, 255}, {255, 160, 90, 255}, 1},             // Ember
 };
 static const char *VS =
     "#version 330\nin vec3 vertexPosition; in vec3 vertexNormal; in vec2 vertexTexCoord;\n"
@@ -259,6 +269,64 @@ static Particle parts[192];
 static int partIdx;
 typedef struct { Vector3 p; float t, r; } Pop; // expanding fade-out shell where a target died
 static Pop pops[8];
+typedef struct { Vector3 a, b; float t; } Tracer;
+static Tracer tracers[8];
+static int tracerIdx;
+
+// ---------- movement: Source-style ground friction + acceleration, so counter-strafing works like in CS2 ----------
+// Meters (1 Source unit = 0.0254 m). CS2 rifle: 215 u/s, sv_accelerate 5.5, sv_friction 5.2, sv_stopspeed 80, jump 302 u/s, sv_gravity 800.
+// shortcut: Valorant's movement constants are not public; its preset is tuned by feel (snappier stop, lower jump).
+typedef struct { float maxSpeed, accel, friction, stopSpeed, jump, gravity, accurate; } Move; // accurate = fraction of max speed
+static const Move MOVES[3] = {{0}, {5.46f, 5.5f, 5.2f, 2.03f, 7.67f, 20.32f, 0.34f}, {5.4f, 12, 12, 3, 6.2f, 20, 0.3f}};
+static Vector3 pos, vel; // feet position (y = jump height) and velocity
+static float footT, moveFrac;
+static int shotsMoving;
+static Sound sStep;
+static float hspeed(void) { return sqrtf(vel.x * vel.x + vel.z * vel.z); }
+static void move_player(float dt) {
+    const Move *mv = &MOVES[S.movement];
+    Vector3 f = forward_dir(yaw, 0), rt = {-f.z, 0, f.x};
+    Vector3 wish = Vector3Add(Vector3Scale(f, (float)(IsKeyDown(KEY_W) - IsKeyDown(KEY_S))), Vector3Scale(rt, (float)(IsKeyDown(KEY_D) - IsKeyDown(KEY_A))));
+    float wl = Vector3Length(wish), wishSpeed = mv->maxSpeed * (IsKeyDown(KEY_LEFT_SHIFT) ? 0.52f : 1); // shift = walk
+    if (wl > 0) wish = Vector3Scale(wish, 1 / wl);
+    int ground = pos.y <= 0 && vel.y <= 0;
+    if (ground) {
+        float sp = hspeed();
+        if (sp > 0) { float k = fmaxf(sp - fmaxf(sp, mv->stopSpeed) * mv->friction * dt, 0) / sp; vel.x *= k, vel.z *= k; }
+        if (IsKeyPressed(KEY_SPACE)) vel.y = mv->jump, ground = 0;
+    }
+    float cap = ground ? wishSpeed : fminf(wishSpeed, 0.76f), add = cap - (vel.x * wish.x + vel.z * wish.z); // air: wishspeed capped at 30 u/s
+    if (wl > 0 && add > 0) {
+        float as = fminf((ground ? mv->accel : 12) * dt * wishSpeed, add); // sv_airaccelerate 12
+        vel.x += as * wish.x, vel.z += as * wish.z;
+    }
+    if (!ground) {
+        vel.y -= mv->gravity * dt, pos.y += vel.y * dt;
+        if (pos.y <= 0) pos.y = 0, vel.y = 0;
+    }
+    pos.x += vel.x * dt, pos.z += vel.z * dt;
+    if (fabsf(pos.x) > 12) pos.x = Clamp(pos.x, -12, 12), vel.x = 0;
+    if (pos.z < -6 || pos.z > 6) pos.z = Clamp(pos.z, -6, 6), vel.z = 0;
+    float hs = hspeed();
+    moveFrac = hs / mv->maxSpeed;
+    if (pos.y <= 0 && moveFrac > 0.6f && (footT += dt * hs / 2.2f) > 1) footT = 0, PlaySound(sStep); // walking (shift) is silent, like CS
+}
+static float inaccuracy(void) { // degrees of random spread for the next shot
+    if (!S.movement) return 0;
+    if (pos.y > 0) return 7; // jumping
+    float f = hspeed() / MOVES[S.movement].maxSpeed, a = MOVES[S.movement].accurate;
+    return f > a ? (f - a) / (1 - a) * 4 : 0;
+}
+static void ring3d(Vector3 c, float r0, float r1, Color col) { // flat ring facing the player (+z)
+    rlBegin(RL_TRIANGLES);
+    rlColor4ub(col.r, col.g, col.b, col.a);
+    for (int i = 0; i < 40; i++) {
+        float a = i * 2 * PI / 40, b = (i + 1) * 2 * PI / 40;
+        rlVertex3f(c.x + cosf(a) * r0, c.y + sinf(a) * r0, c.z), rlVertex3f(c.x + cosf(a) * r1, c.y + sinf(a) * r1, c.z), rlVertex3f(c.x + cosf(b) * r1, c.y + sinf(b) * r1, c.z);
+        rlVertex3f(c.x + cosf(a) * r0, c.y + sinf(a) * r0, c.z), rlVertex3f(c.x + cosf(b) * r1, c.y + sinf(b) * r1, c.z), rlVertex3f(c.x + cosf(b) * r0, c.y + sinf(b) * r0, c.z);
+    }
+    rlEnd();
+}
 static int popIdx;
 typedef struct { Vector3 p; float t; } Decal;
 static Decal decals[32];
@@ -297,7 +365,8 @@ static void start_round(void) {
     if (S.mode == 5) alive[0] = 0, nextT = now + 3.5f; // reflex: first target after the countdown
     save_settings();
     score = hits = shotsFired = streak = bestStreak = 0, ttkSum = dispScore = 0, yaw = pitch = 0, t0 = now, skipDelta = 1;
-    memset(parts, 0, sizeof parts), memset(decals, 0, sizeof decals), memset(pops, 0, sizeof pops);
+    memset(parts, 0, sizeof parts), memset(decals, 0, sizeof decals), memset(pops, 0, sizeof pops), memset(tracers, 0, sizeof tracers);
+    pos = vel = (Vector3){0, 0, 0}, shotsMoving = 0, moveFrac = 0;
     DisableCursor();
     go(COUNTDOWN);
 }
@@ -382,15 +451,15 @@ static void load_custom_gun(void) {
     }
 }
 
-static void draw_gun(Vector3 pos, float t, int flash) {
+static void draw_gun(Vector3 at, float t, int flash) {
     Color body = {72, 78, 92, 255}, dark = {44, 47, 56, 255}, metal = {124, 130, 146, 255}, glove = {52, 54, 62, 255}, sleeve = {82, 90, 110, 255};
     rlPushMatrix();
-    rlTranslatef(pos.x, pos.y, pos.z);
+    rlTranslatef(at.x, at.y, at.z);
     rlRotatef(-yaw, 0, 1, 0);
     rlRotatef(pitch, 1, 0, 0);
     int custom = S.gun == 3 && customName, rifle = S.gun != 1; // custom uses the rifle position
     if (custom) flash = 0; // shortcut: muzzle position of a custom model is unknown, so no flash
-    rlTranslatef((rifle ? 0.19f : 0.14f) + sway.x, (rifle ? -0.2f : -0.16f) + sinf(t * 1.6f) * 0.004f + sway.y, (rifle ? -0.46f : -0.38f) + kick * 0.05f);
+    rlTranslatef((rifle ? 0.19f : 0.14f) + sway.x + sinf(t * 9) * 0.008f * fminf(moveFrac, 1), (rifle ? -0.2f : -0.16f) + sinf(t * 1.6f) * 0.004f + sway.y + fabsf(cosf(t * 9)) * 0.012f * fminf(moveFrac, 1) - pos.y * 0.02f, (rifle ? -0.46f : -0.38f) + kick * 0.05f);
     rlRotatef(kick * (rifle ? 7 : 14) + sway.y * 120, 1, 0, 0);
     rlRotatef(-sway.x * 120 + kickSide * kick * 2, 0, 1, 0);
     rlScalef(0.6f, 0.6f, 0.6f);
@@ -727,11 +796,14 @@ static void settings_screen(int W, int H) {
     float ry = py + 66 * U, rh = 64 * U, rw = tab == 4 ? cw * 0.58f : cw;
 #define ROW(i) ((Rectangle){cx, ry + (i) * rh, rw, rh})
     if (tab == 0) {
-        group(cx, ry, rw, 3, rh);
+        group(cx, ry, rw, 5, rh);
         slider(0, ROW(0), "Valorant sensitivity", "Same number as in Valorant", &S.sens, 0.05f, 3, 0.01f, "%.3f");
         slider(1, ROW(1), "Mouse DPI", "Only used for the cm/360 readout", &S.dpi, 100, 6400, 50, "%.0f");
         slider(2, ROW(2), "Field of view", "Horizontal. Valorant uses 103", &S.fov, 70, 130, 1, "%.0f");
-        Rectangle info = {cx, ry + 3 * rh + 24 * U, rw, 110 * U};
+        const char *mv[3] = {"Off", "CS2", "Valorant"};
+        seg(14, ROW(3), "Movement", "WASD, Shift walk, Space jump. Shots while running are inaccurate", mv, &S.movement, 3);
+        toggle(15, ROW(4), "Speed meter", "Speed under the crosshair, green = accurate", &S.speedMeter);
+        Rectangle info = {cx, ry + 5 * rh + 24 * U, rw, 110 * U};
         rrect(info, 14 * U, Fade(C_GLASS, 0.88f));
         const char *lab[3] = {"eDPI", "cm / 360", "inches / 360"};
         const char *val[3] = {TextFormat("%.0f", S.sens * S.dpi), TextFormat("%.1f", cm360(S.sens, S.dpi)), TextFormat("%.1f", cm360(S.sens, S.dpi) / 2.54f)};
@@ -762,8 +834,7 @@ static void settings_screen(int W, int H) {
         const char *g[4] = {"Rifle", "Pistol", "None", "Custom"};
         if (S.gun == 3) load_custom_gun(); // picks up a file dropped in while the game runs
         const char *gh = S.gun != 3 ? NULL : customName ? TextFormat("Loaded %s", customName) : customError ? customError : "Put gun.glb / gun.gltf / gun.obj next to the exe";
-        const char *env[3] = {"Midnight", "Studio", "Synthwave"};
-        seg(34, ROW(1), "Arena", "Room style. Grid and glow need Low / Medium", env, &S.env, 3);
+        cycler(34, ROW(1), "Arena", "Room style. Grid and glow need Low / Medium", ENV_NAMES[S.env], &S.env, NENV);
         seg(32, ROW(2), "Gun model", gh, g, &S.gun, 4);
         cycler(33, ROW(3), "Target color", NULL, TG_NAMES[S.targetColor], &S.targetColor, 6);
         Rectangle sw = ROW(3);
@@ -1043,6 +1114,12 @@ static int selftest(void) {
     int ok = hit && !miss && (int)roundf(360 / (YAW_PER_COUNT * 0.4f)) == 12857 && // sens 0.4: 12857 counts per 360
              fabsf(cm360(0.4f, 800) - 40.8f) < 0.1f && font_ttf_end - font_ttf > 1000 &&
              kill_points(0.2f, 1) > kill_points(0.8f, 1) && kill_points(0.8f, 1) > kill_points(0.8f, 0.5f);
+    S.movement = 1, vel = (Vector3){MOVES[1].maxSpeed, 0, 0}; // CS2: releasing the key, still inaccurate after 0.1 s, stopped by 0.5 s
+    for (int i = 0; i < 64; i++) {
+        move_player(1 / 128.0f);
+        if (i == 12) ok &= inaccuracy() > 0;
+    }
+    ok &= hspeed() == 0 && inaccuracy() == 0;
     for (S.mode = 0; S.mode < NM; S.mode++) { // every mode spawns its targets apart and on the panel
         layout(0);
         for (int i = 0; i < MODES[S.mode].n; i++) {
@@ -1072,7 +1149,7 @@ int main(int argc, char **argv) {
     for (int g = 0; g < 3; g++)
         for (int i = 0; i < 4; i++) gunS[g][i] = IsSoundValid(gunBase[g]) ? LoadSoundAlias(gunBase[g]) : gunBase[g]; // alias crashes without an audio device
     hitS[0] = make_sound(0.25f, 1), hitS[1] = make_sound(0.4f, 6), hitS[2] = make_sound(0.06f, 7);
-    sTick = make_sound(0.05f, 2), sHover = make_sound(0.03f, 3);
+    sTick = make_sound(0.05f, 2), sHover = make_sound(0.03f, 3), sStep = make_sound(0.12f, 8);
 
     F = LoadFontFromMemory(".ttf", font_ttf, (int)(font_ttf_end - font_ttf), 128, NULL, 0);
     GenTextureMipmaps(&F.texture);
@@ -1109,7 +1186,8 @@ int main(int argc, char **argv) {
         }
         SetMouseScale(stretch ? (float)W / SW : 1, stretch ? (float)H / SH : 1); // UI clicks map into the render; aim uses raw delta
         U = fminf(H / 1080.0f, W / 1440.0f); // fits 4:3 and 5:4 as well as wide screens
-        Vector3 eye = {0, EYE, 0};
+        int inGame = state == PLAY || state == COUNTDOWN || state == PAUSE || (state == SETTINGS && settingsReturn == PAUSE);
+        Vector3 eye = inGame ? (Vector3){pos.x, EYE + pos.y, pos.z} : (Vector3){0, EYE, 0};
         Vector2 md = {0, 0};
 
         // ---------- update ----------
@@ -1122,6 +1200,7 @@ int main(int argc, char **argv) {
             pitch = Clamp(pitch - md.y * deg, -89, 89);
             if (IsKeyPressed(KEY_ESCAPE)) pausedFrom = state, pausedAt = now, EnableCursor(), go(PAUSE);
             else if (IsKeyPressed(KEY_R)) start_round();
+            else if (S.movement) move_player(dt), eye = (Vector3){pos.x, EYE + pos.y, pos.z};
         } else if (state == PAUSE && IsKeyPressed(KEY_ESCAPE)) resume();
         sway = Vector2Lerp(sway, (Vector2){Clamp(-md.x * 0.00025f, -0.025f, 0.025f), Clamp(md.y * 0.00025f, -0.02f, 0.02f)}, Clamp(dt * 8, 0, 1));
         if (state == COUNTDOWN && now - t0 >= 3) state = PLAY, t0 = lastKill = now;
@@ -1146,11 +1225,19 @@ int main(int argc, char **argv) {
                 shotsFired++;
                 kick = 1, kickSide = frand() * 2 - 1;
                 play_gun(shotsFired);
-                Ray ray = {eye, forward_dir(yaw, pitch)};
+                float sp = inaccuracy();
+                shotsMoving += sp > 0;
+                Ray ray = {eye, forward_dir(yaw + (frand() * 2 - 1) * sp, pitch + (frand() * 2 - 1) * sp)};
+                Vector3 f = forward_dir(yaw, pitch), rt = Vector3Normalize(Vector3CrossProduct(f, (Vector3){0, 1, 0}));
+                Vector3 muzzle = Vector3Add(Vector3Add(eye, Vector3Scale(f, 0.55f)), Vector3Add(Vector3Scale(rt, 0.12f), (Vector3){0, -0.1f, 0}));
+                Vector3 end = Vector3Add(eye, Vector3Scale(ray.direction, 40));
+                if (ray.direction.z < 0) end = Vector3Add(eye, Vector3Scale(ray.direction, (WALL_Z - eye.z) / ray.direction.z));
                 int hitAny = 0;
                 for (int i = 0; i < M->n && !hitAny; i++) {
                     Vector3 p = tp[i];
-                    if (!alive[i] || !GetRayCollisionSphere(ray, p, M->r).hit) continue;
+                    RayCollision rc = GetRayCollisionSphere(ray, p, M->r);
+                    if (!alive[i] || !rc.hit) continue;
+                    end = rc.point;
                     hitAny = 1, hits++, streak++, bestStreak = streak > bestStreak ? streak : bestStreak;
                     float ttk = S.mode == 5 ? now - spawnT[i] : now - lastKill; // reflex scores reaction time
                     lastKill = now, ttkSum += ttk;
@@ -1163,6 +1250,7 @@ int main(int argc, char **argv) {
                     else if (S.mode != 4) spawn(i, now);
                 }
                 if (!hitAny) streak = 0;
+                if (S.quality >= 2) tracers[tracerIdx++ % 8] = (Tracer){muzzle, end, now};
                 if (!hitAny && ray.direction.z < 0 && S.quality >= 2) { // bullet hole + sparks on the wall
                     Vector3 p = Vector3Add(eye, Vector3Scale(ray.direction, (WALL_Z - eye.z) / ray.direction.z));
                     decals[decalIdx++ % 32] = (Decal){p, now};
@@ -1223,11 +1311,23 @@ int main(int argc, char **argv) {
                 for (int j = 0; j < 3; j++) cylz(tp[i].x + 0.07f, tp[i].y - 0.1f, WALL_Z + 0.001f * j, 0.002f, MODES[S.mode].r * sc * (1.25f - 0.15f * j), Fade(BLACK, 0.12f));
                 set_em(0.35f);
             }
-            ball(tp[i], MODES[S.mode].r * sc, TG_COLORS[S.targetColor]);
+            Color tc = TG_COLORS[S.targetColor];
+            if (S.mode == 4) tc = ColorLerp(tc, WHITE, Clamp(1 - (now - hitT) / 0.12f, 0, 1)); // tracking: flash while hit
+            ball(tp[i], MODES[S.mode].r * sc, tc);
+            float rr = MODES[S.mode].r * sc, ks = (now - spawnT[i]) / 0.3f;
+            if (S.quality >= 2) ring3d(tp[i], rr * 0.98f, rr * (1.3f + 0.05f * sinf(now * 4 + i)), Fade(tc, 0.16f)); // halo
+            if (S.quality >= 2 && ks >= 0 && ks < 1 && !inMenu) ring3d(tp[i], rr * (1 + ks), rr * (1 + ks) + 0.025f, Fade(tc, 0.6f * (1 - ks))); // spawn ripple
         }
         for (int i = 0; i < 8; i++) {
             float k = (now - pops[i].t) / 0.18f;
             if (pops[i].t > 0 && k < 1 && !inMenu && S.quality) ball(pops[i].p, pops[i].r * (1 + 0.7f * k), Fade(TG_COLORS[S.targetColor], 0.5f * (1 - k)));
+            float kw = (now - pops[i].t) / 0.32f, rw = pops[i].r * (1 + 1.8f * kw);
+            if (pops[i].t > 0 && kw < 1 && !inMenu && S.quality >= 2) ring3d(pops[i].p, rw, rw + 0.05f * (1 - kw), Fade(WHITE, 0.75f * (1 - kw))); // shockwave
+        }
+        set_em(1);
+        for (int i = 0; i < 8; i++) { // bullet tracers
+            float k = (now - tracers[i].t) / 0.07f;
+            if (tracers[i].t > 0 && k < 1 && !inMenu) limb(tracers[i].a, tracers[i].b, 0.006f, Fade((Color){255, 230, 170, 255}, 0.8f * (1 - k)));
         }
         set_em(1);
         for (int i = 0; i < 192; i++)
@@ -1235,7 +1335,7 @@ int main(int argc, char **argv) {
         set_em(0);
         if (showGun && S.gun != 2) draw_gun(eye, now, kick > 0.6f);
         EndMode3D();
-        if (S.quality == 3) DrawTexturePro(vig, (Rectangle){0, 0, 256, 256}, (Rectangle){0, 0, (float)W, (float)H}, (Vector2){0, 0}, 0, Fade(WHITE, S.env == 1 ? 0.4f : 1)); // lighter on the bright Studio arena
+        if (S.quality == 3) DrawTexturePro(vig, (Rectangle){0, 0, 256, 256}, (Rectangle){0, 0, (float)W, (float)H}, (Vector2){0, 0}, 0, Fade(WHITE, THEMES[S.env].vig)); // lighter on bright arenas
 
         // ---------- HUD ----------
         if (showGun) {
@@ -1248,6 +1348,15 @@ int main(int argc, char **argv) {
                         DrawLineEx((Vector2){cx + sx * 9 * U, cy + sy * 9 * U}, (Vector2){cx + sx * 17 * U, cy + sy * 17 * U}, 2.5f * U, Fade(WHITE, ha));
             float pa = 1 - (now - hitT) / 0.6f;
             if (pa > 0 && state == PLAY && S.pointsPopup) txt(TextFormat("+%d", lastPts), cx + 28 * U, cy - 50 * U - (1 - pa) * 30 * U, 30, Fade(C_ACCENT, pa));
+            if (S.movement && S.speedMeter) { // speed in Source units/s; green = next shot is accurate (counter-strafe check)
+                float hs = hspeed(), fr = fminf(hs / MOVES[S.movement].maxSpeed, 1);
+                Color sc = inaccuracy() > 0 ? (Color){255, 255, 255, 200} : (Color){48, 209, 88, 255};
+                Rectangle b = {cx - 40 * U, cy + 92 * U, 80 * U, 4 * U};
+                ctxt(TextFormat("%.0f", hs / 0.0254f), (float)cx, cy + 62 * U, 24, sc);
+                rrect(b, 2 * U, Fade(BLACK, 0.4f));
+                rrect((Rectangle){b.x, b.y, fmaxf(b.height, b.width * fr), b.height}, 2 * U, sc);
+                DrawRectangle((int)(b.x + b.width * MOVES[S.movement].accurate), (int)(b.y - 3 * U), (int)fmaxf(1, 2 * U), (int)(10 * U), Fade(WHITE, 0.6f));
+            }
 
             int frozen = state == PAUSE || state == SETTINGS, running = state == PLAY || (frozen && pausedFrom == PLAY);
             float left = running ? fmaxf(0, ROUND - ((frozen ? pausedAt : now) - t0)) : ROUND;
@@ -1303,10 +1412,11 @@ int main(int argc, char **argv) {
                 ctxt("New Best", W / 2.0f, b.y + 6 * U, 28, (Color){40, 28, 0, 255});
             } else if (!newBest) ctxt(TextFormat("Best %d   /   %+d vs last round", best, prev ? score - prev : 0), W / 2.0f, cy + 6 * U, 26, C_MUTED);
             float acc = shotsFired ? 100.0f * hits / shotsFired : 0, cw = 216 * U, cg = 16 * U, cx0 = W / 2 - (5 * cw + 4 * cg) / 2, cy0 = cy + 76 * U;
-            const char *lab[5] = {"Kills", "Accuracy", S.mode == 5 ? "Avg reaction" : "Avg time to kill", "Best streak", "Kills / sec"};
+            const char *lab[5] = {"Kills", "Accuracy", S.mode == 5 ? "Avg reaction" : "Avg time to kill", "Best streak", S.movement ? "Moving shots" : "Kills / sec"};
             char val[5][24]; // own buffers: TextFormat only keeps 4
             snprintf(val[0], 24, "%d", hits), snprintf(val[1], 24, "%.1f%%", acc), snprintf(val[2], 24, "%.0f ms", hits ? ttkSum / hits * 1000 : 0);
             snprintf(val[3], 24, "%d", bestStreak), snprintf(val[4], 24, "%.2f", hits / ROUND);
+            if (S.movement) snprintf(val[4], 24, "%.0f%%", shotsFired ? 100.0f * shotsMoving / shotsFired : 0); // lower = better counter-strafing
             for (int i = 0; i < 5; i++) {
                 float x = cx0 + i * (cw + cg), a = Clamp((now - resultT - 0.1f * i) / 0.4f, 0, 1); // cards rise in one by one
                 Rectangle c = {x, cy0 + (1 - a) * 20 * U, cw, 112 * U};
