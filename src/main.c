@@ -746,6 +746,9 @@ static void draw_room(void) {
 
 // ---------- game state ----------
 enum { MENU, SETTINGS, COUNTDOWN, PLAY, RESULTS, PAUSE, INVENTORY };
+#define LPRESS (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !uiEat)
+static int uiEat, clickHold; // clickHold: the menu click that started play is still held, don't shoot it
+ // screen changed this frame: later widgets ignore the click (DisableCursor warps the mouse onto them)
 static int state = MENU, settingsReturn = MENU, pausedFrom = PLAY, tab = 0;
 static Vector3 tp[6], trackV; // target positions; tracking velocity
 static int alive[6], kills, streak, bestStreak, spiderOut, score, hits, shotsFired, lastPts, newBest, skipDelta;
@@ -940,8 +943,8 @@ static void load_weapons(void) {
         BoundingBox bb = GetModelBoundingBox(wpModel[i]);
         if (i == 6) // sniper: muzzle -z at 0.74, bore y 0.03, grip just behind the trigger. Grip onto the hand at z 0.12
             wpModel[i].transform = MatrixTranslate(0, 0, 0.02f);
-        else if (i == 5) // rifle: muzzle -z already, bore at y 0.01. Lift the bore to the hands' line
-            wpModel[i].transform = MatrixMultiply(MatrixScale(1.05f, 1.05f, 1.05f), MatrixTranslate(0, 0.02f, 0));
+        else if (i == 5) // rifle: muzzle -z already, bore at y 0.01. Lift the bore to the hands' line. Model is only 5.4 cm wide: fatten it for the viewmodel
+            wpModel[i].transform = MatrixMultiply(MatrixScale(1.75f, 1.3f, 1.1f), MatrixTranslate(0, 0.02f, 0));
         else if (i == 4) { // karambit: ring at -z, blade bulges to -x, tip curls back to +x (inner edge faces +x). Ring = vertices in the last 18% along z
             Vector3 sum = {0};
             int n = 0;
@@ -985,7 +988,7 @@ typedef struct { Vector3 p, n; float t; int blood; } Decal; // n: surface normal
 static Decal decals[64];
 static int decalIdx;
 
-static void go(int s) { state = s, fadeT = (float)GetTime(); }
+static void go(int s) { state = s, fadeT = (float)GetTime(), uiEat = 1; }
 
 static void burst(Vector3 p, Color c, int n, float speed) {
     for (int i = 0; i < n; i++) {
@@ -1037,7 +1040,11 @@ static int money = 800, ownRifle, ownSniper, ownArmor, nadeCnt[4], buyOpen;
 static float roundT; // when this bomb round started: buying is open for 20 s
 #define PRIM (S.mode == BOMB ? (ownSniper ? 3 : ownRifle ? 0 : -1) : S.gun == 1 ? 3 : 0) // primary weapon; Bomb Plant: what you bought, -1 none
 static const int PRICE[7] = {2700, 4750, 1000, 300, 200, 300, 400}; // rifle, sniper, kevlar + helmet, HE, flash, smoke, molotov
-static const char *BUY_NAMES[7] = {"Rifle", "Sniper", "Kevlar + Helmet", "HE grenade", "Flashbang", "Smoke", "Molotov"};
+static const char *BUY_NAMES[7] = {"AK-47", "AWP", "Kevlar + Helmet", "HE Grenade", "Flashbang", "Smoke", "Molotov"};
+static int buy_ok(int i) { // 0 can buy, 1 owned / at the limit, 2 too poor
+    int have[7] = {ownRifle, ownSniper, ownArmor, nadeCnt[0], nadeCnt[1], nadeCnt[2], nadeCnt[3]};
+    return have[i] >= (i == 4 ? 2 : 1) ? 1 : money < PRICE[i] ? 2 : 0; // CS limits: 2 flashes, 1 of the rest
+}
 static void bomb_round(int won) { // money for the round; a loss strips your gear
     money = (int)fminf(16000, money + (won ? 3500 : 1900));
     if (!won) ownRifle = ownSniper = ownArmor = 0, memset(nadeCnt, 0, sizeof nadeCnt);
@@ -1122,7 +1129,7 @@ static void start_round(void) {
     if (S.mode == BOMB) money = 800, ownRifle = ownSniper = ownArmor = 0, memset(nadeCnt, 0, sizeof nadeCnt);
     if (BOTS) site_reset();
     if (S.mode == ARENA) arena_reset();
-    DisableCursor();
+    DisableCursor(), clickHold = 1;
     go(COUNTDOWN);
 }
 
@@ -1145,7 +1152,7 @@ static void resume(void) {
     }
     msgT += d, deathT += d, landT += d;
     if (deadUntil) deadUntil += d;
-    DisableCursor(), go(pausedFrom);
+    DisableCursor(), clickHold = 1, go(pausedFrom);
 }
 
 // Custom models: first of these files found next to the exe (rifle slot, sniper slot). Formats are the ones raylib loads.
@@ -1943,7 +1950,7 @@ static const int FPS_OPTS[8] = {0, 60, 75, 120, 144, 165, 240, 360};
 static void txt(const char *s, float x, float y, float size, Color c) { DrawTextEx(F, s, (Vector2){x, y}, size * U, 1, c); }
 static float tw(const char *s, float size) { return MeasureTextEx(F, s, size * U, 1).x; }
 static void ctxt(const char *s, float cx, float y, float size, Color c) { txt(s, cx - tw(s, size) / 2, y, size, c); }
-static int clicked(Rectangle r) { return IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), r); }
+static int clicked(Rectangle r) { return LPRESS && CheckCollisionPointRec(GetMousePosition(), r); }
 
 // Apple-style kit: radii in pixels, dark "material" panels, pill buttons, iOS switches, segmented controls.
 static void rrect(Rectangle r, float rad, Color c) { DrawRectangleRounded(r, fminf(1, 2 * rad / fminf(r.width, r.height)), 16, c); }
@@ -1969,7 +1976,7 @@ static int button(int id, const char *label, float x, float y, float w, int prim
     Rectangle rr = {r.x + r.width * (1 - s) / 2, r.y + r.height * (1 - s) / 2, r.width * s, r.height * s};
     rrect(rr, rr.height / 2, primary ? ColorBrightness(C_ACCENT, 0.15f * h) : Fade(WHITE, 0.1f + 0.07f * h));
     ctxt(label, rr.x + rr.width / 2, rr.y + 13 * U, 30, WHITE);
-    if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { ui(sTick); return 1; }
+    if (over && LPRESS) { ui(sTick); return 1; }
     return 0;
 }
 
@@ -2002,7 +2009,7 @@ static void slider(int id, Rectangle row, const char *label, const char *hint, f
         while ((c = GetCharPressed()))
             if (len < 10 && ((c >= '0' && c <= '9') || c == '.' || c == '-')) tbuf[len++] = (char)c, tbuf[len] = 0;
         if (IsKeyPressed(KEY_BACKSPACE) && len) tbuf[len - 1] = 0;
-        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || LPRESS) {
             float f;
             if (sscanf(tbuf, "%f", &f) == 1) *v = Clamp(f, mn, mx);
             typeId = -1;
@@ -2124,7 +2131,7 @@ static void settings_screen(int W, int H) {
     for (int i = 0; i < 7; i++) {
         Rectangle r = {px, py + 66 * U + i * 52 * U, sbw - 12 * U, 46 * U};
         int over = hover_track(20 + i, r);
-        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && tab != i) tab = i, typeId = dragId = bindWait = -1, ui(sTick);
+        if (over && LPRESS && tab != i) tab = i, typeId = dragId = bindWait = -1, ui(sTick);
         if (tab == i) rrect(r, 9 * U, C_ACCENT);
         else rrect(r, 9 * U, Fade(WHITE, 0.07f * hov[20 + i]));
         Rectangle t = {r.x + 8 * U, r.y + 7 * U, 32 * U, 32 * U};
@@ -2346,7 +2353,7 @@ static void update_music(void) {
 static int icon_btn(int id, Vector2 c, float r) {
     int over = hover_track(id, (Rectangle){c.x - r, c.y - r, 2 * r, 2 * r});
     DrawCircleV(c, r, Fade(WHITE, 0.12f * hov[id]));
-    return over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    return over && LPRESS;
 }
 static void tri(Vector2 c, float s, int dir, Color col) { // play-style triangle pointing right (dir 1) or left (-1)
     if (dir > 0) DrawTriangle((Vector2){c.x - s * 0.45f, c.y - s * 0.55f}, (Vector2){c.x - s * 0.45f, c.y + s * 0.55f}, (Vector2){c.x + s * 0.55f, c.y}, col);
@@ -2408,7 +2415,7 @@ static int pill(int id, const char *label, float x, float y, int primary, int pl
     float tx = r.x + 32 * U;
     if (play) DrawTriangle((Vector2){tx, r.y + 20 * U}, (Vector2){tx, r.y + 44 * U}, (Vector2){tx + 20 * U, r.y + 32 * U}, tc), tx += 34 * U;
     txt(label, tx, r.y + 15 * U, 30, tc);
-    return over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) ? ui(sTick), 1 : 0;
+    return over && LPRESS ? ui(sTick), 1 : 0;
 }
 static void card(int i, Rectangle r, float f) { // f = focus 0..1
     const Mode *M = &MODES[i];
@@ -2520,7 +2527,7 @@ static void loadout_screen(int W, int H) { // CS2-style overview: a card per slo
             DrawTexturePro(thumbRT[i].texture, (Rectangle){0, 0, (float)thumbRT[i].texture.width, (float)-thumbRT[i].texture.height}, (Rectangle){r.x + (r.width - thumbRT[i].texture.width * sc) / 2, r.y + 40 * U, thumbRT[i].texture.width * sc, thumbRT[i].texture.height * sc}, (Vector2){0, 0}, 0, WHITE);
         }
         txt(it->name, r.x + 18 * U, r.y + r.height - 52 * U, 26, RARITY[it->rar]);
-        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) invCat = c, invHover = -1, ui(sTick);
+        if (over && LPRESS) invCat = c, invHover = -1, ui(sTick);
     }
     Rectangle r = {x0 + 3 * (cw + gap), y0 + ch + gap, cw, ch}; // 8th cell: what the slots mean
     rline(r, 14 * U, 1.5f * U, Fade(WHITE, 0.12f));
@@ -2543,7 +2550,7 @@ static void inventory_screen(int W, int H) {
         txt(CATS[i], r.x + 22 * U, r.y + 10 * U, 28, C_TEXT);
         const Item *eq = &INV[i][*inv_var(i)];
         txt(eq->name, r.x + 22 * U, r.y + 42 * U, 20, RARITY[eq->rar]);
-        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && i != invCat) invCat = i, ui(sTick);
+        if (over && LPRESS && i != invCat) invCat = i, ui(sTick);
     }
     float gx = x0 + 290 * U, cw = 250 * U, chh = 170 * U, gap = 20 * U;
     int hv = -1;
@@ -2566,7 +2573,7 @@ static void inventory_screen(int W, int H) {
             rrect(b, 13 * U, C_ACCENT), ctxt("EQUIPPED", b.x + b.width / 2, b.y + 4 * U, 16, WHITE);
         }
         if (over) hv = i;
-        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !eq) *inv_var(invCat) = i, ui(sTick), load_custom_gun(), save_settings();
+        if (over && LPRESS && !eq) *inv_var(invCat) = i, ui(sTick), load_custom_gun(), save_settings();
     }
     invHover = hv;
     // preview of the hovered (else equipped) item
@@ -2612,7 +2619,7 @@ static int menu_screen(int W, int H) { // returns 1 to quit
         int over = hover_track(NID[i], r);
         DrawRectangleRounded(r, 1, 16, i == 0 ? WHITE : Fade(WHITE, 0.14f * hov[NID[i]]));
         ctxt(nav[i], r.x + r.width / 2, r.y + 9 * U, 26, i == 0 ? (Color){10, 10, 14, 255} : C_TEXT);
-        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && i) { ui(sTick); if (i == 1) invReturn = MENU, invCat = -1, go(INVENTORY); else if (i == 2) open_settings(MENU); else quit = 1; }
+        if (over && LPRESS && i) { ui(sTick); if (i == 1) invReturn = MENU, invCat = -1, go(INVENTORY); else if (i == 2) open_settings(MENU); else quit = 1; }
         x += (int)r.width;
     }
     const char *prof = TextFormat("%s SENS %.3g   %.1f CM/360   FOV %.0f", S.sensCs ? "CS2" : "VAL", S.sensCs ? S.sens * CS_SENS : S.sens, cm360(S.sens, S.dpi), S.fov);
@@ -2646,7 +2653,7 @@ static int menu_screen(int W, int H) { // returns 1 to quit
         Rectangle f = {jx, y + 280 * U, 330 * U, 64 * U};
         if (pill(0, "Host", x0, y + 280 * U, 1, 1)) arena_start(NULL);
         if (clicked(f)) ipEdit = 1, typeId = 95, ui(sTick);
-        else if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && ipEdit) ipEdit = 0, typeId = -1;
+        else if (LPRESS && ipEdit) ipEdit = 0, typeId = -1;
         if (ipEdit) {
             int c, n = (int)strlen(joinIp);
             while ((c = GetCharPressed()))
@@ -2693,7 +2700,7 @@ static int menu_screen(int W, int H) { // returns 1 to quit
             Rectangle r = {x0 + i * (cw + gap) - rowScroll, ry, cw, ch};
             if (CheckCollisionPointRec(m, r) && state == MENU) {
                 if (md.x || md.y) select_mode(i);
-                if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { select_mode(i); if (i != ARENA) start_round(); } // arena: pick host or join first
+                if (LPRESS) { select_mode(i); if (i != ARENA) start_round(); } // arena: pick host or join first
             }
             focus[i] = Lerp(focus[i], (float)(i == S.mode), Clamp(dt * 12, 0, 1));
             card(i, r, focus[i]);
@@ -3086,6 +3093,79 @@ static void net_tick(float now, float dt) {
     }
 }
 
+static void buy_item(int i, float now) {
+    if (buy_ok(i)) { PlaySound(sTink); return; }
+    money -= PRICE[i], PlaySound(sTick);
+    int *own[3] = {&ownRifle, &ownSniper, &ownArmor};
+    if (i < 3) *own[i] = 1;
+    if (i < 2) *own[!i] = 0; // one primary: the AK or the AWP
+    else if (i > 2) nadeCnt[i - 3]++, nadeType = i - 3;
+    if (i == 0) lastWep = wep, wep = 0, drawT = now;
+    if (i == 1) lastWep = wep, wep = 3, drawT = now;
+    if (i == 2) parmor = 100;
+}
+static RenderTexture buyRT[2]; // turning AK / AWP for the primary cards, drawn before the frame
+static void buy_icon(int i, Vector2 c, float s) { // flat 2D icons for gear and grenades
+    Color m = {200, 204, 210, 255}, d = {70, 74, 80, 255};
+    if (i == 2) { // vest + helmet
+        DrawRectangleRounded((Rectangle){c.x - 34 * s, c.y - 20 * s, 68 * s, 50 * s}, 0.3f, 8, m);
+        DrawTriangle((Vector2){c.x - 34 * s, c.y + 26 * s}, (Vector2){c.x, c.y + 50 * s}, (Vector2){c.x + 34 * s, c.y + 26 * s}, m);
+        DrawCircleSector((Vector2){c.x, c.y - 26 * s}, 24 * s, 180, 360, 24, d);
+        DrawRectangle((int)(c.x - 30 * s), (int)(c.y - 28 * s), (int)(60 * s), (int)(5 * s), d);
+        return;
+    }
+    if (i == 6) { // molotov: bottle and flame
+        DrawRectangleRounded((Rectangle){c.x - 16 * s, c.y - 10 * s, 32 * s, 58 * s}, 0.4f, 8, (Color){120, 160, 90, 255});
+        DrawRectangle((int)(c.x - 6 * s), (int)(c.y - 32 * s), (int)(12 * s), (int)(24 * s), (Color){120, 160, 90, 255});
+        DrawTriangle((Vector2){c.x - 10 * s, c.y - 32 * s}, (Vector2){c.x + 10 * s, c.y - 32 * s}, (Vector2){c.x + 2 * s, c.y - 62 * s}, (Color){255, 140, 40, 255});
+        return;
+    }
+    Color b = i == 3 ? (Color){92, 110, 70, 255} : i == 4 ? m : (Color){110, 124, 140, 255}; // HE olive, flash light, smoke blue-gray
+    if (i == 3) DrawCircleV((Vector2){c.x, c.y + 10 * s}, 30 * s, b);
+    else DrawRectangleRounded((Rectangle){c.x - 22 * s, c.y - 24 * s, 44 * s, 70 * s}, 0.35f, 8, b), DrawRectangle((int)(c.x - 22 * s), (int)(c.y + 2 * s), (int)(44 * s), (int)(8 * s), d);
+    DrawRectangle((int)(c.x - 9 * s), (int)(c.y - 36 * s), (int)(18 * s), (int)(14 * s), d);                                 // fuse cap
+    DrawRectangleRounded((Rectangle){c.x + 6 * s, c.y - 36 * s, 8 * s, 46 * s}, 1, 6, d);                                     // spoon
+    DrawRing((Vector2){c.x - 14 * s, c.y - 34 * s}, 5 * s, 8 * s, 0, 360, 16, m);                                             // pin ring
+}
+// CS2 / Valorant-style buy screen: money and buy time on top, a column per category, a card per item. Click or 1-7 buys
+static void buy_menu(int W, int H, float now) {
+    static const char *COL[3] = {"PRIMARY", "GEAR", "GRENADES"};
+    static const int col0[4] = {0, 2, 3, 7};
+    const Color C_MONEY = {120, 220, 120, 255};
+    DrawRectangle(0, 0, W, H, Fade(C_BG, 0.86f));
+    float x0 = W * 0.08f, y0 = 70 * U, gap = 18 * U, cw = (W - 2 * x0 - 2 * gap) / 3, top = y0 + 130 * U, ht = H - top - 110 * U, left = fmaxf(0, 20 - (now - roundT));
+    txt("BUY", x0, y0, 64, C_TEXT);
+    txt(TextFormat("Buy time  %.0f s", left), x0 + 150 * U, y0 + 26 * U, 24, C_MUTED);
+    rrect((Rectangle){x0, y0 + 80 * U, W - 2 * x0, 4 * U}, 2 * U, Fade(WHITE, 0.08f));
+    rrect((Rectangle){x0, y0 + 80 * U, (W - 2 * x0) * left / 20, 4 * U}, 2 * U, left < 5 ? C_RED : C_ACCENT);
+    const char *mt = TextFormat("$ %d", money);
+    txt(mt, W - x0 - tw(mt, 64), y0, 64, C_MONEY);
+    for (int c = 0; c < 3; c++) {
+        float cx = x0 + c * (cw + gap), rows = c == 2 ? 4 : 2, rh = (ht - (rows - 1) * gap) / rows;
+        txt(COL[c], cx, top - 34 * U, 22, C_MUTED);
+        for (int i = col0[c]; i < col0[c + 1]; i++) {
+            Rectangle r = {cx, top + (i - col0[c]) * (rh + gap), cw, rh};
+            int st = buy_ok(i), over = hover_track(101 + i, r), lim = i == 4 ? 2 : 1, have = i < 3 ? (int[]){ownRifle, ownSniper, ownArmor}[i] : nadeCnt[i - 3];
+            float h = hov[101 + i], a = st == 2 ? 0.45f : 1;
+            rrect(r, 12 * U, Fade(st == 1 ? ColorLerp(C_GLASS, C_ACCENT, 0.25f) : ColorBrightness(C_GLASS, 0.12f * h), 0.95f));
+            rline(r, 12 * U, (1 + h) * U, st == 1 ? C_ACCENT : Fade(WHITE, 0.08f + 0.3f * h));
+            rrect((Rectangle){r.x + 12 * U, r.y + 12 * U, 30 * U, 30 * U}, 6 * U, Fade(WHITE, 0.12f)); // number key badge
+            ctxt(TextFormat("%d", i + 1), r.x + 27 * U, r.y + 15 * U, 22, C_TEXT);
+            Rectangle art = {r.x + 12 * U, r.y + 46 * U, r.width - 24 * U, r.height - 92 * U};
+            if (i < 2 && buyRT[i].id) {
+                float sc = fminf(art.width / buyRT[i].texture.width, art.height / buyRT[i].texture.height);
+                DrawTexturePro(buyRT[i].texture, (Rectangle){0, 0, (float)buyRT[i].texture.width, (float)-buyRT[i].texture.height}, (Rectangle){art.x + (art.width - buyRT[i].texture.width * sc) / 2, art.y + (art.height - buyRT[i].texture.height * sc) / 2, buyRT[i].texture.width * sc, buyRT[i].texture.height * sc}, (Vector2){0, 0}, 0, Fade(WHITE, a));
+            } else if (i >= 2) buy_icon(i, (Vector2){art.x + art.width / 2, art.y + art.height / 2}, fminf(1.6f, art.height / (95 * U)) * U);
+            txt(BUY_NAMES[i], r.x + 16 * U, r.y + r.height - 40 * U, 26, Fade(C_TEXT, a));
+            const char *pc = st == 1 ? (lim > 1 ? TextFormat("%d / %d", have, lim) : "OWNED") : TextFormat("$%d", PRICE[i]);
+            txt(pc, r.x + r.width - 16 * U - tw(pc, 26), r.y + r.height - 40 * U, 26, st == 1 ? C_ACCENT : st == 2 ? C_RED : C_MONEY);
+            if (i > 2 && have && st != 1) txt(TextFormat("%d / %d", have, lim), r.x + r.width - 16 * U - tw(TextFormat("%d / %d", have, lim), 20), r.y + 16 * U, 20, C_ACCENT);
+            if (over && LPRESS) buy_item(i, now);
+        }
+    }
+    ctxt(TextFormat("Click or 1 - 7 to buy      %s / ESC close", key_name(S.bind[B_BUY])), W / 2.0f, H - 70 * U, 22, C_MUTED);
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "--selftest")) return selftest();
     ChangeDirectory(GetApplicationDirectory()); // settings.txt, history.csv, music/ live next to the exe even from a shortcut
@@ -3171,6 +3251,7 @@ int main(int argc, char **argv) {
         if (!strcmp(argv[i], "--host")) arena_start(NULL);
         else if (!strcmp(argv[i], "--join") && i + 1 < argc) snprintf(joinIp, sizeof joinIp, "%s", argv[++i]), arena_start(joinIp);
     while (!WindowShouldClose() && !quit) {
+        uiEat = 0;
         if (typeId < 0) update_music();
         float now = (float)GetTime(), dt = GetFrameTime();
         if (netOn && state == MENU) net_shutdown(); // left the arena
@@ -3196,7 +3277,8 @@ int main(int argc, char **argv) {
             float deg = YAW_PER_COUNT * S.sens * (SCOPED ? tanf((scope == 1 ? 40 : 15) * DEG2RAD / 2) / tanf(S.fov * DEG2RAD / 2) : 1); // scoped: same distance on screen per count
             yaw += md.x * deg;
             pitch = Clamp(pitch - md.y * deg, -89, 89);
-            if (IsKeyPressed(KEY_ESCAPE) || !IsWindowFocused()) pausedFrom = state, pausedAt = now, EnableCursor(), go(PAUSE);
+            if (buyOpen) md = (Vector2){0, 0};
+            if ((IsKeyPressed(KEY_ESCAPE) && !buyOpen) || !IsWindowFocused()) pausedFrom = state, pausedAt = now, buyOpen = 0, EnableCursor(), go(PAUSE);
             else if (BPRESS(B_RESTART)) start_round();
             else if (MV && !deadUntil) move_player(dt), eye = (Vector3){pos.x, EYE * (1 - 0.28f * duck) + pos.y - 0.12f * land_dip(), pos.z};
             if (BPRESS(B_INSPECT)) inspT = now; // inspect
@@ -3205,23 +3287,11 @@ int main(int argc, char **argv) {
             int wb = 0; // a wheel direction bound to an action (jump) no longer switches weapons
             for (int i = 0; i < NB; i++) wb |= S.bind[i] == (wh > 0 ? 500 : 501);
             if (wb) wh = 0;
-            if (S.mode == BOMB && BPRESS(B_BUY)) buyOpen = !buyOpen && now - roundT < 20 && !bombT, PlaySound(sTick);
+            if (buyOpen && IsKeyPressed(KEY_ESCAPE)) buyOpen = 0; // ESC closes the buy menu first, like CS2
+            else if (S.mode == BOMB && BPRESS(B_BUY)) buyOpen = !buyOpen && now - roundT < 20 && !bombT, PlaySound(sTick);
             if (buyOpen && (now - roundT >= 20 || bombT)) buyOpen = 0;
-            if (buyOpen) { // number keys buy while the menu is open
-                for (int i = 0; i < 7; i++) {
-                    if (!IsKeyPressed(KEY_ONE + i) || money < PRICE[i]) continue;
-                    int *own[3] = {&ownRifle, &ownSniper, &ownArmor};
-                    if (i < 3 && *own[i]) continue;
-                    if (i >= 3 && nadeCnt[i - 3] >= (i == 4 ? 2 : 1)) continue; // CS limits: 2 flashes, 1 of the rest
-                    money -= PRICE[i], PlaySound(sTick);
-                    if (i < 3) *own[i] = 1;
-                    if (i < 2) *own[!i] = 0; // one primary: the AK or the AWP
-                    else nadeCnt[i - 3]++, nadeType = i - 3;
-                    if (i == 0) lastWep = wep, wep = 0, drawT = now;
-                    if (i == 1) lastWep = wep, wep = 3, drawT = now;
-                    if (i == 2) parmor = 100;
-                }
-            }
+            if (buyOpen) for (int i = 0; i < 7; i++) if (IsKeyPressed(KEY_ONE + i)) buy_item(i, now); // number keys buy while the menu is open (clicks: buy_menu)
+            if (state == PLAY && buyOpen == IsCursorHidden()) buyOpen ? EnableCursor() : DisableCursor(), skipDelta = 1; // mouse is free while buying
             int sl = wep == 1 ? 1 : wep == 2 ? 2 : 0, ns = (sl + (wh < 0 ? 1 : 2)) % 3; // wheel: slot 1 primary, 2 pistol, 3 knife
             if (wh && ns == 0 && PRIM < 0) ns = (ns + (wh < 0 ? 1 : 2)) % 3; // no primary bought: skip its slot
             if (lastWep == 0 || lastWep == 3) lastWep = PRIM >= 0 ? PRIM : 1;
@@ -3284,7 +3354,8 @@ int main(int argc, char **argv) {
             }
             if (S.mode == ARENA) nades_tick(now, dt, eye);
             if (ONMAP && !deadUntil && (!recN || now - recT[(recN - 1) % 128] > 1 / 30.0f)) recP[recN % 128] = pos, recT[recN % 128] = now, recD[recN % 128] = duck, recN++; // killcam recording
-            int kn = wep == 2 && !deadUntil && now - drawT > 0.3f ? IsMouseButtonPressed(MOUSE_BUTTON_LEFT) ? 1 : IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) ? 2 : 0 : 0;
+            if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) clickHold = 0;
+            int kn = wep == 2 && !deadUntil && !buyOpen && !clickHold && now - drawT > 0.3f ? IsMouseButtonPressed(MOUSE_BUTTON_LEFT) ? 1 : IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) ? 2 : 0 : 0;
             if (kn && now - swingT > (swingHeavy ? 0.9f : 0.4f)) { // knife: left slash 55, right stab 200, reach 2.2 m
                 swingT = now, swingHeavy = kn == 2, swingSide = -swingSide, inspT = -9;
                 PlaySound(kn == 2 ? sStab : swingSide > 0 ? sWhoosh : sWhoosh2);
@@ -3305,7 +3376,7 @@ int main(int argc, char **argv) {
             int autoF = TRACKING || wep == 0; // the AK is always full-auto
             if (now - lastShotT > 0.12f) rc = Vector2Scale(rc, expf(-dt * 7)); // recovers once you let go
             if (now - lastShotT > 0.35f) sprayN = 0;
-            int fire = wep != 2 && !deadUntil && now - drawT > 0.25f && now >= boltT && !(AMMO && (!ammo[wep] || reloadT)) && (autoF ? IsMouseButtonDown(MOUSE_BUTTON_LEFT) && now >= fireT : IsMouseButtonPressed(MOUSE_BUTTON_LEFT)); // short deploy delay after a switch
+            int fire = wep != 2 && !deadUntil && !buyOpen && !clickHold && now - drawT > 0.25f && now >= boltT && !(AMMO && (!ammo[wep] || reloadT)) && (autoF ? IsMouseButtonDown(MOUSE_BUTTON_LEFT) && now >= fireT : IsMouseButtonPressed(MOUSE_BUTTON_LEFT)); // short deploy delay after a switch
             if (fire) {
                 inspT = -9;
                 if (autoF) fireT = now + (S.recoilPat ? 0.09f : 0.1f); // AK 600 rpm, M4 666 rpm while held
@@ -3469,6 +3540,11 @@ int main(int argc, char **argv) {
 
         if (state == INVENTORY && invCat < 0) for (int i = 0; i < 7; i++) render_preview(&thumbRT[i], LOADOUT[i], *inv_var(LOADOUT[i]), camLoc, now, (int)fminf(invTh.x * 1.5f, 1024), (int)fminf(invTh.y * 1.5f, 1024), 1.35f); // 1.5x: smoother edges once scaled down
         else if (state == INVENTORY) render_preview(&prevRT, invCat, invHover >= 0 ? invHover : *inv_var(invCat), camLoc, now, (int)fminf(invPv.x * 2, 2048), (int)fminf(invPv.y * 2, 2048), 1);
+        if (state == PLAY && buyOpen) { // buy menu cards: the AK and the AWP turning
+            float zero = 0;
+            SetShaderValue(sh, shOnLoc, &zero, SHADER_UNIFORM_FLOAT);
+            for (int k = 0; k < 2; k++) render_preview(&buyRT[k], 6, k, camLoc, now, 768, 360, 1.3f);
+        }
         // ---------- 3D ----------
         int inMenu = state == MENU || (state == SETTINGS && settingsReturn == MENU);
         int showGun = state == PLAY || state == COUNTDOWN || state == PAUSE || (state == SETTINGS && settingsReturn == PAUSE);
@@ -3779,19 +3855,6 @@ int main(int argc, char **argv) {
                     if (pr > 0) rrect((Rectangle){W / 2 - 150 * U, 156 * U, 300 * U * pr, 8 * U}, 4 * U, bombT ? C_ACCENT : C_GOLD), ctxt(bombT ? "BOT DEFUSING" : "PLANTING", W / 2.0f, 170 * U, 20, C_TEXT);
                     txt(TextFormat("$ %d", money), 30 * U, H - 160 * U, 34, (Color){120, 220, 120, 255});
                     if (!buyOpen && now - roundT < 20 && !bombT) txt(TextFormat("%s  buy  (%.0f s)", key_name(S.bind[B_BUY]), 20 - (now - roundT)), 30 * U, H - 196 * U, 20, C_MUTED);
-                    if (buyOpen) { // CS-style buy menu: number keys
-                        Rectangle bp = {W / 2 - 300 * U, H * 0.25f, 600 * U, 420 * U};
-                        panel(bp, 0.9f);
-                        ctxt(TextFormat("BUY   $ %d", money), W / 2.0f, bp.y + 16 * U, 32, (Color){120, 220, 120, 255});
-                        int have[7] = {ownRifle, ownSniper, ownArmor, nadeCnt[0], nadeCnt[1], nadeCnt[2], nadeCnt[3]};
-                        for (int i = 0; i < 7; i++) {
-                            Color c = have[i] ? C_ACCENT : money >= PRICE[i] ? C_TEXT : C_MUTED;
-                            txt(TextFormat("%d   %s%s", i + 1, BUY_NAMES[i], have[i] ? (i < 3 ? "   (owned)" : TextFormat("   x%d", have[i])) : ""), bp.x + 40 * U, bp.y + (70 + i * 44) * U, 26, c);
-                            const char *pc = TextFormat("$%d", PRICE[i]);
-                            txt(pc, bp.x + bp.width - 40 * U - tw(pc, 26), bp.y + (70 + i * 44) * U, 26, c);
-                        }
-                        ctxt(TextFormat("Number keys buy   %s closes", key_name(S.bind[B_BUY])), W / 2.0f, bp.y + bp.height - 40 * U, 20, C_MUTED);
-                    }
                 } else if (S.mode == ARENA) { // arena: link state; host sees what to give the friend
                     const char *um = upnp_msg();
                     if (!netLink) ctxt(netHost ? TextFormat("Waiting for opponent.  LAN: %s:%d", net_lan_ip(), NET_PORT) : TextFormat("Connecting to %s ...", joinIp), W / 2.0f, 118 * U, 22, C_TEXT);
@@ -3932,6 +3995,7 @@ int main(int argc, char **argv) {
         if (state != MENU && (!showGun || state == PAUSE || state == SETTINGS))
             DrawRectangleGradientH(0, 0, W, H, Fade(C_BG, 0.96f), Fade(C_BG, state == MENU ? 0.45f : 0.8f));
 
+        if (state == PLAY && buyOpen) buy_menu(W, H, now); // over the HUD
         // ---------- screens ----------
         if (state == MENU) {
             quit = menu_screen(W, H);
