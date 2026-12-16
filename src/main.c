@@ -40,7 +40,7 @@ EMBED(wp_hand, "assets/weapons/hand.glb") // MIT, WebXR generic hand
 #define VM_FOV 74.0f // horizontal view-model FOV
 #define CD ((float)S.countdown)
 #define RLEN (S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND)
-#define VERSION "v2.9"
+#define VERSION "v2.9.1"
 
 static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
                    C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
@@ -559,7 +559,8 @@ static void load_weapons(void) {
         else { // knives: blade +y, flat in xy. Pommel to the origin, blade to -z, edge down
             Matrix r = {0, 0, 1, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 1}; // x' = z, y' = -x, z' = -y
             Vector3 c = Vector3Scale(Vector3Add(bb.min, bb.max), 0.5f);
-            wpModel[i].transform = MatrixMultiply(MatrixMultiply(MatrixTranslate(-c.x, -bb.min.y, -c.z), r), MatrixScale(1.3f, 1.3f, 1.3f));
+            float ks = i == 1 ? 1.3f : i == 2 ? 1.0f : 0.72f; // survival, dagger, machete: keep the long ones on screen
+            wpModel[i].transform = MatrixMultiply(MatrixMultiply(MatrixTranslate(-c.x, -bb.min.y, -c.z), r), MatrixScale(ks, ks, ks));
         }
     }
 }
@@ -842,9 +843,11 @@ static void forearm(Vector3 wrist, Vector3 elbow, const Skin *k) { // sleeve, ar
 static Transform handPose[25];
 static const Color HAND_COLS[3] = {{38, 40, 48, 255}, {214, 164, 132, 255}, {140, 118, 88, 255}};
 static const char *HAND_NAMES[3] = {"Gloves", "Skin", "Tan gloves"};
+static float handDev; // wrist bend (degrees, ulnar deviation): turns only the wrist bone, so the stump meets the sleeve
 static void pose_hand(const float *c, float thumbIn) { // c: curl 0..1 for thumb, index, middle, ring, pinky
     static const float amt[3] = {80, 100, 65}; // proximal, middle, distal joint, degrees at full curl
     for (int i = 0; i < 25; i++) handPose[i] = handM.bindPose[i];
+    handPose[0].rotation = QuaternionMultiply(QuaternionFromAxisAngle((Vector3){1, 0, 0}, -handDev * DEG2RAD), handPose[0].rotation);
     for (int f = 0; f < 5; f++) {
         int st = f ? 5 * f : 1, en = f ? st + 4 : 4; // joint chain, tip last
         for (int k = f ? st + 1 : st; k < en; k++) {
@@ -873,8 +876,8 @@ static void draw_hand(float curl, float trig, float thumb, int left, Vector3 elb
     rlPushMatrix();
     if (left) rlScalef(-1, 1, 1), rlDisableBackfaceCulling();
     Matrix hm = MatrixMultiply(MatrixMultiply(MatrixMultiply(MatrixTranslate(-g.x, -g.y, -g.z), MatrixScale(1.2f, 1.2f, 1.2f)), MatrixRotateX(PI / 2)), MatrixTranslate(0, -0.06f, 0));
-    Vector3 w = Vector3Transform(Vector3Add(handPose[0].translation, (Vector3){-0.004f, -0.012f, 0}), hm); // wrist, a bit into the palm
-    forearm(w, Vector3Add(w, Vector3Scale(Vector3Normalize(elbow), 0.42f)), k);
+    Vector3 en = Vector3Normalize(elbow), w = Vector3Add(Vector3Transform(handPose[0].translation, hm), Vector3Scale(en, handDev ? 0.012f : 0)); // a bent wrist moves the cuff off the back of the hand
+    forearm(w, Vector3Add(w, Vector3Scale(en, 0.42f)), k);
     rlTranslatef(0, -0.06f, 0);
     rlRotatef(90, 1, 0, 0); // hand z (index to pinky) runs down the grip, palm side wraps the front
     rlScalef(1.2f, 1.2f, 1.2f);
@@ -989,10 +992,16 @@ static void blade_seg(Vector3 a, Vector3 b, float h, float th, Color c) { // fla
 }
 static void draw_knife(const Skin *k, float a, float roll, float open) { // open: fingers loosen for tricks, 0..1
     Color steel = {150, 156, 170, 255}, edge = {236, 240, 246, 255}, groove = {24, 25, 30, 255};
-    rlPushMatrix(); // fist + forearm, drawn first so the knife can roll inside it
-    rlRotatef(180, 0, 0, 1), rlRotatef(-90, 1, 0, 0); // grip runs back along +z, index toward the blade, wrist below
-    draw_hand(0.85f - 0.5f * open, 0.8f - 0.5f * open, 0.6f - 0.4f * open, 0, (Vector3){-0.3f, -0.75f, 0.6f}, k);
-    rlPopMatrix();
+    // Hammer grip like a real arm: forearm comes in from the lower right, knuckles up, blade across the screen to the upper left.
+    // Grip frame axes in view space: x = back of the hand, y = blade, z = wrist side. The wrist bends to meet the forearm.
+    Vector3 gy = Vector3Normalize((Vector3){-0.85f, 0.4f, -0.33f}), f = Vector3Normalize((Vector3){0.5f, -0.6f, 0.62f});
+    Vector3 gx = Vector3Normalize(Vector3CrossProduct(gy, f)), gz = Vector3CrossProduct(gx, gy);
+    Matrix gm = {gx.x, gy.x, gz.x, 0, gx.y, gy.y, gz.y, 0, gx.z, gy.z, gz.z, 0, 0, 0, 0, 1};
+    rlMultMatrixf(MatrixToFloat(gm));
+    handDev = asinf(-Vector3DotProduct(f, gy)) * RAD2DEG;
+    draw_hand(0.85f - 0.5f * open, 0.8f - 0.5f * open, 0.6f - 0.4f * open, 0, (Vector3){Vector3DotProduct(f, gx), Vector3DotProduct(f, gy), Vector3DotProduct(f, gz)}, k);
+    handDev = 0;
+    rlRotatef(90, 1, 0, 0); // knife frame: handle down through the fist, blade out of the index side, edge to the fingers
     rlRotatef(roll, 0, 0, 1);
     if (S.knife == 0) { // karambit: claw blade curving down, finger ring at the pommel
         box((Vector3){0, 0, 0.065f}, (Vector3){0.016f, 0.03f, 0.13f}, k->body);
@@ -1077,7 +1086,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
     int knife = wep == 2, rifle = wep == 0, custom = rifle && S.gun == 3 && customName, real = wep == 1 && S.pistolModel && wpModel[0].meshCount; // custom uses the rifle position
     if (custom || knife) flash = 0; // shortcut: muzzle position of a custom model is unknown, so no flash
     float dk = Clamp((t - drawT) / (knife ? 0.5f : 0.4f), 0, 1), de = 1 - (1 - dk) * (1 - dk) * (1 - dk); // deploy: comes up from below the screen
-    float bx = knife ? 0.1f : custom ? 0.19f : rifle ? 0.13f : 0.09f, by = knife ? -0.12f : custom ? -0.2f : rifle ? -0.145f : -0.1f, bz = knife ? -0.36f : custom ? -0.46f : rifle ? -0.5f : -0.42f;
+    float bx = knife ? 0.1f : custom ? 0.19f : rifle ? 0.13f : 0.09f, by = knife ? -0.08f : custom ? -0.2f : rifle ? -0.145f : -0.1f, bz = knife ? -0.34f : custom ? -0.46f : rifle ? -0.5f : -0.42f;
     rlTranslatef(bx + sway.x + sinf(walkPh) * 0.008f * fminf(moveFrac, 1) - vmTilt * 0.012f, by + sinf(t * 1.6f) * 0.004f + sway.y + fabsf(cosf(walkPh)) * 0.012f * fminf(moveFrac, 1) - jumpH * 0.02f - land_dip() * 0.025f - (1 - de) * 0.2f, bz + kick * 0.05f);
     rlRotatef(-(1 - de) * 40, 1, 0, 0);
     rlRotatef(-vmTilt * 6, 0, 0, 1), rlRotatef(land_dip() * 4, 1, 0, 0); // lean into strafes, nod on landing
@@ -1098,7 +1107,6 @@ static void draw_gun(Vector3 at, float t, int flash) {
             rlTranslatef(-0.03f * fmaxf(-z, 0) / 0.14f, 0.04f * fmaxf(-z, 0) / 0.14f, z);
             rlRotatef(-20 * fmaxf(-z, 0) / 0.14f, 1, 0, 0);
         }
-        rlRotatef(12, 1, 0, 0), rlRotatef(10, 0, 1, 0); // tip up and toward the crosshair
         if (dk < 1) roll = S.knife == 1 ? 0 : -360 * (1 - de), flip = S.knife == 1 ? dk : 0, open = 1 - de; // draw: spin in / flick open
         else if (ik >= 0 && ik < 1) {
             float sm = Clamp((ik - 0.25f) / 0.5f, 0, 1);
