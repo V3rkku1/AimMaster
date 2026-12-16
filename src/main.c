@@ -31,7 +31,7 @@ extern const unsigned char font_ttf[], font_ttf_end[];
 #define ROUND 60.0f
 #endif
 #define VM_FOV 74.0f // horizontal view-model FOV
-#define VERSION "v2.5"
+#define VERSION "v2.6"
 
 static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
                    C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
@@ -362,10 +362,10 @@ static int in_block(float x, float z, float r) {
         if (fabsf(x - MAP[i].c.x) < MAP[i].s.x / 2 + r && fabsf(z - MAP[i].c.z) < MAP[i].s.z / 2 + r) return 1;
     return 0;
 }
-typedef struct { Vector3 p; int hp; float seen, react, phase; } Bot;
+typedef struct { Vector3 p; int hp; float seen, react, phase, hitT, deadT; } Bot;
 static Bot bots[4];
 static int deaths, heads;
-static float msgT = -9, deathT = -9;
+static float msgT = -9, deathT = -9, clearAt;
 static const char *msg = "";
 
 static void draw_map(const Theme *T) {
@@ -437,9 +437,11 @@ static int tracerIdx;
 typedef struct { float maxSpeed, accel, friction, stopSpeed, jump, gravity, accurate; } Move; // accurate = fraction of max speed
 static const Move MOVES[3] = {{0}, {5.46f, 5.5f, 5.2f, 2.03f, 7.67f, 20.32f, 0.34f}, {5.4f, 12, 12, 3, 6.2f, 20, 0.3f}};
 static Vector3 pos, vel; // feet position (y = jump height) and velocity
-static float footT, moveFrac, jumpH; // jumpH: feet above the floor
+static float footT, moveFrac, jumpH, walkPh, vmTilt, landT = -9, landV; // jumpH: feet above the floor; walkPh: step phase; vmTilt: strafe lean of the gun
 static int airborne;
 static void site_reset(void);
+static void land(float vy) { if (vy < -3) landV = Clamp(-vy / 12, 0, 1), landT = (float)GetTime(); }
+static float land_dip(void) { float k = ((float)GetTime() - landT) / 0.28f; return k < 1 ? landV * sinf(k * PI) : 0; } // 0..1, down and back up
 static float floor_at(void) { // floor height under the player: 0 on built-in maps; steps up to 0.75 m count as floor
     if (!CUSTOM) return 0;
     RayCollision rc = grid_ray((Ray){{pos.x, pos.y + 0.75f, pos.z}, {0, -1, 0}}, 80);
@@ -468,7 +470,7 @@ static void move_player(float dt) {
     }
     if (!ground) {
         vel.y -= mv->gravity * dt, pos.y += vel.y * dt;
-        if (pos.y <= fl) pos.y = fl, vel.y = 0;
+        if (pos.y <= fl) land(vel.y), pos.y = fl, vel.y = 0;
     }
     pos.x += vel.x * dt, pos.z += vel.z * dt;
     if (CUSTOM) { // 8 rays at knee and chest height push the player 0.45 m off walls and cancel velocity into them
@@ -483,7 +485,7 @@ static void move_player(float dt) {
             }
         fl = floor_at();
         if (fl < -1e8f) { site_reset(); return; } // fell out of the map
-        if (vel.y <= 0 && pos.y - fl < 0.45f) pos.y = fl; // follow steps, slopes and small drops
+        if (vel.y <= 0 && pos.y - fl < 0.45f) { if (pos.y > fl) land(vel.y); pos.y = fl; } // follow steps, slopes and small drops
     } else if (S.mode == SITE) { // push the 0.4 m player circle out of every block along the shallower axis (box-shaped corners: fine at this scale)
         for (int i = 0; i < NMAP; i++) {
             float dx = pos.x - MAP[i].c.x, dz = pos.z - MAP[i].c.z, px = MAP[i].s.x / 2 + 0.4f - fabsf(dx), pz = MAP[i].s.z / 2 + 0.4f - fabsf(dz);
@@ -496,7 +498,8 @@ static void move_player(float dt) {
         if (pos.z < -6 || pos.z > 6) pos.z = Clamp(pos.z, -6, 6), vel.z = 0;
     }
     float hs = hspeed();
-    moveFrac = hs / mv->maxSpeed, jumpH = pos.y - fl, airborne = jumpH > 0.001f;
+    moveFrac = hs / mv->maxSpeed, jumpH = pos.y - fl, airborne = jumpH > 0.001f, walkPh += dt * hs * 1.5f;
+    vmTilt = Lerp(vmTilt, (vel.x * rt.x + vel.z * rt.z) / mv->maxSpeed, Clamp(dt * 8, 0, 1));
     if (!airborne && moveFrac > 0.6f && (footT += dt * hs / 2.2f) > 1) footT = 0, PlaySound(sStep); // walking (shift) is silent, like CS
 }
 static float inaccuracy(void) { // degrees of random spread for the next shot
@@ -547,8 +550,14 @@ static void layout(float at) { // all targets of the selected mode
     for (int i = 0; i < MODES[S.mode].n; i++) spawn(i, at);
 }
 
-static Vector3 bot_head(const Bot *b, float now) { return (Vector3){b->p.x + sinf(now * 1.7f + b->phase) * 0.3f, b->p.y + EYE, b->p.z}; } // small strafe jiggle
+static float bot_strafe(const Bot *b, float now) { return b->deadT ? 0 : 0.35f * Clamp(1.6f * sinf(now * 1.7f + b->phase), -1, 1); } // ADAD: move, pause at each end
+static Vector3 bot_head(const Bot *b, float now) { // strafes across your line of sight
+    Vector3 d = Vector3Normalize((Vector3){pos.x - b->p.x, 0, pos.z - b->p.z});
+    float o = bot_strafe(b, now);
+    return (Vector3){b->p.x - d.z * o, b->p.y + EYE, b->p.z + d.x * o};
+}
 static void site_reset(void) { // player back to spawn, 4 bots on random distinct spots
+    clearAt = 0;
     if (CUSTOM) { // random roomy spawn; bots 12-70 m away and out of its sight (relaxed if the map has no such spots)
         Vector3 sp = spots[GetRandomValue(0, nspots - 1)], c = {0};
         for (int i = 0; i < 50 && !roomy(sp); i++) sp = spots[GetRandomValue(0, nspots - 1)];
@@ -585,7 +594,7 @@ static void start_round(void) {
     save_settings();
     score = hits = kills = shotsFired = streak = bestStreak = 0, ttkSum = dispScore = 0, yaw = pitch = 0, t0 = now, skipDelta = 1;
     memset(parts, 0, sizeof parts), memset(decals, 0, sizeof decals), memset(pops, 0, sizeof pops), memset(tracers, 0, sizeof tracers);
-    pos = vel = (Vector3){0, 0, 0}, shotsMoving = 0, moveFrac = 0, jumpH = 0, airborne = 0, deaths = heads = 0, msgT = deathT = -9;
+    pos = vel = (Vector3){0, 0, 0}, shotsMoving = 0, moveFrac = 0, jumpH = 0, airborne = 0, vmTilt = 0, landT = -9, deaths = heads = 0, msgT = deathT = -9;
     if (S.mode == SITE) site_reset();
     DisableCursor();
     go(COUNTDOWN);
@@ -594,6 +603,7 @@ static void start_round(void) {
 static void resume(void) {
     float d = (float)GetTime() - pausedAt; // shift all timers by the paused time
     t0 += d, lastKill += d, nextT += d, turnT += d, skipDelta = 1;
+    if (clearAt) clearAt += d;
     for (int i = 0; i < 6; i++) spawnT[i] += d;
     DisableCursor(), go(pausedFrom);
 }
@@ -866,7 +876,8 @@ static void draw_gun(Vector3 at, float t, int flash) {
     rlRotatef(pitch, 1, 0, 0);
     int custom = S.gun == 3 && customName, rifle = S.gun != 1; // custom uses the rifle position
     if (custom) flash = 0; // shortcut: muzzle position of a custom model is unknown, so no flash
-    rlTranslatef((custom ? 0.19f : rifle ? 0.13f : 0.09f) + sway.x + sinf(t * 9) * 0.008f * fminf(moveFrac, 1), (custom ? -0.2f : rifle ? -0.145f : -0.1f) + sinf(t * 1.6f) * 0.004f + sway.y + fabsf(cosf(t * 9)) * 0.012f * fminf(moveFrac, 1) - jumpH * 0.02f, (custom ? -0.46f : rifle ? -0.5f : -0.42f) + kick * 0.05f);
+    rlTranslatef((custom ? 0.19f : rifle ? 0.13f : 0.09f) + sway.x + sinf(walkPh) * 0.008f * fminf(moveFrac, 1) - vmTilt * 0.012f, (custom ? -0.2f : rifle ? -0.145f : -0.1f) + sinf(t * 1.6f) * 0.004f + sway.y + fabsf(cosf(walkPh)) * 0.012f * fminf(moveFrac, 1) - jumpH * 0.02f - land_dip() * 0.025f, (custom ? -0.46f : rifle ? -0.5f : -0.42f) + kick * 0.05f);
+    rlRotatef(-vmTilt * 6, 0, 0, 1), rlRotatef(land_dip() * 4, 1, 0, 0); // lean into strafes, nod on landing
     rlRotatef(kick * (rifle ? 7 : 14) + sway.y * 120, 1, 0, 0);
     rlRotatef(-sway.x * 120 + kickSide * kick * 2, 0, 1, 0);
     if (!custom) rlRotatef(rifle ? 7 : 4, 0, 1, 0), rlRotatef(rifle ? -5 : -3, 0, 0, 1); // cant: show the left side, like modern shooters
@@ -1569,7 +1580,7 @@ int main(int argc, char **argv) {
         SetMouseScale(stretch ? (float)W / SW : 1, stretch ? (float)H / SH : 1); // UI clicks map into the render; aim uses raw delta
         U = fminf(H / 1080.0f, W / 1440.0f); // fits 4:3 and 5:4 as well as wide screens
         int inGame = state == PLAY || state == COUNTDOWN || state == PAUSE || (state == SETTINGS && settingsReturn == PAUSE);
-        Vector3 eye = inGame ? (Vector3){pos.x, EYE + pos.y, pos.z} : (Vector3){0, EYE, 0};
+        Vector3 eye = inGame ? (Vector3){pos.x, EYE + pos.y - 0.12f * land_dip(), pos.z} : (Vector3){0, EYE, 0};
         Vector2 md = {0, 0};
 
         // ---------- update ----------
@@ -1582,7 +1593,7 @@ int main(int argc, char **argv) {
             pitch = Clamp(pitch - md.y * deg, -89, 89);
             if (IsKeyPressed(KEY_ESCAPE)) pausedFrom = state, pausedAt = now, EnableCursor(), go(PAUSE);
             else if (IsKeyPressed(KEY_R)) start_round();
-            else if (MV) move_player(dt), eye = (Vector3){pos.x, EYE + pos.y, pos.z};
+            else if (MV) move_player(dt), eye = (Vector3){pos.x, EYE + pos.y - 0.12f * land_dip(), pos.z};
         } else if (state == PAUSE && IsKeyPressed(KEY_ESCAPE)) resume();
         sway = Vector2Lerp(sway, (Vector2){Clamp(-md.x * 0.00025f, -0.025f, 0.025f), Clamp(md.y * 0.00025f, -0.02f, 0.02f)}, Clamp(dt * 8, 0, 1));
         if (state == COUNTDOWN && now - t0 >= 3) state = PLAY, t0 = lastKill = now;
@@ -1617,7 +1628,8 @@ int main(int argc, char **argv) {
                     left = -1;
                     break;
                 }
-                if (!left) score += 500, msgT = now, msg = "Site cleared  +500", site_reset();
+                if (!left && !clearAt) score += 500, msgT = now, msg = "Site cleared  +500", clearAt = now + 1.2f; // let the last bot fall first
+                if (clearAt && now >= clearAt) site_reset();
             }
             int fire = S.mode == 4 ? IsMouseButtonDown(MOUSE_BUTTON_LEFT) && now >= nextT : IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
             if (fire) {
@@ -1649,7 +1661,9 @@ int main(int argc, char **argv) {
                         hitAny = 1, hits++, hitT = now;
                         play_hit(hits);
                         if (S.quality >= 2) burst(end, head ? WHITE : (Color){255, 90, 90, 255}, head ? 14 : 6, 4);
+                        b->hitT = now;
                         if ((b->hp -= head ? 150 : 34) <= 0) { // head = one tap, body = 3 hits
+                            b->p = Vector3Subtract(bot_head(b, now), (Vector3){0, EYE, 0}), b->deadT = now; // freeze where it died, then fall
                             float ttk = b->seen ? now - b->seen : 0.3f; // time from first contact
                             kills++, heads += head, streak++, bestStreak = streak > bestStreak ? streak : bestStreak, ttkSum += ttk;
                             lastPts = kill_points(ttk, (float)hits / shotsFired) + 50 * head, score += lastPts;
@@ -1751,24 +1765,42 @@ int main(int argc, char **argv) {
             float kw = (now - pops[i].t) / 0.32f, rw = pops[i].r * (1 + 1.8f * kw);
             if (pops[i].t > 0 && kw < 1 && !inMenu && S.quality >= 2) ring3d(pops[i].p, rw, rw + 0.05f * (1 - kw), Fade(WHITE, 0.75f * (1 - kw))); // shockwave
         }
-        for (int i = 0; S.mode == SITE && i < 4; i++) { // bots: armored body, glowing visor, turn red while aiming at you
+        for (int i = 0; S.mode == SITE && !inMenu && i < 4; i++) { // bots, drawn in their own frame: +z faces you
             Bot *b = &bots[i];
-            if (b->hp <= 0 || inMenu) continue;
-            Vector3 h = bot_head(b, now), d = Vector3Normalize((Vector3){eye.x - h.x, 0, eye.z - h.z}), sd = {-d.z * 0.42f, 0, d.x * 0.42f};
-            float aim = b->seen ? Clamp((now - b->seen) / bot_react(b, h, eye), 0, 1) : 0;
-            Color body = ColorLerp((Color){58, 62, 74, 255}, (Color){150, 40, 50, 255}, aim), tc = TG_COLORS[S.targetColor];
-            h.y = EYE; // drawn in the bot's floor frame
+            float dk = b->hp > 0 ? 0 : Clamp((now - b->deadT) / 0.45f, 0, 1), sink = b->hp > 0 ? 0 : fmaxf(0, now - b->deadT - 0.9f);
+            if (b->hp <= 0 && (!b->deadT || sink > 0.6f)) continue;
+            Vector3 h = bot_head(b, now);
+            float aim = b->hp > 0 && b->seen ? Clamp((now - b->seen) / bot_react(b, h, eye), 0, 1) : 0;
+            float ph = now * 1.7f + b->phase, mv = b->hp > 0 && fabsf(1.6f * sinf(ph)) < 1 ? 1 : 0; // moving between the strafe pauses
+            float step = sinf(now * 12 + b->phase) * mv, br = sinf(now * 2.2f + b->phase) * 0.015f, fl = b->hitT ? 1 - Clamp((now - b->hitT) / 0.25f, 0, 1) : 0;
+            Color body = ColorLerp((Color){58, 62, 74, 255}, (Color){150, 40, 50, 255}, aim), dark = {40, 42, 50, 255}, tc = TG_COLORS[S.targetColor];
             rlPushMatrix();
-            rlTranslatef(0, b->p.y, 0);
+            rlTranslatef(h.x, b->p.y - sink * 3.5f, h.z);                // sinks into the floor once down
+            rlRotatef(atan2f(eye.x - h.x, eye.z - h.z) * RAD2DEG, 0, 1, 0);
+            rlRotatef(-85 * dk * dk, 1, 0, 0);                            // death: topples backwards
             set_em(0);
-            caps((Vector3){h.x - sd.x * 0.4f, 0.15f, h.z - sd.z * 0.4f}, (Vector3){h.x - sd.x * 0.4f, 1.0f, h.z - sd.z * 0.4f}, 0.17f, (Color){40, 42, 50, 255}); // legs
-            caps((Vector3){h.x + sd.x * 0.4f, 0.15f, h.z + sd.z * 0.4f}, (Vector3){h.x + sd.x * 0.4f, 1.0f, h.z + sd.z * 0.4f}, 0.17f, (Color){40, 42, 50, 255});
-            caps((Vector3){h.x, 1.15f, h.z}, (Vector3){h.x, 1.85f, h.z}, 0.34f, body);                 // torso
-            caps(Vector3Subtract((Vector3){h.x, 2.0f, h.z}, sd), Vector3Add((Vector3){h.x, 2.0f, h.z}, sd), 0.16f, body); // shoulders
-            caps((Vector3){h.x, 2.1f, h.z}, (Vector3){h.x, 2.3f, h.z}, 0.1f, (Color){40, 42, 50, 255}); // neck
-            ball(h, 0.27f, (Color){70, 74, 86, 255});                                                   // helmet
+            for (int sd = -1; sd <= 1; sd += 2) // legs side-step in turn while strafing
+                caps((Vector3){sd * 0.17f, 1.0f, 0}, (Vector3){sd * (0.17f + step * 0.1f), 0.15f + fmaxf(0, sd * step) * 0.12f, 0}, 0.17f, dark);
+            rlPushMatrix();
+            rlTranslatef(0, br, -0.08f * fl);                              // breathing; torso flinches on a hit (head stays on its hitbox)
+            caps((Vector3){0, 1.15f, 0}, (Vector3){0, 1.85f, 0}, 0.34f, body);
+            caps((Vector3){-0.42f, 2.0f, 0}, (Vector3){0.42f, 2.0f, 0}, 0.16f, body);
+            rlTranslatef(0, 1.95f, 0);
+            rlRotatef(35 * (1 - aim) + 20 * dk, 1, 0, 0);                  // low ready, gun comes up as it aims at you
+            Color metal = {96, 100, 112, 255};
+            caps((Vector3){0.42f, 0.05f, 0}, (Vector3){0.26f, -0.2f, 0.24f}, 0.09f, body);  // right arm to the grip
+            caps((Vector3){-0.42f, 0.05f, 0}, (Vector3){0.2f, -0.12f, 0.56f}, 0.09f, body); // left arm to the handguard
+            box((Vector3){0.26f, -0.06f, 0.32f}, (Vector3){0.09f, 0.12f, 0.86f}, metal);     // rifle, stock in the shoulder
+            box((Vector3){0.26f, -0.2f, 0.4f}, (Vector3){0.06f, 0.18f, 0.08f}, dark);        // magazine
+            caps((Vector3){0.26f, -0.04f, 0.75f}, (Vector3){0.26f, -0.04f, 0.95f}, 0.02f, dark); // barrel
+            set_em(1);
+            box((Vector3){0.306f, -0.05f, 0.32f}, (Vector3){0.004f, 0.02f, 0.6f}, tc);
+            set_em(0);
+            rlPopMatrix();
+            caps((Vector3){0, 2.1f, 0}, (Vector3){0, 2.3f, 0}, 0.1f, dark); // neck
+            ball((Vector3){0, EYE, 0}, 0.27f, (Color){70, 74, 86, 255});   // helmet
             set_em(0.9f);
-            ball(Vector3Add(h, Vector3Add(Vector3Scale(d, 0.14f), (Vector3){0, 0.02f, 0})), 0.17f, aim > 0 ? ColorLerp(tc, RED, aim) : tc); // visor = head hitbox cue
+            ball((Vector3){0, EYE + 0.02f, 0.14f}, 0.17f, b->hp <= 0 ? dark : aim > 0 ? ColorLerp(tc, RED, aim) : tc); // visor = head hitbox cue
             set_em(0);
             rlPopMatrix();
         }
