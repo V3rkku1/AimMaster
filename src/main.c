@@ -2129,7 +2129,7 @@ static void settings_screen(int W, int H) {
         int cust = (S.rifleModel == 2 && customName) || (S.sniperModel == 1 && snName);
         group(cx, ry, rw, cust ? 14 : 9, rh);
         const char *q[4] = {"Minimal", "Low", "Medium", "High"};
-        const char *qh[4] = {"Flat colors, no room, no effects", "Lit room, no extras", "Fog, neon, particles, bullet holes", "Everything"};
+        const char *qh[4] = {"Flat colors, no room, no effects", "Lit room, no extras", "Sun shadows, fog, neon, particles, bullet holes", "Everything"};
         seg(31, ROW(0), "Quality", qh[S.quality], q, &S.quality, 4);
         const char *g[3] = {"AK-47", "AWP", "None"}, *pm[2] = {"Classic", "Realistic"};
         load_custom_gun(); // picks up a file dropped in while the game runs
