@@ -13,7 +13,7 @@ CONTROLS
 Mouse aim, left click shoot, right click scope / stab
 1 primary (AK-47 or AWP: main menu > Loadout > Primary), 2 pistol, 3 knife, Q last weapon, mouse wheel cycle
 WASD move, Space jump, Ctrl crouch, Shift walk, F inspect, R restart round, hold TAB scoreboard
-ESC pause (Alt-Tab also pauses), F11 windowed / borderless
+ESC pause (Alt-Tab also pauses), F11 windowed / borderless, F5 third person (map modes, for testing)
 G throw grenade, X next grenade, E plant (Bomb Plant), B buy menu (Bomb Plant, number keys buy)
 Rebind everything in Settings > Keys. Tip: put Jump (second key) on WHEEL DOWN for bunny hops.
 Menu: WASD, arrow keys or the mouse wheel to pick a mode, Enter or click to play

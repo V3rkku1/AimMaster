@@ -128,13 +128,13 @@ typedef struct {
     int shuffle, plays[NM], env, movement, gunSkin, customMap, countdown, roundLen, botLevel, headLine, knife, pistolModel, hands, recoil, rifleModel, sniperModel; // rifleModel 0 classic, 1 AKM, 2 custom file; sniperModel 0 M700, 1 custom file; env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
     float cScale, cX, cY, cZ, cRot, mapScale; // custom gun model transform; mapScale multiplies the auto map size
     int siteMap, dailyDay, dailyBest, recoilPat, recoilXh, bindVer, sensCs; // siteMap 0 Dust, 1 Night Yard, 2 Harbor, 3 Old Town; recoilPat 0 AK, 1 M4; recoilXh: crosshair follows the spray; bindVer: settings file already has the v3.9 keys; sensCs: show and edit sensitivity in CS2 units
-    int bind[20]; // raylib key code, 400 + mouse button, 500 wheel up, 501 wheel down, 0 unbound
+    int bind[24]; // raylib key code, 400 + mouse button, 500 wheel up, 501 wheel down, 0 unbound
 } Settings;
-enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_SNIPER, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, NB };
-static const char *BIND_NAMES[NB] = {"Forward", "Back", "Left", "Right", "Jump", "Jump (second key)", "Crouch", "Walk", "Primary weapon", "Pistol", "Knife", "(unused)", "Last weapon", "Inspect", "Restart round", "Scoreboard", "Use / plant", "Throw grenade", "Next grenade", "Buy menu"};
+enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_SNIPER, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, B_THIRD, NB };
+static const char *BIND_NAMES[NB] = {"Forward", "Back", "Left", "Right", "Jump", "Jump (second key)", "Crouch", "Walk", "Primary weapon", "Pistol", "Knife", "(unused)", "Last weapon", "Inspect", "Restart round", "Scoreboard", "Use / plant", "Throw grenade", "Next grenade", "Buy menu", "Third person (testing)"};
 #define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .w = 0, .h = 0, \
                   .fullscreen = 2, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .recoil = 1, \
-                  .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, 0, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B}}
+                  .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, 0, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B, KEY_F5}}
 static const Settings DEF = DEFAULTS;
 static Settings S = DEFAULTS;
 static const char *SETTINGS_FILE = "settings.txt";
@@ -150,7 +150,7 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"gun_skin", 0, &S.gunSkin}, {"custom_map", 0, &S.customMap}, {"countdown", 0, &S.countdown}, {"round_length", 0, &S.roundLen}, {"bot_level", 0, &S.botLevel}, {"head_line", 0, &S.headLine}, {"knife", 0, &S.knife}, {"pistol_model", 0, &S.pistolModel}, {"hand_color", 0, &S.hands}, {"recoil", 0, &S.recoil}, {"rifle_model", 0, &S.rifleModel}, {"sniper_model", 0, &S.sniperModel}, {"map_scale", &S.mapScale, 0}, {"trained_seconds", &S.trained, 0},
     {"key_forward", 0, &S.bind[0]}, {"key_back", 0, &S.bind[1]}, {"key_left", 0, &S.bind[2]}, {"key_right", 0, &S.bind[3]}, {"key_jump", 0, &S.bind[4]}, {"key_jump2", 0, &S.bind[5]},
     {"key_crouch", 0, &S.bind[6]}, {"key_walk", 0, &S.bind[7]}, {"key_primary", 0, &S.bind[8]}, {"key_pistol", 0, &S.bind[9]}, {"key_knife", 0, &S.bind[10]}, {"key_sniper", 0, &S.bind[11]},
-    {"key_last_weapon", 0, &S.bind[12]}, {"key_inspect", 0, &S.bind[13]}, {"key_restart", 0, &S.bind[14]}, {"key_scoreboard", 0, &S.bind[15]}, {"key_use", 0, &S.bind[16]}, {"key_grenade", 0, &S.bind[17]}, {"key_next_grenade", 0, &S.bind[18]}, {"key_buy", 0, &S.bind[19]},
+    {"key_last_weapon", 0, &S.bind[12]}, {"key_inspect", 0, &S.bind[13]}, {"key_restart", 0, &S.bind[14]}, {"key_scoreboard", 0, &S.bind[15]}, {"key_use", 0, &S.bind[16]}, {"key_grenade", 0, &S.bind[17]}, {"key_next_grenade", 0, &S.bind[18]}, {"key_buy", 0, &S.bind[19]}, {"key_third_person", 0, &S.bind[20]},
     {"site_map", 0, &S.siteMap}, {"daily_day", 0, &S.dailyDay}, {"daily_best", 0, &S.dailyBest}, {"recoil_pattern", 0, &S.recoilPat}, {"recoil_crosshair", 0, &S.recoilXh}, {"binds_version", 0, &S.bindVer}, {"sens_cs2", 0, &S.sensCs},
 };
 #define NKEYS (int)(sizeof(KEYS) / sizeof(KEYS[0]))
@@ -1686,6 +1686,55 @@ static void draw_knife(const Skin *k, float a, float roll, float open) { // open
     }
 }
 
+static int thirdP; // third-person camera, for checking movement and animations
+static void draw_self(Vector3 eye, float now, int mode) { // your own mannequin. mode 0: shadow (whole body), 1: first person (head and arms gone, pushed back: look down to see legs and feet), 2: third person
+    if (!botAN || !botM.meshCount) return;
+    Vector3 f = forward_dir(yaw, 0);
+    float hs = hspeed(), ry = atan2f(f.x, f.z) * RAD2DEG, off = 0;
+    if (hs > 0.5f) { // legs face the way you move (within 70 deg either side of the view), backwards walks facing forward
+        float mv = atan2f(vel.x, vel.z) * RAD2DEG - ry;
+        mv = fmodf(mv + 540, 360) - 180;
+        if (fabsf(mv) > 110) mv = fmodf(mv + 360, 360) - 180;
+        off = Clamp(mv, -70, 70);
+    }
+    int moving = hs > 0.5f && !airborne;
+    ModelAnimation *an = moving ? bot_anim("Walk") : wep == 2 ? bot_anim("Idle") : bot_anim("Aim");
+    float sc = EYE / 1.7f;
+    int fr = moving ? (int)(walkPh / 1.5f / (2.1f) * an->frameCount) % an->frameCount : (int)(now * 60) % an->frameCount;
+    for (int j = 0; j < botM.boneCount; j++) botPose[j] = an->framePoses[fr][j];
+    int gun = (wep == 0 || wep == 3) && wpModel[wep == 3 ? 6 : 5].meshCount && bArm[0][2] >= 0 && bArm[1][2] >= 0 && mode != 1;
+    Matrix rm = MatrixIdentity();
+    if (gun) { // rifle in the shoulder, pointing where you look; arms by IK like the bots
+        Vector3 shR = botPose[bArm[0][0]].translation, shL = botPose[bArm[1][0]].translation, out = Vector3Normalize(Vector3Subtract(shR, shL));
+        Vector3 pk = Vector3Add(Vector3Lerp(shR, shL, 0.2f), (Vector3){0, -0.05f, 0.06f});
+        Vector3 tg = Vector3RotateByAxisAngle((Vector3){0, (eye.y - pos.y + 10 * tanf(pitch * DEG2RAD)) / sc, 10 / sc}, (Vector3){0, 1, 0}, -off * DEG2RAD);
+        Vector3 fa = Vector3Normalize(Vector3Subtract(tg, pk)), z = Vector3Negate(fa), y = Vector3Normalize(Vector3Subtract((Vector3){0, 1, 0}, Vector3Scale(fa, fa.y))), x = Vector3CrossProduct(y, z);
+        Vector3 o = Vector3Subtract(pk, Vector3Add(Vector3Scale(y, -0.03f), Vector3Scale(z, 0.5f)));
+        rm = (Matrix){x.x, y.x, z.x, o.x, x.y, y.y, z.y, o.y, x.z, y.z, z.z, o.z, 0, 0, 0, 1};
+        bot_ik(0, Vector3Transform(RIK_R, rm), Vector3Add(Vector3Add(pk, Vector3Scale(out, 0.6f)), (Vector3){0, -1, 0}));
+        bot_ik(1, Vector3Transform(RIK_L, rm), Vector3Add(Vector3Subtract(pk, Vector3Scale(out, 0.4f)), (Vector3){0, -1, 0}));
+    }
+    if (mode == 1) // first person: the camera sits in the head, so head, chest and arms collapse to a point (hips and legs stay) (the viewmodel has its own arms)
+        for (int j = 0; j < botM.boneCount; j++) {
+            const char *n = botM.bones[j].name;
+            if (strstr(n, "head") || strstr(n, "neck") || strstr(n, "spine.") || strstr(n, "shoulder") || strstr(n, "arm") || strstr(n, "hand") || strstr(n, "f_") || strstr(n, "thumb")) botPose[j].scale = (Vector3){0, 0, 0};
+        }
+    Transform *bp = botPose;
+    UpdateModelAnimation(botM, (ModelAnimation){botM.boneCount, 1, botM.bones, &bp}, 0);
+    rlPushMatrix();
+    rlTranslatef(pos.x, pos.y, pos.z);
+    rlRotatef(ry + off, 0, 1, 0);
+    if (mode == 1) rlTranslatef(0, 0, -0.1f - 0.45f * Clamp(-pitch / 80, 0, 1)); // body behind the eyes, further back the more you look down: legs and feet show, the cut-off waist stays out of view
+    rlScalef(sc, sc * (1 - 0.3f * duck), sc); // crouch: shorter (no crouch clip in the mannequin set)
+    for (int m = 0; m < botM.meshCount; m++) {
+        if (mode == 1 && botM.meshMaterial[m] == 2) continue; // first person: no glowing joints in your view
+        Material mt = botM.materials[botM.meshMaterial[m]];
+        mt.maps[MATERIAL_MAP_ALBEDO].color = botM.meshMaterial[m] == 2 ? (Color){40, 150, 255, 255} : (Color){70, 78, 64, 255}; // olive suit, blue joints: not a bot
+        DrawMesh(botM.meshes[m], mt, botM.transform);
+    }
+    if (gun) rlMultMatrixf(MatrixToFloat(rm)), set_rough(0.5f), DrawModel(wpModel[wep == 3 ? 6 : 5], (Vector3){0, 0, 0}, 1, WHITE), set_rough(0.6f);
+    rlPopMatrix();
+}
 static void draw_gun(Vector3 at, float t, int flash) {
     rlPushMatrix();
     rlTranslatef(at.x, at.y, at.z);
@@ -3113,6 +3162,7 @@ int main(int argc, char **argv) {
             else if (BPRESS(B_RESTART)) start_round();
             else if (MV && !deadUntil) move_player(dt), eye = (Vector3){pos.x, EYE * (1 - 0.28f * duck) + pos.y - 0.12f * land_dip(), pos.z};
             if (BPRESS(B_INSPECT)) inspT = now; // inspect
+            if (BPRESS(B_THIRD) && ONMAP) thirdP = !thirdP;
             float wh = GetMouseWheelMove();
             int wb = 0; // a wheel direction bound to an action (jump) no longer switches weapons
             for (int i = 0; i < NB; i++) wb |= S.bind[i] == (wh > 0 ? 500 : 501);
@@ -3398,6 +3448,12 @@ int main(int argc, char **argv) {
             Vector3 dir = Vector3Normalize(Vector3Lerp(Vector3Normalize(Vector3Subtract(cam.target, eye)), Vector3Normalize(Vector3Subtract(killerP, cam.position)), dead));
             cam.target = Vector3Add(cam.position, dir), cam.up = Vector3RotateByAxisAngle((Vector3){0, 1, 0}, dir, 0.45f * dead);
         }
+        if (thirdP && ONMAP && !inMenu && !deadUntil && !kcam && showGun) { // over the right shoulder, pulled in front of walls
+            Vector3 bk = Vector3Negate(Vector3Subtract(cam.target, cam.position)), rt = Vector3Normalize(Vector3CrossProduct(forward_dir(yaw, 0), (Vector3){0, 1, 0}));
+            Vector3 off = Vector3Add(Vector3Scale(bk, 3.2f), Vector3Add(Vector3Scale(rt, 0.7f), (Vector3){0, 0.3f, 0}));
+            float l = Vector3Length(off), hd = map_hit((Ray){eye, Vector3Scale(off, 1 / l)});
+            cam.position = Vector3Add(eye, Vector3Scale(off, fmaxf(0.2f, fminf(l, hd - 0.3f)) / l)), cam.target = Vector3Subtract(cam.position, bk);
+        }
         if (kcam) cam.position = killerP, cam.target = Vector3Add(recP[kr], (Vector3){0, EYE * 0.7f * (1 - 0.28f * recD[kr]), 0}), cam.up = (Vector3){0, 1, 0};
         zoomFov = SCOPED && showGun ? Lerp(zoomFov ? zoomFov : S.fov, scope == 1 ? 40 : 15, Clamp(dt * 25, 0, 1)) : S.fov; // quick ease into the zoom
         cam.fovy = 2 * atanf(tanf(zoomFov * DEG2RAD / 2) / ((float)W / H)) * RAD2DEG; // fixed horizontal FOV like Valorant
@@ -3431,6 +3487,7 @@ int main(int argc, char **argv) {
             shadowPass = 1, draw_map(T), shadowPass = 0;
             for (int i = 0; !inMenu && i < NBOT; i++)
                 if (bots[i].hp > 0) { Vector3 h = bot_head(&bots[i], now); caps((Vector3){h.x, 0.35f, h.z}, (Vector3){h.x, h.y - 0.25f, h.z}, 0.32f, WHITE); }
+            if (!inMenu && !deadUntil && showGun) draw_self(eye, now, 0); // your own shadow
             EndMode3D();
             EndTextureMode();
             SetShaderValueMatrix(sh, lvpLoc, lvp);
@@ -3444,6 +3501,7 @@ int main(int argc, char **argv) {
         ClearBackground(T->clear);
         BeginMode3D(cam);
         draw_room();
+        if (ONMAP && !inMenu && !deadUntil && showGun && !kcam) draw_self(eye, now, thirdP ? 2 : 1);
         for (int i = 0; i < 64; i++) { // holes stay 20 s on the maps, 3 s on the target wall
             Decal *d = &decals[i];
             float a = Clamp((ONMAP ? 20 : 3) - (now - d->t), 0, 1), ax = fabsf(d->n.x), ay = fabsf(d->n.y), az = fabsf(d->n.z);
@@ -3601,7 +3659,7 @@ int main(int argc, char **argv) {
             caps(Vector3Subtract(c->p, d), Vector3Add(c->p, d), 0.0055f, (Color){214, 168, 72, 255});
         }
         EndMode3D();
-        if (showGun && S.gun != 2 && !SCOPED && !dead) { // own narrower FOV like CS2 viewmodel_fov, so the 103 world FOV doesn't stretch the gun
+        if (showGun && S.gun != 2 && !SCOPED && !dead && !(thirdP && ONMAP)) { // own narrower FOV like CS2 viewmodel_fov, so the 103 world FOV doesn't stretch the gun
             Camera3D vm = cam;
             vm.fovy = 2 * atanf(tanf(VM_FOV * DEG2RAD / 2) / ((float)W / H)) * RAD2DEG;
             BeginMode3D(vm);
