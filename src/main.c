@@ -62,7 +62,7 @@ EMBED(sf_step3, "assets/sfx/step3.ogg")
 #define VM_FOV 74.0f // horizontal view-model FOV
 #define CD ((float)S.countdown)
 #define RLEN (S.mode == DAILY ? 60.0f : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v3.9.1"
+#define VERSION "v3.9.2"
 
 static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
                    C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
@@ -162,6 +162,7 @@ static void load_settings(void) {
     if (f) {
         char k[32]; float v; int a, b;
         while (fscanf(f, " %31[^=]=%f", k, &v) == 2) {
+            if (!(fabsf(v) < 1e7f)) v = 0; // also catches nan
             if (sscanf(k, "recent_%d_%d", &a, &b) == 2 && a >= 0 && a < NM && b >= 0 && b < 8) S.recent[a][b] = (int)v;
             else if (sscanf(k, "best_%d", &a) == 1 && a >= 0 && a < NM) S.best[a] = (int)v;
             else if (sscanf(k, "plays_%d", &a) == 1 && a >= 0 && a < NM) S.plays[a] = (int)v;
@@ -1009,6 +1010,8 @@ static void resume(void) {
     if (clearAt) clearAt += d;
     for (int i = 0; i < 6; i++) spawnT[i] += d;
     if (bombT) bombT += d;
+    roundT += d, protT += d, nadeT += d, reloadT += reloadT ? d : 0;
+    for (int i = 0; i < 128; i++) recT[i] += d; // killcam timeline
     for (int i = 0; i < 8; i++) nades[i].t += d, areas[i].t += areas[i].t > 0 ? d : 0;
     flashT += d, dmgT += d;
     for (int i = 0; i < NBOT; i++) { // bots must not finish aiming (or falling) during the pause
@@ -1016,6 +1019,7 @@ static void resume(void) {
         if (b->seen) b->seen += d;
         if (b->hitT) b->hitT += d;
         if (b->deadT) b->deadT += d;
+        b->blindT += d, b->shotT += d;
     }
     msgT += d, deathT += d, landT += d;
     if (deadUntil) deadUntil += d;
@@ -2641,7 +2645,7 @@ static void bots_tick(float now, float dt, Vector3 eye) { // walking, deathmatch
     }
 }
 static void arena_spawn(void) { pos = netHost ? SITE_SPAWN : MD->spawn2, vel = (Vector3){0, 0, 0}, yaw = netHost ? 0 : 180, pitch = 0, php = 100; }
-static void arena_reset(void) { memset(bots, 0, sizeof bots), arena_spawn(), deadUntil = 0; } // opponent stays hidden until a packet arrives
+static void arena_reset(void) { memset(bots, 0, sizeof bots), memset(nades, 0, sizeof nades), memset(areas, 0, sizeof areas), arena_spawn(), deadUntil = 0; } // opponent stays hidden until a packet arrives
 static void arena_hit(int dmg, int head, Vector3 at, float now) { // the shooter decides hits; the victim applies them from `dealt`
     if (bots[0].hp <= 0) return;
     dealt += dmg, lastHead = head, hitT = now, bots[0].hitT = now;
@@ -2898,7 +2902,7 @@ int main(int argc, char **argv) {
                 for (int i = 0; ONMAP && i < NBOT; i++) {
                     Vector3 c = Vector3Subtract(bot_head(&bots[i], now), (Vector3){0, 0.6f, 0});
                     float d = Vector3Distance(eye, c);
-                    if (bots[i].hp > 0 && d < hd && ang_to(eye, c) < 35) hb = &bots[i], hd = d;
+                    if (bots[i].hp > 0 && d < hd && ang_to(eye, c) < 35 && clear_line(eye, c)) hb = &bots[i], hd = d; // no stabs through walls
                 }
                 if (hb && S.mode == ARENA) PlaySound(sKnHit), arena_hit(kn == 2 ? 200 : 55, 2, Vector3Subtract(bot_head(hb, now), (Vector3){0, 0.6f, 0}), now);
                 else if (hb) PlaySound(sKnHit), bot_hit(hb, kn == 2 ? 200 : 55, 2, Vector3Subtract(bot_head(hb, now), (Vector3){0, 0.6f, 0}), eye, now);
@@ -3367,9 +3371,10 @@ int main(int argc, char **argv) {
                 DrawRing((Vector2){(float)cx, (float)cy}, 120 * U, 134 * U, a0 - 22, a0 + 22, 24, Fade(C_RED, 0.85f * Clamp((1.2f - (now - dmgT)) / 0.6f, 0, 1)));
             }
             if (S.gun != 2) { // weapon slots, bright for a moment after a switch; ammo box under them
-                const char *wn[4] = {S.rifleModel == 2 && customName ? "CUSTOM" : S.recoil ? "AK RIFLE" : "RIFLE", "PISTOL", KNIFE_NAMES[S.knife], S.sniperModel && snName ? "CUSTOM SNIPER" : "SNIPER"};
+                const char *wn[4] = {S.rifleModel == 2 && customName ? "CUSTOM" : S.recoil ? "AK RIFLE" : "RIFLE", "PISTOL", TextToUpper(KNIFE_NAMES[S.knife]), S.sniperModel && snName ? "CUSTOM SNIPER" : "SNIPER"};
                 float wa = 0.35f + 0.65f * Clamp(2 - (now - drawT), 0, 1);
                 for (int i = 0; i < 4; i++) {
+                    if (S.mode == BOMB && ((i == 0 && !ownRifle) || (i == 3 && !ownSniper))) continue; // not bought this round
                     const char *s = TextFormat("%d  %s", i + 1, wn[i]);
                     txt(s, W - 30 * U - tw(s, 22), H - (260 - i * 32) * U, 22, Fade(i == wep ? C_ACCENT : C_TEXT, wa * (i == wep ? 1 : 0.5f)));
                 }
@@ -3389,7 +3394,7 @@ int main(int argc, char **argv) {
             }
             int frozen = state == PAUSE || state == SETTINGS, running = state == PLAY || (frozen && pausedFrom == PLAY);
             float left = running ? fmaxf(0, RLEN - ((frozen ? pausedAt : now) - t0)) : RLEN;
-            float acc = shotsFired ? 100.0f * hits / shotsFired : 100;
+            float acc = shotsFired ? 100.0f * hits / shotsFired : 0; // same as the results screen
             Rectangle tp = {W / 2 - 120 * U, 20 * U, 240 * U, 86 * U};
             panel(tp, 0.55f);
             if (S.mode == ARENA) ctxt(TextFormat("%d : %d", kills, deaths), W / 2.0f, tp.y + 4 * U, 64, C_TEXT); // you : them

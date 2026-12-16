@@ -56,6 +56,14 @@ Fixed in v3.9.1:
 - A key you clear in Settings > Keys stays cleared after a restart.
 - Still estimates: rank thresholds (no score data to tune them yet).
 
+Fixed in v3.9.2:
+- Pause now freezes the buy timer, spawn protection, bot flash blindness, reloads and the killcam timeline.
+- The knife no longer hits through walls.
+- Grenades and fire from an earlier round no longer carry into a 1v1 match.
+- The weapon list shows the knife name in capitals. In Bomb Plant it hides guns you haven't bought.
+- Accuracy shows 0% before your first shot, the same as the results screen.
+- A broken value in `settings.txt` (huge number or `nan`) no longer crashes the game.
+
 ## 1v1 Arena (online)
 Pick "1v1 Arena". One player clicks **Host**. The other types the host's address in the box and clicks **Join** (`ip` or `ip:port`). Same network: use the LAN address the host sees on screen. Over the internet: the host's game asks the router to open UDP port 27015 by UPnP and shows the public address to share; if the router has UPnP off, forward UDP 27015 to the host's PC by hand. Windows may ask to allow AimMaster through the firewall the first time you host: allow it.
 Deathmatch on the site map, no time limit, score at the top (you : them). Each player's game decides its own hits and sends the damage; you die at 0 HP and respawn after 2.5 s. ESC > Main Menu or closing the window ends the match, closes the socket and removes the router port mapping. The mapping also has a 1 hour lease, so it expires by itself if the game crashes. If the other player is silent for 3 s they are shown as left; the host can then take a new opponent.
