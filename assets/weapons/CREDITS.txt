@@ -7,3 +7,5 @@ dagger.glb    "Ornate Medieval Dagger"  https://polyhaven.com/a/ornate_medieval_
 machete.glb   "Machete"                 https://polyhaven.com/a/machete  by Ulan Cabanilla
 
 pack.py rebuilds them from the Poly Haven 1k glTF downloads.
+
+hand.glb      "generic-hand" right.glb from @webxr-input-profiles/assets 1.0.20 (npm), MIT License, see LICENSE-hand.md

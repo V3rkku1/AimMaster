@@ -1,7 +1,7 @@
 GLFW_ICON ICON "icon.ico"
 1 VERSIONINFO
-FILEVERSION 2,8,0,0
-PRODUCTVERSION 2,8,0,0
+FILEVERSION 2,9,0,0
+PRODUCTVERSION 2,9,0,0
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
@@ -9,8 +9,8 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "AimMaster aim trainer"
       VALUE "ProductName", "AimMaster"
-      VALUE "FileVersion", "2.8.0"
-      VALUE "ProductVersion", "2.8.0"
+      VALUE "FileVersion", "2.9.0"
+      VALUE "ProductVersion", "2.9.0"
     END
   END
   BLOCK "VarFileInfo"

@@ -26,6 +26,7 @@ EMBED(wp_pistol, "assets/weapons/pistol.glb") // CC0 scans from Poly Haven, see 
 EMBED(wp_survival, "assets/weapons/survival.glb")
 EMBED(wp_dagger, "assets/weapons/dagger.glb")
 EMBED(wp_machete, "assets/weapons/machete.glb")
+EMBED(wp_hand, "assets/weapons/hand.glb") // MIT, WebXR generic hand
 
 #define YAW_PER_COUNT 0.07f // Valorant: degrees per mouse count at sens 1.0
 #define EYE 2.6f
@@ -39,7 +40,7 @@ EMBED(wp_machete, "assets/weapons/machete.glb")
 #define VM_FOV 74.0f // horizontal view-model FOV
 #define CD ((float)S.countdown)
 #define RLEN (S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND)
-#define VERSION "v2.8"
+#define VERSION "v2.9"
 
 static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
                    C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
@@ -73,7 +74,7 @@ typedef struct {
     int quality, gun, gunSound, hitSound, uiSounds, targetColor; // quality: 0 minimal, 1 low, 2 medium, 3 high
     int vsync, hitMarker, pointsPopup, scoreHud; // sounds: 3 = off, 4 = custom file
     float musicVol, trained; // trained = seconds played in total
-    int shuffle, plays[NM], env, movement, speedMeter, gunSkin, customMap, countdown, roundLen, botLevel, headLine, knife, pistolModel; // env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
+    int shuffle, plays[NM], env, movement, speedMeter, gunSkin, customMap, countdown, roundLen, botLevel, headLine, knife, pistolModel, hands; // env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
     float cScale, cX, cY, cZ, cRot, mapScale; // custom gun model transform; mapScale multiplies the auto map size
 } Settings;
 #define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .w = 1920, .h = 1440, \
@@ -90,7 +91,7 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"ui_sounds", 0, &S.uiSounds}, {"target_color", 0, &S.targetColor}, {"custom_scale", &S.cScale, 0},
     {"custom_x", &S.cX, 0}, {"custom_y", &S.cY, 0}, {"custom_z", &S.cZ, 0}, {"custom_rotation", &S.cRot, 0},
     {"vsync", 0, &S.vsync}, {"hit_marker", 0, &S.hitMarker}, {"points_popup", 0, &S.pointsPopup}, {"score_hud", 0, &S.scoreHud},
-    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"speed_meter", 0, &S.speedMeter}, {"gun_skin", 0, &S.gunSkin}, {"custom_map", 0, &S.customMap}, {"countdown", 0, &S.countdown}, {"round_length", 0, &S.roundLen}, {"bot_level", 0, &S.botLevel}, {"head_line", 0, &S.headLine}, {"knife", 0, &S.knife}, {"pistol_model", 0, &S.pistolModel}, {"map_scale", &S.mapScale, 0}, {"trained_seconds", &S.trained, 0},
+    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"speed_meter", 0, &S.speedMeter}, {"gun_skin", 0, &S.gunSkin}, {"custom_map", 0, &S.customMap}, {"countdown", 0, &S.countdown}, {"round_length", 0, &S.roundLen}, {"bot_level", 0, &S.botLevel}, {"head_line", 0, &S.headLine}, {"knife", 0, &S.knife}, {"pistol_model", 0, &S.pistolModel}, {"hand_color", 0, &S.hands}, {"map_scale", &S.mapScale, 0}, {"trained_seconds", &S.trained, 0},
 };
 #define NKEYS (int)(sizeof(KEYS) / sizeof(KEYS[0]))
 
@@ -126,7 +127,7 @@ static void load_settings(void) {
     if (S.w < 640 || S.h < 480) S.w = 1920, S.h = 1440;
     S.fov = Clamp(S.fov, 70, 130);
     S.dpi = Clamp(S.dpi, 100, 32000);
-    S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % 4, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 2;
+    S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % 4, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 2, S.hands = abs(S.hands) % 3;
     S.mapScale = Clamp(S.mapScale, 0.25f, 4);
     S.gun = abs(S.gun) % 4, S.gunSound = abs(S.gunSound) % 5, S.hitSound = abs(S.hitSound) % 5;
     save_settings();
@@ -530,7 +531,7 @@ static void move_player(float dt) {
     if (!airborne && moveFrac > 0.6f && (footT += dt * hs / 2.2f) > 1) footT = 0, PlaySound(sStep); // walking (shift) is silent, like CS
 }
 // Scanned CC0 weapons, embedded in the exe. raylib has no load-from-memory for models, so its file callback serves the bytes.
-static Model wpModel[4]; // pistol, survival knife, dagger, machete
+static Model wpModel[4], handM; // pistol, survival knife, dagger, machete; rigged hand
 static const unsigned char *embedP;
 static int embedN;
 static unsigned char *embed_file(const char *name, int *size) {
@@ -540,6 +541,11 @@ static unsigned char *embed_file(const char *name, int *size) {
     return d;
 }
 static void load_weapons(void) {
+    embedP = wp_hand, embedN = (int)(wp_hand_end - wp_hand);
+    SetLoadFileDataCallback(embed_file);
+    handM = LoadModel("hand.glb");
+    SetLoadFileDataCallback(NULL);
+    for (int m = 0; m < handM.materialCount; m++) handM.materials[m].shader = sh, handM.materials[m].maps[MATERIAL_MAP_ALBEDO].color = WHITE;
     const unsigned char *b[4] = {wp_pistol, wp_survival, wp_dagger, wp_machete}, *e[4] = {wp_pistol_end, wp_survival_end, wp_dagger_end, wp_machete_end};
     for (int i = 0; i < 4; i++) {
         embedP = b[i], embedN = (int)(e[i] - b[i]);
@@ -821,32 +827,64 @@ static void caps(Vector3 a, Vector3 b, float r, Color c) { // rounded rod from a
     }
     ball(a, r, c), ball(b, r, c);
 }
-static void finger(Vector3 a, Vector3 b, Vector3 c, Vector3 d, float r) { caps(a, b, r, GLOVE), caps(b, c, r * 0.95f, GLOVE), caps(c, d, r * 0.88f, GLOVE); }
-
-// Right hand around a vertical grip (grip-local: y down from 0 to -0.12, front = -z, half width gw).
-static void grip_hand(float gw, const Skin *k) {
-    float ys[3] = {-0.036f, -0.062f, -0.088f};
-    for (int i = 0; i < 3; i++) // middle, ring, pinky wrap the front to the left side
-        finger((Vector3){gw + 0.012f, ys[i], 0.012f}, (Vector3){gw + 0.008f, ys[i], -0.03f}, (Vector3){0, ys[i] - 0.002f, -0.043f}, (Vector3){-gw - 0.004f, ys[i] - 0.003f, -0.024f}, 0.0118f - i * 0.0006f);
-    finger((Vector3){gw + 0.014f, -0.008f, 0.004f}, (Vector3){gw + 0.01f, -0.004f, -0.035f}, (Vector3){gw * 0.3f, 0.0f, -0.058f}, (Vector3){0, 0.0f, -0.062f}, 0.011f); // index on the trigger
-    finger((Vector3){gw + 0.016f, 0.0f, 0.036f}, (Vector3){gw * 0.2f, 0.012f, 0.03f}, (Vector3){-gw - 0.004f, 0.014f, 0.008f}, (Vector3){-gw - 0.006f, 0.012f, -0.012f}, 0.012f); // thumb over the left side
-    caps((Vector3){gw + 0.016f, -0.02f, 0.02f}, (Vector3){gw + 0.016f, -0.08f, 0.012f}, 0.02f, GLOVE); // palm / back of hand
-    caps((Vector3){-gw, -0.012f, 0.04f}, (Vector3){gw, -0.012f, 0.044f}, 0.017f, GLOVE);   // web behind the grip
-    box((Vector3){gw + 0.033f, -0.05f, 0.006f}, (Vector3){0.004f, 0.07f, 0.052f}, k->panel); // knuckle plate
-    set_em(0.8f);
-    box((Vector3){gw + 0.0355f, -0.05f, 0.006f}, (Vector3){0.0015f, 0.05f, 0.006f}, k->glow);
-    set_em(0);
-}
-
 static void forearm(Vector3 wrist, Vector3 elbow, const Skin *k) { // sleeve, armor plate, glowing cuff
-    caps(wrist, elbow, 0.042f, SLEEVE);
-    Vector3 d = Vector3Subtract(elbow, wrist), up = {0, 0.03f, 0};
-    limb(Vector3Add(Vector3Add(wrist, Vector3Scale(d, 0.25f)), up), Vector3Add(Vector3Add(wrist, Vector3Scale(d, 0.7f)), up), 0.05f, k->panel);
-    caps(wrist, Vector3Add(wrist, Vector3Scale(Vector3Normalize(d), 0.03f)), 0.045f, GLOVE); // cuff
+    Vector3 d = Vector3Subtract(elbow, wrist), n = Vector3Normalize(d), up = {0, 0.024f, 0};
+    caps(Vector3Add(wrist, Vector3Scale(n, 0.03f)), Vector3Add(elbow, Vector3Scale(n, 0.1f)), 0.036f, SLEEVE); // widens a bit toward the elbow
+    limb(Vector3Add(Vector3Add(wrist, Vector3Scale(d, 0.3f)), up), Vector3Add(Vector3Add(wrist, Vector3Scale(d, 0.75f)), up), 0.04f, k->panel);
+    caps(wrist, Vector3Add(wrist, Vector3Scale(n, 0.03f)), 0.033f, GLOVE); // cuff
     set_em(1);
-    caps(Vector3Add(wrist, Vector3Scale(Vector3Normalize(d), 0.034f)), Vector3Add(wrist, Vector3Scale(Vector3Normalize(d), 0.038f)), 0.046f, k->glow);
+    caps(Vector3Add(wrist, Vector3Scale(n, 0.034f)), Vector3Add(wrist, Vector3Scale(n, 0.038f)), 0.0365f, k->glow);
     set_em(0);
 }
+
+// Rigged hand (WebXR generic hand, MIT): 25 flat joints, fingers point -y, palm faces -x, wrist +y.
+// Curling turns each joint and everything after it about the joint's local x axis.
+static Transform handPose[25];
+static const Color HAND_COLS[3] = {{38, 40, 48, 255}, {214, 164, 132, 255}, {140, 118, 88, 255}};
+static const char *HAND_NAMES[3] = {"Gloves", "Skin", "Tan gloves"};
+static void pose_hand(const float *c, float thumbIn) { // c: curl 0..1 for thumb, index, middle, ring, pinky
+    static const float amt[3] = {80, 100, 65}; // proximal, middle, distal joint, degrees at full curl
+    for (int i = 0; i < 25; i++) handPose[i] = handM.bindPose[i];
+    for (int f = 0; f < 5; f++) {
+        int st = f ? 5 * f : 1, en = f ? st + 4 : 4; // joint chain, tip last
+        for (int k = f ? st + 1 : st; k < en; k++) {
+            float a = f ? amt[k - st - 1] * c[f] : k == st ? thumbIn : 45 * c[0];
+            Quaternion r = QuaternionFromAxisAngle(Vector3RotateByQuaternion((Vector3){1, 0, 0}, handPose[k].rotation), -a * DEG2RAD);
+            Vector3 pv = handPose[k].translation;
+            for (int j = k; j <= en; j++) {
+                handPose[j].translation = Vector3Add(pv, Vector3RotateByQuaternion(Vector3Subtract(handPose[j].translation, pv), r));
+                handPose[j].rotation = QuaternionNormalize(QuaternionMultiply(r, handPose[j].rotation));
+            }
+        }
+    }
+    Transform *fp = handPose;
+    UpdateModelAnimation(handM, (ModelAnimation){handM.boneCount, 1, handM.bones, &fp}, 0); // CPU skinning into the mesh
+}
+// Hand around a vertical grip: grip-local y runs down from 0 to -0.12, front = -z, index on top. left = mirrored.
+// The sleeve runs from the wrist toward elbow (grip-local, as for a right hand).
+static void draw_hand(float curl, float trig, float thumb, int left, Vector3 elbow, const Skin *k) {
+    if (!handM.meshCount) return;
+    float c[5] = {thumb, trig, curl, curl, curl};
+    pose_hand(c, 25);
+    Vector3 g = {0, 0, 0}; // center of the curled middle, ring and pinky = the grip axis
+    for (int f = 2; f < 5; f++)
+        for (int j = 1; j < 5; j++) g = Vector3Add(g, handPose[5 * f + j].translation);
+    g = Vector3Scale(g, 1 / 12.0f);
+    rlPushMatrix();
+    if (left) rlScalef(-1, 1, 1), rlDisableBackfaceCulling();
+    Matrix hm = MatrixMultiply(MatrixMultiply(MatrixMultiply(MatrixTranslate(-g.x, -g.y, -g.z), MatrixScale(1.2f, 1.2f, 1.2f)), MatrixRotateX(PI / 2)), MatrixTranslate(0, -0.06f, 0));
+    Vector3 w = Vector3Transform(Vector3Add(handPose[0].translation, (Vector3){-0.004f, -0.012f, 0}), hm); // wrist, a bit into the palm
+    forearm(w, Vector3Add(w, Vector3Scale(Vector3Normalize(elbow), 0.42f)), k);
+    rlTranslatef(0, -0.06f, 0);
+    rlRotatef(90, 1, 0, 0); // hand z (index to pinky) runs down the grip, palm side wraps the front
+    rlScalef(1.2f, 1.2f, 1.2f);
+    rlTranslatef(-g.x, -g.y, -g.z);
+    set_em(0);
+    DrawModel(handM, (Vector3){0, 0, 0}, 1, HAND_COLS[S.hands]);
+    rlPopMatrix();
+    if (left) rlEnableBackfaceCulling();
+}
+
 
 static void draw_rifle(const Skin *k) {
     box((Vector3){0, 0.03f, 0.02f}, (Vector3){0.068f, 0.058f, 0.36f}, k->body);           // upper receiver
@@ -900,18 +938,13 @@ static void draw_rifle(const Skin *k) {
     rlTranslatef(0, -0.045f, 0.12f);
     rlRotatef(-18, 1, 0, 0);
     box((Vector3){0, -0.06f, 0}, (Vector3){0.044f, 0.12f, 0.058f}, k->panel);              // grip
-    grip_hand(0.022f, k);
+    draw_hand(0.72f, 0.35f, 0.5f, 0, (Vector3){0.3f, -0.5f, 0.8f}, k);
     rlPopMatrix();
-    forearm((Vector3){0.03f, -0.16f, 0.2f}, (Vector3){0.17f, -0.46f, 0.46f}, k);
-    for (int i = 0; i < 4; i++) { // fingers wrap the far side
-        float z = -0.232f - i * 0.023f;
-        finger((Vector3){-0.028f, -0.014f, z}, (Vector3){0.02f, -0.016f, z}, (Vector3){0.043f, 0.01f, z}, (Vector3){0.038f, 0.044f, z}, 0.0115f - i * 0.0005f);
-    }
-    finger((Vector3){-0.036f, -0.012f, -0.225f}, (Vector3){-0.042f, 0.02f, -0.25f}, (Vector3){-0.04f, 0.045f, -0.275f}, (Vector3){-0.032f, 0.058f, -0.29f}, 0.012f); // thumb
-    box((Vector3){-0.008f, -0.022f, -0.268f}, (Vector3){0.06f, 0.024f, 0.1f}, GLOVE);       // palm
-    box((Vector3){-0.036f, -0.03f, -0.262f}, (Vector3){0.026f, 0.05f, 0.09f}, GLOVE);       // back of hand
-    box((Vector3){-0.05f, -0.03f, -0.262f}, (Vector3){0.004f, 0.036f, 0.06f}, k->panel);
-    forearm((Vector3){-0.045f, -0.05f, -0.22f}, (Vector3){-0.34f, -0.36f, -0.02f}, k);
+    rlPushMatrix(); // support hand: palm under the handguard, fingers wrap its far side
+    rlTranslatef(0, 0.03f, -0.21f);
+    rlRotatef(135, 0, 0, 1), rlRotatef(-90, 1, 0, 0);
+    draw_hand(0.6f, 0.6f, 0.3f, 1, (Vector3){0, -0.5f, 0.85f}, k);
+    rlPopMatrix();
 }
 
 static void draw_pistol(const Skin *k, int real) {
@@ -938,15 +971,10 @@ static void draw_pistol(const Skin *k, int real) {
     rlTranslatef(0, -0.02f, 0.03f);
     rlRotatef(real ? -5 : -15, 1, 0, 0); // the scan's grip is steeper
     if (!real) box((Vector3){0, -0.06f, 0}, (Vector3){0.042f, 0.12f, 0.055f}, k->panel);              // grip
-    grip_hand(0.021f, k);
-    for (int i = 0; i < 4; i++) { // support hand cups the shooting hand
-        float y = -0.03f - i * 0.024f;
-        finger((Vector3){-0.05f, y, 0.02f}, (Vector3){-0.045f, y, -0.04f}, (Vector3){0, y, -0.06f}, (Vector3){0.03f, y, -0.05f}, 0.0115f);
-    }
-    caps((Vector3){-0.052f, -0.03f, 0.01f}, (Vector3){-0.052f, -0.1f, 0.0f}, 0.02f, GLOVE); // support palm
+    draw_hand(0.72f, 0.35f, 0.5f, 0, (Vector3){0.25f, -0.8f, 0.55f}, k);
+    rlTranslatef(-0.012f, -0.006f, -0.014f), rlScalef(1.08f, 1.08f, 1.08f); // support hand cups the shooting hand
+    draw_hand(0.62f, 0.62f, 0.4f, 1, (Vector3){0.45f, -0.75f, 0.5f}, k);
     rlPopMatrix();
-    forearm((Vector3){0.03f, -0.13f, 0.1f}, (Vector3){0.12f, -0.3f, 0.52f}, k);
-    forearm((Vector3){-0.06f, -0.13f, 0.08f}, (Vector3){-0.22f, -0.3f, 0.5f}, k);
 }
 
 // Knives, knife frame: pommel behind the fist (+z), blade forward (-z), edge down. a = inspect/draw phase 0..1 (butterfly flips).
@@ -959,47 +987,64 @@ static void blade_seg(Vector3 a, Vector3 b, float h, float th, Color c) { // fla
     box((Vector3){0, 0, 0}, (Vector3){th, h, Vector3Length(d) + 0.002f}, c);
     rlPopMatrix();
 }
-static void draw_knife(const Skin *k, float a, float roll) {
-    Color steel = {196, 202, 214, 255};
+static void draw_knife(const Skin *k, float a, float roll, float open) { // open: fingers loosen for tricks, 0..1
+    Color steel = {150, 156, 170, 255}, edge = {236, 240, 246, 255}, groove = {24, 25, 30, 255};
     rlPushMatrix(); // fist + forearm, drawn first so the knife can roll inside it
-    rlRotatef(-90, 1, 0, 0); // grip_hand runs down -y: turn it to run back along +z
-    grip_hand(0.017f, k);
+    rlRotatef(180, 0, 0, 1), rlRotatef(-90, 1, 0, 0); // grip runs back along +z, index toward the blade, wrist below
+    draw_hand(0.85f - 0.5f * open, 0.8f - 0.5f * open, 0.6f - 0.4f * open, 0, (Vector3){-0.3f, -0.75f, 0.6f}, k);
     rlPopMatrix();
-    forearm((Vector3){0.03f, -0.03f, 0.15f}, (Vector3){0.15f, -0.3f, 0.52f}, k);
     rlRotatef(roll, 0, 0, 1);
     if (S.knife == 0) { // karambit: claw blade curving down, finger ring at the pommel
-        box((Vector3){0, 0, 0.065f}, (Vector3){0.02f, 0.03f, 0.13f}, k->body);
-        for (int sd = -1; sd <= 1; sd += 2) box((Vector3){sd * 0.0105f, 0, 0.065f}, (Vector3){0.002f, 0.024f, 0.11f}, k->panel);
-        for (int i = 0; i < 14; i++) { // ring
-            float a0 = i * 2 * PI / 14, a1 = (i + 1) * 2 * PI / 14;
-            caps((Vector3){0, 0.025f * sinf(a0), 0.155f + 0.025f * cosf(a0)}, (Vector3){0, 0.025f * sinf(a1), 0.155f + 0.025f * cosf(a1)}, 0.006f, k->metal);
-        }
-        Vector3 prev = {0, 0.004f, 0};
-        for (int i = 1; i <= 9; i++) {
-            float u = i / 9.0f, an = u * 1.5f;
-            Vector3 p = {0, 0.004f - 0.13f * (1 - cosf(an)) * 0.75f, -0.12f * sinf(an)};
-            blade_seg(prev, p, 0.034f * (1 - u * 0.8f), 0.005f, steel);
+        box((Vector3){0, 0, 0.065f}, (Vector3){0.016f, 0.03f, 0.13f}, k->body);
+        for (int sd = -1; sd <= 1; sd += 2) {
+            box((Vector3){sd * 0.0095f, 0, 0.065f}, (Vector3){0.004f, 0.026f, 0.11f}, k->panel); // scales
+            for (int i = 0; i < 6; i++) box((Vector3){sd * 0.0118f, 0, 0.022f + i * 0.017f}, (Vector3){0.001f, 0.022f, 0.005f}, groove); // grip grooves
             set_em(0.9f);
-            blade_seg(Vector3Add(prev, (Vector3){0, 0.016f * (1 - u * 0.8f), 0}), Vector3Add(p, (Vector3){0, 0.016f * (1 - u * 0.8f), 0}), 0.003f, 0.0055f, k->glow); // spine glow
+            box((Vector3){sd * 0.0119f, 0.0115f, 0.065f}, (Vector3){0.001f, 0.002f, 0.1f}, k->glow); // inlay
+            set_em(0);
+        }
+        box((Vector3){0, 0, 0.002f}, (Vector3){0.019f, 0.033f, 0.01f}, k->metal); // bolster
+        for (int i = 0; i < 16; i++) { // finger ring, glowing inside
+            float a0 = i * 2 * PI / 16, a1 = (i + 1) * 2 * PI / 16;
+            caps((Vector3){0, 0.026f * sinf(a0), 0.157f + 0.026f * cosf(a0)}, (Vector3){0, 0.026f * sinf(a1), 0.157f + 0.026f * cosf(a1)}, 0.0065f, k->metal);
+            set_em(1);
+            caps((Vector3){0, 0.019f * sinf(a0), 0.157f + 0.019f * cosf(a0)}, (Vector3){0, 0.019f * sinf(a1), 0.157f + 0.019f * cosf(a1)}, 0.0015f, k->glow);
+            set_em(0);
+        }
+        Vector3 prev = {0, 0.004f, -0.004f};
+        for (int i = 1; i <= 12; i++) { // flat, polished edge on the inside of the curve, glowing spine
+            float u = i / 12.0f, an = u * 1.55f, h = 0.036f * (1 - u * 0.85f);
+            Vector3 p = {0, 0.004f - 0.13f * (1 - cosf(an)) * 0.75f, -0.004f - 0.125f * sinf(an)};
+            blade_seg(prev, p, h, 0.0045f, steel);
+            blade_seg(Vector3Add(prev, (Vector3){0, -h * 0.38f, 0}), Vector3Add(p, (Vector3){0, -h * 0.38f, 0}), h * 0.28f, 0.0048f, edge);
+            blade_seg(Vector3Add(prev, (Vector3){0, h * 0.12f, 0}), Vector3Add(p, (Vector3){0, h * 0.12f, 0}), 0.0016f, 0.005f, groove); // fuller
+            set_em(0.9f);
+            blade_seg(Vector3Add(prev, (Vector3){0, h * 0.47f, 0}), Vector3Add(p, (Vector3){0, h * 0.47f, 0}), 0.0025f, 0.005f, k->glow);
             set_em(0);
             prev = p;
         }
     } else if (S.knife == 1) { // butterfly: blade and the free handle swing round the pivot pins while flipping
         float bl = 180 * sinf(a * PI), hd = -360 * a;
-        box((Vector3){0.009f, 0, 0.065f}, (Vector3){0.008f, 0.026f, 0.13f}, k->body); // bite handle, in the fist
-        rlPushMatrix();
-        rlRotatef(hd, 1, 0, 0); // safe handle
-        box((Vector3){-0.009f, 0, 0.065f}, (Vector3){0.008f, 0.026f, 0.13f}, k->body);
-        set_em(0.9f);
-        box((Vector3){-0.0135f, 0, 0.065f}, (Vector3){0.001f, 0.004f, 0.1f}, k->glow);
-        set_em(0);
-        box((Vector3){-0.009f, 0, 0.128f}, (Vector3){0.009f, 0.028f, 0.008f}, k->metal);
-        rlPopMatrix();
+        for (int hnd = 0; hnd < 2; hnd++) { // bite handle in the fist, safe handle swings
+            float x = hnd ? -0.009f : 0.009f;
+            rlPushMatrix();
+            if (hnd) rlRotatef(hd, 1, 0, 0);
+            box((Vector3){x, 0, 0.065f}, (Vector3){0.008f, 0.026f, 0.13f}, k->body);
+            for (int i = 0; i < 4; i++) box((Vector3){x * 1.5f, 0, 0.026f + i * 0.026f}, (Vector3){0.001f, 0.014f, 0.017f}, groove); // skeleton cut-outs
+            set_em(0.9f);
+            box((Vector3){x * 1.5f, 0.0105f, 0.065f}, (Vector3){0.001f, 0.002f, 0.11f}, k->glow);
+            set_em(0);
+            box((Vector3){x, 0, 0.128f}, (Vector3){0.009f, 0.028f, 0.008f}, k->metal); // end cap
+            rlPopMatrix();
+        }
         ball((Vector3){0, 0, 0}, 0.009f, k->metal); // pivot pins
         rlPushMatrix();
         rlRotatef(-bl, 1, 0, 0); // blade folds back over the hand
         box((Vector3){0, 0, -0.06f}, (Vector3){0.004f, 0.026f, 0.12f}, steel);
-        blade_seg((Vector3){0, 0.004f, -0.12f}, (Vector3){0, 0.008f, -0.16f}, 0.016f, 0.004f, steel); // tip
+        box((Vector3){0, -0.009f, -0.062f}, (Vector3){0.0045f, 0.008f, 0.116f}, edge); // polished edge
+        box((Vector3){0, 0.004f, -0.055f}, (Vector3){0.0046f, 0.002f, 0.08f}, groove); // fuller
+        blade_seg((Vector3){0, 0.0f, -0.12f}, (Vector3){0, 0.008f, -0.165f}, 0.02f, 0.004f, steel); // clip point
+        blade_seg((Vector3){0, -0.008f, -0.12f}, (Vector3){0, 0.004f, -0.163f}, 0.006f, 0.0045f, edge);
         set_em(0.9f);
         box((Vector3){0, 0.0125f, -0.06f}, (Vector3){0.0045f, 0.002f, 0.11f}, k->glow);
         set_em(0);
@@ -1019,6 +1064,16 @@ static void draw_gun(Vector3 at, float t, int flash) {
     rlTranslatef(at.x, at.y, at.z);
     rlRotatef(-yaw, 0, 1, 0);
     rlRotatef(pitch, 1, 0, 0);
+    float ss = (t - swingT) / 0.35f;
+    if (wep == 2 && !swingHeavy && ss >= 0 && ss < 1) { // slash trail: fading arc behind the blade tip
+        set_em(1);
+        for (int i = 0; i < 16; i++) {
+            float u0 = ss * i / 16, u1 = ss * (i + 1) / 16, al = Clamp(0.55f * (1 - (ss - u1) * 4) * (1 - ss), 0, 1);
+            float a0 = -swingSide * (0.9f - 1.8f * u0), a1 = -swingSide * (0.9f - 1.8f * u1);
+            if (al > 0) caps((Vector3){0.2f * sinf(a0), -0.14f + 0.05f * cosf(a0), -0.42f}, (Vector3){0.2f * sinf(a1), -0.14f + 0.05f * cosf(a1), -0.42f}, 0.0025f + 0.004f * al, Fade(WHITE, al));
+        }
+        set_em(0);
+    }
     int knife = wep == 2, rifle = wep == 0, custom = rifle && S.gun == 3 && customName, real = wep == 1 && S.pistolModel && wpModel[0].meshCount; // custom uses the rifle position
     if (custom || knife) flash = 0; // shortcut: muzzle position of a custom model is unknown, so no flash
     float dk = Clamp((t - drawT) / (knife ? 0.5f : 0.4f), 0, 1), de = 1 - (1 - dk) * (1 - dk) * (1 - dk); // deploy: comes up from below the screen
@@ -1031,7 +1086,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
     float ik = (t - inspT) / 2.2f, ie = ik < 1 ? sinf(ik * PI) : 0; // inspect: turn the gun to show its side, then back
     rlRotatef(ie * 42, 0, 1, 0), rlRotatef(ie * 25, 0, 0, 1), rlRotatef(-ie * 10, 1, 0, 0);
     if (!custom) rlRotatef(rifle ? 7 : 4, 0, 1, 0), rlRotatef(rifle ? -5 : -3, 0, 0, 1); // cant: show the left side, like modern shooters
-    float roll = 0, flip = 0;
+    float roll = 0, flip = 0, open = 0;
     if (knife) {
         float s = (t - swingT) / (swingHeavy ? 0.7f : 0.35f);
         if (s >= 0 && s < 1 && !swingHeavy) { // slash: sweep across, alternating sides
@@ -1044,11 +1099,12 @@ static void draw_gun(Vector3 at, float t, int flash) {
             rlRotatef(-20 * fmaxf(-z, 0) / 0.14f, 1, 0, 0);
         }
         rlRotatef(12, 1, 0, 0), rlRotatef(10, 0, 1, 0); // tip up and toward the crosshair
-        if (dk < 1) roll = S.knife == 1 ? 0 : -360 * (1 - de), flip = S.knife == 1 ? dk : 0; // draw: spin in / flick open
+        if (dk < 1) roll = S.knife == 1 ? 0 : -360 * (1 - de), flip = S.knife == 1 ? dk : 0, open = 1 - de; // draw: spin in / flick open
         else if (ik >= 0 && ik < 1) {
             float sm = Clamp((ik - 0.25f) / 0.5f, 0, 1);
             if (S.knife == 1) flip = fmodf(ik * 2, 1); // two flips
             else roll = (S.knife == 0 ? 720 : 360) * sm * sm * (3 - 2 * sm); // karambit twirl, scans turn over
+            open = sinf(Clamp((ik - 0.15f) / 0.7f, 0, 1) * PI); // fingers loosen to let it turn
         }
     }
     rlScalef(0.6f, 0.6f, 0.6f);
@@ -1062,7 +1118,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
                 set_em(m < 64 ? customEm[m] : 0);
                 DrawMesh(customGun.meshes[i], customGun.materials[m], tf);
             }
-    } else if (knife) draw_knife(&SKINS[S.gunSkin], flip, roll);
+    } else if (knife) draw_knife(&SKINS[S.gunSkin], flip, roll, open);
     else if (!rifle) draw_pistol(&SKINS[S.gunSkin], real);
     else draw_rifle(&SKINS[S.gunSkin]);
     set_em(1);
@@ -1363,7 +1419,7 @@ static void settings_screen(int W, int H) {
         toggle(49, ROW(6), "Points popup", "+points next to the crosshair", &S.pointsPopup);
         toggle(50, ROW(7), "Score counter", "Score box in the top left while playing", &S.scoreHud);
     } else if (tab == 2) {
-        group(cx, ry, rw, S.gun == 3 ? 12 : 7, rh);
+        group(cx, ry, rw, S.gun == 3 ? 13 : 8, rh);
         const char *q[4] = {"Minimal", "Low", "Medium", "High"};
         const char *qh[4] = {"Flat colors, no room, no effects", "Lit room, no extras", "Fog, neon, particles, bullet holes", "Everything + vignette"};
         seg(31, ROW(0), "Quality", qh[S.quality], q, &S.quality, 4);
@@ -1377,13 +1433,14 @@ static void settings_screen(int W, int H) {
         Rectangle sw = ROW(4);
         DrawCircleV((Vector2){sw.x + sw.width - 312 * U, sw.y + sw.height / 2}, 13 * U, TG_COLORS[S.targetColor]);
         cycler(59, ROW(5), "Knife", S.knife >= 2 ? "Scanned model, CC0 from Poly Haven" : "Left slash, right stab, F inspect", KNIFE_NAMES[S.knife], &S.knife, 5);
+        cycler(61, ROW(7), "Hands", "Rigged hand model", HAND_NAMES[S.hands], &S.hands, 3);
         seg(60, ROW(6), "Pistol model", S.pistolModel ? "Scanned model, CC0 from Poly Haven" : NULL, pm, &S.pistolModel, 2);
         if (S.gun == 3) {
-            slider(39, ROW(7), "Custom scale", "Auto-fitted to rifle size. 1 = default", &S.cScale, 0.1f, 3, 0.01f, "%.2f");
-            slider(40, ROW(8), "Custom position X", "Left / right", &S.cX, -1, 1, 0.01f, "%.2f");
-            slider(41, ROW(9), "Custom position Y", "Down / up", &S.cY, -1, 1, 0.01f, "%.2f");
-            slider(42, ROW(10), "Custom position Z", "Forward (-) / back (+)", &S.cZ, -1, 1, 0.01f, "%.2f");
-            slider(43, ROW(11), "Custom rotation", "Try 180 if the gun faces backwards", &S.cRot, 0, 360, 15, "%.0f");
+            slider(39, ROW(8), "Custom scale", "Auto-fitted to rifle size. 1 = default", &S.cScale, 0.1f, 3, 0.01f, "%.2f");
+            slider(40, ROW(9), "Custom position X", "Left / right", &S.cX, -1, 1, 0.01f, "%.2f");
+            slider(41, ROW(10), "Custom position Y", "Down / up", &S.cY, -1, 1, 0.01f, "%.2f");
+            slider(42, ROW(11), "Custom position Z", "Forward (-) / back (+)", &S.cZ, -1, 1, 0.01f, "%.2f");
+            slider(43, ROW(12), "Custom rotation", "Try 180 if the gun faces backwards", &S.cRot, 0, 360, 15, "%.0f");
         }
     } else if (tab == 3) {
         group(cx, ry, rw, 6, rh);
@@ -1657,7 +1714,7 @@ static int selftest(void) {
     int hit = GetRayCollisionSphere((Ray){eye, forward_dir(y, p)}, t, RADIUS).hit;
     int miss = GetRayCollisionSphere((Ray){eye, forward_dir(0, 0)}, t, RADIUS).hit;
     int ok = hit && !miss && (int)roundf(360 / (YAW_PER_COUNT * 0.4f)) == 12857 && // sens 0.4: 12857 counts per 360
-             fabsf(cm360(0.4f, 800) - 40.8f) < 0.1f && font_ttf_end - font_ttf > 1000 && !memcmp(wp_pistol, "glTF", 4) && !memcmp(wp_survival, "glTF", 4) && !memcmp(wp_dagger, "glTF", 4) && !memcmp(wp_machete, "glTF", 4) &&
+             fabsf(cm360(0.4f, 800) - 40.8f) < 0.1f && font_ttf_end - font_ttf > 1000 && !memcmp(wp_pistol, "glTF", 4) && !memcmp(wp_survival, "glTF", 4) && !memcmp(wp_dagger, "glTF", 4) && !memcmp(wp_machete, "glTF", 4) && !memcmp(wp_hand, "glTF", 4) &&
              kill_points(0.2f, 1) > kill_points(0.8f, 1) && kill_points(0.8f, 1) > kill_points(0.8f, 0.5f);
     S.movement = 1, vel = (Vector3){MOVES[1].maxSpeed, 0, 0}; // CS2: releasing the key, still inaccurate after 0.1 s, stopped by 0.5 s
     for (int i = 0; i < 64; i++) {
