@@ -31,7 +31,7 @@ extern const unsigned char font_ttf[], font_ttf_end[];
 #define ROUND 60.0f
 #endif
 #define VM_FOV 74.0f // horizontal view-model FOV
-#define VERSION "v2.6"
+#define VERSION "v2.6.1"
 
 static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
                    C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
@@ -570,7 +570,7 @@ static void site_reset(void) { // player back to spawn, 4 bots on random distinc
             if (!ok || (tries < 3000 && clear_line(Vector3Add(b, (Vector3){0, EYE, 0}), Vector3Add(sp, (Vector3){0, EYE, 0})))) continue;
             bots[nb++] = (Bot){b, 100, 0, 0.45f + frand() * 0.3f, frand() * 6}, c = Vector3Add(c, b);
         }
-        for (int i = nb; i < 4; i++) bots[i].hp = 0;
+        for (int i = nb; i < 4; i++) bots[i] = (Bot){0}; // unused slot: dead, no corpse
         c = Vector3Scale(c, 1.0f / (nb ? nb : 1));
         pos = sp, vel = (Vector3){0, 0, 0}, pitch = 0, lastKill = (float)GetTime();
         yaw = atan2f(c.x - sp.x, -(c.z - sp.z)) * RAD2DEG; // face the bots' side of the map
@@ -605,6 +605,13 @@ static void resume(void) {
     t0 += d, lastKill += d, nextT += d, turnT += d, skipDelta = 1;
     if (clearAt) clearAt += d;
     for (int i = 0; i < 6; i++) spawnT[i] += d;
+    for (int i = 0; i < 4; i++) { // bots must not finish aiming (or falling) during the pause
+        Bot *b = &bots[i];
+        if (b->seen) b->seen += d;
+        if (b->hitT) b->hitT += d;
+        if (b->deadT) b->deadT += d;
+    }
+    msgT += d, deathT += d, landT += d;
     DisableCursor(), go(pausedFrom);
 }
 
@@ -1116,11 +1123,12 @@ static void apply_window(void) {
 }
 
 static void apply_vsync(void) { if (S.vsync) SetWindowState(FLAG_VSYNC_HINT); else ClearWindowState(FLAG_VSYNC_HINT); }
-static int prevW, prevH, prevFs;
-static void open_settings(int from) { settingsReturn = from, prevW = S.w, prevH = S.h, prevFs = S.fullscreen, typeId = dragId = -1, go(SETTINGS); }
+static int prevW, prevH, prevFs, prevMap;
+static void open_settings(int from) { settingsReturn = from, prevW = S.w, prevH = S.h, prevFs = S.fullscreen, prevMap = S.customMap, typeId = dragId = -1, go(SETTINGS); }
 static void close_settings(void) {
     save_settings();
     if (S.w != prevW || S.h != prevH || S.fullscreen != prevFs) apply_window();
+    if (S.mode == SITE && settingsReturn == PAUSE && S.customMap != prevMap) site_reset(); // map swapped mid-round: respawn on the new one
     go(settingsReturn);
 }
 
