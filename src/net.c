@@ -1,0 +1,232 @@
+// 1v1 arena link: one UDP socket, plus UPnP (IGD) port mapping so a friend can join over the internet.
+// Own file because winsock headers clash with raylib names. No library: SSDP + SOAP by hand.
+#ifdef _WIN32
+#define _WIN32_WINNT 0x0601 // inet_ntop
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+typedef int socklen_t;
+#define CLOSESOCK closesocket
+static void nap(int ms) { Sleep(ms); }
+#else
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <pthread.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
+#define CLOSESOCK close
+static void nap(int ms) { usleep(ms * 1000); }
+#endif
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+
+static int us = -1, havePeer, started;
+static struct sockaddr_in peer;
+
+static void timeouts(int s, int ms) {
+#ifdef _WIN32
+    DWORD t = ms;
+#else
+    struct timeval t = {ms / 1000, ms % 1000 * 1000};
+#endif
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char *)&t, sizeof t), setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (const char *)&t, sizeof t);
+}
+static void startup(void) {
+#ifdef _WIN32
+    if (!started) { WSADATA w; WSAStartup(MAKEWORD(2, 2), &w); }
+#endif
+    started = 1;
+}
+static int resolve(const char *host, int port, struct sockaddr_in *out) {
+    struct addrinfo hints = {0}, *r;
+    hints.ai_family = AF_INET;
+    if (getaddrinfo(host, NULL, &hints, &r)) return -1;
+    *out = *(struct sockaddr_in *)r->ai_addr, out->sin_port = htons((unsigned short)port);
+    freeaddrinfo(r);
+    return 0;
+}
+
+// join = NULL: host on `port`. Otherwise "ip" or "ip:port" of the host. Returns 0 on success.
+int net_open(int port, const char *join) {
+    startup();
+    if (us >= 0) CLOSESOCK(us);
+    us = (int)socket(AF_INET, SOCK_DGRAM, 0), havePeer = 0;
+    struct sockaddr_in a = {0};
+    a.sin_family = AF_INET, a.sin_port = htons(join ? 0 : (unsigned short)port), a.sin_addr.s_addr = INADDR_ANY;
+    if (us < 0 || bind(us, (struct sockaddr *)&a, sizeof a)) return -1;
+#ifdef _WIN32
+    u_long nb = 1;
+    ioctlsocket(us, FIONBIO, &nb);
+#else
+    fcntl(us, F_SETFL, O_NONBLOCK);
+#endif
+    if (join) {
+        char h[128];
+        snprintf(h, sizeof h, "%s", join);
+        char *c = strchr(h, ':');
+        int p = c ? atoi(c + 1) : port;
+        if (c) *c = 0;
+        if (resolve(h, p > 0 && p < 65536 ? p : port, &peer)) return -2;
+        havePeer = 1;
+    }
+    return 0;
+}
+void net_send(const void *b, int n) { if (us >= 0 && havePeer) sendto(us, (const char *)b, n, 0, (struct sockaddr *)&peer, sizeof peer); }
+// Non-blocking. The host takes the first sender as its opponent; packets from anyone else are dropped.
+int net_recv(void *b, int n) {
+    if (us < 0) return 0;
+    struct sockaddr_in f;
+    socklen_t l = sizeof f;
+    int r = (int)recvfrom(us, (char *)b, n, 0, (struct sockaddr *)&f, &l);
+    if (r <= 0) return 0;
+    if (!havePeer) peer = f, havePeer = 1;
+    else if (f.sin_addr.s_addr != peer.sin_addr.s_addr || f.sin_port != peer.sin_port) return 0;
+    return r;
+}
+void net_forget(int host) { if (host) havePeer = 0; } // host: opponent timed out, accept a new one
+void net_close(void) { if (us >= 0) CLOSESOCK(us); us = -1, havePeer = 0; }
+const char *net_lan_ip(void) { // address other machines on the LAN reach us at (UDP connect sends nothing)
+    static char ip[32];
+    startup();
+    int s = (int)socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in a = {0}, me;
+    socklen_t l = sizeof me;
+    a.sin_family = AF_INET, a.sin_port = htons(53), a.sin_addr.s_addr = inet_addr("8.8.8.8");
+    strcpy(ip, "127.0.0.1");
+    if (s >= 0 && !connect(s, (struct sockaddr *)&a, sizeof a) && !getsockname(s, (struct sockaddr *)&me, &l)) inet_ntop(AF_INET, &me.sin_addr, ip, sizeof ip);
+    if (s >= 0) CLOSESOCK(s);
+    return ip;
+}
+
+// ---------- UPnP ----------
+static volatile int upState; // 0 off, 1 working, 2 mapped, 3 failed, 4 removed
+static char upMsg[160], ctlHost[64], ctlPath[256], svc[96], lanIp[32];
+static int ctlPort, upPort;
+
+static int parse_url(const char *u, char *host, int *port, char *path) { // http://host[:port]/path
+    if (strncasecmp(u, "http://", 7)) return -1;
+    u += 7;
+    int n = (int)strcspn(u, ":/");
+    if (n <= 0 || n > 63) return -1;
+    memcpy(host, u, n), host[n] = 0, u += n, *port = 80;
+    if (*u == ':') *port = atoi(u + 1), u += strcspn(u, "/");
+    snprintf(path, 256, "%s", *u ? u : "/");
+    return 0;
+}
+static int http(const char *host, int port, const char *req, char *out, int cap) { // one request, whole reply; returns length or -1
+    struct sockaddr_in a;
+    if (resolve(host, port, &a)) return -1;
+    int s = (int)socket(AF_INET, SOCK_STREAM, 0), n = 0, r;
+    if (s < 0) return -1;
+    timeouts(s, 2500);
+    if (connect(s, (struct sockaddr *)&a, sizeof a) || send(s, req, (int)strlen(req), 0) <= 0) { CLOSESOCK(s); return -1; }
+    struct sockaddr_in me;
+    socklen_t l = sizeof me;
+    if (!getsockname(s, (struct sockaddr *)&me, &l)) inet_ntop(AF_INET, &me.sin_addr, lanIp, sizeof lanIp);
+    while (n < cap - 1 && (r = (int)recv(s, out + n, cap - 1 - n, 0)) > 0) n += r;
+    out[n] = 0;
+    CLOSESOCK(s);
+    return n;
+}
+static int soap(const char *action, const char *args, char *out, int cap) { // returns HTTP status
+    char body[1024], req[2048];
+    snprintf(body, sizeof body, "<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">"
+             "<s:Body><u:%s xmlns:u=\"%s\">%s</u:%s></s:Body></s:Envelope>", action, svc, args, action);
+    snprintf(req, sizeof req, "POST %s HTTP/1.1\r\nHost: %s:%d\r\nContent-Type: text/xml; charset=\"utf-8\"\r\nSOAPAction: \"%s#%s\"\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s",
+             ctlPath, ctlHost, ctlPort, svc, action, (int)strlen(body), body);
+    if (http(ctlHost, ctlPort, req, out, cap) < 12) return 0;
+    return atoi(out + 9); // "HTTP/1.1 200"
+}
+static int tag(const char *xml, const char *name, char *out, int cap) { // text of <name>...</name> (any namespace prefix skipped)
+    char o[64];
+    snprintf(o, sizeof o, "%s>", name);
+    const char *p = strstr(xml, o);
+    if (!p) return -1;
+    p += strlen(o);
+    int n = (int)strcspn(p, "<");
+    if (n >= cap) return -1;
+    memcpy(out, p, n), out[n] = 0;
+    return 0;
+}
+static int map_port(int lease) {
+    char args[512], r[2048];
+    snprintf(args, sizeof args, "<NewRemoteHost></NewRemoteHost><NewExternalPort>%d</NewExternalPort><NewProtocol>UDP</NewProtocol><NewInternalPort>%d</NewInternalPort>"
+             "<NewInternalClient>%s</NewInternalClient><NewEnabled>1</NewEnabled><NewPortMappingDescription>AimMaster 1v1</NewPortMappingDescription><NewLeaseDuration>%d</NewLeaseDuration>",
+             upPort, upPort, lanIp, lease);
+    return soap("AddPortMapping", args, r, sizeof r) == 200;
+}
+static void upnp_run(void) {
+    char buf[16384], loc[256] = "", host[64], path[256];
+    int s = (int)socket(AF_INET, SOCK_DGRAM, 0), port;
+    struct sockaddr_in g = {0};
+    g.sin_family = AF_INET, g.sin_port = htons(1900), g.sin_addr.s_addr = inet_addr("239.255.255.250");
+    const char *ms = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: urn:schemas-upnp-org:device:InternetGatewayDevice:1\r\n\r\n";
+    timeouts(s, 2500);
+    for (int t = 0; t < 2 && !loc[0]; t++) { // discovery: the router answers with the URL of its device description
+        sendto(s, ms, (int)strlen(ms), 0, (struct sockaddr *)&g, sizeof g);
+        int n;
+        while (!loc[0] && (n = (int)recv(s, buf, sizeof buf - 1, 0)) > 0) {
+            buf[n] = 0;
+            for (char *p = buf; *p; p++)
+                if (!strncasecmp(p, "\nLOCATION:", 10)) {
+                    p += 10, p += strspn(p, " ");
+                    int k = (int)strcspn(p, "\r\n");
+                    if (k < (int)sizeof loc) memcpy(loc, p, k), loc[k] = 0;
+                    break;
+                }
+        }
+    }
+    CLOSESOCK(s);
+    if (!loc[0] || parse_url(loc, host, &port, path)) { snprintf(upMsg, sizeof upMsg, "UPnP: no router answered. Forward UDP %d by hand", upPort), upState = 3; return; }
+    char req[512];
+    snprintf(req, sizeof req, "GET %s HTTP/1.1\r\nHost: %s:%d\r\nConnection: close\r\n\r\n", path, host, port);
+    if (http(host, port, req, buf, sizeof buf) <= 0) { snprintf(upMsg, sizeof upMsg, "UPnP: router did not reply"), upState = 3; return; }
+    const char *sv = strstr(buf, "urn:schemas-upnp-org:service:WANIPConnection:");
+    if (!sv) sv = strstr(buf, "urn:schemas-upnp-org:service:WANPPPConnection:");
+    char cu[256];
+    if (!sv || tag(sv, "controlURL", cu, sizeof cu)) { snprintf(upMsg, sizeof upMsg, "UPnP: router has no port mapping service"), upState = 3; return; }
+    int k = (int)strcspn(sv, "<");
+    snprintf(svc, sizeof svc, "%.*s", k < 95 ? k : 95, sv);
+    if (parse_url(cu, ctlHost, &ctlPort, ctlPath)) snprintf(ctlHost, sizeof ctlHost, "%s", host), ctlPort = port, snprintf(ctlPath, sizeof ctlPath, "%s%.250s", cu[0] == '/' ? "" : "/", cu);
+    if (!map_port(3600) && !map_port(0)) { snprintf(upMsg, sizeof upMsg, "UPnP: router refused the mapping. Forward UDP %d by hand", upPort), upState = 3; return; } // lease first: expires by itself if we crash
+    char ext[64] = "?";
+    if (soap("GetExternalIPAddress", "", buf, sizeof buf) == 200) tag(buf, "NewExternalIPAddress", ext, sizeof ext);
+    snprintf(upMsg, sizeof upMsg, "UPnP: port open. Friends join %s:%d", ext, upPort), upState = 2;
+}
+#ifdef _WIN32
+static DWORD WINAPI upnp_thread(LPVOID a) { (void)a; upnp_run(); return 0; }
+#else
+static void *upnp_thread(void *a) { (void)a; upnp_run(); return NULL; }
+#endif
+void upnp_start(int port) {
+    if (upState == 1 || upState == 2) return;
+    startup();
+    upPort = port, upState = 1;
+    snprintf(upMsg, sizeof upMsg, "UPnP: looking for the router...");
+#ifdef _WIN32
+    HANDLE h = CreateThread(NULL, 0, upnp_thread, NULL, 0, NULL);
+    if (h) CloseHandle(h);
+    else upState = 3;
+#else
+    pthread_t t;
+    if (pthread_create(&t, NULL, upnp_thread, NULL)) upState = 3;
+    else pthread_detach(t);
+#endif
+}
+// Removes the mapping. Waits up to 6 s for a search still running so it can't map after we leave.
+int upnp_stop(void) {
+    for (int i = 0; i < 120 && upState == 1; i++) nap(50);
+    if (upState != 2) return 0;
+    char args[256], r[2048];
+    snprintf(args, sizeof args, "<NewRemoteHost></NewRemoteHost><NewExternalPort>%d</NewExternalPort><NewProtocol>UDP</NewProtocol>", upPort);
+    int ok = soap("DeletePortMapping", args, r, sizeof r) == 200;
+    upState = 4;
+    snprintf(upMsg, sizeof upMsg, ok ? "UPnP: port closed" : "UPnP: could not remove the mapping (expires in 1 h)");
+    return ok;
+}
+const char *upnp_msg(void) { return upState ? upMsg : ""; }
