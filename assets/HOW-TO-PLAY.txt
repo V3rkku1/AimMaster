@@ -12,8 +12,9 @@ To keep them, keep the folder. To reset, delete settings.txt.
 CONTROLS
 Mouse aim, left click shoot, right click scope / stab
 1 rifle, 2 pistol, 3 knife, 4 sniper, Q last weapon, mouse wheel cycle
-WASD move, Ctrl crouch, F inspect, R restart round
+WASD move, Space jump, Ctrl crouch, Shift walk, F inspect, R restart round, hold TAB scoreboard
 ESC pause (alt-tab also pauses), F11 windowed / borderless
+Rebind everything in Settings > Keys. Tip: put Jump (second key) on WHEEL DOWN for bunny hops.
 Menu: arrow keys + Enter, or the mouse
 
 SENSITIVITY

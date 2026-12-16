@@ -22,6 +22,18 @@ Kills on the map modes show a Valorant-style banner: a diamond emblem pops in wi
 HUD on the map modes: health box bottom left, ammo bottom right (rifle 30, pistol 12, sniper 5) with auto reload, weapon slots above it. Muzzle flashes light up the room on High.
 Sounds: real CC0 gunshot recordings (AK-47, Walther PPQ, Mosin-Nagant from The Free Firearm Sound Library), CC0 reload and bolt sounds, concrete footsteps (CC-BY 3.0). The opponent's shots and steps in the 1v1 arena get louder as they get closer and pan to their side.
 
+CS2 feel (v3.8):
+- **Jumping**: CS2 jump height and gravity, Source air strafing. Stamina like CS2 (sv_stamina* values): each jump and landing costs stamina, so spamming jump hops lower and a landing slows you down. Holding jump never hops again: each jump needs a fresh press.
+- **Bunny hop**: possible but hard. Press jump within one 64-tick tick of landing and you keep your speed (no friction, no landing slowdown). Bind jump to WHEEL DOWN (Settings > Keys) to make it practical, like in CS.
+- **Accuracy**: 7 degrees of spread in the air (12 with the sniper) and a short penalty right after a landing.
+- **Keys** (Settings > Keys): rebind move, jump (two keys), crouch, walk, weapon slots, last weapon, inspect, restart and scoreboard. Keys, mouse buttons 2-5 and the wheel work. A wheel direction bound to an action stops switching weapons.
+- **Radar** top left on the maps: turns with you, shows walls, crates and enemies in sight or just after they fire.
+- **Scoreboard**: hold TAB. K / D / HS% / accuracy / score, bots or the enemy below.
+- **Headshot dink**: helmet ping and sparks on every headshot.
+- **Bullet holes** on every wall, crate and the floor, with sparks and plaster dust; they stay 20 s.
+- **Death cam**: you drop to the floor, roll over and turn to the killer, marked on screen, then respawn (2.2 s in Site Clear).
+- **Viewmodel**: figure-8 walk bob with a step roll; the gun dips on takeoff, lifts while falling and nods on landing.
+
 ## 1v1 Arena (online)
 Pick "1v1 Arena". One player clicks **Host**. The other types the host's address in the box and clicks **Join** (`ip` or `ip:port`). Same network: use the LAN address the host sees on screen. Over the internet: the host's game asks the router to open UDP port 27015 by UPnP and shows the public address to share; if the router has UPnP off, forward UDP 27015 to the host's PC by hand. Windows may ask to allow AimMaster through the firewall the first time you host: allow it.
 Deathmatch on the site map, no time limit, score at the top (you : them). Each player's game decides its own hits and sends the damage; you die at 0 HP and respawn after 2.5 s. ESC > Main Menu or closing the window ends the match, closes the socket and removes the router port mapping. The mapping also has a 1 hour lease, so it expires by itself if the game crashes. If the other player is silent for 3 s they are shown as left; the host can then take a new opponent.
