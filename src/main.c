@@ -2643,6 +2643,19 @@ static void inventory_screen(int W, int H) {
     txt(miss ? miss : TextFormat("%s   /   %s", RAR_NAMES[it->rar], it->src), pv.x + 104 * U, pv.y + pv.height - 66 * U, 20, miss ? C_RED : C_MUTED);
     (void)now;
 }
+static void map_chips(float x, float y) { // pick the map right on the home screen (same setting as Settings > Training > Map)
+    static const char *MN[4] = {"Dust", "Night Yard", "Harbor", "Old Town"};
+    txt("MAP", x, y + 10 * U, 18, C_MUTED);
+    x += 60 * U;
+    for (int i = 0; i < 4; i++) {
+        Rectangle r = {x, y, tw(MN[i], 22) + 32 * U, 40 * U};
+        int over = hover_track(124 + i, r), on = S.siteMap == i;
+        rrect(r, r.height / 2, on ? Fade(WHITE, 0.9f) : Fade(WHITE, 0.08f + 0.1f * hov[124 + i]));
+        ctxt(MN[i], r.x + r.width / 2, r.y + 8 * U, 22, on ? (Color){10, 10, 14, 255} : C_TEXT);
+        if (over && LPRESS && !on) S.siteMap = i, ui(sTick), save_settings();
+        x += r.width + 8 * U;
+    }
+}
 static int menu_screen(int W, int H) { // returns 1 to quit
     const Mode *M = &MODES[S.mode];
     float dt = GetFrameTime(), x0 = W * 0.06f;
@@ -2679,7 +2692,7 @@ static int menu_screen(int W, int H) { // returns 1 to quit
     float y = H * 0.2f, k = Clamp((GetTime() - modeT) / 0.35f, 0, 1), a = 1 - (1 - k) * (1 - k) * (1 - k); // hero slides + fades in on mode change
     float hx = x0 + (1 - a) * 40 * U;
     DrawRectangleRounded((Rectangle){x0, y, 8 * U, 26 * U}, 1, 4, M->b);
-    txt("AIMMASTER  PLAYLIST", x0 + 18 * U, y, 24, Fade(C_TEXT, 0.85f));
+    txt(ONMAP ? "COMBAT  ON THE MAP" : "AIM DRILL", x0 + 18 * U, y, 24, Fade(C_TEXT, 0.85f));
     txt(M->name, hx - 4 * U, y + 26 * U, 132, Fade(C_TEXT, a));
     float mx = hx;
     const char *meta[3] = {S.mode == ARENA ? "NO LIMIT" : "60 SEC", M->tag, S.mode == DAILY ? TextFormat("TODAY BEST %d", S.dailyDay == today() ? S.dailyBest : 0) : S.best[S.mode] ? TextFormat("BEST %d   %s", S.best[S.mode], rank_name(S.mode, S.best[S.mode])) : "NOT PLAYED YET"};
@@ -2714,6 +2727,7 @@ static int menu_screen(int W, int H) { // returns 1 to quit
         txt(TextFormat("%s%s", joinIp, ipEdit && (int)(GetTime() * 2) % 2 ? "|" : ""), f.x + 26 * U, f.y + 15 * U, 30, C_TEXT);
         txt("HOST ADDRESS", f.x + 26 * U, f.y - 24 * U, 18, C_MUTED);
         if (pill(1, "Join", f.x + f.width + 16 * U, y + 280 * U, 0, 0) || (ipEdit && IsKeyPressed(KEY_ENTER))) ipEdit = 0, typeId = -1, arena_start(joinIp);
+        map_chips(x0, y + 410 * U);
         if (GetTime() - msgT < 4) txt(msg, x0, y + 360 * U, 24, C_RED);
         else txt(TextFormat("Hosting uses UDP port %d. UPnP opens it on your router and closes it when you leave.", NET_PORT), x0, y + 360 * U, 22, C_MUTED);
     } else {
@@ -2730,23 +2744,37 @@ static int menu_screen(int W, int H) { // returns 1 to quit
         float bh = fmaxf(3 * U, 38 * U * sc / top * a);
         DrawRectangleRounded((Rectangle){bx + i * 14 * U, y + 344 * U - bh, 9 * U, bh}, 1, 4, i == 7 && sc ? M->b : Fade(WHITE, sc ? 0.3f : 0.08f));
     }
+    if (ONMAP) map_chips(x0, y + 372 * U);
     }
     // playlist row: hover focuses (follows the pointer only while it moves), click plays, arrow keys move focus
     float cw = 330 * U, ch = 186 * U, gap = 30 * U, ry = H - ch - 120 * U;
-    txt("Playlist", x0, ry - 52 * U, 32, C_TEXT);
+    int cat = ONMAP, list[NM], nl = 0, at = 0; // playlist split in two: aim drills / combat on the maps
+    for (int i = 0; i < NM; i++) if (MAPMODE(i) == cat) at = i == S.mode ? nl : at, list[nl++] = i;
+    static const char *CATS2[2] = {"Aim Drills", "Combat"};
+    for (int c = 0, tx = (int)x0; c < 2; c++) {
+        Rectangle r = {(float)tx, ry - 60 * U, tw(CATS2[c], 30) + 40 * U, 46 * U};
+        int over = hover_track(122 + c, r);
+        rrect(r, r.height / 2, c == cat ? WHITE : Fade(WHITE, 0.06f + 0.1f * hov[122 + c]));
+        ctxt(CATS2[c], r.x + r.width / 2, r.y + 8 * U, 30, c == cat ? (Color){10, 10, 14, 255} : C_TEXT);
+        if (over && LPRESS && c != cat) for (int i = 0; i < NM; i++) if (MAPMODE(i) == c) { select_mode(i); break; }
+        tx += (int)(r.width + 10 * U);
+    }
     int rounds = 0;
     for (int i = 0; i < NM; i++) rounds += S.plays[i];
     const char *st = TextFormat("%d rounds   /   %.0f min trained", rounds, S.trained / 60);
     txt(st, W - x0 - tw(st, 22), ry - 46 * U, 22, C_MUTED);
     float whl = GetMouseWheelMove();
-    int step = typeId >= 0 ? 0 : IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D) || IsKeyPressed(KEY_S) || whl < 0 ? 1 : IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A) || IsKeyPressed(KEY_W) || whl > 0 ? -1 : 0; // not while typing the 1v1 address
-    if (step) select_mode((S.mode + NM + step) % NM);
-    rowScroll = Lerp(rowScroll, fmaxf(0, S.mode * (cw + gap) - (W - 2 * x0 - cw)), Clamp(dt * 10, 0, 1));
+    int step = typeId >= 0 ? 0 : IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D) || whl < 0 ? 1 : IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A) || whl > 0 ? -1 : 0; // not while typing the 1v1 address
+    if (step) select_mode(list[(at + nl + step) % nl]);
+    if (typeId < 0 && (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_W) || IsKeyPressed(KEY_S) || IsKeyPressed(KEY_TAB))) // other category
+        for (int i = 0; i < NM; i++) if (MAPMODE(i) != cat) { select_mode(i); break; }
+    rowScroll = Lerp(rowScroll, fmaxf(0, at * (cw + gap) - (W - 2 * x0 - cw)), Clamp(dt * 10, 0, 1));
     Vector2 m = GetMousePosition(), md = GetMouseDelta();
     for (int pass = 0; pass < 2; pass++) // focused card last so it sits on top
-        for (int i = 0; i < NM; i++) {
+        for (int j = 0; j < nl; j++) {
+            int i = list[j];
             if ((i == S.mode) != pass) continue;
-            Rectangle r = {x0 + i * (cw + gap) - rowScroll, ry, cw, ch};
+            Rectangle r = {x0 + j * (cw + gap) - rowScroll, ry, cw, ch};
             if (CheckCollisionPointRec(m, r) && state == MENU) {
                 if (md.x || md.y) select_mode(i);
                 if (LPRESS) { select_mode(i); if (i != ARENA) start_round(); } // arena: pick host or join first
@@ -2754,7 +2782,7 @@ static int menu_screen(int W, int H) { // returns 1 to quit
             focus[i] = Lerp(focus[i], (float)(i == S.mode), Clamp(dt * 12, 0, 1));
             card(i, r, focus[i]);
         }
-    txt(VERSION "   WASD / ARROWS / WHEEL + ENTER   1 2 3 Q WEAPONS   RMB SCOPE   CTRL CROUCH   F INSPECT   G GRENADE   X NEXT   E PLANT   B BUY   TAB SCORES   ESC PAUSE   R RESTART   F11 FULLSCREEN   M PLAY / PAUSE   N NEXT   B BACK", x0, H - 48 * U, 20, Fade(C_MUTED, 0.7f));
+    txt(VERSION "   ENTER PLAY   LEFT / RIGHT MODE   UP / DOWN DRILLS OR COMBAT   F11 FULLSCREEN   ALL KEYS: SETTINGS > KEYS", x0, H - 48 * U, 20, Fade(C_MUTED, 0.7f));
     return quit;
 }
 
@@ -4095,10 +4123,14 @@ int main(int argc, char **argv) {
                 txt(lab[i], c.x + 20 * U, c.y + 14 * U, 20, Fade(C_MUTED, a));
                 txt(val[i], c.x + 20 * U, c.y + 42 * U, 50, Fade(i == 1 && acc >= 90 ? C_ACCENT : C_TEXT, a));
             }
-            float bw2 = (5 * cw + 4 * cg - 16 * U) / 2, by2 = cy0 + 140 * U;
-            if (button(4, "Play Again", cx0, by2, bw2, 1) || IsKeyPressed(KEY_SPACE)) start_round();
-            if (button(5, "Main Menu", cx0 + bw2 + 16 * U, by2, bw2, 0) || IsKeyPressed(KEY_ESCAPE)) go(MENU);
-            Rectangle ch = {cx0, by2 + 84 * U, 5 * cw + 4 * cg, 170 * U}; // progress from history.csv: score (blue) and accuracy (gold), oldest left
+            float bw2 = (5 * cw + 4 * cg - 32 * U) / 3, by2 = cy0 + 140 * U;
+            int nx = S.mode; // next mode in the same playlist (drills / combat), skipping the 1v1 that needs a host first
+            do nx = (nx + 1) % NM; while (MAPMODE(nx) != ONMAP || nx == ARENA);
+            if (button(4, "Play Again", cx0, by2, bw2, 1) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) start_round();
+            else if (button(6, TextFormat("Next: %s", MODES[nx].name), cx0 + bw2 + 16 * U, by2, bw2, 0) || IsKeyPressed(KEY_TAB)) select_mode(nx), start_round();
+            else if (button(5, "Main Menu", cx0 + 2 * (bw2 + 16 * U), by2, bw2, 0) || IsKeyPressed(KEY_ESCAPE)) go(MENU);
+            ctxt("SPACE play again     TAB next mode     ESC main menu", W / 2.0f, by2 + 64 * U, 18, Fade(C_MUTED, 0.8f));
+            Rectangle ch = {cx0, by2 + 100 * U, 5 * cw + 4 * cg, 170 * U}; // progress from history.csv: score (blue) and accuracy (gold), oldest left
             panel(ch, 0.7f);
             txt(TextFormat("Last %d rounds   score", histN), ch.x + 20 * U, ch.y + 12 * U, 20, C_MUTED);
             txt("accuracy", ch.x + 20 * U + tw(TextFormat("Last %d rounds   score  ", histN), 20), ch.y + 12 * U, 20, C_GOLD);
