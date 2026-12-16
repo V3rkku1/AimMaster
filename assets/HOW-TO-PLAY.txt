@@ -11,15 +11,15 @@ To keep them, keep the folder. To reset, delete settings.txt.
 
 CONTROLS
 Mouse aim, left click shoot, right click scope / stab
-1 rifle, 2 pistol, 3 knife, 4 sniper, Q last weapon, mouse wheel cycle
+1 primary (AK-47 or AWP: Settings > Graphics > Primary weapon), 2 pistol, 3 knife, Q last weapon, mouse wheel cycle
 WASD move, Space jump, Ctrl crouch, Shift walk, F inspect, R restart round, hold TAB scoreboard
-ESC pause (alt-tab also pauses), F11 windowed / borderless
+ESC pause (Alt-Tab also pauses), F11 windowed / borderless
 G throw grenade, X next grenade, E plant (Bomb Plant), B buy menu (Bomb Plant, number keys buy)
 Rebind everything in Settings > Keys. Tip: put Jump (second key) on WHEEL DOWN for bunny hops.
-Menu: arrow keys + Enter, or the mouse
+Menu: WASD, arrow keys or the mouse wheel to pick a mode, Enter or click to play
 
 SENSITIVITY
-Settings > Valorant sens: same number and same mouse DPI = same feel as Valorant.
+Settings > Gameplay > Sensitivity from: Valorant or CS2, then type the number you use there (same mouse DPI = same feel).
 
 PLAY 1V1 ONLINE
 Pick "1v1 Arena". One player clicks Host, the other types the host's address and clicks Join.
@@ -27,5 +27,10 @@ Allow AimMaster through the Windows firewall when asked.
 Over the internet the host needs UDP port 27015 open (the game tries UPnP itself).
 No cheat protection: play with people you trust.
 
-MUSIC (optional)
-Make a folder called "music" next to AimMaster.exe and put mp3/ogg files in it. M play/pause, N next, B back.
+MUSIC
+The player card shows what Spotify, YouTube (in Chrome, Edge, Firefox, Brave or Opera), SoundCloud, VLC or foobar2000 is playing.
+Its buttons and M play/pause, N next, B back work like media keys. A browser shows only its active tab.
+Or make a folder called "music" next to AimMaster.exe with mp3/ogg files: the game plays those itself.
+
+DISPLAY
+Starts borderless at your monitor's resolution, so Alt-Tab is instant. Settings > Display to change.

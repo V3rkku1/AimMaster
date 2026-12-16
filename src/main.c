@@ -63,7 +63,7 @@ EMBED(sf_step3, "assets/sfx/step3.ogg")
 #define VM_FOV 74.0f // horizontal view-model FOV
 #define CD ((float)S.countdown)
 #define RLEN (S.mode == DAILY ? 60.0f : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v3.9.3"
+#define VERSION "v4.0"
 
 static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
                    C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
@@ -121,10 +121,10 @@ typedef struct {
     int bind[20]; // raylib key code, 400 + mouse button, 500 wheel up, 501 wheel down, 0 unbound
 } Settings;
 enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_SNIPER, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, NB };
-static const char *BIND_NAMES[NB] = {"Forward", "Back", "Left", "Right", "Jump", "Jump (second key)", "Crouch", "Walk", "Primary weapon", "Pistol", "Knife", "Sniper", "Last weapon", "Inspect", "Restart round", "Scoreboard", "Use / plant", "Throw grenade", "Next grenade", "Buy menu"};
-#define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .w = 1920, .h = 1440, \
-                  .fullscreen = 1, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .musicVol = 40, .movement = 1, .speedMeter = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, \
-                  .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B}}
+static const char *BIND_NAMES[NB] = {"Forward", "Back", "Left", "Right", "Jump", "Jump (second key)", "Crouch", "Walk", "Primary weapon", "Pistol", "Knife", "(unused)", "Last weapon", "Inspect", "Restart round", "Scoreboard", "Use / plant", "Throw grenade", "Next grenade", "Buy menu"};
+#define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .w = 0, .h = 0, \
+                  .fullscreen = 2, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .musicVol = 40, .movement = 1, .speedMeter = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .recoil = 1, \
+                  .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, 0, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B}}
 static const Settings DEF = DEFAULTS;
 static Settings S = DEFAULTS;
 static const char *SETTINGS_FILE = "settings.txt";
@@ -175,14 +175,20 @@ static void load_settings(void) {
         fclose(f);
     }
     if (S.sens <= 0) S.sens = 0.4f;
-    if (S.w < 640 || S.h < 480) S.w = 1920, S.h = 1440;
+    if (S.w < 640 || S.h < 480) S.w = S.h = 0; // 0: the monitor's own resolution, filled in once the window exists
     S.fov = Clamp(S.fov, 70, 130);
     S.dpi = Clamp(S.dpi, 100, 32000);
     S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % 4, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 2, S.hands = abs(S.hands) % 3, S.recoil = abs(S.recoil) % 2, S.rifleModel = abs(S.rifleModel) % 3, S.sniperModel = abs(S.sniperModel) % 2;
     S.mapScale = Clamp(S.mapScale, 0.25f, 4);
     for (int i = 0; i < NB; i++) if (S.bind[i] < 0 || S.bind[i] > 501) S.bind[i] = DEF.bind[i];
     for (int i = B_USE; i < NB && S.bindVer < 39; i++) if (!S.bind[i]) S.bind[i] = DEF.bind[i]; // keys added in v3.9: older files have none; later a cleared key stays cleared
-    S.bindVer = 39;
+    if (S.bindVer < 40) { // v4.0: three slots (sniper key gone, "Pistol" start weapon became AWP); old default display (exclusive 1920x1440) becomes native borderless
+        if (S.bind[B_SNIPER] == KEY_FOUR) S.bind[B_SNIPER] = 0;
+        if (S.gun == 1) S.gun = 0;
+        if (S.fullscreen == 1 && S.w == 1920 && S.h == 1440) S.fullscreen = 2, S.w = S.h = 0;
+        S.recoil = 1;
+    }
+    S.bindVer = 40;
     S.siteMap = abs(S.siteMap) % 2, S.recoilPat = abs(S.recoilPat) % 2, S.recoilXh = !!S.recoilXh, S.sensCs = !!S.sensCs;
     if (S.gun == 3) S.gun = 0, S.rifleModel = 2; // "Custom" start weapon moved to the inventory
     S.gun = abs(S.gun) % 3, S.gunSound = abs(S.gunSound) % 5, S.hitSound = abs(S.hitSound) % 5;
@@ -242,9 +248,12 @@ static Sound make_sound(float secs, int kind) {
             float noise = frand() * 2 - 1;
             ph += 2 * PI * (140 * expf(-t * 25) + 45) / 44100;
             s = noise * expf(-t * 38) * 0.8f + sinf(ph) * expf(-t * 18) * 0.9f;
-        } else if (kind == 1) { // hit: two-tone chime
-            ph += 2 * PI * 1568 / 44100, ph2 += 2 * PI * 2349 / 44100;
-            s = (sinf(ph) + 0.6f * sinf(ph2) * (t > 0.03f)) * expf(-t * 22) * 0.4f;
+        } else if (kind == 1) { // hit: short soft tock, felt more than heard
+            ph += 2 * PI * (1150 - 400 * t / secs) / 44100;
+            s = sinf(ph) * expf(-t * 55) * 0.22f + (frand() * 2 - 1) * expf(-t * 500) * 0.15f;
+        } else if (kind == 14) { // kill confirm: two quick rounded plucks, a fifth apart
+            float u = t < 0.07f ? t : t - 0.07f, f = t < 0.07f ? 660 : 990;
+            s = (sinf(2 * PI * f * u) + 0.25f * sinf(4 * PI * f * u)) * expf(-u * 26) * 0.2f;
         } else if (kind == 4) { // pistol: sharper crack, higher thump
             ph += 2 * PI * (200 * expf(-t * 30) + 70) / 44100;
             s = (frand() * 2 - 1) * expf(-t * 55) * 0.9f + sinf(ph) * expf(-t * 28) * 0.7f;
@@ -252,9 +261,9 @@ static Sound make_sound(float secs, int kind) {
             lp += ((frand() * 2 - 1) - lp) * 0.12f;
             ph += 2 * PI * 90 / 44100;
             s = lp * expf(-t * 30) * 1.6f + sinf(ph) * expf(-t * 35) * 0.5f;
-        } else if (kind == 6) { // ding
-            ph += 2 * PI * 1760 / 44100, ph2 += 2 * PI * 3520 / 44100;
-            s = sinf(ph) * expf(-t * 9) * 0.35f + sinf(ph2) * expf(-t * 20) * 0.1f;
+        } else if (kind == 6) { // ding: bell, mellow
+            ph += 2 * PI * 1320 / 44100, ph2 += 2 * PI * 3300 / 44100;
+            s = sinf(ph) * expf(-t * 11) * 0.18f + sinf(ph2) * expf(-t * 30) * 0.05f;
         } else if (kind == 8) { // footstep: low-passed thud
             lp += ((frand() * 2 - 1) - lp) * 0.08f;
             ph += 2 * PI * 70 / 44100;
@@ -275,10 +284,10 @@ static Sound make_sound(float secs, int kind) {
         } else if (kind == 13) { // flash pop: sharp crack and a ring
             s = (frand() * 2 - 1) * expf(-t * 80) * 0.9f + sinf(2 * PI * 3800 * t) * expf(-t * 12) * 0.2f;
         } else if (kind == 11) { // headshot dink: helmet ping, inharmonic metal partials over a sharp click
-            s = (sinf(2 * PI * 2950 * t) * 0.5f + sinf(2 * PI * 4730 * t) * 0.3f + sinf(2 * PI * 6890 * t) * 0.15f) * expf(-t * 16) * 0.6f + (frand() * 2 - 1) * expf(-t * 300) * 0.5f;
+            s = (sinf(2 * PI * 2950 * t) * 0.5f + sinf(2 * PI * 4730 * t) * 0.3f + sinf(2 * PI * 6890 * t) * 0.15f) * expf(-t * 16) * 0.6f + (frand() * 2 - 1) * expf(-t * 300) * 0.3f;
         } else { // ui tick (kind 2) / soft hover (kind 3)
             ph += 2 * PI * (kind == 2 ? 1100 : 2400) / 44100;
-            s = sinf(ph) * expf(-t * 120) * (kind == 2 ? 0.4f : 0.12f);
+            s = sinf(ph) * expf(-t * 120) * (kind == 2 ? 0.22f : 0.06f);
         }
         d[i] = (short)(Clamp(s, -1, 1) * 32000);
     }
@@ -287,11 +296,22 @@ static Sound make_sound(float secs, int kind) {
     UnloadWave(w);
     return snd;
 }
-static Sound ogg_sound(const unsigned char *b, const unsigned char *e, float secs, int kind) { // embedded recording, synth if it fails to decode
+static Sound wave_sound(Wave w, float db, float lp) { // level the recording (db; boosts soft-clip), lp > 0: one-pole low-pass for far-away copies
+    WaveFormat(&w, w.sampleRate, 32, w.channels);
+    float g = powf(10, db / 20), *d = w.data, z[2] = {0};
+    for (unsigned i = 0; i < w.frameCount * w.channels; i++) {
+        float x = d[i] * g;
+        if (lp > 0) { float *c = &z[i % w.channels > 0]; *c += (x - *c) * lp, x = *c * 1.6f; }
+        d[i] = g > 1 || lp > 0 ? tanhf(x) : x;
+    }
+    Sound s = LoadSoundFromWave(w);
+    UnloadWave(w);
+    return s;
+}
+static Sound ogg_sound(const unsigned char *b, const unsigned char *e, float secs, int kind, float db) { // embedded recording at a mix level, synth if it fails to decode
     Wave w = LoadWaveFromMemory(".ogg", b, (int)(e - b));
     if (!w.frameCount) return make_sound(secs, kind);
-    Sound snd = LoadSoundFromWave(w);
-    UnloadWave(w);
+    Sound snd = wave_sound(w, db, 0);
     return snd;
 }
 
@@ -634,7 +654,7 @@ enum { MENU, SETTINGS, COUNTDOWN, PLAY, RESULTS, PAUSE, INVENTORY };
 static int state = MENU, settingsReturn = MENU, pausedFrom = PLAY, tab = 0;
 static Vector3 tp[6], trackV; // target positions; tracking velocity
 static int alive[6], kills, streak, bestStreak, spiderOut, score, hits, shotsFired, lastPts, newBest, skipDelta;
-static int wep, lastWep = 1, swingHeavy, swingSide = 1; // weapon slot: 0 primary, 1 pistol, 2 knife, 3 sniper
+static int wep, lastWep = 1, swingHeavy, swingSide = 1; // weapon: 0 AK, 1 pistol, 2 knife, 3 AWP. Slots: 1 primary (AK or AWP), 2 pistol, 3 knife
 static int scope, sprayN, ammo[4]; // scope: 0 off, 1 / 2 zoom levels
 static float boltT, reloadT, lastShotT = -9, fireT, zoomFov; // boltT: sniper ready again; reloadT: 0 = not reloading
 static Vector2 rc; // spray recoil in degrees (x right, y up): bullets go here, the view shows half
@@ -688,6 +708,7 @@ static float floor_at(void) { // floor height under the player: 0 on built-in ma
 }
 static int shotsMoving;
 static Sound sStep[4];
+static void step_sound(void) { Sound s = sStep[GetRandomValue(0, 3)]; SetSoundPitch(s, 0.9f + frand() * 0.2f), PlaySound(s); }
 static float hspeed(void) { return sqrtf(vel.x * vel.x + vel.z * vel.z); }
 static void move_player(float dt) {
     const Move *mv = &MOVES[MV];
@@ -748,7 +769,7 @@ static void move_player(float dt) {
     moveFrac = hs / mv->maxSpeed, jumpH = pos.y - fl, airborne = jumpH > 0.001f;
     if (!airborne) walkPh += dt * hs * 1.5f; // bob only on the ground
     vmTilt = Lerp(vmTilt, (vel.x * rt.x + vel.z * rt.z) / mv->maxSpeed, Clamp(dt * 8, 0, 1));
-    if (!airborne && moveFrac > 0.6f && (footT += dt * hs / 2.2f) > 1) footT = 0, PlaySound(sStep[GetRandomValue(0, 3)]); // walking (shift) is silent, like CS
+    if (!airborne && moveFrac > 0.6f && (footT += dt * hs / 2.2f) > 1) footT = 0, step_sound(); // walking (shift) is silent, like CS
 }
 // Scanned CC0 weapons, embedded in the exe. raylib has no load-from-memory for models, so its file callback serves the bytes.
 static Model wpModel[7], handM, botM, armM; // pistol, survival knife, dagger, machete, karambit, rifle, sniper; rigged hand; bot body
@@ -846,7 +867,8 @@ static float inaccuracy(void) { // degrees of random spread for the next shot
     if (!MV) return 0;
     if (airborne) return wep == 3 ? 12 : 7; // jumping: CS2 air spread, worst with the sniper
     float f = hspeed() / MOVES[MV].maxSpeed, a = MOVES[MV].accurate, lk = ((float)GetTime() - landT) / 0.3f;
-    return fmaxf(f > a ? (f - a) / (1 - a) * 4 : 0, lk < 1 && landV > 0.2f ? 3 * (1 - lk) : 0); // still off for 0.3 s after a real landing
+    float run = wep == 3 ? 14 : wep == 1 ? 4.5f : 9; // degrees at full run speed: AWP worst, pistol forgiving
+    return fmaxf(f > a ? (f - a) / (1 - a) * run : 0, lk < 1 && landV > 0.2f ? 3 * (1 - lk) : 0); // still off for 0.3 s after a real landing
 }
 static void ring3d(Vector3 c, float r0, float r1, Color col) { // flat ring facing the player (+z)
     rlBegin(RL_TRIANGLES);
@@ -913,6 +935,7 @@ static Vector3 bombP;
 // Bomb Plant economy, CS-style: start $800, +$300 a kill, +$3500 a won round, +$1900 a lost one. Dying loses what you bought
 static int money = 800, ownRifle, ownSniper, ownArmor, nadeCnt[4], buyOpen;
 static float roundT; // when this bomb round started: buying is open for 20 s
+#define PRIM (S.mode == BOMB ? (ownSniper ? 3 : ownRifle ? 0 : -1) : S.gun == 1 ? 3 : 0) // primary weapon; Bomb Plant: what you bought, -1 none
 static const int PRICE[7] = {2700, 4750, 1000, 300, 200, 300, 400}; // rifle, sniper, kevlar + helmet, HE, flash, smoke, molotov
 static const char *BUY_NAMES[7] = {"Rifle", "Sniper", "Kevlar + Helmet", "HE grenade", "Flashbang", "Smoke", "Molotov"};
 static void bomb_round(int won) { // money for the round; a loss strips your gear
@@ -923,7 +946,7 @@ static float bombT, plantP; // bomb mode: plant time (0 = not planted), plant pr
 static void site_reset(void) { // player back to spawn, bots on random distinct spots (count and behavior per mode)
     clearAt = 0, php = 100, parmor = 100;
     memset(nades, 0, sizeof nades), memset(areas, 0, sizeof areas);
-    if (S.mode == BOMB) roundT = (float)GetTime(), buyOpen = 0, parmor = ownArmor ? 100 : 0, wep = ownRifle ? 0 : 1, drawT = roundT;
+    if (S.mode == BOMB) roundT = (float)GetTime(), buyOpen = 0, parmor = ownArmor ? 100 : 0, wep = PRIM >= 0 ? PRIM : 1, lastWep = 2, drawT = roundT;
     if (CUSTOM) { // random roomy spawn; bots 12-70 m away and out of its sight (relaxed if the map has no such spots)
         Vector3 sp = spots[GetRandomValue(0, nspots - 1)], c = {0};
         for (int i = 0; i < 50 && !roomy(sp); i++) sp = spots[GetRandomValue(0, nspots - 1)];
@@ -994,7 +1017,7 @@ static void start_round(void) {
     memset(nades, 0, sizeof nades), memset(areas, 0, sizeof areas), flashT = dmgT = -9, parmor = 100, recN = 0;
     memset(parts, 0, sizeof parts), memset(decals, 0, sizeof decals), memset(pops, 0, sizeof pops), memset(tracers, 0, sizeof tracers);
     pos = vel = (Vector3){0, 0, 0}, shotsMoving = 0, moveFrac = 0, jumpH = duck = stamina = deadUntil = 0, airborne = 0, vmTilt = 0, landT = jumpBuf = -9, deaths = heads = 0, msgT = deathT = -9;
-    wep = S.gun == 1, lastWep = !wep, drawT = now, swingT = -9, scope = sprayN = 0, boltT = reloadT = 0, rc = (Vector2){0, 0};
+    wep = S.gun == 1 ? 3 : 0, lastWep = 1, drawT = now, swingT = -9, scope = sprayN = 0, boltT = reloadT = 0, rc = (Vector2){0, 0};
     for (int i = 0; i < 4; i++) ammo[i] = MAG[i];
     if (S.mode == BOMB) money = 800, ownRifle = ownSniper = ownArmor = 0, memset(nadeCnt, 0, sizeof nadeCnt);
     if (BOTS) site_reset();
@@ -1160,6 +1183,47 @@ static const Skin SKINS[NSKIN] = {
     {{128, 26, 34, 255}, {30, 28, 32, 255}, {150, 150, 160, 255}, {255, 90, 60, 255}},
 };
 static const Color GLOVE = {38, 40, 48, 255}, SLEEVE = {54, 60, 76, 255};
+static Texture skinTex[7][NSKIN]; // finish versions of a model's texture (pistol 0, AK 5, AWP 6); [0] stays empty = original
+static void make_skins(void) { // repaint each gun texture in the finish colors, keeping its shading and wear; near-black metal stays
+    static const int ids[3] = {0, 5, 6};
+    for (int k = 0; k < 3; k++) {
+        Model *md = &wpModel[ids[k]];
+        for (int m = 0; m < md->materialCount; m++) {
+            Texture t = md->materials[m].maps[MATERIAL_MAP_ALBEDO].texture;
+            if (!t.id || t.id == rlGetTextureIdDefault()) continue;
+            Image src = LoadImageFromTexture(t);
+            ImageFormat(&src, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+            Color *p = src.data;
+            int n = src.width * src.height;
+            double sum = 0;
+            for (int i = 0; i < n; i++) sum += (p[i].r * 0.3f + p[i].g * 0.59f + p[i].b * 0.11f) / 255;
+            float mean = fmaxf((float)(sum / n), 0.05f);
+            for (int s = 1; s < NSKIN; s++) {
+                Image im = ImageCopy(src);
+                Color *q = im.data;
+                const Skin *sk = &SKINS[s];
+                for (int i = 0; i < n; i++) {
+                    float l = (q[i].r * 0.3f + q[i].g * 0.59f + q[i].b * 0.11f) / 255, f = l / mean, w = Clamp((l - 0.06f) / 0.12f, 0, 1) * 0.9f; // w: how much paint (bare dark metal keeps its color)
+                    float g = s == 2 ? powf(Clamp((l - mean) * 3, 0, 1), 2) : 0; // Neon: the highlights glow pink
+                    Color c = {(unsigned char)Clamp(sk->body.r * f + sk->glow.r * g, 0, 255), (unsigned char)Clamp(sk->body.g * f + sk->glow.g * g, 0, 255), (unsigned char)Clamp(sk->body.b * f + sk->glow.b * g, 0, 255), q[i].a};
+                    q[i] = (Color){(unsigned char)Lerp(q[i].r, c.r, w), (unsigned char)Lerp(q[i].g, c.g, w), (unsigned char)Lerp(q[i].b, c.b, w), q[i].a};
+                }
+                skinTex[ids[k]][s] = LoadTextureFromImage(im);
+                GenTextureMipmaps(&skinTex[ids[k]][s]), SetTextureFilter(skinTex[ids[k]][s], TEXTURE_FILTER_TRILINEAR);
+                UnloadImage(im);
+            }
+            UnloadImage(src);
+            break; // one textured material per gun
+        }
+    }
+}
+static void draw_wp(int mi) { // a weapon model in the equipped finish
+    Texture *t = NULL, keep = {0};
+    for (int m = 0; m < wpModel[mi].materialCount && S.gunSkin && skinTex[mi][S.gunSkin].id; m++)
+        if (wpModel[mi].materials[m].maps[MATERIAL_MAP_ALBEDO].texture.id != rlGetTextureIdDefault()) { t = &wpModel[mi].materials[m].maps[MATERIAL_MAP_ALBEDO].texture, keep = *t, *t = skinTex[mi][S.gunSkin]; break; }
+    DrawModel(wpModel[mi], (Vector3){0, 0, 0}, 1, WHITE);
+    if (t) *t = keep;
+}
 
 static void caps(Vector3 a, Vector3 b, float r, Color c) { // rounded rod from a to b
     Vector3 d = Vector3Subtract(b, a);
@@ -1302,7 +1366,7 @@ static void draw_hand(float curl, float trig, float thumb, int left, Vector3 elb
 
 
 static void draw_rifle(const Skin *k, int real, int mi) {
-    if (real) set_em(0), DrawModel(wpModel[mi], (Vector3){0, 0, 0}, 1, WHITE);
+    if (real) set_em(0), draw_wp(mi);
     if (real && mi == 6) { // the rifle comes without optics: scope on the rail
         Color sb = {26, 27, 30, 255}, ri = {40, 41, 45, 255};
         float sy = 0.082f;
@@ -1317,7 +1381,7 @@ static void draw_rifle(const Skin *k, int real, int mi) {
         cylz(0, sy, -0.382f, 0.002f, 0.021f, (Color){18, 26, 40, 255}), cylz(0, sy, 0.054f, 0.002f, 0.013f, (Color){18, 26, 40, 255}); // glass
         set_rough(0.6f);
     }
-    else {
+    else if (!real) { // classic built-in rifle (was also drawn over the AKM model)
     box((Vector3){0, 0.03f, 0.02f}, (Vector3){0.068f, 0.058f, 0.36f}, k->body);           // upper receiver
     box((Vector3){0, 0.062f, 0.02f}, (Vector3){0.05f, 0.012f, 0.34f}, k->panel);          // top cover
     for (int s = -1; s <= 1; s += 2) {
@@ -1384,7 +1448,7 @@ static void draw_pistol(const Skin *k, int real) {
         set_em(0);
         rlPushMatrix();
         rlTranslatef(0, -0.02f, 0.03f);
-        DrawModel(wpModel[0], (Vector3){0, 0, 0}, 1, WHITE);
+        draw_wp(0);
         rlPopMatrix();
     } else {
     box((Vector3){0, 0.03f, -0.05f}, (Vector3){0.05f, 0.045f, 0.26f}, k->body);           // slide
@@ -1634,8 +1698,11 @@ static void load_custom_sounds(void) {
     if (!killName && S.hitSound == 4) killName = load_user_sound(KILL_FILES, killC);
 }
 static void play_gun(int i) {
-    if (wep == 3 && S.gunSound == 0) PlaySound(sSnipe);
-    else if (S.gunSound < 3) PlaySound(gunS[wep == 1 && S.gunSound == 0 ? 1 : S.gunSound][i % 4]); // pistol out: pistol crack
+    if (wep == 3 && S.gunSound == 0) SetSoundPitch(sSnipe, 0.98f + frand() * 0.04f), PlaySound(sSnipe);
+    else if (S.gunSound < 3) { // pistol out: pistol crack. Slight pitch spread so a spray isn't one sample looping
+        Sound s = gunS[wep == 1 && S.gunSound == 0 ? 1 : S.gunSound][i % 4];
+        SetSoundPitch(s, 0.96f + frand() * 0.08f), PlaySound(s);
+    }
     else if (S.gunSound == 4 && shotName) PlaySound(shotC[i % 4]);
 }
 static float killFxT = -9;
@@ -1819,16 +1886,18 @@ static void apply_window(void) {
     if (IsWindowFullscreen()) ToggleFullscreen();
     if (IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE)) ToggleBorderlessWindowed();
     if (S.fullscreen == 2) { ToggleBorderlessWindowed(); return; }
-    SetWindowSize(S.w, S.h);
+    int m = GetCurrentMonitor(), mw = GetMonitorWidth(m), mh = GetMonitorHeight(m);
+    int w = S.fullscreen ? S.w : S.w < mw ? S.w : mw - 80, h = S.fullscreen ? S.h : S.h < mh - 80 ? S.h : mh - 120; // a window as big as the monitor hides its title bar and the taskbar cuts the UI: shrink it to fit
+    SetWindowSize(w, h);
     if (S.fullscreen) ToggleFullscreen();
-    else SetWindowPosition((GetMonitorWidth(GetCurrentMonitor()) - S.w) / 2, (GetMonitorHeight(GetCurrentMonitor()) - S.h) / 2);
+    else SetWindowPosition((mw - w) / 2, (mh - h) / 2);
 }
 
 static void apply_vsync(void) { if (S.vsync) SetWindowState(FLAG_VSYNC_HINT); else ClearWindowState(FLAG_VSYNC_HINT); }
 static int prevW, prevH, prevFs, prevMap, prevSite;
 static void open_settings(int from) { settingsReturn = from, prevW = S.w, prevH = S.h, prevFs = S.fullscreen, prevMap = S.customMap, prevSite = S.siteMap, typeId = dragId = bindWait = -1, go(SETTINGS); }
 static void close_settings(void) {
-    save_settings();
+    save_settings(), typeId = dragId = -1;
     if (S.w != prevW || S.h != prevH || S.fullscreen != prevFs) apply_window();
     if (BOTS && settingsReturn == PAUSE && (S.customMap != prevMap || S.siteMap != prevSite)) site_reset(); // map swapped mid-round: respawn on the new one
     go(settingsReturn);
@@ -1893,8 +1962,9 @@ static void settings_screen(int W, int H) {
         }
         float hw = cw / 2 - 8 * U, krh = 54 * U;
         group(cx, ry, hw, 10, krh), group(cx + hw + 16 * U, ry, hw, 10, krh);
-        for (int i = 0; i < NB; i++) {
-            Rectangle r = {cx + (i / 10) * (hw + 16 * U), ry + (i % 10) * krh, hw, krh}, kb = {r.x + r.width - 186 * U, r.y + 8 * U, 170 * U, r.height - 16 * U};
+        for (int i = 0, j = 0; i < NB; i++, j++) {
+            if (i == B_SNIPER) { j--; continue; } // one primary slot now: no sniper key
+            Rectangle r = {cx + (j / 10) * (hw + 16 * U), ry + (j % 10) * krh, hw, krh}, kb = {r.x + r.width - 186 * U, r.y + 8 * U, 170 * U, r.height - 16 * U};
             row_base(r, BIND_NAMES[i], NULL);
             int over = hover_track(100 + i, kb);
             if (clicked(kb)) bindWait = i, ui(sTick);
@@ -1917,7 +1987,7 @@ static void settings_screen(int W, int H) {
         slider(58, ROW(5), "Custom map scale", "Multiplies the auto size. Applies on restart", &S.mapScale, 0.25f, 4, 0.05f, "%.2f");
     } else if (tab == 1) {
         group(cx, ry, rw, 8, rh);
-        const char *dm[3] = {"Windowed", "Fullscreen", "Borderless"}, *dh[3] = {"A normal window", "Exclusive. Switches the monitor resolution", "Windowed fullscreen, resolution stretched to fill"};
+        const char *dm[3] = {"Windowed", "Fullscreen", "Borderless"}, *dh[3] = {"A normal window, shrunk to fit the screen", "Exclusive. Switches the monitor resolution, slower Alt-Tab", "Windowed fullscreen: instant Alt-Tab. Other resolutions stretch"};
         seg(3, ROW(0), "Display mode", dh[S.fullscreen], dm, &S.fullscreen, 3);
         int ri = -1;
         for (int i = 0; i < NRES; i++) if (RES[i][0] == S.w && RES[i][1] == S.h) ri = i;
@@ -1936,18 +2006,18 @@ static void settings_screen(int W, int H) {
         const char *q[4] = {"Minimal", "Low", "Medium", "High"};
         const char *qh[4] = {"Flat colors, no room, no effects", "Lit room, no extras", "Fog, neon, particles, bullet holes", "Everything"};
         seg(31, ROW(0), "Quality", qh[S.quality], q, &S.quality, 4);
-        const char *g[3] = {"Rifle", "Pistol", "None"}, *pm[2] = {"Classic", "Realistic"};
+        const char *g[3] = {"AK-47", "AWP", "None"}, *pm[2] = {"Classic", "Realistic"};
         load_custom_gun(); // picks up a file dropped in while the game runs
         cycler(34, ROW(1), "Arena", "Room style. Grid and glow need Low / Medium", ENV_NAMES[S.env], &S.env, NENV);
-        seg(32, ROW(2), "Start weapon", "1 2 3 4 or the wheel switch, Q = last. Models: Inventory", g, &S.gun, 3);
-        cycler(51, ROW(3), "Gun skin", "Rifle, pistol and knife colors", SKIN_NAMES[S.gunSkin], &S.gunSkin, NSKIN);
+        seg(32, ROW(2), "Primary weapon", "1 primary, 2 pistol, 3 knife, wheel switches, Q = last. Models: Inventory", g, &S.gun, 3);
+        cycler(51, ROW(3), "Gun skin", "Finish on the AK, AWP and pistol", SKIN_NAMES[S.gunSkin], &S.gunSkin, NSKIN);
         cycler(33, ROW(4), "Target color", NULL, TG_NAMES[S.targetColor], &S.targetColor, 6);
         Rectangle sw = ROW(4);
         DrawCircleV((Vector2){sw.x + sw.width - 312 * U, sw.y + sw.height / 2}, 13 * U, TG_COLORS[S.targetColor]);
         cycler(59, ROW(5), "Knife", S.knife == 0 ? "\"Karambit Knife\" by JoshAS, CC-BY 3.0. F spins it" : S.knife >= 2 ? "Scanned model, CC0 from Poly Haven" : "Left slash, right stab, F inspect", KNIFE_NAMES[S.knife], &S.knife, 5);
         cycler(61, ROW(7), "Hands", "Rigged hand model", HAND_NAMES[S.hands], &S.hands, 3);
         seg(60, ROW(6), "Pistol model", S.pistolModel ? "Scanned pistol, CC0" : NULL, pm, &S.pistolModel, 2);
-        seg(62, ROW(8), "Recoil", S.recoil ? "Full-auto rifle with a fixed AK-style spray pattern. Pull down to control it" : "Every shot hits the crosshair", (const char *[]){"Off", "AK pattern"}, &S.recoil, 2);
+        seg(62, ROW(8), "Recoil", S.recoil ? "Spray pattern in every mode. Pull down to control it" : "Aim drills: full-auto with no kick. Map modes always kick", (const char *[]){"Off", "AK pattern"}, &S.recoil, 2);
         if (cust) {
             slider(39, ROW(9), "Custom scale", "Auto-fitted to rifle size. 1 = default", &S.cScale, 0.1f, 3, 0.01f, "%.2f");
             slider(40, ROW(10), "Custom position X", "Left / right", &S.cX, -1, 1, 0.01f, "%.2f");
@@ -2011,8 +2081,13 @@ static void settings_screen(int W, int H) {
 }
 
 // ---------- media player: songs from the "music" folder next to the exe. M = play/pause, N = next, B = previous ----------
+int sys_media(char *title, int tn, char *app, int an); // net.c: another app's now playing (Windows)
+void sys_media_key(int k);                            // net.c: 0 previous, 1 play/pause, 2 next media key
 static Music mus;
-static int song = -1, musOn;
+static int song = -1, musOn, sysOn;
+static char sysTitle[128], sysApp[32];
+static float sysPoll = -9;
+#define EXT_MEDIA (!musOn && (sysOn || !songs.count)) // the card and M / N / B drive the system's player (Spotify, YouTube...)
 static volatile float musLevel; // peak of the last mixed audio block, drives the visualizer
 static void mus_tap(void *buf, unsigned int frames) {
     float *s = buf, pk = 0;
@@ -2040,10 +2115,17 @@ static void play_pause(void) {
     else if (musOn) PauseMusicStream(mus), musOn = 0;
     else ResumeMusicStream(mus), musOn = 1;
 }
+static void media_cmd(int k) { // 0 previous, 1 play/pause, 2 next
+    if (EXT_MEDIA) sys_media_key(k), sysPoll = (float)GetTime() - 0.6f; // look again shortly: the title changes
+    else if (k == 1) play_pause();
+    else next_song(k ? 1 : -1);
+}
 static void update_music(void) {
-    if (IsKeyPressed(KEY_M)) play_pause();
-    if (IsKeyPressed(KEY_N)) next_song(1);
-    if (IsKeyPressed(KEY_B) && !(state == PLAY && S.mode == BOMB && S.bind[B_BUY] == KEY_B)) next_song(-1); // B is also the buy menu in Bomb Plant
+    float t = (float)GetTime();
+    if (t - sysPoll > 1) sysPoll = t, sysOn = !musOn && sys_media(sysTitle, sizeof sysTitle, sysApp, sizeof sysApp);
+    if (IsKeyPressed(KEY_M)) media_cmd(1);
+    if (IsKeyPressed(KEY_N)) media_cmd(2);
+    if (IsKeyPressed(KEY_B) && !(state == PLAY && S.mode == BOMB && S.bind[B_BUY] == KEY_B)) media_cmd(0); // B is also the buy menu in Bomb Plant
     if (!IsMusicValid(mus)) return;
     UpdateMusicStream(mus);
     SetMusicVolume(mus, S.musicVol / 100);
@@ -2063,33 +2145,37 @@ static void media_player(float x, float y, float w) { // Now Playing card
     Rectangle r = {x, y, w, 104 * U};
     panel(r, 0.8f);
     Rectangle art = {x + 16 * U, y + 16 * U, 72 * U, 72 * U};
-    rrect(art, 12 * U, songs.count ? (Color){255, 45, 85, 255} : Fade(WHITE, 0.1f));
-    float t = (float)GetTime();
+    int ext = EXT_MEDIA;
+    Color ac = ext ? (!sysOn ? Fade(WHITE, 0.1f) : !strcmp(sysApp, "Spotify") ? (Color){30, 215, 96, 255} : strstr(sysApp, "YouTube") ? (Color){255, 0, 51, 255} : (Color){255, 136, 0, 255}) : (Color){255, 45, 85, 255};
+    rrect(art, 12 * U, ac);
+    float t = (float)GetTime(), lv = ext ? (sysOn ? 0.35f : 0) : musLevel; // no access to other apps' audio: gentle bars
     for (int i = 0; i < 4; i++) { // visualizer bars
-        float h = (6 + 34 * sqrtf(musLevel) * (0.45f + 0.55f * fabsf(sinf(t * (5 + i * 1.7f) + i)))) * U;
+        float h = (6 + 34 * sqrtf(lv) * (0.45f + 0.55f * fabsf(sinf(t * (5 + i * 1.7f) + i)))) * U;
         rrect((Rectangle){art.x + 15 * U + i * 12 * U, art.y + art.height - 14 * U - h, 7 * U, h}, 3 * U, Fade(WHITE, 0.92f));
     }
     float tx = art.x + art.width + 16 * U, cx = x + w - 150 * U, avail = cx - tx - 10 * U;
-    static char name[64];
-    snprintf(name, sizeof name, "%s", song >= 0 ? GetFileNameWithoutExt(songs.paths[song]) : songs.count ? "Not Playing" : "No Music");
+    static char name[128], sub[96];
+    snprintf(name, sizeof name, "%s", ext ? (sysOn ? sysTitle : "Nothing playing") : song >= 0 ? GetFileNameWithoutExt(songs.paths[song]) : "Not Playing");
+    snprintf(sub, sizeof sub, "%s", ext ? (sysOn ? TextFormat("Playing in %s", sysApp) : "Spotify, YouTube or a music folder") : TextFormat("AimMaster Radio   %d / %d%s", song + 1, songs.count, S.shuffle ? "   Shuffle" : ""));
     for (int n = (int)strlen(name); n > 3 && tw(name, 25) > avail; n--) strcpy(name + n - 4, "..."); // truncate to fit
+    for (int n = (int)strlen(sub); n > 3 && tw(sub, 18) > avail; n--) strcpy(sub + n - 4, "...");
     txt(name, tx, y + 18 * U, 25, C_TEXT);
-    txt(songs.count ? TextFormat("AimMaster Radio   %d / %d%s", song + 1, songs.count, S.shuffle ? "   Shuffle" : "") : "Put songs in the music folder", tx, y + 46 * U, 18, C_MUTED);
+    txt(sub, tx, y + 46 * U, 18, C_MUTED);
     Rectangle bar = {tx, y + 78 * U, avail, 4 * U};
     rrect(bar, 2 * U, Fade(WHITE, 0.16f));
-    if (IsMusicValid(mus)) {
+    if (!ext && IsMusicValid(mus)) {
         float len = GetMusicTimeLength(mus), pos = GetMusicTimePlayed(mus);
         if (len > 0) rrect((Rectangle){bar.x, bar.y, fmaxf(bar.height, bar.width * pos / len), bar.height}, 2 * U, WHITE);
         if (len > 0 && clicked((Rectangle){bar.x, bar.y - 8 * U, bar.width, 20 * U})) SeekMusicStream(mus, len * (GetMousePosition().x - bar.x) / bar.width);
     }
-    Color ic = songs.count ? WHITE : Fade(WHITE, 0.3f);
+    Color ic = WHITE;
     Vector2 p = {cx + 22 * U, y + 52 * U}, pp = {cx + 72 * U, y + 52 * U}, n = {cx + 122 * U, y + 52 * U};
-    if (icon_btn(70, p, 22 * U)) next_song(-1);
+    if (icon_btn(70, p, 22 * U)) media_cmd(0);
     tri((Vector2){p.x - 5 * U, p.y}, 14 * U, -1, ic), tri((Vector2){p.x + 6 * U, p.y}, 14 * U, -1, ic);
-    if (icon_btn(71, pp, 25 * U)) play_pause();
-    if (musOn) rrect((Rectangle){pp.x - 9 * U, pp.y - 11 * U, 6 * U, 22 * U}, 2 * U, ic), rrect((Rectangle){pp.x + 3 * U, pp.y - 11 * U, 6 * U, 22 * U}, 2 * U, ic);
+    if (icon_btn(71, pp, 25 * U)) media_cmd(1);
+    if (musOn || (ext && sysOn)) rrect((Rectangle){pp.x - 9 * U, pp.y - 11 * U, 6 * U, 22 * U}, 2 * U, ic), rrect((Rectangle){pp.x + 3 * U, pp.y - 11 * U, 6 * U, 22 * U}, 2 * U, ic);
     else tri((Vector2){pp.x + 2 * U, pp.y}, 22 * U, 1, ic);
-    if (icon_btn(72, n, 22 * U)) next_song(1);
+    if (icon_btn(72, n, 22 * U)) media_cmd(2);
     tri((Vector2){n.x - 6 * U, n.y}, 14 * U, 1, ic), tri((Vector2){n.x + 5 * U, n.y}, 14 * U, 1, ic);
 }
 
@@ -2157,7 +2243,7 @@ static const Item INV_PISTOL[2] = {{"Classic Pistol", "Built in, takes the Finis
 static const Item INV_KNIFE[5] = {{"Karambit", "CC-BY 3.0 model by JoshAS", 5}, {"Butterfly", "Built in, flips open", 5}, {"Survival", "CC0 scan, Poly Haven", 5}, {"Dagger", "CC0 scan, Poly Haven", 5}, {"Machete", "CC0 scan, Poly Haven", 5}};
 static const Item INV_SNIPER[2] = {{"M700", "CC0 model by Stein Games", 4}, {"Custom Sniper", "sniper.glb next to the exe", 3}};
 static const Item INV_GLOVES[3] = {{"Gloves", "Dark tactical gloves", 2}, {"Bare Hands", "Realistic arm, CC0 Quaternius", 1}, {"Tan Gloves", "Desert gloves", 2}};
-static const Item INV_FINISH[4] = {{"Carbon", "Classic models", 0}, {"Ivory", "Classic models", 1}, {"Neon", "Classic models, glowing trim", 3}, {"Crimson", "Classic models", 2}};
+static const Item INV_FINISH[4] = {{"Carbon", "Factory look: the guns as they come", 0}, {"Ivory", "Cream paint on every gun", 1}, {"Neon", "Black with glowing pink highlights", 3}, {"Crimson", "Deep red paint on every gun", 2}};
 static const Item *INV[6] = {INV_RIFLE, INV_PISTOL, INV_KNIFE, INV_SNIPER, INV_GLOVES, INV_FINISH};
 static const int INV_N[6] = {3, 2, 5, 2, 3, 4};
 static int invCat, invHover = -1, invReturn = MENU;
@@ -2178,7 +2264,6 @@ static void render_preview(int camLoc, float now, int pw, int ph) { // draws the
     float ky = yaw, kp = pitch, ki = inspT, kd = drawT, ksw = swingT, kk = kick, km = moveFrac, kj = jumpH, kt = vmTilt, kl = landT, kb = boltT;
     Vector2 ks = sway;
     if (invHover >= 0) *inv_var(invCat) = invHover;
-    if (invCat == 5) S.rifleModel = 0; // the finish shows on the classic rifle
     wep = invCat == 1 ? 1 : invCat == 2 ? 2 : invCat == 3 ? 3 : 0;
     yaw = pitch = kick = moveFrac = jumpH = vmTilt = boltT = 0, inspT = drawT = swingT = landT = -9, sway = (Vector2){0, 0};
     preview = invCat != 4, vmSpin = 90 + 35 * sinf(now * 0.7f); // gloves: first-person view so the hands show
@@ -2349,8 +2434,9 @@ static int menu_screen(int W, int H) { // returns 1 to quit
     for (int i = 0; i < NM; i++) rounds += S.plays[i];
     const char *st = TextFormat("%d rounds   /   %.0f min trained", rounds, S.trained / 60);
     txt(st, W - x0 - tw(st, 22), ry - 46 * U, 22, C_MUTED);
-    if (IsKeyPressed(KEY_RIGHT)) select_mode((S.mode + 1) % NM);
-    if (IsKeyPressed(KEY_LEFT)) select_mode((S.mode + NM - 1) % NM);
+    float whl = GetMouseWheelMove();
+    int step = typeId >= 0 ? 0 : IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D) || IsKeyPressed(KEY_S) || whl < 0 ? 1 : IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A) || IsKeyPressed(KEY_W) || whl > 0 ? -1 : 0; // not while typing the 1v1 address
+    if (step) select_mode((S.mode + NM + step) % NM);
     rowScroll = Lerp(rowScroll, fmaxf(0, S.mode * (cw + gap) - (W - 2 * x0 - cw)), Clamp(dt * 10, 0, 1));
     Vector2 m = GetMousePosition(), md = GetMouseDelta();
     for (int pass = 0; pass < 2; pass++) // focused card last so it sits on top
@@ -2364,7 +2450,7 @@ static int menu_screen(int W, int H) { // returns 1 to quit
             focus[i] = Lerp(focus[i], (float)(i == S.mode), Clamp(dt * 12, 0, 1));
             card(i, r, focus[i]);
         }
-    txt(VERSION "   ARROWS + ENTER   1 2 3 4 Q WEAPONS   RMB SCOPE   CTRL CROUCH   F INSPECT   G GRENADE   X NEXT   E PLANT   B BUY   TAB SCORES   ESC PAUSE   R RESTART   F11 FULLSCREEN   M PLAY / PAUSE   N NEXT   B BACK", x0, H - 48 * U, 20, Fade(C_MUTED, 0.7f));
+    txt(VERSION "   WASD / ARROWS / WHEEL + ENTER   1 2 3 Q WEAPONS   RMB SCOPE   CTRL CROUCH   F INSPECT   G GRENADE   X NEXT   E PLANT   B BUY   TAB SCORES   ESC PAUSE   R RESTART   F11 FULLSCREEN   M PLAY / PAUSE   N NEXT   B BACK", x0, H - 48 * U, 20, Fade(C_MUTED, 0.7f));
     return quit;
 }
 
@@ -2491,12 +2577,15 @@ void upnp_start(int port);
 int upnp_stop(void);
 const char *upnp_msg(void);
 typedef struct { char magic[4]; float x, y, z, yaw, pitch, duck; int hp, dealt, deaths; unsigned char wep, shot, nade, nadeType; float nx, ny, nz, vx, vy, vz; } NetPkt; // sent 60 times a second each way; nade: throw counter, n/v: that throw
+static Sound rBot[2][6]; // bot rifle shots: near, far (muffled). Six voices so a firefight doesn't cut itself off
+static int rBotN;
 static void play_at(Sound s, Vector3 p) { // quieter with distance, panned to the side it comes from
     Vector3 d = Vector3Subtract(p, pos), f = forward_dir(yaw, 0);
     float l = Vector3Length(d) + 0.01f;
     SetSoundVolume(s, 1 / (1 + l * 0.12f)), SetSoundPan(s, 0.5f - 0.4f * (d.z * f.x - d.x * f.z) / l); // pan > 0.5 = left
-    PlaySound(s);
+    SetSoundPitch(s, 0.95f + frand() * 0.1f), PlaySound(s);
 }
+static void bot_shot(Vector3 p) { play_at(rBot[Vector3Distance(p, pos) > 12][rBotN++ % 6], p); }
 // ---------- grenades: thrown with gravity, bounce off the map. HE hurts in 5 m, flash blinds who looks, smoke blocks sight 15 s, molotov burns 7 s ----------
 static const char *NADE_NAMES[4] = {"HE", "FLASH", "SMOKE", "MOLOTOV"};
 static const float NADE_FUSE[4] = {1.6f, 1.6f, 1.4f, 3.0f};
@@ -2706,7 +2795,8 @@ static void net_tick(float now, float dt) {
         if (p.shot != oppShot) { // opponent fired: sound, muzzle tracer along their view
             Vector3 h = bot_head(b, now), f = forward_dir(oppYaw, oppPitch);
             oppShot = p.shot, b->shotT = now;
-            play_at(rShot[oppWep == 3 ? 2 : oppWep == 1], h);
+            if (oppWep == 0) bot_shot(h);
+            else play_at(rShot[oppWep == 3 ? 2 : 1], h);
             tracers[tracerIdx++ % 8] = (Tracer){Vector3Add(h, Vector3Scale(f, 0.6f)), Vector3Add(h, Vector3Scale(f, fminf(map_hit((Ray){h, f}), 60))), now};
         }
         if (p.hp <= 0 && b->hp > 0) b->deadT = now;
@@ -2733,8 +2823,9 @@ int main(int argc, char **argv) {
     ChangeDirectory(GetApplicationDirectory()); // settings.txt, history.csv, music/ live next to the exe even from a shortcut
     load_settings();
     SetConfigFlags(FLAG_MSAA_4X_HINT);
-    InitWindow(S.w, S.h, "AimMaster");
-    if (S.fullscreen) apply_window();
+    InitWindow(S.w ? S.w : 1280, S.h ? S.h : 720, "AimMaster");
+    if (!S.w) S.w = GetMonitorWidth(GetCurrentMonitor()), S.h = GetMonitorHeight(GetCurrentMonitor());
+    apply_window();
     apply_vsync();
     SetTargetFPS(S.fps);
     SetExitKey(0);
@@ -2743,16 +2834,19 @@ int main(int argc, char **argv) {
     SetMasterVolume(S.volume / 100);
     load_custom_sounds();
     if (DirectoryExists("music")) songs = LoadDirectoryFilesEx("music", ".mp3;.ogg;.wav;.flac;.qoa", false);
-    Sound gunBase[3] = {ogg_sound(sf_ak, sf_ak_end, 0.35f, 0), ogg_sound(sf_pistol, sf_pistol_end, 0.25f, 4), make_sound(0.2f, 5)};
+    Sound gunBase[3] = {ogg_sound(sf_ak, sf_ak_end, 0.35f, 0, 7), ogg_sound(sf_pistol, sf_pistol_end, 0.25f, 4, 7), make_sound(0.2f, 5)};
     for (int g = 0; g < 3; g++)
         for (int i = 0; i < 4; i++) gunS[g][i] = IsSoundValid(gunBase[g]) ? LoadSoundAlias(gunBase[g]) : gunBase[g]; // alias crashes without an audio device
-    hitS[0] = make_sound(0.25f, 1), hitS[1] = make_sound(0.4f, 6), sKill = make_sound(0.5f, 6), sDink = make_sound(0.35f, 11), sBoom = make_sound(1.4f, 12), sPop = make_sound(0.5f, 13), hitS[2] = make_sound(0.06f, 7);
-    sTick = make_sound(0.05f, 2), sHover = make_sound(0.03f, 3), sWhoosh = ogg_sound(sf_slash1, sf_slash1_end, 0.22f, 9), sShing = ogg_sound(sf_draw, sf_draw_end, 0.35f, 10);
-    sWhoosh2 = ogg_sound(sf_slash2, sf_slash2_end, 0.22f, 9), sStab = ogg_sound(sf_stab, sf_stab_end, 0.22f, 9), sKnHit = ogg_sound(sf_hit, sf_hit_end, 0.35f, 10);
+    hitS[0] = make_sound(0.25f, 1), hitS[1] = make_sound(0.4f, 6), sKill = make_sound(0.3f, 14), sDink = make_sound(0.35f, 11), sBoom = make_sound(1.4f, 12), sPop = make_sound(0.5f, 13), hitS[2] = make_sound(0.06f, 7);
+    sTick = make_sound(0.05f, 2), sHover = make_sound(0.03f, 3), sWhoosh = ogg_sound(sf_slash1, sf_slash1_end, 0.22f, 9, -14), sShing = ogg_sound(sf_draw, sf_draw_end, 0.35f, 10, -12);
+    sWhoosh2 = ogg_sound(sf_slash2, sf_slash2_end, 0.22f, 9, -14), sStab = ogg_sound(sf_stab, sf_stab_end, 0.22f, 9, -8), sKnHit = ogg_sound(sf_hit, sf_hit_end, 0.35f, 10, -6);
     const unsigned char *st[4][2] = {{sf_step0, sf_step0_end}, {sf_step1, sf_step1_end}, {sf_step2, sf_step2_end}, {sf_step3, sf_step3_end}};
-    for (int i = 0; i < 4; i++) sStep[i] = ogg_sound(st[i][0], st[i][1], 0.12f, 8);
-    sSnipe = ogg_sound(sf_sniper, sf_sniper_end, 0.35f, 0), sBolt = ogg_sound(sf_bolt, sf_bolt_end, 0.1f, 2), sReload = ogg_sound(sf_reload, sf_reload_end, 0.1f, 2), sAkReload = ogg_sound(sf_akreload, sf_akreload_end, 0.1f, 2);
+    for (int i = 0; i < 4; i++) sStep[i] = ogg_sound(st[i][0], st[i][1], 0.12f, 8, -14);
+    sSnipe = ogg_sound(sf_sniper, sf_sniper_end, 0.35f, 0, 10), sBolt = ogg_sound(sf_bolt, sf_bolt_end, 0.1f, 2, -16), sReload = ogg_sound(sf_reload, sf_reload_end, 0.1f, 2, -10), sAkReload = ogg_sound(sf_akreload, sf_akreload_end, 0.1f, 2, -6);
     if (IsSoundValid(sSnipe)) rShot[0] = LoadSoundAlias(gunBase[0]), rShot[1] = LoadSoundAlias(gunBase[1]), rShot[2] = LoadSoundAlias(sSnipe), rStep = LoadSoundAlias(sStep[0]); // own copies: volume and pan are per sound
+    Wave fw = LoadWaveFromMemory(".ogg", sf_ak, (int)(sf_ak_end - sf_ak));
+    Sound farAk = fw.frameCount && IsSoundValid(sSnipe) ? wave_sound(fw, 4, 0.18f) : (Sound){0}; // distant gunfire: highs gone, a duller thud
+    for (int i = 0; i < 6 && IsSoundValid(sSnipe); i++) rBot[0][i] = LoadSoundAlias(gunBase[0]), rBot[1][i] = IsSoundValid(farAk) ? LoadSoundAlias(farAk) : LoadSoundAlias(gunBase[0]);
 
     F = LoadFontFromMemory(".ttf", font_ttf, (int)(font_ttf_end - font_ttf), 128, NULL, 0);
     GenTextureMipmaps(&F.texture);
@@ -2764,7 +2858,7 @@ int main(int argc, char **argv) {
     int fxLoc = GetShaderLocation(sh, "fx");
     roughLoc = GetShaderLocation(sh, "rough"), nrmLoc = GetShaderLocation(sh, "nrm"), gridLoc = GetShaderLocation(sh, "grid"), surfLoc = GetShaderLocation(sh, "surf"), lineLoc = GetShaderLocation(sh, "lineCol"), fogLoc = GetShaderLocation(sh, "fogCol"), siteLoc = GetShaderLocation(sh, "site"), headLoc = GetShaderLocation(sh, "headLine"), flashLoc = GetShaderLocation(sh, "flash");
     load_custom_gun();
-    load_weapons();
+    load_weapons(), make_skins();
     load_custom_map();
     layout(0);
     cube = LoadModelFromMesh(GenMeshCube(1, 1, 1));
@@ -2829,14 +2923,18 @@ int main(int argc, char **argv) {
                     if (i >= 3 && nadeCnt[i - 3] >= (i == 4 ? 2 : 1)) continue; // CS limits: 2 flashes, 1 of the rest
                     money -= PRICE[i], PlaySound(sTick);
                     if (i < 3) *own[i] = 1;
+                    if (i < 2) *own[!i] = 0; // one primary: the AK or the AWP
                     else nadeCnt[i - 3]++, nadeType = i - 3;
                     if (i == 0) lastWep = wep, wep = 0, drawT = now;
                     if (i == 1) lastWep = wep, wep = 3, drawT = now;
                     if (i == 2) parmor = 100;
                 }
             }
-            int nw = buyOpen ? wep : BPRESS(B_RIFLE) ? 0 : BPRESS(B_PISTOL) ? 1 : BPRESS(B_KNIFE) ? 2 : BPRESS(B_SNIPER) ? 3 : BPRESS(B_LAST) ? lastWep : wh ? (wep + (wh < 0 ? 1 : 3)) % 4 : wep; // CS / Valorant slots
-            if (S.mode == BOMB && ((nw == 0 && !ownRifle) || (nw == 3 && !ownSniper))) nw = wep; // eco: only what you bought
+            int sl = wep == 1 ? 1 : wep == 2 ? 2 : 0, ns = (sl + (wh < 0 ? 1 : 2)) % 3; // wheel: slot 1 primary, 2 pistol, 3 knife
+            if (wh && ns == 0 && PRIM < 0) ns = (ns + (wh < 0 ? 1 : 2)) % 3; // no primary bought: skip its slot
+            if (lastWep == 0 || lastWep == 3) lastWep = PRIM >= 0 ? PRIM : 1;
+            int nw = buyOpen ? wep : BPRESS(B_RIFLE) ? PRIM : BPRESS(B_PISTOL) ? 1 : BPRESS(B_KNIFE) ? 2 : BPRESS(B_LAST) ? lastWep : wh ? (ns ? ns : PRIM) : wep; // CS slots
+            if (nw < 0) nw = wep;
             if (ONMAP && !deadUntil && BPRESS(B_NADE) && now - nadeT > 0.8f && (S.mode != BOMB || nadeCnt[nadeType] > 0)) nadeCnt[nadeType] -= S.mode == BOMB, throw_nade(eye, now);
             if (BPRESS(B_NEXTNADE)) nadeType = (nadeType + 1) % 4, PlaySound(sTick);
             if (nw != wep) lastWep = wep, wep = nw, drawT = now, inspT = swingT = -9, scope = 0, reloadT = 0, PlaySound(wep == 2 ? sShing : hitS[2]);
@@ -2881,7 +2979,7 @@ int main(int argc, char **argv) {
                     if (!b->seen) b->seen = now, b->err = ang_to(eye, h);
                     if (now - b->seen < bot_react(b, h, eye) || now - b->shotT < (S.mode == DM ? 0.55f : 0.4f) || now < b->blindT || (S.mode == DM && now < protT)) continue;
                     int hit = frand() < 0.3f + 0.15f * S.botLevel - 0.15f * fminf(moveFrac, 1); // bots miss, more so while you move
-                    b->shotT = now, play_at(rShot[0], h);
+                    b->shotT = now, bot_shot(h);
                     tracers[tracerIdx++ % 8] = (Tracer){h, Vector3Add(eye, hit ? (Vector3){0, -0.3f, 0} : (Vector3){frand() - 0.5f, frand() * 0.6f - 0.4f, frand() - 0.5f}), now};
                     if (!hit) continue;
                     if (player_hurt(34, h, now)) { left = -1; break; }
@@ -2912,7 +3010,7 @@ int main(int argc, char **argv) {
             if (AMMO && wep != 2 && !ammo[wep] && !reloadT) reloadT = now + RELOAD[wep], PlaySound(wep ? sReload : sAkReload);
             if (wep == 3 && boltT - now < 1.05f && boltT - now > 1.05f - dt) PlaySound(sBolt); // bolt pulled 0.45 s after the shot
             if (reloadT && now >= reloadT) ammo[wep] = MAG[wep], reloadT = 0;
-            int autoF = TRACKING || (wep == 0 && S.recoil); // recoil on = full-auto rifle
+            int autoF = TRACKING || wep == 0; // the AK is always full-auto
             if (now - lastShotT > 0.12f) rc = Vector2Scale(rc, expf(-dt * 7)); // recovers once you let go
             if (now - lastShotT > 0.35f) sprayN = 0;
             int fire = wep != 2 && !deadUntil && now - drawT > 0.25f && now >= boltT && !(AMMO && (!ammo[wep] || reloadT)) && (autoF ? IsMouseButtonDown(MOUSE_BUTTON_LEFT) && now >= fireT : IsMouseButtonPressed(MOUSE_BUTTON_LEFT)); // short deploy delay after a switch
@@ -2925,8 +3023,9 @@ int main(int argc, char **argv) {
                 bloom = wep == 1 ? fminf(4, bloom * expf(-(now - lastShotT) * 4) + 1.1f) : 0; // pistol spam spreads out
                 float sp = inaccuracy() + (wep == 3 && !SCOPED ? 6 : 0) + (wep == 1 ? bloom - 1.1f : 0); // sniper: no-scope is a gamble; first pistol shot is exact
                 shotsMoving += sp > 0;
-                Vector2 rk = wep == 0 && S.recoil ? rc : (Vector2){0, 0};
-                if (wep == 0 && S.recoil) sprayN += sprayN < 29, rc = S.recoilPat ? (Vector2){M4P[sprayN][0], M4P[sprayN][1]} : (Vector2){AKP[sprayN][0], AKP[sprayN][1]};
+                int kicks = wep == 0 && (S.recoil || ONMAP); // map modes always have the spray pattern; Recoil off: laser drills only
+                Vector2 rk = kicks ? rc : (Vector2){0, 0};
+                if (kicks) sprayN += sprayN < 29, rc = S.recoilPat ? (Vector2){M4P[sprayN][0], M4P[sprayN][1]} : (Vector2){AKP[sprayN][0], AKP[sprayN][1]};
                 if (wep == 3) boltT = now + 1.5f;
                 if (AMMO) ammo[wep]--;
                 shotCnt++;
@@ -3351,15 +3450,6 @@ int main(int argc, char **argv) {
                     txt(s, r.x + 10 * U, r.y + 4 * U, 20, Fade(feed[i].head ? C_ACCENT : C_TEXT, fa));
                 }
             }
-            if (MV && S.speedMeter && !SCOPED && !dead) { // speed in Source units/s; green = next shot is accurate (counter-strafe check)
-                float hs = hspeed(), fr = fminf(hs / MOVES[MV].maxSpeed, 1);
-                Color sc = inaccuracy() > 0 ? (Color){255, 255, 255, 200} : (Color){48, 209, 88, 255};
-                Rectangle b = {cx - 40 * U, cy + 92 * U, 80 * U, 4 * U};
-                ctxt(TextFormat("%.0f", hs / 0.0254f), (float)cx, cy + 62 * U, 24, sc);
-                rrect(b, 2 * U, Fade(BLACK, 0.4f));
-                rrect((Rectangle){b.x, b.y, fmaxf(b.height, b.width * fr), b.height}, 2 * U, sc);
-                DrawRectangle((int)(b.x + b.width * MOVES[MV].accurate), (int)(b.y - 3 * U), (int)fmaxf(1, 2 * U), (int)(10 * U), Fade(WHITE, 0.6f));
-            }
 
             if (ONMAP) { // grenade: what G throws, X cycles
                 const char *gs = TextFormat("%s %s   %s next", key_name(S.bind[B_NADE]), NADE_NAMES[nadeType], key_name(S.bind[B_NEXTNADE]));
@@ -3371,12 +3461,14 @@ int main(int argc, char **argv) {
                 DrawRing((Vector2){(float)cx, (float)cy}, 120 * U, 134 * U, a0 - 22, a0 + 22, 24, Fade(C_RED, 0.85f * Clamp((1.2f - (now - dmgT)) / 0.6f, 0, 1)));
             }
             if (S.gun != 2) { // weapon slots, bright for a moment after a switch; ammo box under them
-                const char *wn[4] = {S.rifleModel == 2 && customName ? "CUSTOM" : S.recoil ? "AK RIFLE" : "RIFLE", "PISTOL", TextToUpper(KNIFE_NAMES[S.knife]), S.sniperModel && snName ? "CUSTOM SNIPER" : "SNIPER"};
+                int pw = PRIM;
+                const char *wn[3] = {pw == 3 ? (S.sniperModel && snName ? "CUSTOM SNIPER" : "AWP") : S.rifleModel == 2 && customName ? "CUSTOM" : "AK-47", "PISTOL", TextToUpper(KNIFE_NAMES[S.knife])};
                 float wa = 0.35f + 0.65f * Clamp(2 - (now - drawT), 0, 1);
-                for (int i = 0; i < 4; i++) {
-                    if (S.mode == BOMB && ((i == 0 && !ownRifle) || (i == 3 && !ownSniper))) continue; // not bought this round
+                for (int i = 0; i < 3; i++) {
+                    if (i == 0 && pw < 0) continue; // Bomb Plant: no primary bought
+                    int on = i ? wep == i : wep == 0 || wep == 3;
                     const char *s = TextFormat("%d  %s", i + 1, wn[i]);
-                    txt(s, W - 30 * U - tw(s, 22), H - (260 - i * 32) * U, 22, Fade(i == wep ? C_ACCENT : C_TEXT, wa * (i == wep ? 1 : 0.5f)));
+                    txt(s, W - 30 * U - tw(s, 22), H - (228 - i * 32) * U, 22, Fade(on ? C_ACCENT : C_TEXT, wa * (on ? 1 : 0.5f)));
                 }
                 if (AMMO && wep != 2) {
                     Rectangle ab = {W - 290 * U, H - 120 * U, 260 * U, 70 * U};

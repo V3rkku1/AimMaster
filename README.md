@@ -68,6 +68,17 @@ New in v3.9.3:
 - **CS2 sensitivity**: Settings > Gameplay > Sensitivity from: Valorant or CS2. Type your CS2 sens as is (CS2 = Valorant x 3.18).
 - No more dark screen corners (vignette removed) and no dark shading in the room corners.
 
+New in v4.0:
+- **Three weapon slots like CS2**: 1 primary (AK-47 or AWP, Settings > Graphics > Primary weapon), 2 pistol, 3 knife. In Bomb Plant the primary is whatever you bought; buying one gun drops the other.
+- **The AK sprays**: full-auto in every mode. Map modes always have the spray pattern; Recoil off only removes the kick in the aim drills.
+- **Moving shots miss**: running spread is now 9 degrees with the AK, 14 with the AWP and 4.5 with the pistol (was 4 for all).
+- **AK model fixed**: the old blocky rifle was drawn over the AKM. Skins (Finish) now paint the AK, AWP and scanned pistol.
+- **Sound mix**: shots are louder, and footsteps, knife swings, the bolt and reloads are quieter (they were up to 20 dB louder than gunshots). Softer hit and kill sounds. Shots and steps vary in pitch. Bot shots don't cut each other off, and distant ones sound muffled.
+- **Display**: starts borderless at the monitor's own resolution (instant Alt-Tab). Old default (exclusive 1920x1440) is switched over. A window too big for the screen shrinks to fit instead of hiding its edges.
+- **Mode select**: WASD, arrow keys or the mouse wheel.
+- **Music card** shows and controls what Spotify, YouTube, SoundCloud, VLC or foobar2000 is playing (Windows).
+- Speed meter (counter-strafe indicator) removed.
+
 ## 1v1 Arena (online)
 Pick "1v1 Arena". One player clicks **Host**. The other types the host's address in the box and clicks **Join** (`ip` or `ip:port`). Same network: use the LAN address the host sees on screen. Over the internet: the host's game asks the router to open UDP port 27015 by UPnP and shows the public address to share; if the router has UPnP off, forward UDP 27015 to the host's PC by hand. Windows may ask to allow AimMaster through the firewall the first time you host: allow it.
 Deathmatch on the site map, no time limit, score at the top (you : them). Each player's game decides its own hits and sends the damage; you die at 0 HP and respawn after 2.5 s. ESC > Main Menu or closing the window ends the match, closes the socket and removes the router port mapping. The mapping also has a 1 hour lease, so it expires by itself if the game crashes. If the other player is silent for 3 s they are shown as left; the host can then take a new opponent.
@@ -101,7 +112,7 @@ Font: Rajdhani (SIL Open Font License, see `assets/OFL-Rajdhani.txt`).
 Settings > Gameplay > Movement: Off, CS2 or Valorant. WASD move, Shift walk, Space jump.
 CS2 preset uses Source movement (215 u/s rifle speed, accelerate 5.5, friction 5.2, stopspeed 80, jump 302 u/s, gravity 800).
 Shots fired above 34% of max speed (or in the air) get random spread, so counter-strafe before shooting.
-The speed meter under the crosshair turns green when the next shot is accurate. Results show "Moving shots" (lower is better).
+Results show "Moving shots" (lower is better).
 The Valorant preset is tuned by feel, not from official numbers.
 
 ## Site Clear

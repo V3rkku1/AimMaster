@@ -1,5 +1,5 @@
 // 1v1 arena link: one UDP socket, plus UPnP (IGD) port mapping so a friend can join over the internet.
-// Own file because winsock headers clash with raylib names. No library: SSDP + SOAP by hand.
+// Own file because winsock/windows headers clash with raylib names. No library: SSDP + SOAP by hand. Also the system media lookup (bottom).
 #ifdef _WIN32
 #define _WIN32_WINNT 0x0601 // inet_ntop
 #include <winsock2.h>
@@ -230,3 +230,56 @@ int upnp_stop(void) {
     return ok;
 }
 const char *upnp_msg(void) { return upState ? upMsg : ""; }
+
+// ---------- system media: what another app is playing (Spotify, YouTube in a browser, VLC...), and the media keys ----------
+// shortcut: reads window titles, so a browser shows only its active tab and paused players vanish; WinRT media sessions would cover every app, upgrade if titles fall short.
+#ifdef _WIN32
+static char mTitle[128], mApp[32];
+static BOOL CALLBACK media_win(HWND h, LPARAM lp) {
+    (void)lp;
+    if (!IsWindowVisible(h) || GetWindow(h, GW_OWNER)) return TRUE;
+    wchar_t wt[256];
+    char t[256], exe[MAX_PATH] = "";
+    if (!GetWindowTextW(h, wt, 256) || !WideCharToMultiByte(CP_UTF8, 0, wt, -1, t, sizeof t, NULL, NULL)) return TRUE;
+    DWORD pid = 0, n = MAX_PATH;
+    GetWindowThreadProcessId(h, &pid);
+    HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (p) QueryFullProcessImageNameA(p, 0, exe, &n), CloseHandle(p);
+    const char *e = strrchr(exe, '\\') ? strrchr(exe, '\\') + 1 : exe;
+    static const char *browsers[] = {"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "opera_gx.exe", "vivaldi.exe"};
+    static const char *sites[][2] = {{" - YouTube Music", "YouTube Music"}, {" - YouTube", "YouTube"}, {" | Free Listening on SoundCloud", "SoundCloud"}, {" | Spotify", "Spotify"}, {" - Twitch", "Twitch"}};
+    char *cut;
+    if (!strcasecmp(e, "Spotify.exe")) { // idle title is "Spotify", "Spotify Premium" or "Spotify Free"; playing: "Artist - Song"
+        if (!strstr(t, " - ")) return TRUE;
+        snprintf(mTitle, sizeof mTitle, "%s", t), snprintf(mApp, sizeof mApp, "Spotify");
+        return FALSE;
+    }
+    if (!strcasecmp(e, "vlc.exe") && (cut = strstr(t, " - VLC media player"))) { *cut = 0, snprintf(mTitle, sizeof mTitle, "%s", t), snprintf(mApp, sizeof mApp, "VLC"); return FALSE; }
+    if (!strcasecmp(e, "foobar2000.exe") && (cut = strstr(t, "  [foobar2000]"))) { *cut = 0, snprintf(mTitle, sizeof mTitle, "%s", t), snprintf(mApp, sizeof mApp, "foobar2000"); return FALSE; }
+    for (unsigned b = 0; b < sizeof browsers / sizeof *browsers; b++)
+        if (!strcasecmp(e, browsers[b]))
+            for (unsigned s = 0; s < sizeof sites / sizeof *sites; s++)
+                if ((cut = strstr(t, sites[s][0]))) {
+                    *cut = 0;
+                    char *q = t;
+                    if (*q == '(' && strchr(q, ')')) q = strchr(q, ')') + 1 + (strchr(q, ')')[1] == ' '); // "(3) Song": notification count
+                    snprintf(mTitle, sizeof mTitle, "%s", q), snprintf(mApp, sizeof mApp, "%s", sites[s][1]);
+                    return FALSE;
+                }
+    return TRUE;
+}
+int sys_media(char *title, int tn, char *app, int an) { // 1 when another app is playing something; polls window titles
+    mTitle[0] = 0;
+    EnumWindows(media_win, 0);
+    if (!mTitle[0]) return 0;
+    snprintf(title, tn, "%s", mTitle), snprintf(app, an, "%s", mApp);
+    return 1;
+}
+void sys_media_key(int k) { // 0 previous, 1 play/pause, 2 next: the same keys as on a media keyboard
+    BYTE vk = k == 0 ? VK_MEDIA_PREV_TRACK : k == 1 ? VK_MEDIA_PLAY_PAUSE : VK_MEDIA_NEXT_TRACK;
+    keybd_event(vk, 0, KEYEVENTF_EXTENDEDKEY, 0), keybd_event(vk, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
+}
+#else
+int sys_media(char *title, int tn, char *app, int an) { (void)title, (void)tn, (void)app, (void)an; return 0; } // shortcut: Windows only; playerctl/MPRIS on Linux if ever needed
+void sys_media_key(int k) { (void)k; }
+#endif
