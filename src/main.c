@@ -685,8 +685,8 @@ static void load_weapons(void) {
         SetLoadFileDataCallback(NULL);
         for (int m = 0; m < wpModel[i].materialCount; m++) wpModel[i].materials[m].shader = sh;
         BoundingBox bb = GetModelBoundingBox(wpModel[i]);
-        if (i == 6) // sniper: muzzle +x, bore y 0.045, grip x -0.33. Muzzle to -z, grip onto the hand at z 0.12
-            wpModel[i].transform = MatrixMultiply(MatrixRotateY(PI / 2), MatrixTranslate(0, -0.015f, -0.21f));
+        if (i == 6) // sniper: muzzle -z at 0.74, bore y 0.03, grip just behind the trigger. Grip onto the hand at z 0.12
+            wpModel[i].transform = MatrixTranslate(0, 0, 0.02f);
         else if (i == 5) // rifle: muzzle -z already, bore at y 0.01. Lift the bore to the hands' line
             wpModel[i].transform = MatrixMultiply(MatrixScale(1.05f, 1.05f, 1.05f), MatrixTranslate(0, 0.02f, 0));
         else if (i == 4) { // karambit: ring at -z, blade bulges to -x, tip curls back to +x (inner edge faces +x). Ring = vertices in the last 18% along z
@@ -1106,6 +1106,20 @@ static void draw_hand(float curl, float trig, float thumb, int left, Vector3 elb
 
 static void draw_rifle(const Skin *k, int real, int mi) {
     if (real) set_em(0), DrawModel(wpModel[mi], (Vector3){0, 0, 0}, 1, WHITE);
+    if (real && mi == 6) { // the rifle comes without optics: scope on the rail
+        Color sb = {26, 27, 30, 255}, ri = {40, 41, 45, 255};
+        float sy = 0.082f;
+        set_rough(0.45f);
+        cylz(0, sy, -0.3f, 0.3f, 0.012f, sb);                                         // tube
+        cylz(0, sy, -0.38f, 0.055f, 0.024f, sb), cylz(0, sy, -0.33f, 0.03f, 0.018f, sb); // objective bell and its taper
+        cylz(0, sy, 0.0f, 0.055f, 0.016f, sb);                                          // eyepiece
+        cylz(0, sy, -0.17f, 0.05f, 0.015f, sb);                                         // turret housing
+        caps((Vector3){0, sy + 0.012f, -0.145f}, (Vector3){0, sy + 0.026f, -0.145f}, 0.009f, ri), caps((Vector3){0.012f, sy, -0.145f}, (Vector3){0.026f, sy, -0.145f}, 0.008f, ri); // elevation, windage
+        for (int k = 0; k < 2; k++) box((Vector3){0, 0.06f, k ? -0.24f : -0.04f}, (Vector3){0.02f, 0.03f, 0.018f}, ri), cylz(0, sy, (k ? -0.24f : -0.04f) - 0.009f, 0.018f, 0.0145f, ri); // rings on the rail
+        set_rough(0.15f);
+        cylz(0, sy, -0.382f, 0.002f, 0.021f, (Color){18, 26, 40, 255}), cylz(0, sy, 0.054f, 0.002f, 0.013f, (Color){18, 26, 40, 255}); // glass
+        set_rough(0.6f);
+    }
     else {
     box((Vector3){0, 0.03f, 0.02f}, (Vector3){0.068f, 0.058f, 0.36f}, k->body);           // upper receiver
     box((Vector3){0, 0.062f, 0.02f}, (Vector3){0.05f, 0.012f, 0.34f}, k->panel);          // top cover
@@ -1349,7 +1363,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
         }
     }
     rlScalef(0.6f, 0.6f, 0.6f);
-    float muzzle = sniper ? -0.82f : rifle ? real ? -0.53f : -0.66f : -0.21f;
+    float muzzle = sniper ? -0.74f : rifle ? real ? -0.53f : -0.66f : -0.21f;
     if (custom) {
         Matrix tf = MatrixMultiply(customGun.transform, MatrixMultiply(MatrixMultiply(MatrixScale(S.cScale, S.cScale, S.cScale), MatrixRotateY(S.cRot * DEG2RAD)), MatrixTranslate(S.cX, S.cY, S.cZ)));
         for (int pass = 0; pass < 2; pass++) // opaque first, see-through parts (glass) after
