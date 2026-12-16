@@ -28,6 +28,7 @@ EMBED(wp_dagger, "assets/weapons/dagger.glb")
 EMBED(wp_machete, "assets/weapons/machete.glb")
 EMBED(wp_hand, "assets/weapons/hand.glb") // MIT, WebXR generic hand
 EMBED(wp_karambit, "assets/weapons/karambit.glb") // CC-BY 3.0, JoshAS
+EMBED(wp_rifle, "assets/weapons/akm.glb") // CC0, lonesomeducky
 EMBED(sf_slash1, "assets/sfx/slash1.ogg") // CC0 knife sounds, see assets/weapons/CREDITS.txt
 EMBED(sf_slash2, "assets/sfx/slash2.ogg")
 EMBED(sf_stab, "assets/sfx/stab.ogg")
@@ -545,7 +546,7 @@ static void move_player(float dt) {
     if (!airborne && moveFrac > 0.6f && (footT += dt * hs / 2.2f) > 1) footT = 0, PlaySound(sStep); // walking (shift) is silent, like CS
 }
 // Scanned CC0 weapons, embedded in the exe. raylib has no load-from-memory for models, so its file callback serves the bytes.
-static Model wpModel[5], handM; // pistol, survival knife, dagger, machete, karambit; rigged hand
+static Model wpModel[6], handM; // pistol, survival knife, dagger, machete, karambit, rifle; rigged hand
 static Vector3 ringC; // karambit finger ring centre, model space
 static const unsigned char *embedP;
 static int embedN;
@@ -561,15 +562,17 @@ static void load_weapons(void) {
     handM = LoadModel("hand.glb");
     SetLoadFileDataCallback(NULL);
     for (int m = 0; m < handM.materialCount; m++) handM.materials[m].shader = sh, handM.materials[m].maps[MATERIAL_MAP_ALBEDO].color = WHITE;
-    const unsigned char *b[5] = {wp_pistol, wp_survival, wp_dagger, wp_machete, wp_karambit}, *e[5] = {wp_pistol_end, wp_survival_end, wp_dagger_end, wp_machete_end, wp_karambit_end};
-    for (int i = 0; i < 5; i++) {
+    const unsigned char *b[6] = {wp_pistol, wp_survival, wp_dagger, wp_machete, wp_karambit, wp_rifle}, *e[6] = {wp_pistol_end, wp_survival_end, wp_dagger_end, wp_machete_end, wp_karambit_end, wp_rifle_end};
+    for (int i = 0; i < 6; i++) {
         embedP = b[i], embedN = (int)(e[i] - b[i]);
         SetLoadFileDataCallback(embed_file);
         wpModel[i] = LoadModel("weapon.glb");
         SetLoadFileDataCallback(NULL);
         for (int m = 0; m < wpModel[i].materialCount; m++) wpModel[i].materials[m].shader = sh;
         BoundingBox bb = GetModelBoundingBox(wpModel[i]);
-        if (i == 4) { // karambit: ring at -z, blade bulges to -x, tip curls back to +x (inner edge faces +x). Ring = vertices in the last 18% along z
+        if (i == 5) // rifle: muzzle -z already, bore at y 0.01. Lift the bore to the hands' line
+            wpModel[i].transform = MatrixMultiply(MatrixScale(1.05f, 1.05f, 1.05f), MatrixTranslate(0, 0.02f, 0));
+        else if (i == 4) { // karambit: ring at -z, blade bulges to -x, tip curls back to +x (inner edge faces +x). Ring = vertices in the last 18% along z
             Vector3 sum = {0};
             int n = 0;
             for (int mi = 0; mi < wpModel[i].meshCount; mi++)
@@ -918,7 +921,9 @@ static void draw_hand(float curl, float trig, float thumb, int left, Vector3 elb
 }
 
 
-static void draw_rifle(const Skin *k) {
+static void draw_rifle(const Skin *k, int real) {
+    if (real) set_em(0), DrawModel(wpModel[5], (Vector3){0, 0, 0}, 1, WHITE);
+    else {
     box((Vector3){0, 0.03f, 0.02f}, (Vector3){0.068f, 0.058f, 0.36f}, k->body);           // upper receiver
     box((Vector3){0, 0.062f, 0.02f}, (Vector3){0.05f, 0.012f, 0.34f}, k->panel);          // top cover
     for (int s = -1; s <= 1; s += 2) {
@@ -966,10 +971,11 @@ static void draw_rifle(const Skin *k) {
     ball((Vector3){0, 0.104f, -0.004f}, 0.0016f, (Color){255, 50, 70, 255});
     set_em(0);
     // right hand on the grip, left hand under the handguard
+    }
     rlPushMatrix();
     rlTranslatef(0, -0.045f, 0.12f);
     rlRotatef(-18, 1, 0, 0);
-    box((Vector3){0, -0.06f, 0}, (Vector3){0.044f, 0.12f, 0.058f}, k->panel);              // grip
+    if (!real) box((Vector3){0, -0.06f, 0}, (Vector3){0.044f, 0.12f, 0.058f}, k->panel);   // grip
     draw_hand(0.72f, 0.35f, 0.5f, 0, (Vector3){0.3f, -0.5f, 0.8f}, k);
     rlPopMatrix();
     rlPushMatrix(); // support hand: palm under the handguard, fingers wrap its far side
@@ -1120,7 +1126,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
         }
         set_em(0);
     }
-    int knife = wep == 2, rifle = wep == 0, custom = rifle && S.gun == 3 && customName, real = wep == 1 && S.pistolModel && wpModel[0].meshCount; // custom uses the rifle position
+    int knife = wep == 2, rifle = wep == 0, custom = rifle && S.gun == 3 && customName, real = S.pistolModel && (wep == 1 ? wpModel[0].meshCount : rifle && !custom && wpModel[5].meshCount); // custom uses the rifle position
     if (custom || knife) flash = 0; // shortcut: muzzle position of a custom model is unknown, so no flash
     float dk = Clamp((t - drawT) / (knife ? 0.5f : 0.4f), 0, 1), de = 1 - (1 - dk) * (1 - dk) * (1 - dk); // deploy: comes up from below the screen
     float bx = knife ? 0.1f : custom ? 0.19f : rifle ? 0.13f : 0.09f, by = knife ? -0.08f : custom ? -0.2f : rifle ? -0.145f : -0.1f, bz = knife ? -0.34f : custom ? -0.46f : rifle ? -0.5f : -0.42f;
@@ -1157,7 +1163,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
         }
     }
     rlScalef(0.6f, 0.6f, 0.6f);
-    float muzzle = rifle ? -0.66f : -0.21f;
+    float muzzle = rifle ? real ? -0.53f : -0.66f : -0.21f;
     if (custom) {
         Matrix tf = MatrixMultiply(customGun.transform, MatrixMultiply(MatrixMultiply(MatrixScale(S.cScale, S.cScale, S.cScale), MatrixRotateY(S.cRot * DEG2RAD)), MatrixTranslate(S.cX, S.cY, S.cZ)));
         for (int pass = 0; pass < 2; pass++) // opaque first, see-through parts (glass) after
@@ -1169,7 +1175,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
             }
     } else if (knife) draw_knife(&SKINS[S.gunSkin], flip, roll, open);
     else if (!rifle) draw_pistol(&SKINS[S.gunSkin], real);
-    else draw_rifle(&SKINS[S.gunSkin]);
+    else draw_rifle(&SKINS[S.gunSkin], real);
     set_em(1);
     if (flash) { // star-shaped muzzle flash
         Color fl = {255, 200, 110, 255};
@@ -1184,7 +1190,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
         DrawSphere((Vector3){0, 0.03f, muzzle + 0.01f}, 0.022f, (Color){255, 240, 190, 255});
     }
     set_em(0.4f);
-    if (rifle && !custom) box((Vector3){0, 0.105f, 0.0f}, (Vector3){0.04f, 0.03f, 0.002f}, (Color){120, 220, 255, 36}); // optic glass, drawn last for blending
+    if (rifle && !custom && !real) box((Vector3){0, 0.105f, 0.0f}, (Vector3){0.04f, 0.03f, 0.002f}, (Color){120, 220, 255, 36}); // optic glass, drawn last for blending
     set_em(0);
     rlPopMatrix();
 }
@@ -1483,7 +1489,7 @@ static void settings_screen(int W, int H) {
         DrawCircleV((Vector2){sw.x + sw.width - 312 * U, sw.y + sw.height / 2}, 13 * U, TG_COLORS[S.targetColor]);
         cycler(59, ROW(5), "Knife", S.knife == 0 ? "\"Karambit Knife\" by JoshAS, CC-BY 3.0. F spins it" : S.knife >= 2 ? "Scanned model, CC0 from Poly Haven" : "Left slash, right stab, F inspect", KNIFE_NAMES[S.knife], &S.knife, 5);
         cycler(61, ROW(7), "Hands", "Rigged hand model", HAND_NAMES[S.hands], &S.hands, 3);
-        seg(60, ROW(6), "Pistol model", S.pistolModel ? "Scanned model, CC0 from Poly Haven" : NULL, pm, &S.pistolModel, 2);
+        seg(60, ROW(6), "Gun models", S.pistolModel ? "AKM and pistol models, CC0" : NULL, pm, &S.pistolModel, 2);
         if (S.gun == 3) {
             slider(39, ROW(8), "Custom scale", "Auto-fitted to rifle size. 1 = default", &S.cScale, 0.1f, 3, 0.01f, "%.2f");
             slider(40, ROW(9), "Custom position X", "Left / right", &S.cX, -1, 1, 0.01f, "%.2f");
@@ -1763,7 +1769,7 @@ static int selftest(void) {
     int hit = GetRayCollisionSphere((Ray){eye, forward_dir(y, p)}, t, RADIUS).hit;
     int miss = GetRayCollisionSphere((Ray){eye, forward_dir(0, 0)}, t, RADIUS).hit;
     int ok = hit && !miss && (int)roundf(360 / (YAW_PER_COUNT * 0.4f)) == 12857 && // sens 0.4: 12857 counts per 360
-             fabsf(cm360(0.4f, 800) - 40.8f) < 0.1f && font_ttf_end - font_ttf > 1000 && !memcmp(wp_pistol, "glTF", 4) && !memcmp(wp_survival, "glTF", 4) && !memcmp(wp_dagger, "glTF", 4) && !memcmp(wp_machete, "glTF", 4) && !memcmp(wp_hand, "glTF", 4) && !memcmp(wp_karambit, "glTF", 4) && !memcmp(sf_slash1, "OggS", 4) && !memcmp(sf_hit, "OggS", 4) &&
+             fabsf(cm360(0.4f, 800) - 40.8f) < 0.1f && font_ttf_end - font_ttf > 1000 && !memcmp(wp_pistol, "glTF", 4) && !memcmp(wp_survival, "glTF", 4) && !memcmp(wp_dagger, "glTF", 4) && !memcmp(wp_machete, "glTF", 4) && !memcmp(wp_hand, "glTF", 4) && !memcmp(wp_karambit, "glTF", 4) && !memcmp(wp_rifle, "glTF", 4) && !memcmp(sf_slash1, "OggS", 4) && !memcmp(sf_hit, "OggS", 4) &&
              kill_points(0.2f, 1) > kill_points(0.8f, 1) && kill_points(0.8f, 1) > kill_points(0.8f, 0.5f);
     S.movement = 1, vel = (Vector3){MOVES[1].maxSpeed, 0, 0}; // CS2: releasing the key, still inaccurate after 0.1 s, stopped by 0.5 s
     for (int i = 0; i < 64; i++) {
