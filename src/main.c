@@ -1687,34 +1687,60 @@ static void draw_knife(const Skin *k, float a, float roll, float open) { // open
 }
 
 static int thirdP; // third-person camera, for checking movement and animations
-static void draw_self(Vector3 eye, float now, int mode) { // your own mannequin. mode 0: shadow (whole body), 1: first person (head and arms gone, pushed back: look down to see legs and feet), 2: third person
+typedef struct { Vector3 p, v, eye; float yaw, pitch, duck, ph; int wep, air, knife; Color suit, joint; } Body; // a player for draw_body: feet, velocity, eye; ph: step phase
+static int legB[8] = {-2}; // thigh, shin, foot (L, R) bone indices, found on first use
+static void leg_bend(float th, int keepFeet) { // crouch / tuck: thighs forward by th, shins back by 2 th, feet flat; keepFeet lowers the body so the feet stay down
+    if (legB[0] == -2) {
+        static const char *nm[6] = {"DEF-thigh.L", "DEF-thigh.R", "DEF-shin.L", "DEF-shin.R", "DEF-foot.L", "DEF-foot.R"};
+        for (int k = 0; k < 6; k++) { legB[k] = -1; for (int j = 0; j < botM.boneCount; j++) if (!strcmp(botM.bones[j].name, nm[k])) legB[k] = j; }
+    }
+    for (int k = 0; k < 6; k++) if (legB[k] < 0 || th <= 0) return;
+    float f0 = fminf(botPose[legB[4]].translation.y, botPose[legB[5]].translation.y);
+    for (int sd = 0; sd < 2; sd++) {
+        bot_turn(legB[sd], botPose[legB[sd]].translation, QuaternionFromAxisAngle((Vector3){1, 0, 0}, -th));
+        bot_turn(legB[2 + sd], botPose[legB[2 + sd]].translation, QuaternionFromAxisAngle((Vector3){1, 0, 0}, 2 * th));
+        bot_turn(legB[4 + sd], botPose[legB[4 + sd]].translation, QuaternionFromAxisAngle((Vector3){1, 0, 0}, -th));
+    }
+    if (keepFeet) {
+        float dy = f0 - fminf(botPose[legB[4]].translation.y, botPose[legB[5]].translation.y);
+        for (int j = 0; j < botM.boneCount; j++) botPose[j].translation.y += dy;
+    }
+}
+static void draw_body(const Body *B, float now, int mode) { // mode 0: shadow (whole body), 1: first person (head, chest and arms gone: look down to see legs and feet), 2: whole body seen from outside
     if (!botAN || !botM.meshCount) return;
-    Vector3 f = forward_dir(yaw, 0);
-    float hs = hspeed(), ry = atan2f(f.x, f.z) * RAD2DEG, off = 0;
+    Vector3 f = forward_dir(B->yaw, 0);
+    float hs = sqrtf(B->v.x * B->v.x + B->v.z * B->v.z), ry = atan2f(f.x, f.z) * RAD2DEG, off = 0;
     if (hs > 0.5f) { // legs face the way you move (within 70 deg either side of the view), backwards walks facing forward
-        float mv = atan2f(vel.x, vel.z) * RAD2DEG - ry;
-        mv = fmodf(mv + 540, 360) - 180;
+        float mv = fmodf(atan2f(B->v.x, B->v.z) * RAD2DEG - ry + 540, 360) - 180;
         if (fabsf(mv) > 110) mv = fmodf(mv + 360, 360) - 180;
         off = Clamp(mv, -70, 70);
     }
-    int moving = hs > 0.5f && !airborne;
-    ModelAnimation *an = moving ? bot_anim("Walk") : wep == 2 ? bot_anim("Idle") : bot_anim("Aim");
+    int moving = hs > 0.5f && !B->air;
+    ModelAnimation *an = moving ? bot_anim("Walk") : B->wep == 2 ? bot_anim("Idle") : bot_anim("Aim");
     float sc = EYE / 1.7f;
-    int fr = moving ? (int)(walkPh / 1.5f / (2.1f) * an->frameCount) % an->frameCount : (int)(now * 60) % an->frameCount;
+    int fr = moving ? (int)(B->ph / 1.5f / 2.1f * an->frameCount) % an->frameCount : (int)(now * 60) % an->frameCount;
     for (int j = 0; j < botM.boneCount; j++) botPose[j] = an->framePoses[fr][j];
-    int gun = (wep == 0 || wep == 3) && wpModel[wep == 3 ? 6 : 5].meshCount && bArm[0][2] >= 0 && bArm[1][2] >= 0 && mode != 1;
+    leg_bend(B->duck * 61 * DEG2RAD, 1); // 61 deg drops the head the 28 % the crouch hitbox does
+    if (B->air) leg_bend(35 * DEG2RAD, 0); // knees up in the air
+    int mi = B->wep == 0 ? 5 : B->wep == 3 ? 6 : B->wep == 1 ? 0 : B->knife >= 2 && B->knife <= 4 ? B->knife - 1 : 1; // shortcut: karambit and butterfly show the survival knife on the body
+    int gun = wpModel[mi].meshCount && bArm[0][2] >= 0 && bArm[1][2] >= 0 && mode != 1;
     Matrix rm = MatrixIdentity();
-    if (gun) { // rifle in the shoulder, pointing where you look; arms by IK like the bots
+    if (gun) { // weapon frame (-z forward) pointing where they look; hands placed on it by IK like the bots
         Vector3 shR = botPose[bArm[0][0]].translation, shL = botPose[bArm[1][0]].translation, out = Vector3Normalize(Vector3Subtract(shR, shL));
         Vector3 pk = Vector3Add(Vector3Lerp(shR, shL, 0.2f), (Vector3){0, -0.05f, 0.06f});
-        Vector3 tg = Vector3RotateByAxisAngle((Vector3){0, (eye.y - pos.y + 10 * tanf(pitch * DEG2RAD)) / sc, 10 / sc}, (Vector3){0, 1, 0}, -off * DEG2RAD);
-        Vector3 fa = Vector3Normalize(Vector3Subtract(tg, pk)), z = Vector3Negate(fa), y = Vector3Normalize(Vector3Subtract((Vector3){0, 1, 0}, Vector3Scale(fa, fa.y))), x = Vector3CrossProduct(y, z);
-        Vector3 o = Vector3Subtract(pk, Vector3Add(Vector3Scale(y, -0.03f), Vector3Scale(z, 0.5f)));
+        Vector3 tg = Vector3RotateByAxisAngle((Vector3){0, (B->eye.y - B->p.y + 10 * tanf(B->pitch * DEG2RAD)) / sc, 10 / sc}, (Vector3){0, 1, 0}, -off * DEG2RAD);
+        Vector3 fa = Vector3Normalize(Vector3Subtract(tg, pk));
+        if (B->wep == 2) fa = Vector3Normalize(Vector3Add(fa, (Vector3){0, -0.6f, 0})); // knife held low, point forward
+        Vector3 z = Vector3Negate(fa), y = Vector3Normalize(Vector3Subtract((Vector3){0, 1, 0}, Vector3Scale(fa, fa.y))), x = Vector3CrossProduct(y, z);
+        Vector3 o = B->wep == 1 ? Vector3Add(Vector3Lerp(shR, shL, 0.5f), Vector3Add(Vector3Scale(fa, 0.5f), (Vector3){0, -0.04f, 0})) // pistol: both arms out, at eye line
+                  : B->wep == 2 ? Vector3Add(shR, Vector3Add(Vector3Scale(fa, 0.42f), (Vector3){0, -0.12f, 0}))                       // knife: right hand, forward and low
+                                : Vector3Subtract(pk, Vector3Add(Vector3Scale(y, -0.03f), Vector3Scale(z, 0.5f)));                     // rifle butt (0, -0.03, 0.5) on the shoulder
         rm = (Matrix){x.x, y.x, z.x, o.x, x.y, y.y, z.y, o.y, x.z, y.z, z.z, o.z, 0, 0, 0, 1};
-        bot_ik(0, Vector3Transform(RIK_R, rm), Vector3Add(Vector3Add(pk, Vector3Scale(out, 0.6f)), (Vector3){0, -1, 0}));
-        bot_ik(1, Vector3Transform(RIK_L, rm), Vector3Add(Vector3Subtract(pk, Vector3Scale(out, 0.4f)), (Vector3){0, -1, 0}));
+        Vector3 hr = B->wep == 1 ? (Vector3){0, -0.06f, 0.04f} : B->wep == 2 ? (Vector3){0, 0, 0.07f} : RIK_R, hl = B->wep == 1 ? (Vector3){-0.03f, -0.07f, 0.03f} : RIK_L;
+        bot_ik(0, Vector3Transform(hr, rm), Vector3Add(Vector3Add(pk, Vector3Scale(out, 0.6f)), (Vector3){0, -1, 0}));
+        if (B->wep != 2) bot_ik(1, Vector3Transform(hl, rm), Vector3Add(Vector3Subtract(pk, Vector3Scale(out, 0.4f)), (Vector3){0, -1, 0}));
     }
-    if (mode == 1) // first person: the camera sits in the head, so head, chest and arms collapse to a point (hips and legs stay) (the viewmodel has its own arms)
+    if (mode == 1) // first person: the camera sits in the head, so head, chest and arms collapse to a point (hips and legs stay)
         for (int j = 0; j < botM.boneCount; j++) {
             const char *n = botM.bones[j].name;
             if (strstr(n, "head") || strstr(n, "neck") || strstr(n, "spine.") || strstr(n, "shoulder") || strstr(n, "arm") || strstr(n, "hand") || strstr(n, "f_") || strstr(n, "thumb")) botPose[j].scale = (Vector3){0, 0, 0};
@@ -1722,19 +1748,29 @@ static void draw_self(Vector3 eye, float now, int mode) { // your own mannequin.
     Transform *bp = botPose;
     UpdateModelAnimation(botM, (ModelAnimation){botM.boneCount, 1, botM.bones, &bp}, 0);
     rlPushMatrix();
-    rlTranslatef(pos.x, pos.y, pos.z);
+    rlTranslatef(B->p.x, B->p.y, B->p.z);
     rlRotatef(ry + off, 0, 1, 0);
-    if (mode == 1) rlTranslatef(0, 0, -0.1f - 0.45f * Clamp(-pitch / 80, 0, 1)); // body behind the eyes, further back the more you look down: legs and feet show, the cut-off waist stays out of view
-    rlScalef(sc, sc * (1 - 0.3f * duck), sc); // crouch: shorter (no crouch clip in the mannequin set)
+    if (mode == 1) rlTranslatef(0, 0, -0.1f - 0.45f * Clamp(-B->pitch / 80, 0, 1)); // body behind the eyes, further back the more you look down: legs and feet show, the cut-off waist stays out of view
+    rlScalef(sc, sc, sc);
     for (int m = 0; m < botM.meshCount; m++) {
         if (mode == 1 && botM.meshMaterial[m] == 2) continue; // first person: no glowing joints in your view
         Material mt = botM.materials[botM.meshMaterial[m]];
-        mt.maps[MATERIAL_MAP_ALBEDO].color = botM.meshMaterial[m] == 2 ? (Color){40, 150, 255, 255} : (Color){70, 78, 64, 255}; // olive suit, blue joints: not a bot
+        int jn = botM.meshMaterial[m] == 2;
+        mt.maps[MATERIAL_MAP_ALBEDO].color = jn ? B->joint : B->suit;
+        set_em(jn && mode == 2 ? 0.8f : 0);
         DrawMesh(botM.meshes[m], mt, botM.transform);
     }
-    if (gun) rlMultMatrixf(MatrixToFloat(rm)), set_rough(0.5f), DrawModel(wpModel[wep == 3 ? 6 : 5], (Vector3){0, 0, 0}, 1, WHITE), set_rough(0.6f);
+    set_em(0);
+    if (gun) {
+        rlMultMatrixf(MatrixToFloat(rm)), set_rough(0.5f);
+        if (B->wep == 2) rlTranslatef(0, 0, 0.13f); // scanned knives: origin at the blade root, handle toward +z
+        DrawModel(wpModel[mi], (Vector3){0, 0, 0}, 1, WHITE), set_rough(0.6f);
+    }
     rlPopMatrix();
 }
+static Body self_body(Vector3 eye) { return (Body){pos, vel, eye, yaw, pitch, duck, walkPh, wep, airborne, S.knife, {70, 78, 64, 255}, {40, 150, 255, 255}}; } // olive suit, blue joints: not a bot
+static Vector3 oppVel;
+static float oppPh;
 static void draw_gun(Vector3 at, float t, int flash) {
     rlPushMatrix();
     rlTranslatef(at.x, at.y, at.z);
@@ -3036,6 +3072,8 @@ static void net_tick(float now, float dt) {
     if (netLink) {
         Vector3 np = Vector3Distance(b->p, oppPos) > 3 ? oppPos : Vector3Lerp(b->p, oppPos, Clamp(dt * 15, 0, 1)); // smooth, snap on respawn
         oppSpd = Lerp(oppSpd, Vector2Distance((Vector2){np.x, np.z}, (Vector2){b->p.x, b->p.z}) / fmaxf(dt, 1e-4f), Clamp(dt * 10, 0, 1));
+        oppVel = Vector3Lerp(oppVel, Vector3Scale(Vector3Subtract(np, b->p), 1 / fmaxf(dt, 1e-4f)), Clamp(dt * 10, 0, 1));
+        if (b->p.y < 0.05f) oppPh += dt * oppSpd * 1.5f; // their step phase, on the ground
         if (b->hp > 0) b->p = np;
         if (b->hp > 0 && oppSpd > 2.5f && (oppStepT += dt * oppSpd / 2.2f) > 1) oppStepT = 0, play_at(rStep, b->p); // you hear them run
         if (now - netSeen > 3) netLink = 0, b->hp = 0, b->deadT = 0, msg = "Opponent left", msgT = now, net_forget(netHost);
@@ -3452,7 +3490,8 @@ int main(int argc, char **argv) {
             Vector3 bk = Vector3Negate(Vector3Subtract(cam.target, cam.position)), rt = Vector3Normalize(Vector3CrossProduct(forward_dir(yaw, 0), (Vector3){0, 1, 0}));
             Vector3 off = Vector3Add(Vector3Scale(bk, 3.2f), Vector3Add(Vector3Scale(rt, 0.7f), (Vector3){0, 0.3f, 0}));
             float l = Vector3Length(off), hd = map_hit((Ray){eye, Vector3Scale(off, 1 / l)});
-            cam.position = Vector3Add(eye, Vector3Scale(off, fmaxf(0.2f, fminf(l, hd - 0.3f)) / l)), cam.target = Vector3Subtract(cam.position, bk);
+            Vector3 af = Vector3Normalize(Vector3Negate(bk)), ap = Vector3Add(eye, Vector3Scale(af, Clamp(map_hit((Ray){eye, af}), 2, 60))); // crosshair on the spot your shot (from the eyes) lands
+            cam.position = Vector3Add(eye, Vector3Scale(off, fmaxf(0.2f, fminf(l, hd - 0.3f)) / l)), cam.target = ap;
         }
         if (kcam) cam.position = killerP, cam.target = Vector3Add(recP[kr], (Vector3){0, EYE * 0.7f * (1 - 0.28f * recD[kr]), 0}), cam.up = (Vector3){0, 1, 0};
         zoomFov = SCOPED && showGun ? Lerp(zoomFov ? zoomFov : S.fov, scope == 1 ? 40 : 15, Clamp(dt * 25, 0, 1)) : S.fov; // quick ease into the zoom
@@ -3486,8 +3525,9 @@ int main(int argc, char **argv) {
             Matrix lvp = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
             shadowPass = 1, draw_map(T), shadowPass = 0;
             for (int i = 0; !inMenu && i < NBOT; i++)
-                if (bots[i].hp > 0) { Vector3 h = bot_head(&bots[i], now); caps((Vector3){h.x, 0.35f, h.z}, (Vector3){h.x, h.y - 0.25f, h.z}, 0.32f, WHITE); }
-            if (!inMenu && !deadUntil && showGun) draw_self(eye, now, 0); // your own shadow
+                if (bots[i].hp > 0 && S.mode == ARENA && i == 0) { Body ob = {bots[0].p, oppVel, bot_head(&bots[0], now), oppYaw, oppPitch, oppDuck, oppPh, oppWep, bots[0].p.y > 0.05f, -1, WHITE, WHITE}; draw_body(&ob, now, 0); } // 1v1 opponent: real shape
+                else if (bots[i].hp > 0) { Vector3 h = bot_head(&bots[i], now); caps((Vector3){h.x, 0.35f, h.z}, (Vector3){h.x, h.y - 0.25f, h.z}, 0.32f, WHITE); }
+            if (!inMenu && !deadUntil && showGun) { Body me = self_body(eye); draw_body(&me, now, 0); } // your own shadow
             EndMode3D();
             EndTextureMode();
             SetShaderValueMatrix(sh, lvpLoc, lvp);
@@ -3501,7 +3541,7 @@ int main(int argc, char **argv) {
         ClearBackground(T->clear);
         BeginMode3D(cam);
         draw_room();
-        if (ONMAP && !inMenu && !deadUntil && showGun && !kcam) draw_self(eye, now, thirdP ? 2 : 1);
+        if (ONMAP && !inMenu && !deadUntil && showGun && !kcam) { Body me = self_body(eye); draw_body(&me, now, thirdP ? 2 : 1); }
         for (int i = 0; i < 64; i++) { // holes stay 20 s on the maps, 3 s on the target wall
             Decal *d = &decals[i];
             float a = Clamp((ONMAP ? 20 : 3) - (now - d->t), 0, 1), ax = fabsf(d->n.x), ay = fabsf(d->n.y), az = fabsf(d->n.z);
@@ -3546,6 +3586,12 @@ int main(int argc, char **argv) {
             rlPushMatrix();
             rlTranslatef(h.x, b->p.y - sink * 3.5f, h.z);                // sinks into the floor once down
             rlRotatef(S.mode == ARENA ? 180 - oppYaw : atan2f(eye.x - h.x, eye.z - h.z) * RAD2DEG, 0, 1, 0); // opponent faces where they look
+            if (S.mode == ARENA && i == 0 && b->hp > 0 && botAN && botM.meshCount) { // 1v1 opponent: same body as yours, their crouch, jump, legs and weapon
+                rlPopMatrix();
+                Body ob = {b->p, oppVel, h, oppYaw, oppPitch, oppDuck, oppPh, oppWep, b->p.y > 0.05f, -1, ColorLerp((Color){150, 46, 52, 255}, WHITE, fl * 0.6f), tc};
+                draw_body(&ob, now, 2);
+                continue;
+            }
             if (botAN && botM.meshCount) { // animated mannequin: idles, walks the way it strafes, aims, shoots, flinches, falls
                 int shoot = now - b->shotT < 0.25f;
                 ModelAnimation *an = b->hp <= 0 ? bot_anim("Death") : fl > 0 ? bot_anim("Hit_Chest") : shoot ? bot_anim("Shoot") : aim > 0 && !(S.mode == ARENA && mv) ? bot_anim("Aim") : mv ? bot_anim("Walk") : bot_anim("Idle");
