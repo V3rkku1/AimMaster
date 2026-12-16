@@ -3922,85 +3922,109 @@ int main(int argc, char **argv) {
                     for (int i = 0; i < killN; i++) DrawPoly((Vector2){c.x + (i - (killN - 1) / 2.0f) * 22 * U, c.y + R + 18 * U}, 4, 7 * U, 0, Fade(ec, al));
                     ctxt(killHead == 1 ? "HEADSHOT" : killHead == 2 ? "KNIFE KILL" : killN > 1 ? TextFormat("%d KILLS", killN) : "ELIMINATED", c.x, c.y + R + 32 * U, 24, Fade(WHITE, al));
                 }
-                if (S.mode == SITE || S.mode == PEEK || S.mode == SOUND || S.mode == PREFIRE) ctxt(TextFormat("%d BOTS LEFT", left), W / 2.0f, 118 * U, 20, C_MUTED);
+                if (S.mode == SITE || S.mode == PEEK || S.mode == SOUND || S.mode == PREFIRE) { // alive count under the top strip
+                    const char *bl = TextFormat("%d LEFT", left);
+                    float bx = W / 2.0f - (tw(bl, 22) + 22 * U) / 2;
+                    DrawPoly((Vector2){bx + 7 * U, 124 * U}, 4, 7 * U, 0, left ? C_RED : C_MUTED), txt(bl, bx + 22 * U, 112 * U, 22, C_TEXT);
+                }
                 else if (S.mode == BOMB) { // plant prompt and progress, then the bomb timer and any defuse
                     float df = 0;
                     for (int i = 0; i < NBOT; i++) df = fmaxf(df, bots[i].hp > 0 ? bots[i].defuse / 5 : 0);
-                    if (!bombT) ctxt(TextFormat("Go to the site (red square) and hold %s to plant", key_name(S.bind[B_USE])), W / 2.0f, 118 * U, 22, C_TEXT);
-                    else ctxt(TextFormat("BOMB  %.1f", fmaxf(0, 40 - (now - bombT))), W / 2.0f, 118 * U, 30, C_RED);
+                    if (!bombT) ctxt(TextFormat("Go to the site (red square) and hold %s to plant", key_name(S.bind[B_USE])), W / 2.0f, 112 * U, 22, C_TEXT);
+                    else ctxt(TextFormat("BOMB  %.1f", fmaxf(0, 40 - (now - bombT))), W / 2.0f, 108 * U, 30, C_RED);
                     float pr = bombT ? df : plantP;
                     if (pr > 0) rrect((Rectangle){W / 2 - 150 * U, 156 * U, 300 * U * pr, 8 * U}, 4 * U, bombT ? C_ACCENT : C_GOLD), ctxt(bombT ? "BOT DEFUSING" : "PLANTING", W / 2.0f, 170 * U, 20, C_TEXT);
-                    txt(TextFormat("$ %d", money), 30 * U, H - 160 * U, 34, (Color){120, 220, 120, 255});
-                    if (!buyOpen && now - roundT < 20 && !bombT) txt(TextFormat("%s  buy  (%.0f s)", key_name(S.bind[B_BUY]), 20 - (now - roundT)), 30 * U, H - 196 * U, 20, C_MUTED);
+                    Rectangle mb = {24 * U, H - 148 * U, 300 * U, 40 * U}; // money strip over the health box
+                    panel(mb, 0.55f), txt(TextFormat("$%d", money), mb.x + 18 * U, mb.y + 5 * U, 30, (Color){120, 220, 120, 255});
+                    if (!buyOpen && now - roundT < 20 && !bombT) { const char *bh = TextFormat("%s  BUY  %.0fs", key_name(S.bind[B_BUY]), 20 - (now - roundT)); txt(bh, mb.x + mb.width - 18 * U - tw(bh, 20), mb.y + 10 * U, 20, C_MUTED); }
                 } else if (S.mode == ARENA) { // arena: link state; host sees what to give the friend
                     const char *um = upnp_msg();
-                    if (!netLink) ctxt(netHost ? TextFormat("Waiting for opponent.  LAN: %s:%d", net_lan_ip(), NET_PORT) : TextFormat("Connecting to %s ...", joinIp), W / 2.0f, 118 * U, 22, C_TEXT);
-                    if (netHost && *um) ctxt(um, W / 2.0f, 146 * U, 20, C_MUTED);
+                    if (!netLink) ctxt(netHost ? TextFormat("Waiting for opponent.  LAN: %s:%d", net_lan_ip(), NET_PORT) : TextFormat("Connecting to %s ...", joinIp), W / 2.0f, 112 * U, 22, C_TEXT);
+                    if (netHost && *um) ctxt(um, W / 2.0f, 140 * U, 20, C_MUTED);
                     if (deadUntil) ctxt(TextFormat("Respawn in %.1f", deadUntil - now), W / 2.0f, H * 0.36f, 26, C_TEXT);
                 }
-                Rectangle hb = {30 * U, H - 120 * U, 260 * U, 70 * U}; // CS-style health box, bottom left
+                Rectangle hb = {24 * U, H - 100 * U, 300 * U, 76 * U}; // CS-style health + armor, bottom left
                 Color hc = php > 34 ? C_TEXT : C_RED;
-                panel(hb, 0.5f);
-                DrawRectangleRec((Rectangle){hb.x + 20 * U, hb.y + 30 * U, 26 * U, 10 * U}, hc), DrawRectangleRec((Rectangle){hb.x + 28 * U, hb.y + 22 * U, 10 * U, 26 * U}, hc);
-                txt(TextFormat("%d", php), hb.x + 62 * U, hb.y + 6 * U, 52, hc);
-                if (BOTS) txt(TextFormat("ARMOR %d", (int)parmor), hb.x + 150 * U, hb.y + 44 * U, 16, parmor > 0 ? C_ACCENT : C_MUTED);
-                rrect((Rectangle){hb.x + 150 * U, hb.y + 32 * U, 90 * U, 6 * U}, 3 * U, Fade(WHITE, 0.15f)), rrect((Rectangle){hb.x + 150 * U, hb.y + 32 * U, 90 * U * php / 100, 6 * U}, 3 * U, hc);
+                panel(hb, 0.55f);
+                DrawRectangleRec((Rectangle){hb.x + 16 * U, hb.y + 26 * U, 24 * U, 8 * U}, hc), DrawRectangleRec((Rectangle){hb.x + 24 * U, hb.y + 18 * U, 8 * U, 24 * U}, hc);
+                txt(TextFormat("%d", php), hb.x + 52 * U, hb.y + 2 * U, 52, hc);
+                rrect((Rectangle){hb.x + 16 * U, hb.y + 60 * U, 150 * U, 6 * U}, 3 * U, Fade(WHITE, 0.15f)), rrect((Rectangle){hb.x + 16 * U, hb.y + 60 * U, 150 * U * php / 100, 6 * U}, 3 * U, hc);
+                if (BOTS) { // armor: shield + number
+                    Color ac = parmor > 0 ? C_TEXT : C_MUTED;
+                    Vector2 sc = {hb.x + 200 * U, hb.y + 36 * U};
+                    DrawRectangleRec((Rectangle){sc.x - 10 * U, sc.y - 12 * U, 20 * U, 12 * U}, ac), DrawTriangle((Vector2){sc.x - 10 * U, sc.y}, (Vector2){sc.x, sc.y + 14 * U}, (Vector2){sc.x + 10 * U, sc.y}, ac);
+                    txt(TextFormat("%d", (int)parmor), sc.x + 18 * U, hb.y + 16 * U, 38, ac);
+                }
                 for (int i = 0; i < nfeed; i++) { // kill feed
                     float fa = Clamp(5 - (now - feed[i].t), 0, 1);
                     if (fa <= 0) continue;
                     const char *s = S.mode == ARENA ? TextFormat("You killed the enemy   %s", feed[i].head == 2 ? "KNIFE" : feed[i].head ? "HEADSHOT" : "") : TextFormat("Bot   %s   %.1f deg", feed[i].head == 2 ? "KNIFE" : feed[i].head ? "HEADSHOT" : "body", feed[i].err);
-                    Rectangle r = {W - 44 * U - tw(s, 20), 122 * U + i * 36 * U, tw(s, 20) + 20 * U, 30 * U};
+                    Rectangle r = {W - 44 * U - tw(s, 20), 24 * U + i * 36 * U, tw(s, 20) + 20 * U, 30 * U};
                     rrect(r, 8 * U, Fade(BLACK, 0.45f * fa));
                     txt(s, r.x + 10 * U, r.y + 4 * U, 20, Fade(feed[i].head ? C_ACCENT : C_TEXT, fa));
                 }
             }
 
-            if (ONMAP) { // grenade: what G throws, X cycles
-                const char *gs = TextFormat("%s %s   %s next", key_name(S.bind[B_NADE]), NADE_NAMES[nadeType], key_name(S.bind[B_NEXTNADE]));
-                txt(gs, W - 30 * U - tw(gs, 20), H - 300 * U, 20, Fade(C_GOLD, 0.85f));
-            }
-            if (now - dmgT < 1.2f && ONMAP) { // damage direction: red arc toward the shooter
-                Vector3 d = Vector3Subtract(dmgFrom, pos);
-                float yr = yaw * DEG2RAD, rel = atan2f(d.x * cosf(yr) + d.z * sinf(yr), d.x * sinf(yr) - d.z * cosf(yr)) * RAD2DEG, a0 = -90 + rel;
-                DrawRing((Vector2){(float)cx, (float)cy}, 120 * U, 134 * U, a0 - 22, a0 + 22, 24, Fade(C_RED, 0.85f * Clamp((1.2f - (now - dmgT)) / 0.6f, 0, 1)));
-            }
-            if (S.gun != 2) { // weapon slots, bright for a moment after a switch; ammo box under them
-                int pw = PRIM;
+            if (S.gun != 2) { // weapon slots panel (plus grenade row on maps), bright for a moment after a switch; ammo box under it
+                int pw = PRIM, n = 0, row[4];
                 const char *wn[3] = {pw == 3 ? (S.sniperModel && snName ? "CUSTOM SNIPER" : "AWP") : S.rifleModel == 2 && customName ? "CUSTOM" : "AK-47", "PISTOL", TextToUpper(KNIFE_NAMES[S.knife])};
-                float wa = 0.35f + 0.65f * Clamp(2 - (now - drawT), 0, 1);
-                for (int i = 0; i < 3; i++) {
-                    if (i == 0 && pw < 0) continue; // Bomb Plant: no primary bought
-                    int on = i ? wep == i : wep == 0 || wep == 3;
-                    const char *s = TextFormat("%d  %s", i + 1, wn[i]);
-                    txt(s, W - 30 * U - tw(s, 22), H - (228 - i * 32) * U, 22, Fade(on ? C_ACCENT : C_TEXT, wa * (on ? 1 : 0.5f)));
+                float wa = 0.45f + 0.55f * Clamp(2 - (now - drawT), 0, 1);
+                for (int i = 0; i < 3; i++)
+                    if (i || pw >= 0) row[n++] = i; // Bomb Plant: no primary bought
+                if (ONMAP) row[n++] = 3;
+                Rectangle sp = {W - 324 * U, H - 112 * U - n * 34 * U - 12 * U, 300 * U, n * 34 * U + 12 * U};
+                panel(sp, 0.45f * wa);
+                for (int j = 0; j < n; j++) {
+                    int i = row[j], on = i == 3 ? 0 : i ? wep == i : wep == 0 || wep == 3;
+                    float y = sp.y + 6 * U + j * 34 * U;
+                    Color c = Fade(on ? C_ACCENT : C_TEXT, wa * (on ? 1 : 0.6f));
+                    if (on) rrect((Rectangle){sp.x + 8 * U, y + 6 * U, 4 * U, 22 * U}, 2 * U, c);
+                    if (i == 3) {
+                        const char *g = TextFormat("%s  %s%s", key_name(S.bind[B_NADE]), NADE_NAMES[nadeType], S.mode == BOMB ? TextFormat("  x%d", nadeCnt[nadeType]) : ""), *nx = TextFormat("%s next", key_name(S.bind[B_NEXTNADE]));
+                        txt(g, sp.x + 22 * U, y + 4 * U, 24, Fade(C_GOLD, wa * (S.mode == BOMB && !nadeCnt[nadeType] ? 0.4f : 0.9f)));
+                        txt(nx, sp.x + sp.width - 18 * U - tw(nx, 20), y + 7 * U, 20, Fade(C_MUTED, wa));
+                    } else {
+                        txt(TextFormat("%d", i + 1), sp.x + 22 * U, y + 4 * U, 24, Fade(C_MUTED, wa));
+                        txt(wn[i], sp.x + sp.width - 18 * U - tw(wn[i], 24), y + 4 * U, 24, c);
+                    }
                 }
                 if (AMMO && wep != 2) {
-                    Rectangle ab = {W - 290 * U, H - 120 * U, 260 * U, 70 * U};
-                    panel(ab, 0.5f);
+                    Rectangle ab = {W - 324 * U, H - 100 * U, 300 * U, 76 * U};
+                    panel(ab, 0.55f);
                     if (reloadT) {
-                        txt("RELOADING", ab.x + 20 * U, ab.y + 20 * U, 30, C_GOLD);
-                        rrect((Rectangle){ab.x + 20 * U, ab.y + 56 * U, 220 * U * (1 - (reloadT - now) / RELOAD[wep]), 4 * U}, 2 * U, C_GOLD);
+                        float u = 1 - (reloadT - now) / RELOAD[wep];
+                        txt("RELOADING", ab.x + 18 * U, ab.y + 12 * U, 34, C_GOLD);
+                        rrect((Rectangle){ab.x + 18 * U, ab.y + 60 * U, ab.width - 36 * U, 6 * U}, 3 * U, Fade(WHITE, 0.15f)), rrect((Rectangle){ab.x + 18 * U, ab.y + 60 * U, (ab.width - 36 * U) * u, 6 * U}, 3 * U, C_GOLD);
                     } else {
                         const char *a = TextFormat("%d", ammo[wep]);
-                        txt(a, ab.x + 20 * U, ab.y + 6 * U, 52, ammo[wep] * 4 <= MAG[wep] ? C_RED : C_TEXT);
-                        txt(TextFormat("/ %d", MAG[wep]), ab.x + 30 * U + tw(a, 52), ab.y + 26 * U, 26, C_MUTED);
-                        txt(wn[wep], ab.x + ab.width - 20 * U - tw(wn[wep], 18), ab.y + 30 * U, 18, C_MUTED);
+                        Color lc = ammo[wep] * 4 <= MAG[wep] ? C_RED : C_TEXT;
+                        txt(a, ab.x + 18 * U, ab.y + 2 * U, 52, lc);
+                        txt(TextFormat("/ %d", MAG[wep]), ab.x + 28 * U + tw(a, 52), ab.y + 22 * U, 28, C_MUTED);
+                        if (ammo[wep] * 4 <= MAG[wep]) { const char *rh = TextFormat("%s RELOAD", key_name(S.bind[B_RELOAD])); txt(rh, ab.x + ab.width - 18 * U - tw(rh, 20), ab.y + 20 * U, 20, C_RED); }
+                        float bw = (ab.width - 36 * U) / MAG[wep]; // one tick per round
+                        for (int i = 0; i < MAG[wep]; i++) DrawRectangleRec((Rectangle){ab.x + 18 * U + i * bw, ab.y + 60 * U, fmaxf(1, bw - fmaxf(1, 2 * U)), 6 * U}, i < ammo[wep] ? lc : Fade(WHITE, 0.15f));
                     }
                 }
             }
             int frozen = state == PAUSE || state == SETTINGS, running = state == PLAY || (frozen && pausedFrom == PLAY);
             float left = running ? fmaxf(0, RLEN - ((frozen ? pausedAt : now) - t0)) : RLEN;
             float acc = shotsFired ? 100.0f * hits / shotsFired : 0; // same as the results screen
-            Rectangle tp = {W / 2 - 120 * U, 20 * U, 240 * U, 86 * U};
+            Rectangle tp = {W / 2 - 230 * U, 16 * U, 460 * U, 80 * U}; // top strip: kills | time | accuracy
             panel(tp, 0.55f);
-            if (S.mode == ARENA) ctxt(TextFormat("%d : %d", kills, deaths), W / 2.0f, tp.y + 4 * U, 64, C_TEXT); // you : them
-            else ctxt(TextFormat("%.1f", left), W / 2.0f, tp.y + 4 * U, 64, left < 10 ? C_RED : C_TEXT);
-            if (S.mode != ARENA) DrawRectangleRounded((Rectangle){tp.x + 20 * U, tp.y + tp.height - 12 * U, tp.width - 40 * U, 4 * U}, 1, 4, Fade(WHITE, 0.1f)),
-            DrawRectangleRounded((Rectangle){tp.x + 20 * U, tp.y + tp.height - 12 * U, (tp.width - 40 * U) * left / RLEN, 4 * U}, 1, 4, left < 10 ? C_RED : C_ACCENT);
+            for (int sd = -1; sd <= 1; sd += 2) DrawRectangleRec((Rectangle){W / 2 + sd * 90 * U, tp.y + 14 * U, fmaxf(1, U), tp.height - 28 * U}, Fade(WHITE, 0.12f));
+            ctxt(S.mode == ARENA ? "YOU" : "KILLS", tp.x + 70 * U, tp.y + 10 * U, 18, C_MUTED), ctxt(TextFormat("%d", kills), tp.x + 70 * U, tp.y + 28 * U, 42, C_TEXT);
+            ctxt(S.mode == ARENA ? "ENEMY" : "ACCURACY", tp.x + tp.width - 70 * U, tp.y + 10 * U, 18, C_MUTED);
+            if (S.mode == ARENA) ctxt(TextFormat("%d", deaths), tp.x + tp.width - 70 * U, tp.y + 28 * U, 42, C_TEXT), ctxt("1V1", W / 2.0f, tp.y + 18 * U, 42, C_MUTED); // untimed: kills either side
+            else {
+                ctxt(TextFormat("%.1f%%", acc), tp.x + tp.width - 70 * U, tp.y + 28 * U, 42, acc >= 90 ? C_ACCENT : C_TEXT);
+                ctxt(TextFormat("%d:%04.1f", (int)left / 60, fmodf(left, 60)), W / 2.0f, tp.y + 6 * U, 52, left < 10 ? C_RED : C_TEXT);
+                DrawRectangleRounded((Rectangle){W / 2 - 70 * U, tp.y + tp.height - 14 * U, 140 * U, 4 * U}, 1, 4, Fade(WHITE, 0.1f));
+                DrawRectangleRounded((Rectangle){W / 2 - 70 * U, tp.y + tp.height - 14 * U, 140 * U * left / RLEN, 4 * U}, 1, 4, left < 10 ? C_RED : C_ACCENT);
+            }
             float sy = 0; // score box moves under the radar
             if (ONMAP && !CUSTOM && S.mode != SOUND) { // CS2-style radar, top left: turns with you, 36 m across; enemies show while in sight or just after they fire
                 float R0 = 240 * U, k = R0 / 36, yr = yaw * DEG2RAD;
-                Rectangle rr = {24 * U, 20 * U, R0, R0};
+                Rectangle rr = {24 * U, 16 * U, R0, R0};
                 Vector2 c = {rr.x + R0 / 2, rr.y + R0 / 2}, fw = {sinf(yr), -cosf(yr)}, rg = {cosf(yr), sinf(yr)};
 #define RP(PX, PZ) ((Vector2){c.x + (((PX) - pos.x) * rg.x + ((PZ) - pos.z) * rg.y) * k, c.y - (((PX) - pos.x) * fw.x + ((PZ) - pos.z) * fw.y) * k})
                 panel(rr, 0.6f);
@@ -4028,15 +4052,10 @@ int main(int argc, char **argv) {
                 sy = R0 + 12 * U;
             }
             if (S.scoreHud) {
-                panel((Rectangle){24 * U, 20 * U + sy, 260 * U, 86 * U}, 0.55f);
-                txt("SCORE", 44 * U, 26 * U + sy, 20, C_MUTED);
-                txt(TextFormat("%d", (int)roundf(dispScore)), 44 * U, 44 * U + sy, 54, C_TEXT);
+                panel((Rectangle){24 * U, 16 * U + sy, 240 * U, 80 * U}, 0.55f);
+                txt("SCORE", 42 * U, 26 * U + sy, 18, C_MUTED);
+                txt(TextFormat("%d", (int)roundf(dispScore)), 42 * U, 42 * U + sy, 42, C_TEXT);
             }
-            panel((Rectangle){W - 324 * U, 20 * U, 300 * U, 86 * U}, 0.55f);
-            txt("KILLS", W - 304 * U, 26 * U, 20, C_MUTED);
-            txt(TextFormat("%d", kills), W - 304 * U, 44 * U, 54, C_TEXT);
-            txt("ACCURACY", W - 170 * U, 26 * U, 20, C_MUTED);
-            txt(TextFormat("%.1f%%", acc), W - 170 * U, 44 * U, 54, acc >= 90 ? C_ACCENT : C_TEXT);
             if (state == COUNTDOWN) {
                 float f = now - t0 - floorf(now - t0);
                 ctxt(TextFormat("%d", (int)CD - (int)(now - t0)), W / 2.0f, H / 2 - (200 + f * 20) * U, 160 * (1.2f - 0.2f * f), Fade(C_ACCENT, 1 - f * 0.6f));
