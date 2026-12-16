@@ -51,7 +51,7 @@ EMBED(sf_hit, "assets/sfx/hit.ogg")
 #define VM_FOV 74.0f // horizontal view-model FOV
 #define CD ((float)S.countdown)
 #define RLEN (S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND)
-#define VERSION "v3.2"
+#define VERSION "v3.3"
 
 static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
                    C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
@@ -220,6 +220,7 @@ static int emLoc;
 // Arena themes: walls, sides, floor, ceiling, target board, neon, grid lines, sky (clear color), ceiling lights
 typedef struct { Color wall, side, floor, ceil, board, neon, line, clear, lamp; float vig; } Theme;
 
+#define THEME (S.mode == SITE ? &THEMES[NENV - 1] : &THEMES[S.env]) // Site Clear always plays on the CS-style Dust look
 static const char *ENV_NAMES[NENV] = {"Midnight", "Studio", "Synthwave", "Sandstone", "Arctic", "Ember", "Dust"};
 static const Theme THEMES[NENV] = {
     {{32, 36, 46, 255}, {26, 29, 38, 255}, {20, 22, 28, 255}, {16, 18, 23, 255}, {38, 43, 56, 255}, {0, 170, 220, 255}, {62, 72, 92, 255}, {11, 12, 17, 255}, {200, 220, 255, 255}, 1},     // Midnight
@@ -228,7 +229,7 @@ static const Theme THEMES[NENV] = {
     {{196, 168, 128, 255}, {178, 150, 112, 255}, {150, 122, 88, 255}, {210, 190, 160, 255}, {222, 204, 172, 255}, {255, 140, 40, 255}, {126, 100, 70, 255}, {188, 160, 122, 255}, {255, 236, 200, 255}, 0.5f}, // Sandstone
     {{196, 216, 232, 255}, {176, 198, 216, 255}, {150, 172, 192, 255}, {214, 228, 240, 255}, {232, 240, 248, 255}, {0, 200, 255, 255}, {120, 150, 176, 255}, {182, 204, 222, 255}, {230, 245, 255, 255}, 0.4f}, // Arctic
     {{40, 16, 14, 255}, {32, 12, 11, 255}, {22, 9, 8, 255}, {16, 6, 6, 255}, {52, 22, 18, 255}, {255, 90, 30, 255}, {150, 50, 24, 255}, {14, 6, 5, 255}, {255, 160, 90, 255}, 1},             // Ember
-    {{200, 176, 136, 255}, {184, 160, 122, 255}, {158, 140, 114, 255}, {150, 186, 220, 255}, {214, 196, 160, 255}, {255, 170, 60, 255}, {0, 0, 0, 0}, {176, 200, 222, 255}, {255, 240, 210, 255}, 0.3f}, // Dust: sunlit plaster, sky fog, no grid
+    {{200, 176, 136, 255}, {184, 160, 122, 255}, {158, 140, 114, 255}, {112, 166, 226, 255}, {214, 196, 160, 255}, {255, 170, 60, 255}, {0, 0, 0, 0}, {176, 200, 222, 255}, {255, 240, 210, 255}, 0.3f}, // Dust: sunlit plaster, sky fog, no grid
 };
 static const char *VS =
     "#version 330\nin vec3 vertexPosition; in vec3 vertexNormal; in vec2 vertexTexCoord; in vec4 vertexTangent;\n"
@@ -255,7 +256,7 @@ static const char *FS =
     "  vec2 q=abs(fract(g-0.5)-0.5)/fwidth(g); c=mix(c,lineCol,(1.0-min(min(q.x,q.y),1.0))*0.55*grid);"
     "  float ay=A.y>0.5?1.0:clamp(wp.y/1.6,0.0,1.0)*clamp((10.0-wp.y)/1.6,0.0,1.0);"
     "  float ax=A.x>0.5?1.0:clamp((14.0-abs(wp.x))/1.6,0.0,1.0); float az=A.z>0.5?1.0:clamp((wp.z+11.0)/1.6,0.0,1.0);"
-    "  if(site<0.5) c*=0.55+0.45*ay*ax*az;"
+    "  if(site<0.5) c*=0.55+0.45*ay*ax*az; else if(A.y<0.5) c*=0.72+0.28*clamp(wp.y/1.4,0.0,1.0);"  // site: soft contact shadow at the foot of walls
     "  if(fx>1.5&&site<0.5&&wp.z<-9.0){ vec2 dd=vec2(wp.x,wp.y-2.6); c+=lineCol*0.22*exp(-dot(dd,dd)/12.0); } }"
     " if(headLine>0.5&&abs(N.y)<0.5&&emissive<0.5){ float hd=abs(wp.y-camPos.y)/fwidth(wp.y); c=mix(c,vec3(1.0,0.85,0.2),(1.0-min(hd/1.5,1.0))*0.8); }"  // head-height line on walls
     " if(fx>1.5) c=mix(c,fogCol,site>0.5?clamp((length(camPos-wp)-14.0)/60.0,0.0,0.35):clamp((length(camPos-wp)-6.0)/28.0,0.0,0.7));"  // distance fog
@@ -425,6 +426,32 @@ static void draw_map(const Theme *T) {
     set_em(0), set_surf(1);
     if (mapLive) { set_surf(0), DrawModel(cmap, (Vector3){0, 0, 0}, 1, (Color){215, 215, 220, 255}); return; }
     box((Vector3){0, -0.05f, -2}, (Vector3){31, 0.1f, 41}, T->floor);
+    if (!T->line.a) { // Dust: open sky, sandstone walls with a dark plinth and a cap, wooden crates with framed edges
+        set_em(1), box((Vector3){0, 60, -2}, (Vector3){600, 1, 600}, T->ceil), set_em(0);
+        Color wood = {148, 106, 64, 255}, frame = {92, 62, 36, 255}, plinth = ColorBrightness(T->wall, -0.35f), cap = ColorBrightness(T->wall, 0.12f);
+        for (int i = 0; i < NMAP; i++) {
+            Vector3 c = MAP[i].c, z = MAP[i].s;
+            if (z.y < 4) { // crate: body plus 12 edge beams
+                box(c, z, wood);
+                for (int a = 0; a < 3; a++)
+                    for (int u = -1; u <= 1; u += 2)
+                        for (int v = -1; v <= 1; v += 2) {
+                            Vector3 o = c, sz = {0.14f, 0.14f, 0.14f};
+                            float *op = &o.x, *sp = &sz.x, *zp = &z.x;
+                            sp[a] = zp[a] + 0.02f, op[(a + 1) % 3] += u * zp[(a + 1) % 3] / 2, op[(a + 2) % 3] += v * zp[(a + 2) % 3] / 2;
+                            box(o, sz, frame);
+                        }
+                continue;
+            }
+            box(c, z, i < 4 ? T->wall : T->side);
+            box((Vector3){c.x, 0.2f, c.z}, (Vector3){z.x + 0.06f, 0.4f, z.z + 0.06f}, plinth);
+            box((Vector3){c.x, c.y + z.y / 2, c.z}, (Vector3){z.x + 0.12f, 0.16f, z.z + 0.12f}, cap);
+        }
+        set_surf(0);
+        Color paint = {196, 70, 40, 255}; // bomb site marking on the floor
+        for (int sd = -1; sd <= 1; sd += 2) box((Vector3){sd * 3.0f, 0.012f, -13}, (Vector3){0.18f, 0.02f, 6}, paint), box((Vector3){0, 0.012f, -13 + sd * 3.0f}, (Vector3){6, 0.02f, 0.18f}, paint);
+        return;
+    }
     if (S.quality) set_em(0.7f), box((Vector3){0, 6.05f, -2}, (Vector3){31, 0.1f, 41}, T->ceil), set_em(0); // ceiling faces away from the sun: show its own color
     for (int i = 0; i < NMAP; i++) box(MAP[i].c, MAP[i].s, MAP[i].s.y < 4 ? ColorLerp(T->board, T->neon, 0.22f) : i < 4 ? T->wall : T->side); // crates tinted so cover reads at a glance
     set_surf(0);
@@ -436,7 +463,7 @@ static void draw_map(const Theme *T) {
     set_em(0);
 }
 static void draw_room(void) {
-    const Theme *T = &THEMES[S.env];
+    const Theme *T = THEME;
     if (S.mode == SITE) { draw_map(T); return; }
     float pw = SPACING * 3.4f;
     set_em(0);
@@ -564,7 +591,28 @@ static void move_player(float dt) {
 static Model wpModel[6], handM, botM, armM; // pistol, survival knife, dagger, machete, karambit, rifle; rigged hand; bot body
 static void arm_setup(void);
 static ModelAnimation *botA;
-static int botAN, botHand = -1;
+static int botAN, botHand = -1, bArm[2][3] = {{-1, -1, -1}, {-1, -1, -1}}; // [right, left][upper arm, forearm, hand]
+static Transform botPose[128];
+static int bone_under(int j, int root) { // j is root or one of its descendants
+    for (; j >= 0; j = botM.bones[j].parent) if (j == root) return 1;
+    return 0;
+}
+static void bot_turn(int root, Vector3 pv, Quaternion q) { // rotate a bone and everything below it about pv
+    for (int j = 0; j < botM.boneCount; j++)
+        if (bone_under(j, root)) botPose[j].translation = Vector3Add(pv, Vector3RotateByQuaternion(Vector3Subtract(botPose[j].translation, pv), q)), botPose[j].rotation = QuaternionNormalize(QuaternionMultiply(q, botPose[j].rotation));
+}
+static void bot_ik(int side, Vector3 target, Vector3 pole) { // two-bone IK: wrist to target, elbow bent toward pole
+    const int *b = bArm[side];
+    Vector3 A = botPose[b[0]].translation, B = botPose[b[1]].translation, C = botPose[b[2]].translation;
+    float l1 = Vector3Distance(A, B), l2 = Vector3Distance(B, C), d = Clamp(Vector3Distance(A, target), 0.05f, (l1 + l2) * 0.999f);
+    Vector3 dir = Vector3Normalize(Vector3Subtract(target, A)), p = Vector3Subtract(pole, A);
+    p = Vector3Normalize(Vector3Subtract(p, Vector3Scale(dir, Vector3DotProduct(p, dir))));
+    float ca = Clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1), sa = sqrtf(1 - ca * ca);
+    Vector3 Bn = Vector3Add(A, Vector3Add(Vector3Scale(dir, l1 * ca), Vector3Scale(p, l1 * sa)));
+    bot_turn(b[0], A, QuaternionFromVector3ToVector3(Vector3Normalize(Vector3Subtract(B, A)), Vector3Normalize(Vector3Subtract(Bn, A))));
+    B = botPose[b[1]].translation, C = botPose[b[2]].translation;
+    bot_turn(b[1], B, QuaternionFromVector3ToVector3(Vector3Normalize(Vector3Subtract(C, B)), Vector3Normalize(Vector3Subtract(target, B))));
+}
 static ModelAnimation *bot_anim(const char *n) { // by name, first one if missing
     for (int i = 0; i < botAN; i++) if (strstr(botA[i].name, n)) return &botA[i];
     return botA;
@@ -590,7 +638,13 @@ static void load_weapons(void) {
     arm_setup();
     SetLoadFileDataCallback(NULL);
     for (int m = 0; m < botM.materialCount; m++) botM.materials[m].shader = sh;
-    for (int i = 0; i < botM.boneCount; i++) if (!strcmp(botM.bones[i].name, "DEF-hand.R")) botHand = i;
+    static const char *an[3] = {"DEF-upper_arm", "DEF-forearm", "DEF-hand"};
+    for (int i = 0; i < botM.boneCount; i++) {
+        if (!strcmp(botM.bones[i].name, "DEF-hand.R")) botHand = i;
+        for (int s = 0; s < 2; s++)
+            for (int k = 0; k < 3; k++) if (!strcmp(botM.bones[i].name, TextFormat("%s.%c", an[k], s ? 'L' : 'R'))) bArm[s][k] = i;
+    }
+    if (botM.boneCount > 128) botAN = 0; // pose buffer too small: fall back to the capsule bots
     for (int m = 0; m < handM.materialCount; m++) handM.materials[m].shader = sh, handM.materials[m].maps[MATERIAL_MAP_ALBEDO].color = WHITE;
     const unsigned char *b[6] = {wp_pistol, wp_survival, wp_dagger, wp_machete, wp_karambit, wp_rifle}, *e[6] = {wp_pistol_end, wp_survival_end, wp_dagger_end, wp_machete_end, wp_karambit_end, wp_rifle_end};
     for (int i = 0; i < 6; i++) {
@@ -903,6 +957,10 @@ static Transform handPose[25];
 static const Color HAND_COLS[3] = {{38, 40, 48, 255}, {214, 164, 132, 255}, {140, 118, 88, 255}};
 static const char *HAND_NAMES[3] = {"Gloves", "Skin", "Tan gloves"};
 static float handDev; // wrist bend (degrees, ulnar deviation): turns only the wrist bone, so the stump meets the sleeve
+#ifndef RIK_R
+#define RIK_R ((Vector3){0.02f, -0.12f, 0.2f}) // bot wrists in the AKM frame: right behind the grip, left under the handguard
+#define RIK_L ((Vector3){-0.04f, -0.07f, -0.16f})
+#endif
 #define KB_Y 0.03f // karambit ring offset in the knife frame (y = wrist side, z = down the fist), tuned on screenshots
 #define KB_Z 0.01f
 #define KB_R -35.0f // model handle runs 35 degrees off its z axis
@@ -2188,7 +2246,7 @@ int main(int argc, char **argv) {
         SetShaderValue(sh, camLoc, &eye, SHADER_UNIFORM_VEC3);
         float qf = (float)S.quality;
         SetShaderValue(sh, fxLoc, &qf, SHADER_UNIFORM_FLOAT), set_rough(0.6f), set_nrm(0);
-        const Theme *T = &THEMES[S.env];
+        const Theme *T = THEME;
         Vector3 lc = {T->line.r / 255.0f, T->line.g / 255.0f, T->line.b / 255.0f}, fc = {T->clear.r / 255.0f, T->clear.g / 255.0f, T->clear.b / 255.0f};
         float gr = T->line.a / 255.0f;
         SetShaderValue(sh, lineLoc, &lc, SHADER_UNIFORM_VEC3), SetShaderValue(sh, fogLoc, &fc, SHADER_UNIFORM_VEC3), SetShaderValue(sh, gridLoc, &gr, SHADER_UNIFORM_FLOAT);
@@ -2250,8 +2308,25 @@ int main(int argc, char **argv) {
                 int fr = (int)(at * 60), loop = b->hp > 0 && fl <= 0 && !shoot; // raylib samples glTF clips at 60 fps
                 fr = loop ? fr % an->frameCount : fr < an->frameCount ? fr : an->frameCount - 1;
                 if (mv && aim <= 0 && b->hp > 0) rlRotatef(bot_strafe(b, now + 0.05f) > bot_strafe(b, now) ? -90 : 90, 0, 1, 0); // strafe offset grows toward local -x
-                UpdateModelAnimation(botM, *an, fr);
-                rlScalef(EYE / 1.7f, EYE / 1.7f, EYE / 1.7f); // mannequin eyes at 1.7 m
+                float sc = EYE / 1.7f; // mannequin eyes at 1.7 m
+                for (int j = 0; j < botM.boneCount; j++) botPose[j] = an->framePoses[fr][j];
+                int rifle = b->hp > 0 && wpModel[5].meshCount && bArm[0][2] >= 0 && bArm[1][2] >= 0;
+                Matrix rm = MatrixIdentity();
+                if (rifle) { // AKM in the right shoulder: aims at you, low ready otherwise; arms follow by IK
+                    Vector3 shR = botPose[bArm[0][0]].translation, shL = botPose[bArm[1][0]].translation, out = Vector3Normalize(Vector3Subtract(shR, shL));
+                    Vector3 pk = Vector3Add(Vector3Lerp(shR, shL, 0.2f), (Vector3){0, -0.05f, 0.06f});
+                    Vector3 tg = {0, (eye.y - (b->p.y - sink * 3.5f)) / sc, Vector2Distance((Vector2){eye.x, eye.z}, (Vector2){h.x, h.z}) / sc};
+                    Vector3 fa = Vector3Normalize(Vector3Subtract(tg, pk)), fl = Vector3Normalize((Vector3){0, -0.75f, 1});
+                    Vector3 f = Vector3Normalize(Vector3Lerp(fl, fa, Clamp(aim * 3, 0, 1)));
+                    Vector3 z = Vector3Negate(f), y = Vector3Normalize(Vector3Subtract((Vector3){0, 1, 0}, Vector3Scale(f, f.y))), x = Vector3CrossProduct(y, z);
+                    Vector3 o = Vector3Subtract(pk, Vector3Add(Vector3Scale(y, -0.03f), Vector3Scale(z, 0.5f))); // butt (0, -0.03, 0.5) on the shoulder
+                    rm = (Matrix){x.x, y.x, z.x, o.x, x.y, y.y, z.y, o.y, x.z, y.z, z.z, o.z, 0, 0, 0, 1};
+                    bot_ik(0, Vector3Transform(RIK_R, rm), Vector3Add(Vector3Add(pk, Vector3Scale(out, 0.6f)), (Vector3){0, -1, 0}));
+                    bot_ik(1, Vector3Transform(RIK_L, rm), Vector3Add(Vector3Subtract(pk, Vector3Scale(out, 0.4f)), (Vector3){0, -1, 0}));
+                }
+                Transform *bp = botPose;
+                UpdateModelAnimation(botM, (ModelAnimation){botM.boneCount, 1, botM.bones, &bp}, 0);
+                rlScalef(sc, sc, sc);
                 for (int m = 0; m < botM.meshCount; m++) { // material 2 = joints: glow in the target color, red as it aims at you
                     Material mt = botM.materials[botM.meshMaterial[m]];
                     int jn = botM.meshMaterial[m] == 2;
@@ -2260,14 +2335,7 @@ int main(int argc, char **argv) {
                     DrawMesh(botM.meshes[m], mt, botM.transform);
                 }
                 set_em(0);
-                if (botHand >= 0 && wpModel[0].meshCount) { // pistol in the right hand
-                    Transform t = an->framePoses[fr][botHand];
-                    rlTranslatef(t.translation.x, t.translation.y, t.translation.z);
-                    rlMultMatrixf(MatrixToFloat(QuaternionToMatrix(t.rotation)));
-                    rlRotatef(90, 1, 0, 0); // hand bone y runs along the fingers: turn the muzzle out of the fist
-                    rlScalef(0.87f, 0.87f, 0.87f);
-                    DrawModel(wpModel[0], (Vector3){0, 0, 0}, 1, WHITE);
-                }
+                if (rifle) rlMultMatrixf(MatrixToFloat(rm)), set_rough(0.5f), DrawModel(wpModel[5], (Vector3){0, 0, 0}, 1, WHITE), set_rough(0.6f); // dead bots drop it
                 rlPopMatrix();
                 continue;
             }
@@ -2315,7 +2383,7 @@ int main(int argc, char **argv) {
             draw_gun(eye, now, kick > 0.6f);
             EndMode3D();
         }
-        if (S.quality == 3) DrawTexturePro(vig, (Rectangle){0, 0, 256, 256}, (Rectangle){0, 0, (float)W, (float)H}, (Vector2){0, 0}, 0, Fade(WHITE, THEMES[S.env].vig)); // lighter on bright arenas
+        if (S.quality == 3) DrawTexturePro(vig, (Rectangle){0, 0, 256, 256}, (Rectangle){0, 0, (float)W, (float)H}, (Vector2){0, 0}, 0, Fade(WHITE, THEME->vig)); // lighter on bright arenas
 
         // ---------- HUD ----------
         if (showGun) {
