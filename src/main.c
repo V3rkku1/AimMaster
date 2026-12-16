@@ -826,6 +826,11 @@ static int shotsMoving;
 static Sound sStep[4];
 static void step_sound(void) { Sound s = sStep[GetRandomValue(0, 3)]; SetSoundPitch(s, 0.9f + frand() * 0.2f), PlaySound(s); }
 static float hspeed(void) { return sqrtf(vel.x * vel.x + vel.z * vel.z); }
+static float wep_speed(int scoped) { // CS2 run speeds over the AK's 215 u/s: knife 250, pistol 240, AWP 200 (100 scoped). Valorant preset: only the knife is faster
+    if (wep == 2) return 1.163f;
+    if (MV != 1) return 1;
+    return wep == 1 ? 1.116f : wep == 3 ? (scoped ? 0.465f : 0.93f) : 1;
+}
 static void move_player(float dt) {
     const Move *mv = &MOVES[MV];
     Vector3 f = forward_dir(yaw, 0), rt = {-f.z, 0, f.x};
@@ -834,7 +839,7 @@ static void move_player(float dt) {
     float now = (float)GetTime();
     if (BPRESS(B_JUMP) || BPRESS(B_JUMP2)) jumpBuf = now; // a fresh press only: holding jump never hops again
     stamina = fmaxf(0, stamina - 60 * dt); // sv_staminarecoveryrate 60
-    float wl = Vector3Length(wish), wishSpeed = mv->maxSpeed * (BDOWN(B_WALK) ? 0.52f : 1) * (wep == 2 ? 1.163f : 1) * (1 - 0.66f * duck); // shift = walk; knife out runs faster (CS2: 250 vs 215)
+    float wl = Vector3Length(wish), wishSpeed = mv->maxSpeed * (BDOWN(B_WALK) ? 0.52f : 1) * wep_speed(SCOPED) * (1 - 0.66f * duck); // shift = walk
     if (wl > 0) wish = Vector3Scale(wish, 1 / wl);
     float fl = floor_at();
     int ground = pos.y <= fl + 0.001f && vel.y <= 0;
@@ -871,11 +876,18 @@ static void move_player(float dt) {
         if (fl < -1e8f) { site_reset(); return; } // fell out of the map
         if (vel.y <= 0 && pos.y - fl < 0.45f) { if (pos.y > fl) land(vel.y); pos.y = fl; } // follow steps, slopes and small drops
     } else if (ONMAP) { // push the 0.4 m player circle out of every block along the shallower axis (box-shaped corners: fine at this scale)
-        for (int i = 0; i < NMAP; i++) {
-            float dx = pos.x - MAP[i].c.x, dz = pos.z - MAP[i].c.z, px = MAP[i].s.x / 2 + 0.4f - fabsf(dx), pz = MAP[i].s.z / 2 + 0.4f - fabsf(dz);
-            if (px <= 0 || pz <= 0) continue;
-            if (px < pz) pos.x += copysignf(px, dx), vel.x = 0;
-            else pos.z += copysignf(pz, dz), vel.z = 0;
+        for (int i = 0; i < NMAP; i++) { // circle vs box: push out along the contact normal, keep the speed along the wall so corners slide instead of stopping you dead
+            float hx = MAP[i].s.x / 2, hz = MAP[i].s.z / 2, qx = Clamp(pos.x, MAP[i].c.x - hx, MAP[i].c.x + hx), qz = Clamp(pos.z, MAP[i].c.z - hz, MAP[i].c.z + hz);
+            float dx = pos.x - qx, dz = pos.z - qz, d = sqrtf(dx * dx + dz * dz), nx, nz, push;
+            if (d >= 0.4f) continue;
+            if (d > 1e-5f) nx = dx / d, nz = dz / d, push = 0.4f - d;
+            else { // centre inside the box: out along the shallower axis
+                float ox = pos.x - MAP[i].c.x, oz = pos.z - MAP[i].c.z, px = hx + 0.4f - fabsf(ox), pz = hz + 0.4f - fabsf(oz);
+                nx = px < pz ? copysignf(1, ox) : 0, nz = px < pz ? 0 : copysignf(1, oz), push = fminf(px, pz);
+            }
+            float vn = vel.x * nx + vel.z * nz;
+            pos.x += nx * push, pos.z += nz * push;
+            if (vn < 0) vel.x -= nx * vn, vel.z -= nz * vn;
         }
     } else {
         if (fabsf(pos.x) > 12) pos.x = Clamp(pos.x, -12, 12), vel.x = 0;
@@ -986,7 +998,7 @@ static void load_weapons(void) {
 static float inaccuracy(void) { // degrees of random spread for the next shot
     if (!MV) return 0;
     if (airborne) return wep == 3 ? 12 : 7; // jumping: CS2 air spread, worst with the sniper
-    float f = hspeed() / MOVES[MV].maxSpeed, a = MOVES[MV].accurate, lk = ((float)GetTime() - landT) / 0.3f;
+    float f = fminf(hspeed() / (MOVES[MV].maxSpeed * wep_speed(0)), 1), a = MOVES[MV].accurate, lk = ((float)GetTime() - landT) / 0.3f;
     float run = wep == 3 ? 14 : wep == 1 ? 4.5f : 9; // degrees at full run speed: AWP worst, pistol forgiving
     return fmaxf(f > a ? (f - a) / (1 - a) * run : 0, lk < 1 && landV > 0.2f ? 3 * (1 - lk) : 0); // still off for 0.3 s after a real landing
 }
@@ -2147,7 +2159,7 @@ static void crosshair(float cx, float cy, float k) {
 static void apply_window(void) {
     if (IsWindowFullscreen()) ToggleFullscreen();
     if (IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE)) ToggleBorderlessWindowed();
-    if (S.fullscreen == 2) { ToggleBorderlessWindowed(); return; }
+    if (S.fullscreen == 2) { ToggleBorderlessWindowed(), ClearWindowState(FLAG_WINDOW_TOPMOST); return; } // raylib makes borderless always-on-top: Alt-Tab to another game would leave this window over it
     int m = GetCurrentMonitor(), mw = GetMonitorWidth(m), mh = GetMonitorHeight(m);
     int w = S.fullscreen ? S.w : S.w < mw ? S.w : mw - 80, h = S.fullscreen ? S.h : S.h < mh - 80 ? S.h : mh - 120; // a window as big as the monitor hides its title bar and the taskbar cuts the UI: shrink it to fit
     SetWindowSize(w, h);
@@ -2155,6 +2167,10 @@ static void apply_window(void) {
     else SetWindowPosition((mw - w) / 2, (mh - h) / 2);
 }
 
+static float cs_fov(void) { // CS2: 90 deg across a 4:3 frame, so wider screens see more (106.26 at 16:9). Uses the render aspect (4:3 stretched gives 90)
+    float a = S.fullscreen == 2 && S.w && S.h ? (float)S.w / S.h : (float)GetScreenWidth() / GetScreenHeight();
+    return 2 * atanf(0.75f * a) * RAD2DEG;
+}
 static void apply_vsync(void) { if (S.vsync) SetWindowState(FLAG_VSYNC_HINT); else ClearWindowState(FLAG_VSYNC_HINT); }
 static int prevW, prevH, prevFs, prevMap, prevSite;
 static void open_settings(int from) { settingsReturn = from, prevW = S.w, prevH = S.h, prevFs = S.fullscreen, prevMap = S.customMap, prevSite = S.siteMap, typeId = dragId = bindWait = -1, go(SETTINGS); }
@@ -2165,7 +2181,7 @@ static void fix_prim(void) { // the primary may have changed (AK <-> AWP) under 
 }
 static void close_settings(void) {
     save_settings(), fix_prim(), typeId = dragId = -1;
-    if (S.w != prevW || S.h != prevH || S.fullscreen != prevFs) apply_window();
+    if (S.w != prevW || S.h != prevH || S.fullscreen != prevFs) apply_window(); // shortcut: CS2 FOV is set when switching to CS2, not re-fit after a resolution change; the FOV hint shows the right value
     if (BOTS && settingsReturn == PAUSE && (S.customMap != prevMap || S.siteMap != prevSite)) site_reset(); // map swapped mid-round: respawn on the new one
     go(settingsReturn);
 }
@@ -2196,14 +2212,16 @@ static void settings_screen(int W, int H) {
     if (tab == 0) {
         group(cx, ry, rw, 5, rh);
         const char *sg[2] = {"Valorant", "CS2"};
-        seg(16, ROW(0), "Sensitivity from", "Type the number from the game you play", sg, &S.sensCs, 2);
+        int was = S.sensCs;
+        seg(16, ROW(0), "Sensitivity from", "Type the number from the game you play. Also sets that game's FOV", sg, &S.sensCs, 2);
+        if (S.sensCs != was) S.fov = S.sensCs ? cs_fov() : 103;
         if (S.sensCs) {
             float cs = S.sens * CS_SENS;
             slider(0, ROW(1), "CS2 sensitivity", "Same number as in CS2", &cs, 0.15f, 9.5f, 0.01f, "%.2f");
             if (cs != S.sens * CS_SENS) S.sens = cs / CS_SENS; // stored as Valorant sens; write back only on change, no float drift
         } else slider(0, ROW(1), "Valorant sensitivity", "Same number as in Valorant", &S.sens, 0.05f, 3, 0.01f, "%.3f");
         slider(1, ROW(2), "Mouse DPI", "Only used for the cm/360 readout", &S.dpi, 100, 6400, 50, "%.0f");
-        slider(2, ROW(3), "Field of view", "Horizontal. Valorant uses 103", &S.fov, 70, 130, 1, "%.0f");
+        slider(2, ROW(3), "Field of view", S.sensCs ? TextFormat("Horizontal. CS2 here: %.0f", cs_fov()) : "Horizontal. Valorant uses 103", &S.fov, 70, 130, 1, "%.0f");
         const char *mv[3] = {"Off", "CS2", "Valorant"};
         seg(14, ROW(4), "Movement", "WASD, Shift walk, Space jump. Shots while running are inaccurate", mv, &S.movement, 3);
         Rectangle info = {cx, ry + 5 * rh + 24 * U, rw, 150 * U};
@@ -2826,6 +2844,12 @@ static int selftest(void) {
     ok &= !airborne ? 0 : vel.y < MOVES[1].jump * 0.95f && vel.y > MOVES[1].jump * 0.5f;
     for (int i = 0; i < 400 && airborne; i++) move_player(1 / 128.0f);
     stamina = 0, jumpBuf = landT = -9;
+    S.mode = SITE, S.siteMap = 0, pos = (Vector3){0, 0, 1.15f}, vel = (Vector3){3, 0, 3}, move_player(1 / 128.0f); // diagonal into the Dust divider (z 1.5..2.5): stopped at it, still sliding along it
+    ok &= fabsf(pos.z - 1.1f) < 0.01f && vel.z == 0 && vel.x > 2.5f;
+    wep = 3, ok &= wep_speed(1) < 0.5f && wep_speed(0) > 0.9f, wep = 1, ok &= wep_speed(0) > 1.1f, wep = 0, pos = vel = (Vector3){0};
+    int fs0 = S.fullscreen, w0 = S.w, h0 = S.h; // CS2 FOV: 90 across 4:3, 106.26 across 16:9
+    S.fullscreen = 2, S.w = 1440, S.h = 1080, ok &= fabsf(cs_fov() - 90) < 0.01f, S.w = 1920, ok &= fabsf(cs_fov() - 106.26f) < 0.01f;
+    S.fullscreen = fs0, S.w = w0, S.h = h0, S.mode = 0;
     for (S.mode = 0; S.mode < NM; S.mode++) { // every mode spawns its targets apart and on the panel
         layout(0);
         for (int i = 0; i < MODES[S.mode].n; i++) {
@@ -3357,7 +3381,11 @@ int main(int argc, char **argv) {
             if (buyOpen) md = (Vector2){0, 0};
             if ((IsKeyPressed(KEY_ESCAPE) && !buyOpen) || !IsWindowFocused()) pausedFrom = state, pausedAt = now, buyOpen = 0, EnableCursor(), go(PAUSE);
             else if (BPRESS(B_RESTART) && !(AMMO && S.bind[B_RESTART] == S.bind[B_RELOAD])) start_round(); // same key: reloads on maps (CS2), restarts elsewhere
-            else if (MV && !deadUntil) move_player(dt), eye = (Vector3){pos.x, EYE * (1 - 0.28f * duck) + pos.y - 0.12f * land_dip(), pos.z};
+            else if (MV && !deadUntil) {
+                int n = (int)fminf(ceilf(dt * 128), 32); // fixed 128 Hz steps: same accel, friction and jump at any frame rate
+                for (int i = 0; i < n; i++) move_player(dt / n);
+                eye = (Vector3){pos.x, EYE * (1 - 0.28f * duck) + pos.y - 0.12f * land_dip(), pos.z};
+            }
             if (BPRESS(B_INSPECT)) inspT = now; // inspect
             if (BPRESS(B_THIRD) && ONMAP) thirdP = !thirdP;
             float wh = GetMouseWheelMove();
