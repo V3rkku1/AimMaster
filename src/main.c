@@ -51,6 +51,7 @@ EMBED(sf_step2, "assets/sfx/step2.ogg")
 EMBED(sf_step3, "assets/sfx/step3.ogg")
 
 #define YAW_PER_COUNT 0.07f // Valorant: degrees per mouse count at sens 1.0
+#define CS_SENS (YAW_PER_COUNT / 0.022f) // CS2 sens per Valorant sens (CS2 m_yaw 0.022)
 #define EYE 2.6f
 #define WALL_D 10.0f
 #define WALL_Z (-WALL_D - 0.86f) // front face of the target panel
@@ -62,7 +63,7 @@ EMBED(sf_step3, "assets/sfx/step3.ogg")
 #define VM_FOV 74.0f // horizontal view-model FOV
 #define CD ((float)S.countdown)
 #define RLEN (S.mode == DAILY ? 60.0f : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v3.9.2"
+#define VERSION "v3.9.3"
 
 static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
                    C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
@@ -116,7 +117,7 @@ typedef struct {
     float musicVol, trained; // trained = seconds played in total
     int shuffle, plays[NM], env, movement, speedMeter, gunSkin, customMap, countdown, roundLen, botLevel, headLine, knife, pistolModel, hands, recoil, rifleModel, sniperModel; // rifleModel 0 classic, 1 AKM, 2 custom file; sniperModel 0 M700, 1 custom file; env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
     float cScale, cX, cY, cZ, cRot, mapScale; // custom gun model transform; mapScale multiplies the auto map size
-    int siteMap, dailyDay, dailyBest, recoilPat, recoilXh, bindVer; // bindVer: settings file already has the v3.9 keys // siteMap 0 Dust, 1 Night Yard; recoilPat 0 AK, 1 M4; recoilXh: crosshair follows the spray
+    int siteMap, dailyDay, dailyBest, recoilPat, recoilXh, bindVer, sensCs; // siteMap 0 Dust, 1 Night Yard; recoilPat 0 AK, 1 M4; recoilXh: crosshair follows the spray; bindVer: settings file already has the v3.9 keys; sensCs: show and edit sensitivity in CS2 units
     int bind[20]; // raylib key code, 400 + mouse button, 500 wheel up, 501 wheel down, 0 unbound
 } Settings;
 enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_SNIPER, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, NB };
@@ -140,7 +141,7 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"key_forward", 0, &S.bind[0]}, {"key_back", 0, &S.bind[1]}, {"key_left", 0, &S.bind[2]}, {"key_right", 0, &S.bind[3]}, {"key_jump", 0, &S.bind[4]}, {"key_jump2", 0, &S.bind[5]},
     {"key_crouch", 0, &S.bind[6]}, {"key_walk", 0, &S.bind[7]}, {"key_primary", 0, &S.bind[8]}, {"key_pistol", 0, &S.bind[9]}, {"key_knife", 0, &S.bind[10]}, {"key_sniper", 0, &S.bind[11]},
     {"key_last_weapon", 0, &S.bind[12]}, {"key_inspect", 0, &S.bind[13]}, {"key_restart", 0, &S.bind[14]}, {"key_scoreboard", 0, &S.bind[15]}, {"key_use", 0, &S.bind[16]}, {"key_grenade", 0, &S.bind[17]}, {"key_next_grenade", 0, &S.bind[18]}, {"key_buy", 0, &S.bind[19]},
-    {"site_map", 0, &S.siteMap}, {"daily_day", 0, &S.dailyDay}, {"daily_best", 0, &S.dailyBest}, {"recoil_pattern", 0, &S.recoilPat}, {"recoil_crosshair", 0, &S.recoilXh}, {"binds_version", 0, &S.bindVer},
+    {"site_map", 0, &S.siteMap}, {"daily_day", 0, &S.dailyDay}, {"daily_best", 0, &S.dailyBest}, {"recoil_pattern", 0, &S.recoilPat}, {"recoil_crosshair", 0, &S.recoilXh}, {"binds_version", 0, &S.bindVer}, {"sens_cs2", 0, &S.sensCs},
 };
 #define NKEYS (int)(sizeof(KEYS) / sizeof(KEYS[0]))
 
@@ -182,7 +183,7 @@ static void load_settings(void) {
     for (int i = 0; i < NB; i++) if (S.bind[i] < 0 || S.bind[i] > 501) S.bind[i] = DEF.bind[i];
     for (int i = B_USE; i < NB && S.bindVer < 39; i++) if (!S.bind[i]) S.bind[i] = DEF.bind[i]; // keys added in v3.9: older files have none; later a cleared key stays cleared
     S.bindVer = 39;
-    S.siteMap = abs(S.siteMap) % 2, S.recoilPat = abs(S.recoilPat) % 2, S.recoilXh = !!S.recoilXh;
+    S.siteMap = abs(S.siteMap) % 2, S.recoilPat = abs(S.recoilPat) % 2, S.recoilXh = !!S.recoilXh, S.sensCs = !!S.sensCs;
     if (S.gun == 3) S.gun = 0, S.rifleModel = 2; // "Custom" start weapon moved to the inventory
     S.gun = abs(S.gun) % 3, S.gunSound = abs(S.gunSound) % 5, S.hitSound = abs(S.hitSound) % 5;
     save_settings();
@@ -299,19 +300,19 @@ static Model cube, sphere, sphereLo, cyl;
 static Shader sh;
 static int emLoc;
 // Arena themes: walls, sides, floor, ceiling, target board, neon, grid lines, sky (clear color), ceiling lights
-typedef struct { Color wall, side, floor, ceil, board, neon, line, clear, lamp; float vig; } Theme;
+typedef struct { Color wall, side, floor, ceil, board, neon, line, clear, lamp; } Theme;
 
 #define THEME (ONMAP ? &THEMES[S.siteMap ? 7 : 6] : &THEMES[S.env]) // map modes: Dust look, or Night on the Night Yard map
 static const char *ENV_NAMES[NENV] = {"Midnight", "Studio", "Synthwave", "Sandstone", "Arctic", "Ember", "Dust", "Night"};
 static const Theme THEMES[NENV] = {
-    {{32, 36, 46, 255}, {26, 29, 38, 255}, {20, 22, 28, 255}, {16, 18, 23, 255}, {38, 43, 56, 255}, {0, 170, 220, 255}, {62, 72, 92, 255}, {11, 12, 17, 255}, {200, 220, 255, 255}, 1},     // Midnight
-    {{190, 194, 200, 255}, {172, 176, 184, 255}, {146, 150, 158, 255}, {205, 207, 212, 255}, {222, 224, 228, 255}, {10, 132, 255, 255}, {112, 116, 126, 255}, {176, 180, 186, 255}, {255, 255, 255, 255}, 0.4f}, // Studio
-    {{34, 16, 58, 255}, {28, 12, 48, 255}, {16, 8, 30, 255}, {14, 6, 26, 255}, {44, 22, 74, 255}, {255, 60, 200, 255}, {255, 70, 210, 255}, {12, 6, 22, 255}, {80, 220, 255, 255}, 1},          // Synthwave
-    {{196, 168, 128, 255}, {178, 150, 112, 255}, {150, 122, 88, 255}, {210, 190, 160, 255}, {222, 204, 172, 255}, {255, 140, 40, 255}, {126, 100, 70, 255}, {188, 160, 122, 255}, {255, 236, 200, 255}, 0.5f}, // Sandstone
-    {{196, 216, 232, 255}, {176, 198, 216, 255}, {150, 172, 192, 255}, {214, 228, 240, 255}, {232, 240, 248, 255}, {0, 200, 255, 255}, {120, 150, 176, 255}, {182, 204, 222, 255}, {230, 245, 255, 255}, 0.4f}, // Arctic
-    {{40, 16, 14, 255}, {32, 12, 11, 255}, {22, 9, 8, 255}, {16, 6, 6, 255}, {52, 22, 18, 255}, {255, 90, 30, 255}, {150, 50, 24, 255}, {14, 6, 5, 255}, {255, 160, 90, 255}, 1},             // Ember
-    {{200, 176, 136, 255}, {184, 160, 122, 255}, {158, 140, 114, 255}, {112, 166, 226, 255}, {214, 196, 160, 255}, {255, 170, 60, 255}, {0, 0, 0, 0}, {176, 200, 222, 255}, {255, 240, 210, 255}, 0.3f}, // Dust: sunlit plaster, sky fog, no grid
-    {{70, 74, 92, 255}, {58, 62, 80, 255}, {44, 46, 58, 255}, {16, 22, 44, 255}, {80, 84, 104, 255}, {120, 170, 255, 255}, {0, 0, 0, 0}, {20, 26, 44, 255}, {170, 190, 255, 255}, 0.8f}, // Night: moonlit concrete, dark blue sky
+    {{32, 36, 46, 255}, {26, 29, 38, 255}, {20, 22, 28, 255}, {16, 18, 23, 255}, {38, 43, 56, 255}, {0, 170, 220, 255}, {62, 72, 92, 255}, {11, 12, 17, 255}, {200, 220, 255, 255}},     // Midnight
+    {{190, 194, 200, 255}, {172, 176, 184, 255}, {146, 150, 158, 255}, {205, 207, 212, 255}, {222, 224, 228, 255}, {10, 132, 255, 255}, {112, 116, 126, 255}, {176, 180, 186, 255}, {255, 255, 255, 255}}, // Studio
+    {{34, 16, 58, 255}, {28, 12, 48, 255}, {16, 8, 30, 255}, {14, 6, 26, 255}, {44, 22, 74, 255}, {255, 60, 200, 255}, {255, 70, 210, 255}, {12, 6, 22, 255}, {80, 220, 255, 255}},          // Synthwave
+    {{196, 168, 128, 255}, {178, 150, 112, 255}, {150, 122, 88, 255}, {210, 190, 160, 255}, {222, 204, 172, 255}, {255, 140, 40, 255}, {126, 100, 70, 255}, {188, 160, 122, 255}, {255, 236, 200, 255}}, // Sandstone
+    {{196, 216, 232, 255}, {176, 198, 216, 255}, {150, 172, 192, 255}, {214, 228, 240, 255}, {232, 240, 248, 255}, {0, 200, 255, 255}, {120, 150, 176, 255}, {182, 204, 222, 255}, {230, 245, 255, 255}}, // Arctic
+    {{40, 16, 14, 255}, {32, 12, 11, 255}, {22, 9, 8, 255}, {16, 6, 6, 255}, {52, 22, 18, 255}, {255, 90, 30, 255}, {150, 50, 24, 255}, {14, 6, 5, 255}, {255, 160, 90, 255}},             // Ember
+    {{200, 176, 136, 255}, {184, 160, 122, 255}, {158, 140, 114, 255}, {112, 166, 226, 255}, {214, 196, 160, 255}, {255, 170, 60, 255}, {0, 0, 0, 0}, {176, 200, 222, 255}, {255, 240, 210, 255}}, // Dust: sunlit plaster, sky fog, no grid
+    {{70, 74, 92, 255}, {58, 62, 80, 255}, {44, 46, 58, 255}, {16, 22, 44, 255}, {80, 84, 104, 255}, {120, 170, 255, 255}, {0, 0, 0, 0}, {20, 26, 44, 255}, {170, 190, 255, 255}}, // Night: moonlit concrete, dark blue sky
 };
 static const char *VS =
     "#version 330\nin vec3 vertexPosition; in vec3 vertexNormal; in vec2 vertexTexCoord; in vec4 vertexTangent;\n"
@@ -334,12 +335,10 @@ static const char *FS =
     " if(fx>1.5) c+=vec3(1.0,0.96,0.9)*s*(site>0.5?0.35:1.0)+col.rgb*rim*emissive;"  // big flat map floors would blow out
     " if(fx>1.5&&flash.w>0.0){ vec3 fd=flash.xyz-wp; c+=col.rgb*vec3(1.0,0.72,0.4)*flash.w*max(dot(N,normalize(fd)),0.0)/(1.0+dot(fd,fd)*0.6); }"  // muzzle flash lights the room
     " c=mix(c,col.rgb,emissive*0.6);"
-    // room surfaces: anti-aliased grid (1 m floor, 2 m walls), soft corner shadows, glow on the wall behind the targets
+    // room surfaces: anti-aliased grid (1 m floor, 2 m walls), glow on the wall behind the targets
     " if(surf>0.5&&fx>0.5){ vec2 g=(A.y>0.5?wp.xz:(A.x>0.5?wp.zy:wp.xy))*(A.y>0.5?1.0:0.5);"
     "  vec2 q=abs(fract(g-0.5)-0.5)/fwidth(g); c=mix(c,lineCol,(1.0-min(min(q.x,q.y),1.0))*0.55*grid);"
-    "  float ay=A.y>0.5?1.0:clamp(wp.y/1.6,0.0,1.0)*clamp((10.0-wp.y)/1.6,0.0,1.0);"
-    "  float ax=A.x>0.5?1.0:clamp((14.0-abs(wp.x))/1.6,0.0,1.0); float az=A.z>0.5?1.0:clamp((wp.z+11.0)/1.6,0.0,1.0);"
-    "  if(site<0.5) c*=0.55+0.45*ay*ax*az; else if(A.y<0.5) c*=0.72+0.28*clamp(wp.y/1.4,0.0,1.0);"  // site: soft contact shadow at the foot of walls
+    "  if(site>0.5&&A.y<0.5) c*=0.72+0.28*clamp(wp.y/1.4,0.0,1.0);"  // site: soft contact shadow at the foot of walls
     "  if(fx>1.5&&site<0.5&&wp.z<-9.0){ vec2 dd=vec2(wp.x,wp.y-2.6); c+=lineCol*0.22*exp(-dot(dd,dd)/12.0); } }"
     " if(headLine>0.5&&abs(N.y)<0.5&&emissive<0.5){ float hd=abs(wp.y-camPos.y)/fwidth(wp.y); c=mix(c,vec3(1.0,0.85,0.2),(1.0-min(hd/1.5,1.0))*0.8); }"  // head-height line on walls
     " if(fx>1.5) c=mix(c,fogCol,site>0.5?clamp((length(camPos-wp)-14.0)/60.0,0.0,0.35):clamp((length(camPos-wp)-6.0)/28.0,0.0,0.7));"  // distance fog
@@ -1859,14 +1858,20 @@ static void settings_screen(int W, int H) {
     float ry = py + 66 * U, rh = 64 * U, rw = tab == 4 ? cw * 0.58f : cw;
 #define ROW(i) ((Rectangle){cx, ry + (i) * rh, rw, rh})
     if (tab == 0) {
-        group(cx, ry, rw, 5, rh);
-        slider(0, ROW(0), "Valorant sensitivity", "Same number as in Valorant", &S.sens, 0.05f, 3, 0.01f, "%.3f");
-        slider(1, ROW(1), "Mouse DPI", "Only used for the cm/360 readout", &S.dpi, 100, 6400, 50, "%.0f");
-        slider(2, ROW(2), "Field of view", "Horizontal. Valorant uses 103", &S.fov, 70, 130, 1, "%.0f");
+        group(cx, ry, rw, 6, rh);
+        const char *sg[2] = {"Valorant", "CS2"};
+        seg(16, ROW(0), "Sensitivity from", "Type the number from the game you play", sg, &S.sensCs, 2);
+        if (S.sensCs) {
+            float cs = S.sens * CS_SENS;
+            slider(0, ROW(1), "CS2 sensitivity", "Same number as in CS2", &cs, 0.15f, 9.5f, 0.01f, "%.2f");
+            if (cs != S.sens * CS_SENS) S.sens = cs / CS_SENS; // stored as Valorant sens; write back only on change, no float drift
+        } else slider(0, ROW(1), "Valorant sensitivity", "Same number as in Valorant", &S.sens, 0.05f, 3, 0.01f, "%.3f");
+        slider(1, ROW(2), "Mouse DPI", "Only used for the cm/360 readout", &S.dpi, 100, 6400, 50, "%.0f");
+        slider(2, ROW(3), "Field of view", "Horizontal. Valorant uses 103", &S.fov, 70, 130, 1, "%.0f");
         const char *mv[3] = {"Off", "CS2", "Valorant"};
-        seg(14, ROW(3), "Movement", "WASD, Shift walk, Space jump. Shots while running are inaccurate", mv, &S.movement, 3);
-        toggle(15, ROW(4), "Speed meter", "Speed under the crosshair, green = accurate", &S.speedMeter);
-        Rectangle info = {cx, ry + 5 * rh + 24 * U, rw, 150 * U};
+        seg(14, ROW(4), "Movement", "WASD, Shift walk, Space jump. Shots while running are inaccurate", mv, &S.movement, 3);
+        toggle(15, ROW(5), "Speed meter", "Speed under the crosshair, green = accurate", &S.speedMeter);
+        Rectangle info = {cx, ry + 6 * rh + 24 * U, rw, 150 * U};
         rrect(info, 14 * U, Fade(C_GLASS, 0.88f));
         const char *lab[3] = {"eDPI", "cm / 360", "inches / 360"};
         const char *val[3] = {TextFormat("%.0f", S.sens * S.dpi), TextFormat("%.1f", cm360(S.sens, S.dpi)), TextFormat("%.1f", cm360(S.sens, S.dpi) / 2.54f)};
@@ -1874,7 +1879,7 @@ static void settings_screen(int W, int H) {
             txt(lab[i], info.x + 24 * U + i * info.width / 3, info.y + 16 * U, 20, C_MUTED);
             txt(val[i], info.x + 24 * U + i * info.width / 3, info.y + 40 * U, 52, i == 1 ? C_ACCENT : C_TEXT);
         }
-        txt(TextFormat("Same feel in   CS2 / Apex  %.3f      Overwatch 2  %.2f", S.sens * 3.181818f, S.sens * 10.6061f), info.x + 24 * U, info.y + 108 * U, 22, C_MUTED); // yaw 0.07 vs 0.022 vs 0.0066 deg/count
+        txt(S.sensCs ? TextFormat("Same feel in   Valorant  %.3f      Overwatch 2  %.2f", S.sens, S.sens * 10.6061f) : TextFormat("Same feel in   CS2 / Apex  %.3f      Overwatch 2  %.2f", S.sens * CS_SENS, S.sens * 10.6061f), info.x + 24 * U, info.y + 108 * U, 22, C_MUTED); // yaw 0.07 vs 0.022 vs 0.0066 deg/count
     } else if (tab == 6) { // click a key box, then press a key, mouse button 2-5 or scroll. DELETE clears, ESC cancels
         if (bindWait >= 0) {
             int k = GetKeyPressed(), mb[4] = {MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_SIDE, MOUSE_BUTTON_EXTRA};
@@ -1929,7 +1934,7 @@ static void settings_screen(int W, int H) {
         int cust = (S.rifleModel == 2 && customName) || (S.sniperModel == 1 && snName);
         group(cx, ry, rw, cust ? 14 : 9, rh);
         const char *q[4] = {"Minimal", "Low", "Medium", "High"};
-        const char *qh[4] = {"Flat colors, no room, no effects", "Lit room, no extras", "Fog, neon, particles, bullet holes", "Everything + vignette"};
+        const char *qh[4] = {"Flat colors, no room, no effects", "Lit room, no extras", "Fog, neon, particles, bullet holes", "Everything"};
         seg(31, ROW(0), "Quality", qh[S.quality], q, &S.quality, 4);
         const char *g[3] = {"Rifle", "Pistol", "None"}, *pm[2] = {"Classic", "Realistic"};
         load_custom_gun(); // picks up a file dropped in while the game runs
@@ -2277,7 +2282,7 @@ static int menu_screen(int W, int H) { // returns 1 to quit
         if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && i) { ui(sTick); if (i == 1) invReturn = MENU, go(INVENTORY); else if (i == 2) open_settings(MENU); else quit = 1; }
         x += (int)r.width;
     }
-    const char *prof = TextFormat("SENS %.3g   %.1f CM/360   FOV %.0f", S.sens, cm360(S.sens, S.dpi), S.fov);
+    const char *prof = TextFormat("%s SENS %.3g   %.1f CM/360   FOV %.0f", S.sensCs ? "CS2" : "VAL", S.sensCs ? S.sens * CS_SENS : S.sens, cm360(S.sens, S.dpi), S.fov);
     txt(prof, W - x0 - tw(prof, 22), 48 * U, 22, C_MUTED);
     float mw = fminf(440 * U, W * 0.36f);
     media_player(W - x0 - mw, 104 * U, mw);
@@ -2752,10 +2757,6 @@ int main(int argc, char **argv) {
     F = LoadFontFromMemory(".ttf", font_ttf, (int)(font_ttf_end - font_ttf), 128, NULL, 0);
     GenTextureMipmaps(&F.texture);
     SetTextureFilter(F.texture, TEXTURE_FILTER_TRILINEAR);
-    Image vi = GenImageGradientRadial(256, 256, 0.35f, BLANK, (Color){0, 0, 0, 210});
-    Texture vig = LoadTextureFromImage(vi);
-    UnloadImage(vi);
-    SetTextureFilter(vig, TEXTURE_FILTER_BILINEAR);
 
     sh = LoadShaderFromMemory(VS, FS);
     int camLoc = GetShaderLocation(sh, "camPos");
@@ -3249,7 +3250,6 @@ int main(int argc, char **argv) {
             draw_gun(eye, now, kick > 0.6f);
             EndMode3D();
         }
-        if (S.quality == 3) DrawTexturePro(vig, (Rectangle){0, 0, 256, 256}, (Rectangle){0, 0, (float)W, (float)H}, (Vector2){0, 0}, 0, Fade(WHITE, THEME->vig)); // lighter on bright arenas
 
         // ---------- HUD ----------
         if (showGun) {

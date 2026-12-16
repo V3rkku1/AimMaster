@@ -64,6 +64,10 @@ Fixed in v3.9.2:
 - Accuracy shows 0% before your first shot, the same as the results screen.
 - A broken value in `settings.txt` (huge number or `nan`) no longer crashes the game.
 
+New in v3.9.3:
+- **CS2 sensitivity**: Settings > Gameplay > Sensitivity from: Valorant or CS2. Type your CS2 sens as is (CS2 = Valorant x 3.18).
+- No more dark screen corners (vignette removed) and no dark shading in the room corners.
+
 ## 1v1 Arena (online)
 Pick "1v1 Arena". One player clicks **Host**. The other types the host's address in the box and clicks **Join** (`ip` or `ip:port`). Same network: use the LAN address the host sees on screen. Over the internet: the host's game asks the router to open UDP port 27015 by UPnP and shows the public address to share; if the router has UPnP off, forward UDP 27015 to the host's PC by hand. Windows may ask to allow AimMaster through the firewall the first time you host: allow it.
 Deathmatch on the site map, no time limit, score at the top (you : them). Each player's game decides its own hits and sends the damage; you die at 0 HP and respawn after 2.5 s. ESC > Main Menu or closing the window ends the match, closes the socket and removes the router port mapping. The mapping also has a 1 hour lease, so it expires by itself if the game crashes. If the other player is silent for 3 s they are shown as left; the host can then take a new opponent.
