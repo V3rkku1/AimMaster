@@ -355,8 +355,11 @@ static const char *VS =
     "void main(){ uv=vertexTexCoord; wp=vec3(matModel*vec4(vertexPosition,1.0)); n=normalize(vec3(matNormal*vec4(vertexNormal,0.0))); tg=vec4(vec3(matModel*vec4(vertexTangent.xyz,0.0)),vertexTangent.w);"
     " gl_Position=mvp*vec4(vertexPosition,1.0); }\n";
 static const char *FS =
-    "#version 330\nin vec3 n; in vec3 wp; in vec2 uv; in vec4 tg; uniform sampler2D texture0; uniform sampler2D texture1; uniform sampler2D texture2; uniform float rough; uniform float nrm; uniform float grid; uniform vec4 colDiffuse; uniform vec3 camPos; uniform float emissive; uniform float fx; uniform float surf; uniform vec3 lineCol; uniform vec3 fogCol; uniform float site; uniform float headLine; uniform vec4 flash; uniform float alb; out vec4 o;\n"
-    "void main(){ vec4 t=texture(texture0,uv); vec4 col=colDiffuse*t; vec3 N=normalize(n); vec3 L=normalize(vec3(0.55,0.8,0.3)); vec3 V=normalize(camPos-wp);"
+    "#version 330\nin vec3 n; in vec3 wp; in vec2 uv; in vec4 tg; uniform sampler2D texture0; uniform sampler2D texture1; uniform sampler2D texture2; uniform float rough; uniform float nrm; uniform float grid; uniform vec4 colDiffuse; uniform vec3 camPos; uniform float emissive; uniform float fx; uniform float surf; uniform vec3 lineCol; uniform vec3 fogCol; uniform float site; uniform float headLine; uniform vec4 flash; uniform float alb; uniform mat4 lightVP; uniform sampler2D shadowMap; uniform float shOn; uniform float sky; uniform vec3 sunCol; out vec4 o;\n"
+    "void main(){ vec3 L=normalize(vec3(0.55,0.8,0.3));"
+    " if(sky>0.5){ vec3 v=normalize(wp-camPos); float h=clamp(v.y,0.0,1.0); vec3 c=mix(fogCol,colDiffuse.rgb,pow(h,0.45)); float sd=max(dot(v,L),0.0);"  // sky dome: haze at the horizon, deeper overhead, sun disc and glow
+    "  c+=sunCol*(smoothstep(0.9993,0.9997,sd)*3.0+pow(sd,24.0)*0.35+pow(sd,4.0)*0.08); o=vec4(c,1.0); return; }"
+    " vec4 t=texture(texture0,uv); vec4 col=colDiffuse*t; vec3 N=normalize(n); vec3 V=normalize(camPos-wp);"
     " if(nrm>0.5&&fx>0.5){ vec3 T=normalize(tg.xyz-N*dot(N,tg.xyz)); vec3 B=cross(N,T)*(tg.w<0.0?-1.0:1.0); vec3 m=texture(texture2,uv).xyz*2.0-1.0; N=normalize(T*m.x+B*m.y+N*m.z); }"  // normal map (arms)
     " vec3 A=abs(N);"
     " if(surf>0.5&&alb>0.0){ vec3 w=A*A; w/=w.x+w.y+w.z; vec3 q=wp*alb;"  // map materials: photo texture laid in world space on every face, so it tiles at its real size
@@ -364,8 +367,12 @@ static const char *FS =
     " else if(surf>0.5&&fx>1.5){ vec3 w=A*A; w/=w.x+w.y+w.z; vec3 q=wp*0.3;"  // triplanar plaster on walls, worn concrete on floors (detail only, tinted by the arena colors)
     "  float tw=texture(texture1,q.zy).r*w.x+texture(texture1,q.xy).r*w.z; float tf=texture(texture2,q.xz).r;"
     "  col.rgb*=1.0+0.42*(mix(tw/(w.x+w.z+1e-4),tf,step(0.5,A.y))-0.5); }"
-    " float wr=rough*0.45; float d=max((dot(N,L)+wr)/(1.0+wr),0.0);"  // wrapped diffuse: soft, skin-like on rough surfaces
-    " float s=pow(max(dot(N,normalize(L+V)),0.0),mix(90.0,8.0,rough))*(1.0-rough)*(1.0-rough)*1.4;"
+    " float wr=rough*0.45; float d=max((dot(N,L)+wr)/(1.0+wr),0.0); float sf=1.0;"  // wrapped diffuse: soft, skin-like on rough surfaces
+    " if(shOn>0.5){ vec4 lp=lightVP*vec4(wp+N*0.04,1.0); vec3 q=lp.xyz/lp.w*0.5+0.5;"  // sun shadow map, 5x5 PCF for soft edges; normal offset stops acne
+    "  if(q.x>0.0&&q.x<1.0&&q.y>0.0&&q.y<1.0&&q.z<1.0){ vec2 ts=1.0/vec2(textureSize(shadowMap,0)); float sum=0.0;"
+    "   for(int x=-2;x<=2;x++) for(int y=-2;y<=2;y++) sum+=step(q.z-0.0006,texture(shadowMap,q.xy+vec2(x,y)*ts).r);"
+    "   sf=mix(1.0,sum/25.0,smoothstep(0.0,0.15,dot(N,L)+0.1)); } d*=sf; }"
+    " float s=pow(max(dot(N,normalize(L+V)),0.0),mix(90.0,8.0,rough))*(1.0-rough)*(1.0-rough)*1.4*sf;"
     " float rim=pow(1.0-max(dot(N,V),0.0),2.5);"
     " vec3 amb=mix(vec3(0.46,0.40,0.34),vec3(0.52,0.58,0.68),N.y*0.5+0.5);"  // sky above, warm bounce below
     " vec3 c=fx<0.5?col.rgb*(0.6+0.4*d):col.rgb*(amb*0.6+vec3(1.0,0.93,0.8)*0.85*d);"  // fx = graphics quality
@@ -382,6 +389,7 @@ static const char *FS =
     " if(fx>1.5){ c*=1.1; c=c*(2.51*c+0.03)/(c*(2.43*c+0.59)+0.14); c=mix(vec3(dot(c,vec3(0.3,0.59,0.11))),c,1.15); }"  // filmic tone curve: deeper shadows, soft highlights
     " o=vec4(c,col.a); }\n";
 
+static int shadowPass, skyLoc, sunLoc; // shadowPass: drawing the depth map from the sun, skip what casts nothing
 static int flashLoc, surfLoc, lineLoc, fogLoc, siteLoc, headLoc, roughLoc, nrmLoc, gridLoc;
 static void set_em(float e) { SetShaderValue(sh, emLoc, &e, SHADER_UNIFORM_FLOAT); }
 static int albLoc;
@@ -636,10 +644,18 @@ static void draw_map(const Theme *T) {
     if (mapLive) { set_surf(0), DrawModel(cmap, (Vector3){0, 0, 0}, 1, (Color){215, 215, 220, 255}); return; }
     box((Vector3){0, -0.05f, -2}, (Vector3){31, 0.1f, 41}, T->floor);
     if (!T->line.a) { // built-in maps: open sky, photo materials, walls with a dark plinth and a cap, wooden crates with framed edges
-        set_em(1), box((Vector3){0, 60, -2}, (Vector3){600, 1, 600}, T->ceil), set_em(0);
+        if (!shadowPass) { // sky dome round the map, drawn from inside
+            float one = 1, zero = 0;
+            Vector3 sc = {T->lamp.r / 255.0f, T->lamp.g / 255.0f, T->lamp.b / 255.0f};
+            SetShaderValue(sh, skyLoc, &one, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, sunLoc, &sc, SHADER_UNIFORM_VEC3);
+            rlDisableBackfaceCulling(), rlDisableDepthMask();
+            DrawModelEx(sphere, (Vector3){0, 0, -2}, (Vector3){0, 1, 0}, 0, (Vector3){400, 400, 400}, T->ceil);
+            rlDrawRenderBatchActive(), rlEnableBackfaceCulling(), rlEnableDepthMask();
+            SetShaderValue(sh, skyLoc, &zero, SHADER_UNIFORM_FLOAT);
+        }
         Color tn = MD->tint, frame = ColorBrightness((Color){92, 62, 36, 255}, -0.1f), plinth = ColorBrightness(tn, -0.55f), cap = ColorBrightness(tn, -0.15f);
         static const Color CONT[4] = {{176, 64, 48, 255}, {52, 96, 156, 255}, {66, 128, 78, 255}, {206, 146, 56, 255}}; // container paint
-        mbox((Vector3){0, -0.05f, -2}, (Vector3){31, 0.1f, 41}, tn, MD->mFloor);
+        if (!shadowPass) mbox((Vector3){0, -0.05f, -2}, (Vector3){31, 0.1f, 41}, tn, MD->mFloor);
         for (int i = 0; i < NMAP; i++) {
             Vector3 c = MAP[i].c, z = MAP[i].s;
             if (MAP[i].k == 2) { // barrels: real models in a grid over the footprint
@@ -681,6 +697,7 @@ static void draw_map(const Theme *T) {
             box((Vector3){c.x, c.y + z.y / 2, c.z}, (Vector3){z.x + 0.12f, 0.16f, z.z + 0.12f}, cap);
         }
         set_surf(0);
+        if (shadowPass) return;
         Color paint = {196, 70, 40, 255}; // bomb site marking on the floor
         for (int sd = -1; sd <= 1; sd += 2) box((Vector3){MD->site.x + sd * 3.0f, 0.012f, MD->site.y}, (Vector3){0.18f, 0.02f, 6}, paint), box((Vector3){MD->site.x, 0.012f, MD->site.y + sd * 3.0f}, (Vector3){6, 0.02f, 0.18f}, paint);
         return;
@@ -3018,7 +3035,19 @@ int main(int argc, char **argv) {
 
     sh = LoadShaderFromMemory(VS, FS);
     int camLoc = GetShaderLocation(sh, "camPos");
-    emLoc = GetShaderLocation(sh, "emissive"), albLoc = GetShaderLocation(sh, "alb");
+    emLoc = GetShaderLocation(sh, "emissive"), albLoc = GetShaderLocation(sh, "alb"), skyLoc = GetShaderLocation(sh, "sky"), sunLoc = GetShaderLocation(sh, "sunCol");
+    int lvpLoc = GetShaderLocation(sh, "lightVP"), smLoc = GetShaderLocation(sh, "shadowMap"), shOnLoc = GetShaderLocation(sh, "shOn");
+    RenderTexture2D smRT = {0}; // sun shadow map: depth only, 2048 px over the 31 x 41 m map (about 2.5 cm a texel)
+    smRT.id = rlLoadFramebuffer(), smRT.texture.width = smRT.texture.height = 2048;
+    if (smRT.id) {
+        rlEnableFramebuffer(smRT.id);
+        smRT.depth = (Texture2D){rlLoadTextureDepth(2048, 2048, false), 2048, 2048, 1, 19};
+        rlFramebufferAttach(smRT.id, smRT.depth.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
+        if (!rlFramebufferComplete(smRT.id)) smRT.id = 0; // no shadows on this GPU
+        rlDisableFramebuffer();
+    }
+    Texture2D vign = {0};
+    { Image vi = GenImageGradientRadial(256, 256, 0.35f, BLANK, Fade(BLACK, 0.42f)); vign = LoadTextureFromImage(vi), UnloadImage(vi), SetTextureFilter(vign, TEXTURE_FILTER_BILINEAR); }
     int fxLoc = GetShaderLocation(sh, "fx");
     roughLoc = GetShaderLocation(sh, "rough"), nrmLoc = GetShaderLocation(sh, "nrm"), gridLoc = GetShaderLocation(sh, "grid"), surfLoc = GetShaderLocation(sh, "surf"), lineLoc = GetShaderLocation(sh, "lineCol"), fogLoc = GetShaderLocation(sh, "fogCol"), siteLoc = GetShaderLocation(sh, "site"), headLoc = GetShaderLocation(sh, "headLine"), flashLoc = GetShaderLocation(sh, "flash");
     load_custom_gun();
@@ -3388,6 +3417,28 @@ int main(int argc, char **argv) {
         SetShaderValue(sh, headLoc, &headF, SHADER_UNIFORM_FLOAT);
 
         mapLive = CUSTOM && !inMenu;
+        float shOn = smRT.id && ONMAP && !CUSTOM && S.quality >= 2 && state != INVENTORY; // inventory previews sit at the map origin: keep them unshadowed
+        rlActiveTextureSlot(10), rlEnableTexture(0), rlActiveTextureSlot(0); // the map must not be bound while it is drawn into
+        if (shOn) { // sun's view of the map: walls, crates, props, bots (as capsules) into the depth map
+            Vector3 L = Vector3Normalize((Vector3){0.55f, 0.8f, 0.3f}), c0 = {0, 0, -2};
+            Camera3D lc = {Vector3Add(c0, Vector3Scale(L, 60)), c0, {0, 1, 0}, 52, CAMERA_ORTHOGRAPHIC};
+            float zero = 0;
+            SetShaderValue(sh, shOnLoc, &zero, SHADER_UNIFORM_FLOAT);
+            BeginTextureMode(smRT);
+            rlClearScreenBuffers();
+            BeginMode3D(lc);
+            Matrix lvp = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
+            shadowPass = 1, draw_map(T), shadowPass = 0;
+            for (int i = 0; !inMenu && i < NBOT; i++)
+                if (bots[i].hp > 0) { Vector3 h = bot_head(&bots[i], now); caps((Vector3){h.x, 0.35f, h.z}, (Vector3){h.x, h.y - 0.25f, h.z}, 0.32f, WHITE); }
+            EndMode3D();
+            EndTextureMode();
+            SetShaderValueMatrix(sh, lvpLoc, lvp);
+            rlEnableShader(sh.id);
+            int slot = 10;
+            rlActiveTextureSlot(10), rlEnableTexture(smRT.depth.id), rlSetUniform(smLoc, &slot, SHADER_UNIFORM_INT, 1), rlActiveTextureSlot(0);
+        }
+        SetShaderValue(sh, shOnLoc, &shOn, SHADER_UNIFORM_FLOAT);
         BeginDrawing();
         if (stretch) BeginTextureMode(rt);
         ClearBackground(T->clear);
@@ -3557,6 +3608,7 @@ int main(int argc, char **argv) {
             draw_gun(eye, now, kick > 0.6f);
             EndMode3D();
         }
+        if (S.quality >= 2 && !inMenu && state != INVENTORY) DrawTexturePro(vign, (Rectangle){0, 0, 256, 256}, (Rectangle){-W * 0.1f, -H * 0.1f, W * 1.2f, H * 1.2f}, (Vector2){0, 0}, 0, WHITE); // soft vignette: draws the eye to the middle
 
         // ---------- HUD ----------
         if (showGun) {
