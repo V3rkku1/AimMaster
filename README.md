@@ -1,8 +1,13 @@
 # AimMaster
 
-3D first-person aim trainer in C + raylib. Playlist (60 s each, best + recent scores per mode):
+3D first-person aim trainer in C + raylib. Playlist (30 / 60 / 120 s rounds, best + recent scores per mode):
 Gridshot (3 targets, 3x3 grid), Spidershot (center / out), Microshot (3 small), Sixshot (6 at once),
-Tracking (moving target, hold fire), Reflex (0.9 s targets, scored by reaction time).
+Tracking (moving target, hold fire), Reflex (0.9 s targets, scored by reaction time), Site Clear (bots, below),
+Strafe Track (ADAD target: bursts, stops, switches), Headshot Only (heads on bodies, a body hit is a miss),
+Precision (Spidershot, target shrinks with the streak), Timed Grid (targets expire, faster as the streak grows).
+
+F inspects the gun. The hit sound rises in pitch with your streak. Results show a miss analysis (overflick % and left/right, high/low bias) and confetti on a new best. Every round is appended to `history.csv` next to the exe.
+Settings > TRAINING: countdown 0-3 s, round length, bot difficulty, head-height line, custom map and its scale. Settings > GAMEPLAY shows the same feel in CS2 / Apex and Overwatch 2.
 Home screen: pick a card with the mouse or arrow keys, Enter to play.
 Detailed rifle viewmodel with hands, synthesized sounds, modern menu, pause menu, hit markers/particles, tabbed settings (sens + cm/360, video, graphics quality MINIMAL/LOW/MEDIUM/HIGH, gun model RIFLE/PISTOL/NONE, target color, gun/hit sounds, crosshair editor).
 
@@ -34,12 +39,12 @@ The speed meter under the crosshair turns green when the next shot is accurate. 
 The Valorant preset is tuned by feel, not from official numbers.
 
 ## Site Clear
-Original attack-site map: spawn in the south, two doors (main lane and mid) into a site with crates, a pillar and corner pockets. Four bots hold random angles each round. Pre-aim at head height: a headshot kills instantly, a body takes 3 hits. A bot that sees you for its reaction time (about 0.45-0.75 s, slower at long range) kills you and you respawn. Its visor turns red while it aims. Clear all four for +500 and a new setup. Bots strafe side to side across your line of sight (side-stepping legs), breathe, hold their rifle low and raise it as they aim, flinch on body hits and topple when killed. Your gun bobs with your steps, leans into strafes and dips with the camera when you land. Movement uses the CS2 preset if movement is off.
+Original attack-site map: spawn in the south, two doors (main lane and mid) into a site with crates, a pillar and corner pockets. Four bots hold random angles each round. Pre-aim at head height: a headshot kills instantly, a body takes 3 hits. A bot that sees you for its reaction time (about 0.45-0.75 s, slower at long range) kills you and you respawn. Its visor turns red while it aims. Clear all four for +500 and a new setup. Each kill shows your pre-aim error (degrees between your crosshair and the head when the bot first saw you) in the kill feed; the results show the average. Bots strafe side to side across your line of sight (side-stepping legs), breathe, hold their rifle low and raise it as they aim, flinch on body hits and topple when killed. Your gun bobs with your steps, leans into strafes and dips with the camera when you land. Movement uses the CS2 preset if movement is off.
 
 ### Custom map (e.g. your own CS2 install)
 1. Install [Source 2 Viewer](https://valveresourceformat.github.io), open `Counter-Strike Global Offensive/game/csgo/maps/<map>.vpk` and export the map as glTF (`.glb`).
 2. Rename it `map.glb` (or `map.gltf` / `map.obj` with UVs and normals) and put it next to `AimMaster.exe`.
-3. Settings > GAMEPLAY > CUSTOM MAP IN SITE CLEAR. The row shows the triangle and walkable-spot count once it loads.
+3. Settings > TRAINING > CUSTOM MAP IN SITE CLEAR. CUSTOM MAP SCALE fixes a map that loads too big or small (applies on restart). The row shows the triangle and walkable-spot count once it loads.
 
 Scale and up axis are detected (Source units, Z-up, or meters, Y-up). Walkable floor is found by casting down a 1.25 m grid and keeping the largest connected area, so roofs and the skybox are skipped. Each life puts you on a random spot and 4 bots 12-70 m away, out of sight of your spawn. Maps belong to their owners: keep them local, never share or commit them.
 
