@@ -62,7 +62,7 @@ EMBED(sf_step3, "assets/sfx/step3.ogg")
 #define VM_FOV 74.0f // horizontal view-model FOV
 #define CD ((float)S.countdown)
 #define RLEN (S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND)
-#define VERSION "v3.4"
+#define VERSION "v3.5"
 
 static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
                    C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
@@ -1313,7 +1313,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
     int rifle = wep == 0 || sniper; // long guns share the rifle position
     if (custom || knife) flash = 0; // shortcut: muzzle position of a custom model is unknown, so no flash
     float dk = Clamp((t - drawT) / (knife ? 0.5f : 0.4f), 0, 1), de = 1 - (1 - dk) * (1 - dk) * (1 - dk); // deploy: comes up from below the screen
-    float bx = knife ? 0.1f : custom ? 0.19f : rifle ? 0.13f : 0.09f, by = knife ? -0.08f : custom ? -0.2f : rifle ? -0.145f : -0.1f, bz = knife ? -0.34f : custom ? -0.46f : rifle ? -0.5f : -0.42f;
+    float bx = knife ? 0.1f : custom ? 0.19f : sniper ? 0.17f : rifle ? 0.15f : 0.1f, by = knife ? -0.08f : custom ? -0.2f : rifle ? -0.155f : -0.11f, bz = knife ? -0.34f : custom ? -0.46f : sniper ? -0.34f : rifle ? -0.4f : -0.36f; // close and low-right, so the barrel stays short of the crosshair
     rlTranslatef(bx + sway.x + sinf(walkPh) * 0.008f * fminf(moveFrac, 1) - vmTilt * 0.012f, by + sinf(t * 1.6f) * 0.004f + sway.y + fabsf(cosf(walkPh)) * 0.012f * fminf(moveFrac, 1) - jumpH * 0.02f - land_dip() * 0.025f - (1 - de) * 0.2f, bz + kick * 0.05f);
     rlRotatef(-(1 - de) * 40, 1, 0, 0);
     rlRotatef(-vmTilt * 6, 0, 0, 1), rlRotatef(land_dip() * 4, 1, 0, 0); // lean into strafes, nod on landing
@@ -1323,7 +1323,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
     rlRotatef(-sway.x * 120 + kickSide * kick * 2, 0, 1, 0);
     float ik = (t - inspT) / 2.2f, ie = ik < 1 ? sinf(ik * PI) : 0; // inspect: turn the gun to show its side, then back
     rlRotatef(ie * 42, 0, 1, 0), rlRotatef(ie * 25, 0, 0, 1), rlRotatef(-ie * 10, 1, 0, 0);
-    if (!custom) rlRotatef(rifle ? 7 : 4, 0, 1, 0), rlRotatef(rifle ? -5 : -3, 0, 0, 1); // cant: show the left side, like modern shooters
+    if (!custom) rlRotatef(rifle ? 4 : 3, 0, 1, 0), rlRotatef(rifle ? -5 : -3, 0, 0, 1); // cant: show the left side, like modern shooters
     float roll = 0, flip = 0, open = 0;
     if (knife) {
         float s = (t - swingT) / (swingHeavy ? 0.7f : 0.35f);
@@ -1410,6 +1410,13 @@ static void play_gun(int i) {
     if (wep == 3 && S.gunSound == 0) PlaySound(sSnipe);
     else if (S.gunSound < 3) PlaySound(gunS[wep == 1 && S.gunSound == 0 ? 1 : S.gunSound][i % 4]); // pistol out: pistol crack
     else if (S.gunSound == 4 && shotName) PlaySound(shotC[i % 4]);
+}
+static float killFxT = -9;
+static int killN, killHead;
+static Sound sKill;
+static void kill_fx(int head, float now) { // Valorant-style kill banner; kills within 4 s chain up to 5
+    killN = now - killFxT < 4 ? (killN < 5 ? killN + 1 : 5) : 1, killFxT = now, killHead = head;
+    SetSoundPitch(sKill, 0.9f + 0.12f * killN), PlaySound(sKill);
 }
 static void play_hit(int i) {
     Sound s = S.hitSound < 3 ? hitS[S.hitSound] : S.hitSound == 4 && killName ? killC[i % 4] : (Sound){0};
@@ -2038,6 +2045,7 @@ static void bot_hit(Bot *b, int dmg, int kind, Vector3 at, Vector3 eye, float no
     if ((b->hp -= dmg) > 0) return;
     b->p = Vector3Subtract(bot_head(b, now), (Vector3){0, EYE, 0}), b->deadT = now; // freeze where it died, then fall
     float ttk = b->seen ? now - b->seen : 0.3f; // time from first contact
+    kill_fx(kind, now);
     kills++, heads += kind == 1, streak++, bestStreak = streak > bestStreak ? streak : bestStreak, ttkSum += ttk;
     lastPts = kill_points(ttk, shotsFired ? (float)hits / shotsFired : 1) + 50 * kind, score += lastPts; // knife kill +100
     pops[popIdx++ % 8] = (Pop){bot_head(b, now), now, 0.3f};
@@ -2106,7 +2114,7 @@ static void net_tick(float now, float dt) {
             }
         }
         if (p.deaths > oppDeaths && p.deaths - oppDeaths < 100) {
-            kills += p.deaths - oppDeaths, heads += lastHead == 1, streak++, bestStreak = streak > bestStreak ? streak : bestStreak, score = kills;
+            kill_fx(lastHead, now), kills += p.deaths - oppDeaths, heads += lastHead == 1, streak++, bestStreak = streak > bestStreak ? streak : bestStreak, score = kills;
             memmove(feed + 1, feed, 3 * sizeof(Feed)), feed[0] = (Feed){now, 0, lastHead}, nfeed += nfeed < 4;
         }
         oppDeaths = p.deaths;
@@ -2152,7 +2160,7 @@ int main(int argc, char **argv) {
     Sound gunBase[3] = {ogg_sound(sf_ak, sf_ak_end, 0.35f, 0), ogg_sound(sf_pistol, sf_pistol_end, 0.25f, 4), make_sound(0.2f, 5)};
     for (int g = 0; g < 3; g++)
         for (int i = 0; i < 4; i++) gunS[g][i] = IsSoundValid(gunBase[g]) ? LoadSoundAlias(gunBase[g]) : gunBase[g]; // alias crashes without an audio device
-    hitS[0] = make_sound(0.25f, 1), hitS[1] = make_sound(0.4f, 6), hitS[2] = make_sound(0.06f, 7);
+    hitS[0] = make_sound(0.25f, 1), hitS[1] = make_sound(0.4f, 6), sKill = make_sound(0.5f, 6), hitS[2] = make_sound(0.06f, 7);
     sTick = make_sound(0.05f, 2), sHover = make_sound(0.03f, 3), sWhoosh = ogg_sound(sf_slash1, sf_slash1_end, 0.22f, 9), sShing = ogg_sound(sf_draw, sf_draw_end, 0.35f, 10);
     sWhoosh2 = ogg_sound(sf_slash2, sf_slash2_end, 0.22f, 9), sStab = ogg_sound(sf_stab, sf_stab_end, 0.22f, 9), sKnHit = ogg_sound(sf_hit, sf_hit_end, 0.35f, 10);
     const unsigned char *st[4][2] = {{sf_step0, sf_step0_end}, {sf_step1, sf_step1_end}, {sf_step2, sf_step2_end}, {sf_step3, sf_step3_end}};
@@ -2581,7 +2589,7 @@ int main(int argc, char **argv) {
             if (ha > 0 && state == PLAY && S.hitMarker) // hit marker
                 for (int sx = -1; sx <= 1; sx += 2)
                     for (int sy = -1; sy <= 1; sy += 2)
-                        DrawLineEx((Vector2){cx + sx * 9 * U, cy + sy * 9 * U}, (Vector2){cx + sx * 17 * U, cy + sy * 17 * U}, 2.5f * U, Fade(WHITE, ha));
+                        DrawLineEx((Vector2){cx + sx * 9 * U, cy + sy * 9 * U}, (Vector2){cx + sx * 17 * U, cy + sy * 17 * U}, 2.5f * U, Fade(now - killFxT < 0.2f ? (Color){255, 70, 85, 255} : WHITE, ha)); // red on a kill
             float pa = 1 - (now - hitT) / 0.6f;
             if (pa > 0 && state == PLAY && S.pointsPopup) txt(S.mode == SITE && nfeed ? TextFormat("+%d  %.1f deg", lastPts, feed[0].err) : TextFormat("+%d", lastPts), cx + 28 * U, cy - 50 * U - (1 - pa) * 30 * U, 30, Fade(C_ACCENT, pa));
             if (ONMAP) {
@@ -2590,6 +2598,23 @@ int main(int argc, char **argv) {
                 if (ma > 0) ctxt(msg, W / 2.0f, H * 0.3f, 34, Fade(WHITE, ma));
                 int left = 0;
                 for (int i = 0; i < 4; i++) left += bots[i].hp > 0;
+                float kt = now - killFxT;
+                if (kt >= 0 && kt < 2) { // kill banner: diamond emblem pops in, rays burst out, one pip per kill in the chain
+                    float in = Clamp(kt / 0.16f, 0, 1), sc = 1 + 0.6f * (1 - in) * (1 - in), al = Clamp((2 - kt) / 0.4f, 0, 1) * in, R = 46 * U * sc;
+                    Vector2 c = {W / 2.0f, H * 0.74f};
+                    Color ec = killHead == 1 ? C_GOLD : (Color){255, 70, 85, 255};
+                    for (int i = 0; i < 12 && kt < 0.5f; i++) {
+                        Vector2 d = {cosf(i * PI / 6 + 0.26f), sinf(i * PI / 6 + 0.26f)};
+                        float r0 = R * (1.15f + kt * 3), r1 = r0 + 26 * U * (1 - kt * 2);
+                        DrawLineEx(Vector2Add(c, Vector2Scale(d, r0)), Vector2Add(c, Vector2Scale(d, r1)), 3 * U, Fade(ec, al * (1 - kt * 2)));
+                    }
+                    DrawPoly(c, 4, R, 0, Fade(BLACK, 0.5f * al));
+                    DrawPolyLinesEx(c, 4, R, 0, 4 * U, Fade(ec, al)), DrawPolyLinesEx(c, 4, R * 0.76f, 0, 1.5f * U, Fade(WHITE, 0.5f * al));
+                    DrawPoly(c, 4, R * 0.4f, 0, Fade(ec, al));
+                    if (kt < 0.12f) DrawPoly(c, 4, R * 1.1f, 0, Fade(WHITE, 0.7f * (1 - kt / 0.12f)));
+                    for (int i = 0; i < killN; i++) DrawPoly((Vector2){c.x + (i - (killN - 1) / 2.0f) * 22 * U, c.y + R + 18 * U}, 4, 7 * U, 0, Fade(ec, al));
+                    ctxt(killHead == 1 ? "HEADSHOT" : killHead == 2 ? "KNIFE KILL" : killN > 1 ? TextFormat("%d KILLS", killN) : "ELIMINATED", c.x, c.y + R + 32 * U, 24, Fade(WHITE, al));
+                }
                 if (S.mode == SITE) ctxt(TextFormat("%d BOTS LEFT", left), W / 2.0f, 118 * U, 20, C_MUTED);
                 else { // arena: link state; host sees what to give the friend
                     const char *um = upnp_msg();
