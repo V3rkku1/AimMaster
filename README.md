@@ -36,7 +36,7 @@ CS2 feel (v3.8):
 
 New in v3.9:
 - **Modes**: Deathmatch (8 roaming bots that respawn out of your sight), Bomb Plant (hold E on the site for 3.2 s, then hold it 40 s while 3 bots rotate in from spawn and try to defuse; money and a buy menu), Peek Duel (bots jiggle and wide-swing), Sound Hunt (no radar, bots walk: find them by their steps), Prefire (a bot on every angle; time left is the bonus), Daily (Gridshot seeded by the date, always 60 s, today's best kept).
-- **Second map**: Night Yard, a moonlit original layout with a three-door divider and tall crates. Settings > Training > Map (1v1: both players pick the same).
+- **Maps**: Dust, Night Yard (moonlit, three-door divider, tall crates), Harbor and Old Town (v4.1). Settings > Training > Map (1v1: both players pick the same).
 - **Grenades** on the map modes: G throws, X picks HE (up to 98 damage in 5 m), flash (blinds you if you look, bots that see it can't shoot for 3 s), smoke (blocks sight for 15 s), molotov (burns 7 s, 32 damage a second). Unlimited with a short cooldown, except in Bomb Plant.
 - **Buy menu** (Bomb Plant): start with $800, +$300 a kill, +$3500 a won round, +$1900 a lost one. B opens it for the first 20 s of a round, number keys buy: rifle $2700, sniper $4750, Kevlar + helmet $1000, HE $300, flash $200 (2 max), smoke $300, molotov $400. Dying loses what you bought, so you play eco rounds with the pistol.
 - **Armor and helmets**: you start with Kevlar + helmet (100), it cuts bot damage to ~78% while it lasts. Bots wear helmets: a pistol head shot does 90, rifle and sniper still one-tap.
@@ -82,6 +82,13 @@ New in v4.0:
 Fixed in v4.0.1:
 - The Speed meter toggle was still in Settings > Gameplay: removed.
 - Self-test now also checks running spread per weapon, the slot-1 weapon in every mode, and the music card's reading of Spotify, YouTube and VLC window titles.
+
+New in v4.1:
+- **Guns sit further out** and lower right, like CS2: less of the screen covered.
+- **Butterfly knife rebuilt**: skeleton channel handles with screws, latch, pivot pins, clip-point blade with a polished bevel, swedge and choil. Draw flips it open from closed (safe handle swings out, blade and handle rotate round together, handle claps shut in the palm). F inspect: close, flip open again, then an aerial spin and catch. No free realistic butterfly model exists online (CGTrader / TurboSquid ones are paid or no-redistribute), so it is built in.
+- **Loadout screen like CS2**: Main menu > Loadout shows a card per slot (Primary, Rifle, Sniper, Pistol, Knife, Gloves, Finish) with the equipped item turning in it. Click a card to pick. Primary (AK-47 / AWP) is set here too; switching it mid-game swaps the gun in your hands.
+- **Two new maps**: Harbor (container yard, overcast) and Old Town (brick plaza with three arches, late afternoon). Settings > Training > Map.
+- **Real surface textures on every map**: CC0 photo textures from Poly Haven (sandstone blocks, sand, concrete, asphalt, brick, plaster, pavement, wood planks, container metal) laid at real size. Barrels are the Poly Haven "Barrel 03" model.
 
 ## 1v1 Arena (online)
 Pick "1v1 Arena". One player clicks **Host**. The other types the host's address in the box and clicks **Join** (`ip` or `ip:port`). Same network: use the LAN address the host sees on screen. Over the internet: the host's game asks the router to open UDP port 27015 by UPnP and shows the public address to share; if the router has UPnP off, forward UDP 27015 to the host's PC by hand. Windows may ask to allow AimMaster through the firewall the first time you host: allow it.
@@ -144,12 +151,12 @@ then Settings > AUDIO > GUN SOUND / KILL SOUND > CUSTOM. Short clips (under 1 s)
 ## Viewmodel
 Original stylized rifle and pistol held in gloved, armored hands, drawn at its own 74° view-model FOV so it keeps its shape at any game FOV. Settings > GRAPHICS > GUN SKIN: Carbon, Ivory, Neon, Crimson.
 
-## Inventory
-Main menu > Inventory, or ESC > Inventory in a game. CS2-style loadout: pick a category (Rifle, Pistol, Knife, Sniper, Gloves, Finish), click a card to equip it. The right panel turns a 3D preview of the hovered item. Choices save at once.
+## Loadout
+Main menu > Loadout, or ESC > Loadout in a game. Like CS2: one card per slot (Primary, Rifle, Sniper, Pistol, Knife, Gloves, Finish), each turning the equipped item. Click a card, then click an item to equip it; the right panel turns a 3D preview of the hovered item. ESC goes back. Choices save at once.
 
 ## Custom gun model
 1. Put your model next to `AimMaster.exe`, named `gun.glb` (best), `gun.gltf`, `gun.obj`, `gun.iqm`, `gun.m3d` or `gun.vox`. For the sniper slot use the same names with `sniper` (`sniper.glb`, ...).
-2. Inventory > Rifle > Custom Rifle (or Sniper > Custom Sniper).
+2. Loadout > Rifle > Custom Rifle (or Sniper > Custom Sniper).
 3. The model is auto-centered and scaled to rifle size. Fine-tune with CUSTOM SCALE / POSITION / ROTATION (try ROTATION 180 if it faces backwards).
 
 Textures in glTF/GLB are used, including KHR_texture_transform, any UV set and emissive (glowing) parts. OBJ must include UVs and normals. Animations are ignored. Custom models have no muzzle flash.

@@ -43,3 +43,15 @@ ak.ogg, pistol.ogg, sniper.ogg  "The Free Firearm Sound Library" by Ben Jaszczak
 reload.ogg, akreload.ogg, bolt.ogg  "Gun reload sounds" by Joaken  https://opengameart.org/content/gun-reload-sounds  License CC0
 step0-3.ogg   "Footsteps on different surfaces" (boots) by congusbongus  https://opengameart.org/content/footsteps-on-different-surfaces
               License CC-BY 3.0, derived from "footstep-concrete.wav" by swuing (freesound.org/people/swuing/sounds/38873)
+
+Map surfaces and props from Poly Haven (https://polyhaven.com), license CC0, resized to 512 px:
+textures/m_sandblk.jpg    "Sandstone Blocks 08"      https://polyhaven.com/a/sandstone_blocks_08
+textures/m_sand.jpg       "Sandstone Cracks"         https://polyhaven.com/a/sandstone_cracks
+textures/m_wood.jpg       "Wood Planks"              https://polyhaven.com/a/wood_planks
+textures/m_concrete.jpg   "Concrete Wall 008"        https://polyhaven.com/a/concrete_wall_008
+textures/m_asphalt.jpg    "Asphalt 02"               https://polyhaven.com/a/asphalt_02
+textures/m_brick.jpg      "Red Brick"                https://polyhaven.com/a/red_brick
+textures/m_pave.jpg       "Red Sandstone Pavement"   https://polyhaven.com/a/red_sandstone_pavement
+textures/m_plaster.jpg    "Patterned Clay Plaster"   https://polyhaven.com/a/patterned_clay_plaster
+textures/m_container.jpg  "Container Side" (made grayscale, painted in game)  https://polyhaven.com/a/container_side
+models/barrel.glb         "Barrel 03" by Serhii Khromov  https://polyhaven.com/a/barrel_03  (repacked with pack.py)

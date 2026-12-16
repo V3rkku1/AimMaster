@@ -33,6 +33,16 @@ EMBED(wp_sniper, "assets/weapons/sniper.glb") // CC0, Mateusz Sadek / Poly Haven
 EMBED(md_bot, "assets/models/bot.glb") // CC0, Quaternius Universal Animation Library mannequin
 EMBED(tx_wall, "assets/textures/wall.jpg") // CC0 Poly Haven: clay_plaster, concrete_floor_worn_001 (grayscale detail)
 EMBED(tx_floor, "assets/textures/floor.jpg")
+EMBED(mt_sandblk, "assets/textures/m_sandblk.jpg") // CC0 Poly Haven surface textures for the maps, see assets/weapons/CREDITS.txt
+EMBED(mt_sand, "assets/textures/m_sand.jpg")
+EMBED(mt_wood, "assets/textures/m_wood.jpg")
+EMBED(mt_concrete, "assets/textures/m_concrete.jpg")
+EMBED(mt_asphalt, "assets/textures/m_asphalt.jpg")
+EMBED(mt_brick, "assets/textures/m_brick.jpg")
+EMBED(mt_pave, "assets/textures/m_pave.jpg")
+EMBED(mt_plaster, "assets/textures/m_plaster.jpg")
+EMBED(mt_cont, "assets/textures/m_container.jpg")
+EMBED(md_barrel, "assets/models/barrel.glb") // CC0 Poly Haven barrel_03
 EMBED(md_arm, "assets/models/arm.glb") // CC0, Quaternius Universal Base Characters: rigged right arm and hand
 EMBED(sf_slash1, "assets/sfx/slash1.ogg") // CC0 knife sounds, see assets/weapons/CREDITS.txt
 EMBED(sf_slash2, "assets/sfx/slash2.ogg")
@@ -63,7 +73,7 @@ EMBED(sf_step3, "assets/sfx/step3.ogg")
 #define VM_FOV 74.0f // horizontal view-model FOV
 #define CD ((float)S.countdown)
 #define RLEN (S.mode == DAILY ? 60.0f : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v4.0.1"
+#define VERSION "v4.1"
 
 static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
                    C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
@@ -117,7 +127,7 @@ typedef struct {
     float musicVol, trained; // trained = seconds played in total
     int shuffle, plays[NM], env, movement, gunSkin, customMap, countdown, roundLen, botLevel, headLine, knife, pistolModel, hands, recoil, rifleModel, sniperModel; // rifleModel 0 classic, 1 AKM, 2 custom file; sniperModel 0 M700, 1 custom file; env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
     float cScale, cX, cY, cZ, cRot, mapScale; // custom gun model transform; mapScale multiplies the auto map size
-    int siteMap, dailyDay, dailyBest, recoilPat, recoilXh, bindVer, sensCs; // siteMap 0 Dust, 1 Night Yard; recoilPat 0 AK, 1 M4; recoilXh: crosshair follows the spray; bindVer: settings file already has the v3.9 keys; sensCs: show and edit sensitivity in CS2 units
+    int siteMap, dailyDay, dailyBest, recoilPat, recoilXh, bindVer, sensCs; // siteMap 0 Dust, 1 Night Yard, 2 Harbor, 3 Old Town; recoilPat 0 AK, 1 M4; recoilXh: crosshair follows the spray; bindVer: settings file already has the v3.9 keys; sensCs: show and edit sensitivity in CS2 units
     int bind[20]; // raylib key code, 400 + mouse button, 500 wheel up, 501 wheel down, 0 unbound
 } Settings;
 enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_SNIPER, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, NB };
@@ -189,7 +199,7 @@ static void load_settings(void) {
         S.recoil = 1;
     }
     S.bindVer = 40;
-    S.siteMap = abs(S.siteMap) % 2, S.recoilPat = abs(S.recoilPat) % 2, S.recoilXh = !!S.recoilXh, S.sensCs = !!S.sensCs;
+    S.siteMap = abs(S.siteMap) % 4, S.recoilPat = abs(S.recoilPat) % 2, S.recoilXh = !!S.recoilXh, S.sensCs = !!S.sensCs;
     if (S.gun == 3) S.gun = 0, S.rifleModel = 2; // "Custom" start weapon moved to the inventory
     S.gun = abs(S.gun) % 3, S.gunSound = abs(S.gunSound) % 5, S.hitSound = abs(S.hitSound) % 5;
     save_settings();
@@ -322,7 +332,7 @@ static int emLoc;
 // Arena themes: walls, sides, floor, ceiling, target board, neon, grid lines, sky (clear color), ceiling lights
 typedef struct { Color wall, side, floor, ceil, board, neon, line, clear, lamp; } Theme;
 
-#define THEME (ONMAP ? &THEMES[S.siteMap ? 7 : 6] : &THEMES[S.env]) // map modes: Dust look, or Night on the Night Yard map
+#define THEME (ONMAP ? MD->th : &THEMES[S.env]) // map modes: the map's own sky and light
 static const char *ENV_NAMES[NENV] = {"Midnight", "Studio", "Synthwave", "Sandstone", "Arctic", "Ember", "Dust", "Night"};
 static const Theme THEMES[NENV] = {
     {{32, 36, 46, 255}, {26, 29, 38, 255}, {20, 22, 28, 255}, {16, 18, 23, 255}, {38, 43, 56, 255}, {0, 170, 220, 255}, {62, 72, 92, 255}, {11, 12, 17, 255}, {200, 220, 255, 255}},     // Midnight
@@ -340,11 +350,13 @@ static const char *VS =
     "void main(){ uv=vertexTexCoord; wp=vec3(matModel*vec4(vertexPosition,1.0)); n=normalize(vec3(matNormal*vec4(vertexNormal,0.0))); tg=vec4(vec3(matModel*vec4(vertexTangent.xyz,0.0)),vertexTangent.w);"
     " gl_Position=mvp*vec4(vertexPosition,1.0); }\n";
 static const char *FS =
-    "#version 330\nin vec3 n; in vec3 wp; in vec2 uv; in vec4 tg; uniform sampler2D texture0; uniform sampler2D texture1; uniform sampler2D texture2; uniform float rough; uniform float nrm; uniform float grid; uniform vec4 colDiffuse; uniform vec3 camPos; uniform float emissive; uniform float fx; uniform float surf; uniform vec3 lineCol; uniform vec3 fogCol; uniform float site; uniform float headLine; uniform vec4 flash; out vec4 o;\n"
+    "#version 330\nin vec3 n; in vec3 wp; in vec2 uv; in vec4 tg; uniform sampler2D texture0; uniform sampler2D texture1; uniform sampler2D texture2; uniform float rough; uniform float nrm; uniform float grid; uniform vec4 colDiffuse; uniform vec3 camPos; uniform float emissive; uniform float fx; uniform float surf; uniform vec3 lineCol; uniform vec3 fogCol; uniform float site; uniform float headLine; uniform vec4 flash; uniform float alb; out vec4 o;\n"
     "void main(){ vec4 t=texture(texture0,uv); vec4 col=colDiffuse*t; vec3 N=normalize(n); vec3 L=normalize(vec3(0.55,0.8,0.3)); vec3 V=normalize(camPos-wp);"
     " if(nrm>0.5&&fx>0.5){ vec3 T=normalize(tg.xyz-N*dot(N,tg.xyz)); vec3 B=cross(N,T)*(tg.w<0.0?-1.0:1.0); vec3 m=texture(texture2,uv).xyz*2.0-1.0; N=normalize(T*m.x+B*m.y+N*m.z); }"  // normal map (arms)
     " vec3 A=abs(N);"
-    " if(surf>0.5&&fx>1.5){ vec3 w=A*A; w/=w.x+w.y+w.z; vec3 q=wp*0.3;"  // triplanar plaster on walls, worn concrete on floors (detail only, tinted by the arena colors)
+    " if(surf>0.5&&alb>0.0){ vec3 w=A*A; w/=w.x+w.y+w.z; vec3 q=wp*alb;"  // map materials: photo texture laid in world space on every face, so it tiles at its real size
+    "  col.rgb=colDiffuse.rgb*1.3*(texture(texture0,q.zy).rgb*w.x+texture(texture0,q.xz).rgb*w.y+texture(texture0,q.xy).rgb*w.z); }"
+    " else if(surf>0.5&&fx>1.5){ vec3 w=A*A; w/=w.x+w.y+w.z; vec3 q=wp*0.3;"  // triplanar plaster on walls, worn concrete on floors (detail only, tinted by the arena colors)
     "  float tw=texture(texture1,q.zy).r*w.x+texture(texture1,q.xy).r*w.z; float tf=texture(texture2,q.xz).r;"
     "  col.rgb*=1.0+0.42*(mix(tw/(w.x+w.z+1e-4),tf,step(0.5,A.y))-0.5); }"
     " float wr=rough*0.45; float d=max((dot(N,L)+wr)/(1.0+wr),0.0);"  // wrapped diffuse: soft, skin-like on rough surfaces
@@ -367,6 +379,10 @@ static const char *FS =
 
 static int flashLoc, surfLoc, lineLoc, fogLoc, siteLoc, headLoc, roughLoc, nrmLoc, gridLoc;
 static void set_em(float e) { SetShaderValue(sh, emLoc, &e, SHADER_UNIFORM_FLOAT); }
+static int albLoc;
+enum { MT_SANDBLK, MT_SAND, MT_WOOD, MT_CONCRETE, MT_ASPHALT, MT_BRICK, MT_PAVE, MT_PLASTER, MT_CONT, NMT };
+static Model matCube[NMT]; // unit cube per map material (albedo in texture0)
+static const float MT_TILE[NMT] = {1 / 3.0f, 1 / 4.0f, 1 / 1.6f, 1 / 3.0f, 1 / 4.0f, 1 / 1.8f, 1 / 3.0f, 1 / 2.5f, 1 / 2.4f}; // 1 / meters one texture covers
 static void set_rough(float f) { SetShaderValue(sh, roughLoc, &f, SHADER_UNIFORM_FLOAT); } // 0 glossy .. 1 matte
 static void set_surf(float f) { SetShaderValue(sh, surfLoc, &f, SHADER_UNIFORM_FLOAT), set_rough(f > 0.5f ? 0.92f : 0.6f); } // room surfaces are matte
 static void set_nrm(float f) { SetShaderValue(sh, nrmLoc, &f, SHADER_UNIFORM_FLOAT); }
@@ -386,7 +402,7 @@ static void limb(Vector3 a, Vector3 b, float w, Color c) { // box stretched from
 }
 
 // ---------- site map: original attack-site layout (meters), spawn south, site north through two doors ----------
-typedef struct { Vector3 c, s; } Blk; // center, size
+typedef struct { Vector3 c, s; int k; } Blk; // center, size, kind: 0 wall (crate if under 4 m), 1 shipping container, 2 barrels, 3 low stone wall
 static const Blk MAP_DUST[] = {
     {{-15.3f, 3, -2}, {0.6f, 6, 40.6f}}, {{15.3f, 3, -2}, {0.6f, 6, 40.6f}}, {{0, 3, -22.3f}, {31, 6, 0.6f}}, {{0, 3, 18.3f}, {31, 6, 0.6f}}, // outer walls
     {{-12, 3, 2}, {6, 6, 1}}, {{-1, 3, 2}, {10, 6, 1}}, {{11, 3, 2}, {8, 6, 1}}, // divider: main door x -9..-6, mid door x 4..7
@@ -402,11 +418,36 @@ static const Blk MAP_NIGHT[] = { // "Night Yard": three-door divider, tall crate
     {{-6, 1.75f, -8}, {2.6f, 3.5f, 2.6f}}, {{6, 1.75f, -9}, {2.6f, 3.5f, 2.6f}}, {{0, 1.05f, -17}, {5, 2.1f, 1}}, {{-11, 3, -14}, {0.6f, 6, 7}},
     {{11, 3, -15}, {0.6f, 6, 6}}, {{-3, 1.75f, -20}, {2.2f, 3.5f, 2.2f}}, {{4, 1.05f, -6}, {2.2f, 2.1f, 2.2f}}, // site cover
 };
+static const Blk MAP_HARBOR[] = { // "Harbor": container yard, two doors through a concrete divider, containers as cover
+    {{-15.3f, 3, -2}, {0.6f, 6, 40.6f}}, {{15.3f, 3, -2}, {0.6f, 6, 40.6f}}, {{0, 3, -22.3f}, {31, 6, 0.6f}}, {{0, 3, 18.3f}, {31, 6, 0.6f}}, // outer walls
+    {{-11.9f, 3, -2}, {6.8f, 6, 1}}, {{-0.25f, 3, -2}, {9.5f, 6, 1}}, {{11.65f, 3, -2}, {7.3f, 6, 1}}, // divider: doors x -8.5..-5 and 4.5..8
+    {{-10, 1.6f, 8}, {2.4f, 3.2f, 6}, 1}, {{10.5f, 1.6f, 10}, {6, 3.2f, 2.4f}, 1}, {{2.5f, 0.47f, 9}, {1.4f, 0.94f, 1.4f}, 2}, {{0, 3, 6}, {6, 6, 0.6f}}, // spawn side
+    {{-6, 1.6f, -9}, {2.4f, 3.2f, 6}, 1}, {{7, 1.6f, -8}, {6, 3.2f, 2.4f}, 1}, {{-10, 1.6f, -17}, {6, 3.2f, 2.4f}, 1}, {{9, 3.2f, -17}, {2.4f, 6.4f, 6}, 1}, // site containers, one stack of two
+    {{-12, 0.47f, -6}, {1.4f, 0.94f, 1.4f}, 2}, {{5, 1.05f, -16}, {2.2f, 2.1f, 2.2f}}, {{-3, 1.05f, -18.5f}, {2.2f, 2.1f, 2.2f}}, {{13, 0.47f, -11}, {1.4f, 0.94f, 2.1f}, 2},
+};
+static const Blk MAP_TOWN[] = { // "Old Town": brick plaza, three arches into the square, houses and crates as cover
+    {{-15.3f, 3, -2}, {0.6f, 6, 40.6f}}, {{15.3f, 3, -2}, {0.6f, 6, 40.6f}}, {{0, 3, -22.3f}, {31, 6, 0.6f}}, {{0, 3, 18.3f}, {31, 6, 0.6f}}, // outer walls
+    {{-12.15f, 3, 0}, {6.3f, 6, 1}}, {{-3.75f, 3, 0}, {4.5f, 6, 1}}, {{3.75f, 3, 0}, {4.5f, 6, 1}}, {{12.15f, 3, 0}, {6.3f, 6, 1}}, // divider: arches x -9..-6, -1.5..1.5, 6..9
+    {{0, 3, 8}, {5, 6, 0.6f}}, {{-10, 1.05f, 10}, {2.2f, 2.1f, 2.2f}}, {{11, 3, 11}, {4, 6, 4}}, {{-12, 0.47f, 4}, {1.4f, 0.94f, 1.4f}, 2}, // spawn side
+    {{-7, 3, -8}, {3, 6, 3}}, {{9, 3, -14}, {3, 6, 4}}, {{5.2f, 1.05f, -8}, {2.2f, 2.1f, 2.2f}}, {{-4, 1.05f, -16.5f}, {2.2f, 2.1f, 2.2f}}, // site: two houses, crates
+    {{2, 0.6f, -19}, {5, 1.2f, 0.6f}, 3}, {{-12, 0.6f, -12}, {0.6f, 1.2f, 6}, 3}, {{12, 0.47f, -5}, {1.4f, 0.94f, 1.4f}, 2},
+};
+static const float SPOTS_HARBOR[][2] = {{-6, -13}, {-9.5f, -14}, {-13, -9}, {7, -11}, {2.5f, -5}, {12, -14}, {11, -20}, {-6, -20}, {0, -20}, {-13, -20}, {1, -10}, {13, -5}};
+static const float SPOTS_TOWN[][2] = {{-7, -11}, {-9, -12}, {-13, -6}, {7, -14}, {9, -10}, {12, -19}, {-4, -19}, {0, -14}, {5, -11}, {-1, -6}, {13, -3}, {-9, -20}};
 static const float SPOTS_NIGHT[][2] = {{-6, -10.5f}, {6, -11}, {-13, -12}, {13, -13}, {-5, -20}, {0, -19}, {9, -19}, {-9, -5}, {2, -7.5f}, {13, -5}, {-13, -20}, {8, -14}};
 static const float SPOTS_DUST[][2] = {{-6, -8.2f}, {-11.5f, -13}, {-9, -16.5f}, {3, -11.5f}, {0.8f, -11}, {12, -10.5f}, {8, -17.5f}, {-2, -19}, {13.5f, -3}, {-13.5f, -1}, {9, -4}, {4, -20}, {-13, -20}};
-typedef struct { const Blk *b; int n; const float (*sp)[2]; int ns; Vector3 spawn, spawn2; Vector2 site; } MapDef; // spawn2: arena joiner; site: 6x6 m bomb site center
+typedef struct { const Blk *b; int n; const float (*sp)[2]; int ns; Vector3 spawn, spawn2; Vector2 site; const Theme *th; int mWall, mSide, mFloor; Color tint; Vector2 door[2], via[2]; float lane[2]; } MapDef;
+// spawn2: arena joiner; site: 6x6 m bomb site center; tint: light on the photo materials; bomb rotators: lane x on the spawn side -> door (2 m past it) -> via -> bomb
 #define NA(a) (int)(sizeof(a) / sizeof(a[0]))
-static const MapDef MAPS[2] = {{MAP_DUST, NA(MAP_DUST), SPOTS_DUST, NA(SPOTS_DUST), {0, 0, 15}, {4, 0, -20}, {0, -13}}, {MAP_NIGHT, NA(MAP_NIGHT), SPOTS_NIGHT, NA(SPOTS_NIGHT), {0, 0, 15}, {4, 0, -20}, {0, -12}}};
+static const Theme TH_HARBOR = {{190, 190, 192, 255}, {176, 176, 180, 255}, {120, 120, 124, 255}, {150, 172, 200, 255}, {200, 200, 204, 255}, {255, 170, 60, 255}, {0, 0, 0, 0}, {168, 182, 198, 255}, {240, 244, 255, 255}}; // overcast
+static const Theme TH_TOWN = {{200, 150, 120, 255}, {190, 160, 130, 255}, {150, 120, 100, 255}, {236, 168, 120, 255}, {214, 190, 160, 255}, {255, 150, 60, 255}, {0, 0, 0, 0}, {214, 172, 146, 255}, {255, 220, 180, 255}}; // late afternoon
+#define NMAPS 4
+static const MapDef MAPS[NMAPS] = {
+    {MAP_DUST, NA(MAP_DUST), SPOTS_DUST, NA(SPOTS_DUST), {0, 0, 15}, {4, 0, -20}, {0, -13}, &THEMES[6], MT_SANDBLK, MT_SANDBLK, MT_SAND, {255, 246, 232, 255}, {{-7.5f, 2}, {5.5f, 2}}, {{-7.5f, 0}, {5.5f, -12}}, {-7.5f, 7.6f}},
+    {MAP_NIGHT, NA(MAP_NIGHT), SPOTS_NIGHT, NA(SPOTS_NIGHT), {0, 0, 15}, {4, 0, -20}, {0, -12}, &THEMES[7], MT_CONCRETE, MT_CONCRETE, MT_ASPHALT, {118, 126, 160, 255}, {{-5.75f, -2}, {5.75f, -2}}, {{-5.75f, -4}, {8, -12}}, {-5.75f, 5.2f}},
+    {MAP_HARBOR, NA(MAP_HARBOR), SPOTS_HARBOR, NA(SPOTS_HARBOR), {0, 0, 15}, {4, 0, -20}, {0, -13}, &TH_HARBOR, MT_CONCRETE, MT_CONCRETE, MT_ASPHALT, {226, 228, 232, 255}, {{-6.75f, -2}, {6.25f, -2}}, {{-3.5f, -5}, {3, -5.5f}}, {-6.75f, 6.25f}},
+    {MAP_TOWN, NA(MAP_TOWN), SPOTS_TOWN, NA(SPOTS_TOWN), {0, 0, 15}, {4, 0, -20}, {0, -12}, &TH_TOWN, MT_BRICK, MT_PLASTER, MT_PAVE, {250, 232, 214, 255}, {{-7.5f, 0}, {7.5f, 0}}, {{-4, -4}, {2, -3}}, {-7.5f, 7.5f}},
+};
 #define MD (&MAPS[S.siteMap])
 #define MAP (MD->b)
 #define NMAP (MD->n)
@@ -577,28 +618,60 @@ static float recT[128], recD[128];
 static int recN;
 static const char *msg = "";
 
+static Model barrelM;
+static float barrelS = 1, barrelY; // scales the barrel model to 0.93 m tall, lifts its base onto the floor
+static void mbox(Vector3 p, Vector3 size, Color c, int mt) { // box in a map material
+    float a = MT_TILE[mt], z = 0;
+    SetShaderValue(sh, albLoc, &a, SHADER_UNIFORM_FLOAT);
+    DrawModelEx(matCube[mt], p, (Vector3){0, 1, 0}, 0, size, c);
+    SetShaderValue(sh, albLoc, &z, SHADER_UNIFORM_FLOAT);
+}
 static void draw_map(const Theme *T) {
     set_em(0), set_surf(1);
     if (mapLive) { set_surf(0), DrawModel(cmap, (Vector3){0, 0, 0}, 1, (Color){215, 215, 220, 255}); return; }
     box((Vector3){0, -0.05f, -2}, (Vector3){31, 0.1f, 41}, T->floor);
-    if (!T->line.a) { // Dust: open sky, sandstone walls with a dark plinth and a cap, wooden crates with framed edges
+    if (!T->line.a) { // built-in maps: open sky, photo materials, walls with a dark plinth and a cap, wooden crates with framed edges
         set_em(1), box((Vector3){0, 60, -2}, (Vector3){600, 1, 600}, T->ceil), set_em(0);
-        Color wood = {148, 106, 64, 255}, frame = {92, 62, 36, 255}, plinth = ColorBrightness(T->wall, -0.35f), cap = ColorBrightness(T->wall, 0.12f);
+        Color tn = MD->tint, frame = ColorBrightness((Color){92, 62, 36, 255}, -0.1f), plinth = ColorBrightness(tn, -0.55f), cap = ColorBrightness(tn, -0.15f);
+        static const Color CONT[4] = {{176, 64, 48, 255}, {52, 96, 156, 255}, {66, 128, 78, 255}, {206, 146, 56, 255}}; // container paint
+        mbox((Vector3){0, -0.05f, -2}, (Vector3){31, 0.1f, 41}, tn, MD->mFloor);
         for (int i = 0; i < NMAP; i++) {
             Vector3 c = MAP[i].c, z = MAP[i].s;
-            if (z.y < 4) { // crate: body plus 12 edge beams
-                box(c, z, wood);
+            if (MAP[i].k == 2) { // barrels: real models in a grid over the footprint
+                int nx = (int)fmaxf(1, roundf(z.x / 0.7f)), nz = (int)fmaxf(1, roundf(z.z / 0.7f));
+                for (int u = 0; u < nx; u++)
+                    for (int v = 0; v < nz; v++) DrawModelEx(barrelM, (Vector3){c.x - z.x / 2 + (u + 0.5f) * z.x / nx, barrelY, c.z - z.z / 2 + (v + 0.5f) * z.z / nz}, (Vector3){0, 1, 0}, (float)((u * 7 + v * 13 + i * 31) % 360), (Vector3){barrelS, barrelS, barrelS}, ColorLerp(tn, WHITE, 0.5f));
+                continue;
+            }
+            if (MAP[i].k == 1) { // shipping container: corrugated sides in a paint color, dark frame along every edge
+                Color pc = ColorTint(CONT[i % 4], tn);
+                mbox(c, z, pc, MT_CONT);
+                Color fr = ColorBrightness(pc, -0.45f);
+                for (int h = 0; h < 2; h++) // a top and a bottom rail on each long side, posts at the corners, one per 3.2 m when stacked
+                    for (int sd = -1; sd <= 1; sd += 2) {
+                        Vector3 rp = c, rs = z;
+                        rp.y = c.y - z.y / 2 + (h ? z.y - 0.06f : 0.06f) , rs.y = 0.12f;
+                        if (z.x > z.z) rp.z += sd * z.z / 2, rs.z = 0.08f; else rp.x += sd * z.x / 2, rs.x = 0.08f;
+                        box(rp, rs, fr);
+                        for (float y0 = c.y - z.y / 2 + 3.2f; y0 < c.y + z.y / 2 - 0.1f; y0 += 3.2f) rp.y = y0, box(rp, rs, fr);
+                    }
+                for (int u = -1; u <= 1; u += 2)
+                    for (int v = -1; v <= 1; v += 2) box((Vector3){c.x + u * (z.x / 2 - 0.05f), c.y, c.z + v * (z.z / 2 - 0.05f)}, (Vector3){0.14f, z.y + 0.01f, 0.14f}, fr);
+                continue;
+            }
+            if (z.y < 4 && MAP[i].k != 3) { // crate: planks plus 12 edge beams
+                mbox(c, z, tn, MT_WOOD);
                 for (int a = 0; a < 3; a++)
                     for (int u = -1; u <= 1; u += 2)
                         for (int v = -1; v <= 1; v += 2) {
                             Vector3 o = c, sz = {0.14f, 0.14f, 0.14f};
                             float *op = &o.x, *sp = &sz.x, *zp = &z.x;
                             sp[a] = zp[a] + 0.02f, op[(a + 1) % 3] += u * zp[(a + 1) % 3] / 2, op[(a + 2) % 3] += v * zp[(a + 2) % 3] / 2;
-                            box(o, sz, frame);
+                            box(o, sz, ColorTint(frame, tn));
                         }
                 continue;
             }
-            box(c, z, i < 4 ? T->wall : T->side);
+            mbox(c, z, tn, i < 4 ? MD->mWall : MD->mSide);
             box((Vector3){c.x, 0.2f, c.z}, (Vector3){z.x + 0.06f, 0.4f, z.z + 0.06f}, plinth);
             box((Vector3){c.x, c.y + z.y / 2, c.z}, (Vector3){z.x + 0.12f, 0.16f, z.z + 0.12f}, cap);
         }
@@ -1999,7 +2072,7 @@ static void settings_screen(int W, int H) {
         txt("Jump on WHEEL DOWN makes bunny hops possible: press jump the moment you land.", cx, ry + 10 * krh + 42 * U, 20, C_MUTED);
     } else if (tab == 5) {
         group(cx, ry, rw, 9, rh);
-        seg(63, ROW(6), "Map", "Site Clear, bot modes and 1v1 (both players pick the same)", (const char *[]){"Dust", "Night Yard"}, &S.siteMap, 2);
+        seg(63, ROW(6), "Map", "Site Clear, bot modes and 1v1 (both players pick the same)", (const char *[]){"Dust", "Night Yard", "Harbor", "Old Town"}, &S.siteMap, 4);
         seg(64, ROW(7), "Spray pattern", "Rifle with Recoil on (Graphics tab)", (const char *[]){"AK", "M4"}, &S.recoilPat, 2);
         toggle(65, ROW(8), "Recoil crosshair", "Crosshair follows where the spray lands", &S.recoilXh);
         const char *cd[4] = {"0", "1", "2", "3"}, *rl[3] = {"30 s", "60 s", "120 s"}, *bl[3] = {"Easy", "Normal", "Hard"};
@@ -2033,7 +2106,7 @@ static void settings_screen(int W, int H) {
         const char *g[3] = {"AK-47", "AWP", "None"}, *pm[2] = {"Classic", "Realistic"};
         load_custom_gun(); // picks up a file dropped in while the game runs
         cycler(34, ROW(1), "Arena", "Room style. Grid and glow need Low / Medium", ENV_NAMES[S.env], &S.env, NENV);
-        seg(32, ROW(2), "Primary weapon", "1 primary, 2 pistol, 3 knife, wheel switches, Q = last. Models: Inventory", g, &S.gun, 3);
+        seg(32, ROW(2), "Primary weapon", "1 primary, 2 pistol, 3 knife, wheel switches, Q = last. Models: Loadout", g, &S.gun, 3);
         cycler(51, ROW(3), "Gun skin", "Finish on the AK, AWP and pistol", SKIN_NAMES[S.gunSkin], &S.gunSkin, NSKIN);
         cycler(33, ROW(4), "Target color", NULL, TG_NAMES[S.targetColor], &S.targetColor, 6);
         Rectangle sw = ROW(4);
@@ -2522,7 +2595,7 @@ static int selftest(void) {
     int hit = GetRayCollisionSphere((Ray){eye, forward_dir(y, p)}, t, RADIUS).hit;
     int miss = GetRayCollisionSphere((Ray){eye, forward_dir(0, 0)}, t, RADIUS).hit;
     int ok = hit && !miss && (int)roundf(360 / (YAW_PER_COUNT * 0.4f)) == 12857 && // sens 0.4: 12857 counts per 360
-             fabsf(cm360(0.4f, 800) - 40.8f) < 0.1f && font_ttf_end - font_ttf > 1000 && !memcmp(wp_pistol, "glTF", 4) && !memcmp(wp_survival, "glTF", 4) && !memcmp(wp_dagger, "glTF", 4) && !memcmp(wp_machete, "glTF", 4) && !memcmp(wp_hand, "glTF", 4) && !memcmp(wp_karambit, "glTF", 4) && !memcmp(wp_rifle, "glTF", 4) && !memcmp(wp_sniper, "glTF", 4) && !memcmp(md_bot, "glTF", 4) && !memcmp(md_arm, "glTF", 4) && tx_wall[0] == 0xFF && tx_floor[0] == 0xFF && !memcmp(sf_slash1, "OggS", 4) && !memcmp(sf_hit, "OggS", 4) && !memcmp(sf_ak, "OggS", 4) && !memcmp(sf_sniper, "OggS", 4) && !memcmp(sf_step3, "OggS", 4) && !memcmp(sf_akreload, "OggS", 4) &&
+             fabsf(cm360(0.4f, 800) - 40.8f) < 0.1f && font_ttf_end - font_ttf > 1000 && !memcmp(wp_pistol, "glTF", 4) && !memcmp(wp_survival, "glTF", 4) && !memcmp(wp_dagger, "glTF", 4) && !memcmp(wp_machete, "glTF", 4) && !memcmp(wp_hand, "glTF", 4) && !memcmp(wp_karambit, "glTF", 4) && !memcmp(wp_rifle, "glTF", 4) && !memcmp(wp_sniper, "glTF", 4) && !memcmp(md_bot, "glTF", 4) && !memcmp(md_arm, "glTF", 4) && tx_wall[0] == 0xFF && tx_floor[0] == 0xFF && mt_sandblk[0] == 0xFF && mt_cont[0] == 0xFF && !memcmp(md_barrel, "glTF", 4) && !memcmp(sf_slash1, "OggS", 4) && !memcmp(sf_hit, "OggS", 4) && !memcmp(sf_ak, "OggS", 4) && !memcmp(sf_sniper, "OggS", 4) && !memcmp(sf_step3, "OggS", 4) && !memcmp(sf_akreload, "OggS", 4) &&
              kill_points(0.2f, 1) > kill_points(0.8f, 1) && kill_points(0.8f, 1) > kill_points(0.8f, 0.5f);
     S.movement = 1, vel = (Vector3){MOVES[1].maxSpeed, 0, 0}; // CS2: releasing the key, still inaccurate after 0.1 s, stopped by 0.5 s
     for (int i = 0; i < 64; i++) {
@@ -2563,10 +2636,10 @@ static int selftest(void) {
             for (int j = 0; j < i; j++) ok &= Vector3Distance(tp[i], tp[j]) > 2 * MODES[S.mode].r;
         }
     }
-    for (S.siteMap = 0; S.siteMap < 2; S.siteMap++) { // both maps: bots stand clear of the blocks; none can see the spawn
+    for (S.siteMap = 0; S.siteMap < NMAPS; S.siteMap++) { // every map: bots stand clear of the blocks; none can see the spawn
         for (int i = 0; i < NSPOTS; i++) {
             int good = !in_block(BOT_SPOTS[i][0], BOT_SPOTS[i][1], 0.45f) && !clear_line((Vector3){BOT_SPOTS[i][0], EYE, BOT_SPOTS[i][1]}, (Vector3){SITE_SPAWN.x, EYE, SITE_SPAWN.z});
-            if (!good) printf("map %d spot %d bad\n", S.siteMap, i);
+            if (!good) printf("map %d spot %d bad (in block %d)\n", S.siteMap, i, in_block(BOT_SPOTS[i][0], BOT_SPOTS[i][1], 0.45f));
             ok &= good;
         }
         ok &= !in_block(SITE_SPAWN.x, SITE_SPAWN.z, 0.4f) && !in_block(MD->spawn2.x, MD->spawn2.z, 0.4f);
@@ -2612,9 +2685,9 @@ static int selftest(void) {
     for (int i = 0; i < 200; i++) vel.z = 4, move_player(1 / 128.0f); // the platform's 3 m back wall stops you 0.45 m short
     ok &= pos.y < 0.01f && fabsf(pos.z + 12.45f) < 0.05f;
     cmapOk = S.customMap = 0, S.mode = BOMB;
-    for (int m = 0; m < 10; m++) { // after a plant (site center and 4 inner corners) on either map, all 3 rotators walk from spawn to the bomb within 30 s
-        S.siteMap = m & 1, memset(bots, 0, sizeof bots), bombT = 0;
-        bomb_plant(1, (Vector3){MD->site.x + (m / 2 == 0 ? 0 : m / 2 % 2 ? 2 : -2), 0, MD->site.y + (m / 2 == 0 ? 0 : m / 2 < 3 ? 2 : -2)});
+    for (int m = 0; m < 5 * NMAPS; m++) { // after a plant (site center and 4 inner corners) on every map, all 3 rotators walk from spawn to the bomb within 30 s
+        S.siteMap = m % NMAPS, memset(bots, 0, sizeof bots), bombT = 0;
+        bomb_plant(1, (Vector3){MD->site.x + (m / NMAPS == 0 ? 0 : m / NMAPS % 2 ? 2 : -2), 0, MD->site.y + (m / NMAPS == 0 ? 0 : m / NMAPS < 3 ? 2 : -2)});
         int got = 0;
         for (int i = 0; i < 1800 && got != 7; i++) {
             bots_tick(1 + i / 60.0f, 1 / 60.0f, (Vector3){0, -100, 0});
@@ -2766,14 +2839,13 @@ static void nades_tick(float now, float dt, Vector3 eye) {
 }
 static void bomb_plant(float now, Vector3 at) {
     bombT = now, plantP = 0, bombP = (Vector3){at.x, 0.05f, at.z}, msg = "Bomb planted. Hold the site for 40 s", msgT = now;
-    Vector2 doors[2] = {{S.siteMap ? -5.75f : -7.5f, S.siteMap ? -2 : 2}, {S.siteMap ? 5.75f : 5.5f, S.siteMap ? -2 : 2}};
     for (int k = 0; k < 3; k++) { // three rotate in from spawn through the doors
         int j = NBOT - 1 - k, dr = k % 2;
-        float lx = dr ? (S.siteMap ? 5.2f : 7.6f) : doors[0].x; // spawn-side lane clear of crates and walls
+        float lx = MD->lane[dr]; // spawn-side lane clear of crates and walls
         bots[j] = (Bot){{lx + (k == 2 ? 0.8f : 0), 0, 15.5f - k * 0.8f}, 100, 0, bot_rt(), frand() * 6};
         bots[j].walk = 1, bots[j].nwp = 4, bots[j].iwp = 0;
-        bots[j].wp[0] = (Vector2){lx, 6}, bots[j].wp[1] = (Vector2){doors[dr].x, doors[dr].y - 2}, bots[j].wp[3] = (Vector2){bombP.x + (dr ? 1 : -1), bombP.z};
-        bots[j].wp[2] = dr ? (S.siteMap ? (Vector2){8, -12} : (Vector2){5.5f, -12}) : bots[j].wp[1]; // right door: round the site crates on an open lane
+        bots[j].wp[0] = (Vector2){lx, 6}, bots[j].wp[1] = (Vector2){MD->door[dr].x, MD->door[dr].y - 2}, bots[j].wp[3] = (Vector2){bombP.x + (dr ? 1 : -1), bombP.z};
+        bots[j].wp[2] = MD->via[dr]; // round the site cover on an open lane
     }
 }
 static void bot_goal(Bot *b) { // roamers: a new spot to walk to
@@ -2935,7 +3007,7 @@ int main(int argc, char **argv) {
 
     sh = LoadShaderFromMemory(VS, FS);
     int camLoc = GetShaderLocation(sh, "camPos");
-    emLoc = GetShaderLocation(sh, "emissive");
+    emLoc = GetShaderLocation(sh, "emissive"), albLoc = GetShaderLocation(sh, "alb");
     int fxLoc = GetShaderLocation(sh, "fx");
     roughLoc = GetShaderLocation(sh, "rough"), nrmLoc = GetShaderLocation(sh, "nrm"), gridLoc = GetShaderLocation(sh, "grid"), surfLoc = GetShaderLocation(sh, "surf"), lineLoc = GetShaderLocation(sh, "lineCol"), fogLoc = GetShaderLocation(sh, "fogCol"), siteLoc = GetShaderLocation(sh, "site"), headLoc = GetShaderLocation(sh, "headLine"), flashLoc = GetShaderLocation(sh, "flash");
     load_custom_gun();
@@ -2943,6 +3015,17 @@ int main(int argc, char **argv) {
     load_custom_map();
     layout(0);
     cube = LoadModelFromMesh(GenMeshCube(1, 1, 1));
+    const unsigned char *mb[NMT] = {mt_sandblk, mt_sand, mt_wood, mt_concrete, mt_asphalt, mt_brick, mt_pave, mt_plaster, mt_cont}, *me[NMT] = {mt_sandblk_end, mt_sand_end, mt_wood_end, mt_concrete_end, mt_asphalt_end, mt_brick_end, mt_pave_end, mt_plaster_end, mt_cont_end};
+    for (int i = 0; i < NMT; i++) { // map materials
+        Image im = LoadImageFromMemory(".jpg", mb[i], (int)(me[i] - mb[i]));
+        Texture2D tx = LoadTextureFromImage(im);
+        UnloadImage(im), GenTextureMipmaps(&tx), SetTextureFilter(tx, TEXTURE_FILTER_TRILINEAR), SetTextureWrap(tx, TEXTURE_WRAP_REPEAT);
+        matCube[i] = LoadModelFromMesh(GenMeshCube(1, 1, 1)), matCube[i].materials[0].shader = sh, matCube[i].materials[0].maps[MATERIAL_MAP_ALBEDO].texture = tx;
+    }
+    embedP = md_barrel, embedN = (int)(md_barrel_end - md_barrel);
+    SetLoadFileDataCallback(embed_file), barrelM = LoadModel("barrel.glb"), SetLoadFileDataCallback(NULL);
+    for (int m = 0; m < barrelM.materialCount; m++) barrelM.materials[m].shader = sh;
+    { BoundingBox bb = GetModelBoundingBox(barrelM); barrelS = barrelM.meshCount && bb.max.y > bb.min.y ? 0.93f / (bb.max.y - bb.min.y) : 1, barrelY = -bb.min.y * barrelS; }
     for (int i = 0; i < 2; i++) { // detail textures for room surfaces: texture1 = wall, texture2 = floor
         Image im = LoadImageFromMemory(".jpg", i ? tx_floor : tx_wall, (int)((i ? tx_floor_end - tx_floor : tx_wall_end - tx_wall)));
         Texture2D tx = LoadTextureFromImage(im);
