@@ -28,9 +28,9 @@ EMBED(wp_dagger, "assets/weapons/dagger.glb")
 EMBED(wp_machete, "assets/weapons/machete.glb")
 EMBED(wp_hand, "assets/weapons/hand.glb") // MIT, WebXR generic hand
 EMBED(wp_karambit, "assets/weapons/karambit.glb") // CC-BY 3.0, JoshAS
-EMBED(wp_rifle, "assets/weapons/akm.glb") // CC0, lonesomeducky
+EMBED(wp_rifle, "assets/weapons/ak47.glb") // CC0, "High poly AK-47" (OpenGameArt), textured here
 EMBED(wp_sniper, "assets/weapons/sniper.glb") // CC0, Mateusz Sadek / Poly Haven
-EMBED(md_bot, "assets/models/bot.glb") // CC0, Quaternius Universal Animation Library mannequin
+EMBED(md_bot, "assets/models/bot.glb") // CC0, Quaternius Universal Base Characters body on the Universal Animation Library rig
 EMBED(tx_wall, "assets/textures/wall.jpg") // CC0 Poly Haven: clay_plaster, concrete_floor_worn_001 (grayscale detail)
 EMBED(tx_floor, "assets/textures/floor.jpg")
 EMBED(mt_sandblk, "assets/textures/m_sandblk.jpg") // CC0 Poly Haven surface textures for the maps, see assets/weapons/CREDITS.txt
@@ -876,35 +876,9 @@ static void move_player(float dt) {
     if (!airborne && moveFrac > 0.6f && (footT += dt * hs / 2.2f) > 1) footT = 0, step_sound(); // walking (shift) is silent, like CS
 }
 // Scanned CC0 weapons, embedded in the exe. raylib has no load-from-memory for models, so its file callback serves the bytes.
-static Mesh akMag; // AK magazine cut out of the rifle mesh so reloads can pull it
+static int akMag = -1; // mesh index of the AK's magazine (its lowest part): drawn on its own so reloads can pull it
 static Vector3 magOff, magRot, handOff; // reload pose: mag offset / rotation (deg about its front lip), support hand offset; zero = in place
 static Model wpModel[7], handM, botM, armM; // pistol, survival knife, dagger, machete, karambit, rifle, sniper; rigged hand; bot body
-static int is_mag(const Mesh *m, int v) { // the AK magazine: under the receiver, between the trigger guard and the handguard
-    const float *p = m->vertices + 3 * v;
-    return p[1] < -0.065f && p[2] > -0.12f && p[2] < 0.04f;
-}
-static void split_mag(Mesh *m) { // moves whole triangles of the magazine into akMag, sharing the same vertex data
-    if (!m->indices || !m->vertices) return;
-    unsigned short *keep = RL_MALLOC(m->triangleCount * 6), *mag = RL_MALLOC(m->triangleCount * 6);
-    int nk = 0, nm = 0;
-    for (int t = 0; t < m->triangleCount; t++) {
-        unsigned short *ix = m->indices + 3 * t;
-        int in = is_mag(m, ix[0]) && is_mag(m, ix[1]) && is_mag(m, ix[2]);
-        memcpy(in ? mag + 3 * nm++ : keep + 3 * nk++, ix, 6);
-    }
-    if (nm) {
-        akMag = (Mesh){.vertexCount = m->vertexCount, .triangleCount = nm, .indices = mag};
-        int n = m->vertexCount;
-        akMag.vertices = RL_MALLOC(n * 12), memcpy(akMag.vertices, m->vertices, n * 12);
-        if (m->normals) akMag.normals = RL_MALLOC(n * 12), memcpy(akMag.normals, m->normals, n * 12);
-        if (m->texcoords) akMag.texcoords = RL_MALLOC(n * 8), memcpy(akMag.texcoords, m->texcoords, n * 8);
-        if (m->tangents) akMag.tangents = RL_MALLOC(n * 16), memcpy(akMag.tangents, m->tangents, n * 16);
-        UploadMesh(&akMag, false);
-        memcpy(m->indices, keep, nk * 6), m->triangleCount = nk;
-        UpdateMeshBuffer(*m, 6, m->indices, nk * 6, 0);
-    } else RL_FREE(mag);
-    RL_FREE(keep);
-}
 static void arm_setup(void);
 static ModelAnimation *botA;
 static int botAN, botHand = -1, bArm[2][3] = {{-1, -1, -1}, {-1, -1, -1}}; // [right, left][upper arm, forearm, hand]
@@ -972,8 +946,10 @@ static void load_weapons(void) {
         BoundingBox bb = GetModelBoundingBox(wpModel[i]);
         if (i == 6) // sniper: muzzle -z at 0.74, bore y 0.03, grip just behind the trigger. Grip onto the hand at z 0.12
             wpModel[i].transform = MatrixTranslate(0, 0, 0.02f);
-        else if (i == 5) // rifle: muzzle -z already, bore at y 0.01. Lift the bore to the hands' line. Model is only 5.4 cm wide: fatten it for the viewmodel
-            wpModel[i].transform = MatrixMultiply(MatrixScale(1.75f, 1.3f, 1.1f), MatrixTranslate(0, 0.02f, 0)), split_mag(&wpModel[i].meshes[0]);
+        else if (i == 5) { // rifle: muzzle -z, bore at y 0, origin just in front of the grip. Mag is its own mesh
+            wpModel[i].transform = MatrixTranslate(0, 0.03f, 0.07f);
+            for (int k = 0; k < wpModel[i].meshCount; k++) if (akMag < 0 || GetMeshBoundingBox(wpModel[i].meshes[k]).min.y < GetMeshBoundingBox(wpModel[i].meshes[akMag]).min.y) akMag = k;
+        }
         else if (i == 4) { // karambit: ring at -z, blade bulges to -x, tip curls back to +x (inner edge faces +x). Ring = vertices in the last 18% along z
             Vector3 sum = {0};
             int n = 0;
@@ -1357,13 +1333,9 @@ static void draw_wp(int mi) { // a weapon model in the equipped finish
     Texture *t = NULL, keep = {0};
     for (int m = 0; m < wpModel[mi].materialCount && S.gunSkin && skinTex[mi][S.gunSkin].id; m++)
         if (wpModel[mi].materials[m].maps[MATERIAL_MAP_ALBEDO].texture.id != rlGetTextureIdDefault()) { t = &wpModel[mi].materials[m].maps[MATERIAL_MAP_ALBEDO].texture, keep = *t, *t = skinTex[mi][S.gunSkin]; break; }
-    DrawModel(wpModel[mi], (Vector3){0, 0, 0}, 1, WHITE);
-    if (mi == 5 && akMag.vaoId) {
-        Matrix lip = MatrixTranslate(0, 0.06f, 0.03f); // front top of the mag well (mesh space): AK mags rock in about it
-        Matrix off = MatrixMultiply(MatrixMultiply(MatrixMultiply(lip, MatrixRotateXYZ(Vector3Scale(magRot, DEG2RAD))), MatrixInvert(lip)), MatrixTranslate(magOff.x, magOff.y, magOff.z));
-        Material mt = wpModel[5].materials[wpModel[5].meshMaterial[0]];
-        DrawMesh(akMag, mt, MatrixMultiply(off, wpModel[5].transform));
-    }
+    Matrix lip = MatrixTranslate(0, 0.02f, 0.11f); // front top of the AK mag well (mesh space): AK mags rock in about it
+    Matrix off = MatrixMultiply(MatrixMultiply(MatrixMultiply(lip, MatrixRotateXYZ(Vector3Scale(magRot, DEG2RAD))), MatrixInvert(lip)), MatrixTranslate(magOff.x, magOff.y, magOff.z));
+    for (int i = 0; i < wpModel[mi].meshCount; i++) DrawMesh(wpModel[mi].meshes[i], wpModel[mi].materials[wpModel[mi].meshMaterial[i]], mi == 5 && i == akMag ? MatrixMultiply(off, wpModel[mi].transform) : wpModel[mi].transform);
     if (t) *t = keep;
 }
 
@@ -1799,7 +1771,7 @@ static void draw_body(const Body *B, float now, int mode) { // mode 0: shadow (w
         if (mode == 1 && botM.meshMaterial[m] == 2) continue; // first person: no glowing joints in your view
         Material mt = botM.materials[botM.meshMaterial[m]];
         int jn = botM.meshMaterial[m] == 2;
-        mt.maps[MATERIAL_MAP_ALBEDO].color = jn ? B->joint : B->suit;
+        mt.maps[MATERIAL_MAP_ALBEDO].color = jn ? B->joint : botM.meshMaterial[m] == 1 ? B->suit : mt.maps[MATERIAL_MAP_ALBEDO].color; // 1 uniform (tinted), 2 gloves (glow), 3+ skin / hair / eyes as loaded
         set_em(jn && mode == 2 ? 0.8f : 0);
         DrawMesh(botM.meshes[m], mt, botM.transform);
     }
@@ -1914,7 +1886,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
         }
     }
     rlScalef(0.6f, 0.6f, 0.6f);
-    float muzzle = sniper ? -0.74f : rifle ? real ? -0.53f : -0.66f : -0.21f;
+    float muzzle = sniper ? -0.74f : rifle ? real ? -0.6f : -0.66f : -0.21f;
     if (custom) {
         Model *cm = sniper ? &customSn : &customGun;
         float *ce = sniper ? snEm : customEm;
@@ -2521,7 +2493,7 @@ typedef struct { const char *name, *src; int rar; } Item;
 static const Color RARITY[6] = {{176, 195, 217, 255}, {75, 105, 255, 255}, {136, 71, 255, 255}, {211, 44, 230, 255}, {235, 75, 75, 255}, {228, 174, 57, 255}};
 static const char *RAR_NAMES[6] = {"Common", "Rare", "Epic", "Exotic", "Covert", "Special"};
 static const char *CATS[7] = {"Rifle", "Pistol", "Knife", "Sniper", "Gloves", "Finish", "Primary"};
-static const Item INV_RIFLE[3] = {{"Classic Rifle", "Built in, takes the Finish colors", 1}, {"AKM", "CC0 model by lonesomeducky", 4}, {"Custom Rifle", "gun.glb next to the exe", 3}};
+static const Item INV_RIFLE[3] = {{"Classic Rifle", "Built in, takes the Finish colors", 1}, {"AK-47", "CC0 high-poly model (OpenGameArt)", 4}, {"Custom Rifle", "gun.glb next to the exe", 3}};
 static const Item INV_PISTOL[2] = {{"Classic Pistol", "Built in, takes the Finish colors", 1}, {"Scanned Pistol", "CC0 scan, Poly Haven", 3}};
 static const Item INV_KNIFE[5] = {{"Karambit", "CC-BY 3.0 model by JoshAS", 5}, {"Butterfly", "Built in, channel handles, real flips", 5}, {"Survival", "CC0 scan, Poly Haven", 5}, {"Dagger", "CC0 scan, Poly Haven", 5}, {"Machete", "CC0 scan, Poly Haven", 5}};
 static const Item INV_SNIPER[2] = {{"M700", "CC0 model by Stein Games", 4}, {"Custom Sniper", "sniper.glb next to the exe", 3}};
@@ -3760,10 +3732,10 @@ int main(int argc, char **argv) {
                 Transform *bp = botPose;
                 UpdateModelAnimation(botM, (ModelAnimation){botM.boneCount, 1, botM.bones, &bp}, 0);
                 rlScalef(sc, sc, sc);
-                for (int m = 0; m < botM.meshCount; m++) { // material 2 = joints: glow in the target color, red as it aims at you
+                for (int m = 0; m < botM.meshCount; m++) { // material 2 = gloves: glow in the target color, red as it aims at you
                     Material mt = botM.materials[botM.meshMaterial[m]];
                     int jn = botM.meshMaterial[m] == 2;
-                    mt.maps[MATERIAL_MAP_ALBEDO].color = jn ? (b->hp <= 0 ? dark : aim > 0 ? ColorLerp(tc, RED, aim) : tc) : ColorLerp(body, WHITE, fl * 0.6f);
+                    mt.maps[MATERIAL_MAP_ALBEDO].color = jn ? (b->hp <= 0 ? dark : aim > 0 ? ColorLerp(tc, RED, aim) : tc) : ColorLerp(botM.meshMaterial[m] == 1 ? body : mt.maps[MATERIAL_MAP_ALBEDO].color, WHITE, fl * 0.6f);
                     set_em(jn && b->hp > 0 ? 0.8f : 0);
                     DrawMesh(botM.meshes[m], mt, botM.transform);
                 }
