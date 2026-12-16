@@ -6,7 +6,7 @@ Tracking (moving target, hold fire), Reflex (0.9 s targets, scored by reaction t
 Strafe Track (ADAD target: bursts, stops, switches), Headshot Only (heads on bodies, a body hit is a miss),
 Precision (Spidershot, target shrinks with the streak), Timed Grid (targets expire, faster as the streak grows), 1v1 Arena (online, below).
 
-Weapons like CS2 / Valorant: 1 rifle (or your custom gun), 2 pistol, 3 knife, 4 sniper; mouse wheel cycles, Q switches to the last one. Each switch plays a deploy animation, and you can fire after 0.25 s. Knife out = faster running (250 vs 215 u/s). Knives: Karambit (scanned model, held CS-style: index finger through the ring, blade out under the pinky curving forward; spins round the finger on draw and F inspect), Butterfly (flip open, flip inspect), plus scanned Survival, Dagger and Machete. Left click slashes (55 damage, alternating sides), right click stabs (200 = kill). Reach is 2.2 m, a knife kill gives +100 bonus and shows KNIFE in the kill feed. Settings > GRAPHICS: knife, gun models Classic or Realistic (Realistic = scanned pistol and a CC0 AKM rifle).
+Weapons like CS2 / Valorant: 1 rifle (or your custom gun), 2 pistol, 3 knife, 4 sniper; mouse wheel cycles, Q switches to the last one. Each switch plays a deploy animation, and you can fire after 0.25 s. Knife out = faster running (250 vs 215 u/s). Knives: Karambit (scanned model, held CS-style: index finger through the ring, blade out under the pinky curving forward; spins round the finger on draw and F inspect), Butterfly (flip open, flip inspect), plus scanned Survival, Dagger and Machete. Left click slashes (55 damage, alternating sides), right click stabs (200 = kill). Reach is 2.2 m, a knife kill gives +100 bonus and shows KNIFE in the kill feed. Pick models in the Inventory (below).
 Arms are a realistic rigged arm and hand (Quaternius Universal Base Characters, CC0). Its fingers copy the poses of the WebXR generic hand (MIT) rig, and the forearm swings to meet each weapon: fist on the grip, support hand on the handguard or cupping the pistol, and the fingers loosen while a knife twirls or flips. Hand color: Gloves, Skin or Tan gloves (Settings > GRAPHICS). Slashes leave a fading trail.
 Scanned models are CC0 from [Poly Haven](https://polyhaven.com), the karambit is "Karambit Knife" by JoshAS (CC-BY 3.0, OpenGameArt). Knife sounds (slash, stab, draw, hit) are CC0 recordings from OpenGameArt. All embedded in the exe, credits in `assets/weapons/CREDITS.txt`.
 Graphics (High): sun and sky lighting with a filmic tone curve, matte normal-mapped skin, plaster and concrete detail on walls and floors. Arena "Dust" is a sunlit sand-plaster room with a sky, closest to CS maps.
@@ -80,9 +80,12 @@ then Settings > AUDIO > GUN SOUND / KILL SOUND > CUSTOM. Short clips (under 1 s)
 ## Viewmodel
 Original stylized rifle and pistol held in gloved, armored hands, drawn at its own 74° view-model FOV so it keeps its shape at any game FOV. Settings > GRAPHICS > GUN SKIN: Carbon, Ivory, Neon, Crimson.
 
+## Inventory
+Main menu > Inventory, or ESC > Inventory in a game. CS2-style loadout: pick a category (Rifle, Pistol, Knife, Sniper, Gloves, Finish), click a card to equip it. The right panel turns a 3D preview of the hovered item. Choices save at once.
+
 ## Custom gun model
-1. Put your model next to `AimMaster.exe`, named `gun.glb` (best), `gun.gltf`, `gun.obj`, `gun.iqm`, `gun.m3d` or `gun.vox`.
-2. Settings > GRAPHICS > GUN MODEL > CUSTOM.
+1. Put your model next to `AimMaster.exe`, named `gun.glb` (best), `gun.gltf`, `gun.obj`, `gun.iqm`, `gun.m3d` or `gun.vox`. For the sniper slot use the same names with `sniper` (`sniper.glb`, ...).
+2. Inventory > Rifle > Custom Rifle (or Sniper > Custom Sniper).
 3. The model is auto-centered and scaled to rifle size. Fine-tune with CUSTOM SCALE / POSITION / ROTATION (try ROTATION 180 if it faces backwards).
 
 Textures in glTF/GLB are used, including KHR_texture_transform, any UV set and emissive (glowing) parts. OBJ must include UVs and normals. Animations are ignored. Custom models have no muzzle flash.

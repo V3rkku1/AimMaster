@@ -62,7 +62,7 @@ EMBED(sf_step3, "assets/sfx/step3.ogg")
 #define VM_FOV 74.0f // horizontal view-model FOV
 #define CD ((float)S.countdown)
 #define RLEN (S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND)
-#define VERSION "v3.5"
+#define VERSION "v3.6"
 
 static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
                    C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
@@ -100,11 +100,11 @@ typedef struct {
     int quality, gun, gunSound, hitSound, uiSounds, targetColor; // quality: 0 minimal, 1 low, 2 medium, 3 high
     int vsync, hitMarker, pointsPopup, scoreHud; // sounds: 3 = off, 4 = custom file
     float musicVol, trained; // trained = seconds played in total
-    int shuffle, plays[NM], env, movement, speedMeter, gunSkin, customMap, countdown, roundLen, botLevel, headLine, knife, pistolModel, hands, recoil; // env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
+    int shuffle, plays[NM], env, movement, speedMeter, gunSkin, customMap, countdown, roundLen, botLevel, headLine, knife, pistolModel, hands, recoil, rifleModel, sniperModel; // rifleModel 0 classic, 1 AKM, 2 custom file; sniperModel 0 M700, 1 custom file; env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
     float cScale, cX, cY, cZ, cRot, mapScale; // custom gun model transform; mapScale multiplies the auto map size
 } Settings;
 #define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .w = 1920, .h = 1440, \
-                  .fullscreen = 1, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .musicVol = 40, .movement = 1, .speedMeter = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1}
+                  .fullscreen = 1, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .musicVol = 40, .movement = 1, .speedMeter = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1}
 static const Settings DEF = DEFAULTS;
 static Settings S = DEFAULTS;
 static const char *SETTINGS_FILE = "settings.txt";
@@ -117,7 +117,7 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"ui_sounds", 0, &S.uiSounds}, {"target_color", 0, &S.targetColor}, {"custom_scale", &S.cScale, 0},
     {"custom_x", &S.cX, 0}, {"custom_y", &S.cY, 0}, {"custom_z", &S.cZ, 0}, {"custom_rotation", &S.cRot, 0},
     {"vsync", 0, &S.vsync}, {"hit_marker", 0, &S.hitMarker}, {"points_popup", 0, &S.pointsPopup}, {"score_hud", 0, &S.scoreHud},
-    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"speed_meter", 0, &S.speedMeter}, {"gun_skin", 0, &S.gunSkin}, {"custom_map", 0, &S.customMap}, {"countdown", 0, &S.countdown}, {"round_length", 0, &S.roundLen}, {"bot_level", 0, &S.botLevel}, {"head_line", 0, &S.headLine}, {"knife", 0, &S.knife}, {"pistol_model", 0, &S.pistolModel}, {"hand_color", 0, &S.hands}, {"recoil", 0, &S.recoil}, {"map_scale", &S.mapScale, 0}, {"trained_seconds", &S.trained, 0},
+    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"speed_meter", 0, &S.speedMeter}, {"gun_skin", 0, &S.gunSkin}, {"custom_map", 0, &S.customMap}, {"countdown", 0, &S.countdown}, {"round_length", 0, &S.roundLen}, {"bot_level", 0, &S.botLevel}, {"head_line", 0, &S.headLine}, {"knife", 0, &S.knife}, {"pistol_model", 0, &S.pistolModel}, {"hand_color", 0, &S.hands}, {"recoil", 0, &S.recoil}, {"rifle_model", 0, &S.rifleModel}, {"sniper_model", 0, &S.sniperModel}, {"map_scale", &S.mapScale, 0}, {"trained_seconds", &S.trained, 0},
 };
 #define NKEYS (int)(sizeof(KEYS) / sizeof(KEYS[0]))
 
@@ -153,9 +153,10 @@ static void load_settings(void) {
     if (S.w < 640 || S.h < 480) S.w = 1920, S.h = 1440;
     S.fov = Clamp(S.fov, 70, 130);
     S.dpi = Clamp(S.dpi, 100, 32000);
-    S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % 4, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 2, S.hands = abs(S.hands) % 3, S.recoil = abs(S.recoil) % 2;
+    S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % 4, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 2, S.hands = abs(S.hands) % 3, S.recoil = abs(S.recoil) % 2, S.rifleModel = abs(S.rifleModel) % 3, S.sniperModel = abs(S.sniperModel) % 2;
     S.mapScale = Clamp(S.mapScale, 0.25f, 4);
-    S.gun = abs(S.gun) % 4, S.gunSound = abs(S.gunSound) % 5, S.hitSound = abs(S.hitSound) % 5;
+    if (S.gun == 3) S.gun = 0, S.rifleModel = 2; // "Custom" start weapon moved to the inventory
+    S.gun = abs(S.gun) % 3, S.gunSound = abs(S.gunSound) % 5, S.hitSound = abs(S.hitSound) % 5;
     save_settings();
 }
 
@@ -515,7 +516,7 @@ static void draw_room(void) {
 }
 
 // ---------- game state ----------
-enum { MENU, SETTINGS, COUNTDOWN, PLAY, RESULTS, PAUSE };
+enum { MENU, SETTINGS, COUNTDOWN, PLAY, RESULTS, PAUSE, INVENTORY };
 static int state = MENU, settingsReturn = MENU, pausedFrom = PLAY, tab = 0;
 static Vector3 tp[6], trackV; // target positions; tracking velocity
 static int alive[6], kills, streak, bestStreak, spiderOut, score, hits, shotsFired, lastPts, newBest, skipDelta;
@@ -835,11 +836,11 @@ static void resume(void) {
     DisableCursor(), go(pausedFrom);
 }
 
-// Custom gun: first of these files found next to the exe. Formats are the ones raylib loads.
-static const char *CUSTOM_FILES[] = {"gun.glb", "gun.gltf", "gun.obj", "gun.iqm", "gun.m3d", "gun.vox"};
-static Model customGun;
-static float customEm[64]; // per raylib material: 1 = glows
-static const char *customName, *customError;
+// Custom models: first of these files found next to the exe (rifle slot, sniper slot). Formats are the ones raylib loads.
+static const char *CUSTOM_FILES[2][6] = {{"gun.glb", "gun.gltf", "gun.obj", "gun.iqm", "gun.m3d", "gun.vox"}, {"sniper.glb", "sniper.gltf", "sniper.obj", "sniper.iqm", "sniper.m3d", "sniper.vox"}};
+static Model customGun, customSn;
+static float customEm[64], snEm[64]; // per raylib material: 1 = glows
+static const char *customName, *customError, *snName, *snError;
 
 // raylib's glTF loader reads only TEXCOORD_0/1, ignores KHR_texture_transform and never shows emissive.
 // Re-read the UV set each base texture uses, apply its transform, turn untextured emissive materials into glow.
@@ -932,28 +933,32 @@ static void load_custom_map(void) {
         return;
     }
 }
-static void load_custom_gun(void) {
-    if (customName || customError) return;
+static void load_custom(int k) { // k 0: gun.* (rifle slot), 1: sniper.* (sniper slot)
+    Model *md = k ? &customSn : &customGun;
+    const char **name = k ? &snName : &customName, **err = k ? &snError : &customError;
+    if (*name || *err) return;
     for (int i = 0; i < 6; i++) {
-        if (!FileExists(CUSTOM_FILES[i])) continue;
+        const char *f = CUSTOM_FILES[k][i];
+        if (!FileExists(f)) continue;
         if (i == 2) { // raylib's OBJ loader crashes without UVs/normals: check first
-            char *t = LoadFileText(CUSTOM_FILES[i]);
+            char *t = LoadFileText(f);
             int ok = t && strstr(t, "vt ") && strstr(t, "vn ");
             UnloadFileText(t);
-            if (!ok) { customError = "gun.obj needs UVs and normals: re-export with them, or use .glb"; return; }
+            if (!ok) { *err = "The .obj needs UVs and normals: re-export with them, or use .glb"; return; }
         }
-        customGun = LoadModel(CUSTOM_FILES[i]), customName = CUSTOM_FILES[i];
-        if (i < 2) fix_gltf(CUSTOM_FILES[i], &customGun, customEm);
-        // auto-fit: center, turn the longest horizontal axis to z, scale to rifle length (~1 unit). Sliders fine-tune from here.
-        BoundingBox bb = GetModelBoundingBox(customGun);
+        *md = LoadModel(f), *name = f;
+        if (i < 2) fix_gltf(f, md, k ? snEm : customEm);
+        // auto-fit: center, turn the longest horizontal axis to z, scale to rifle length (~1 unit, sniper 1.15). Sliders fine-tune from here.
+        BoundingBox bb = GetModelBoundingBox(*md);
         Vector3 sz = Vector3Subtract(bb.max, bb.min), c = Vector3Scale(Vector3Add(bb.min, bb.max), 0.5f);
-        float len = fmaxf(fmaxf(sz.x, sz.y), sz.z);
-        customGun.transform = MatrixMultiply(MatrixMultiply(customGun.transform, MatrixTranslate(-c.x, -c.y, -c.z)), MatrixScale(1 / len, 1 / len, 1 / len));
-        if (sz.x > sz.z) customGun.transform = MatrixMultiply(customGun.transform, MatrixRotateY(PI / 2));
-        for (int m = 0; m < customGun.materialCount; m++) customGun.materials[m].shader = sh; // game lighting, textures sampled
+        float len = fmaxf(fmaxf(sz.x, sz.y), sz.z) / (k ? 1.15f : 1);
+        md->transform = MatrixMultiply(MatrixMultiply(md->transform, MatrixTranslate(-c.x, -c.y, -c.z)), MatrixScale(1 / len, 1 / len, 1 / len));
+        if (sz.x > sz.z) md->transform = MatrixMultiply(md->transform, MatrixRotateY(PI / 2));
+        for (int m = 0; m < md->materialCount; m++) md->materials[m].shader = sh; // game lighting, textures sampled
         return;
     }
 }
+static void load_custom_gun(void) { if (S.rifleModel == 2) load_custom(0); if (S.sniperModel == 1) load_custom(1); }
 
 // Gun skins: body, panels, metal, glow
 typedef struct { Color body, panel, metal, glow; } Skin;
@@ -1064,7 +1069,10 @@ static void pose_hand(const float *c, float thumbIn) { // c: curl 0..1 for thumb
 }
 // Hand around a vertical grip: grip-local y runs down from 0 to -0.12, front = -z, index on top. left = mirrored.
 // The sleeve runs from the wrist toward elbow (grip-local, as for a right hand).
+static int preview; // inventory preview: centered, turning, no hands
+static float vmSpin;
 static void draw_hand(float curl, float trig, float thumb, int left, Vector3 elbow, const Skin *k) {
+    if (preview) return;
     if (!handM.meshCount) return;
     float c[5] = {thumb, trig, curl, curl, curl};
     pose_hand(c, 25);
@@ -1323,11 +1331,15 @@ static void draw_gun(Vector3 at, float t, int flash) {
         }
         set_em(0);
     }
-    int knife = wep == 2, sniper = wep == 3, custom = wep == 0 && S.gun == 3 && customName, real = sniper || (S.pistolModel && (wep == 1 ? wpModel[0].meshCount : !wep && !custom && wpModel[5].meshCount)); // custom uses the rifle position
+    int knife = wep == 2, sniper = wep == 3, custom = (wep == 0 && S.rifleModel == 2 && customName) || (sniper && S.sniperModel == 1 && snName);
+    int real = (sniper && !custom) || (wep == 1 ? S.pistolModel && wpModel[0].meshCount : !wep && !custom && S.rifleModel == 1 && wpModel[5].meshCount); // custom uses the rifle position
     int rifle = wep == 0 || sniper; // long guns share the rifle position
     if (custom || knife) flash = 0; // shortcut: muzzle position of a custom model is unknown, so no flash
     float dk = Clamp((t - drawT) / (knife ? 0.5f : 0.4f), 0, 1), de = 1 - (1 - dk) * (1 - dk) * (1 - dk); // deploy: comes up from below the screen
     float bx = knife ? 0.1f : custom ? 0.19f : sniper ? 0.17f : rifle ? 0.15f : 0.1f, by = knife ? -0.08f : custom ? -0.2f : rifle ? -0.155f : -0.11f, bz = knife ? -0.34f : custom ? -0.46f : sniper ? -0.34f : rifle ? -0.4f : -0.36f; // close and low-right, so the barrel stays short of the crosshair
+    float ik = (t - inspT) / 2.2f, ie = ik < 1 ? sinf(ik * PI) : 0; // inspect: turn the gun to show its side, then back
+    if (preview) rlRotatef(vmSpin, 0, 1, 0), rlRotatef(-8, 0, 0, 1), rlTranslatef(0, 0, knife ? 0.05f : wep == 1 ? 0.02f : 0.08f); // inventory: turn on the spot about the middle of the gun
+    else {
     rlTranslatef(bx + sway.x + sinf(walkPh) * 0.008f * fminf(moveFrac, 1) - vmTilt * 0.012f, by + sinf(t * 1.6f) * 0.004f + sway.y + fabsf(cosf(walkPh)) * 0.012f * fminf(moveFrac, 1) - jumpH * 0.02f - land_dip() * 0.025f - (1 - de) * 0.2f, bz + kick * 0.05f);
     rlRotatef(-(1 - de) * 40, 1, 0, 0);
     rlRotatef(-vmTilt * 6, 0, 0, 1), rlRotatef(land_dip() * 4, 1, 0, 0); // lean into strafes, nod on landing
@@ -1335,9 +1347,9 @@ static void draw_gun(Vector3 at, float t, int flash) {
     float bk = sniper ? (t - boltT + 1.5f) / 1.5f : 1; // bolt cycle: roll the gun over and pull the bolt
     if (bk > 0.2f && bk < 0.85f) { float e = sinf((bk - 0.2f) / 0.65f * PI); rlTranslatef(0.02f * e, -0.03f * e, 0.03f * e), rlRotatef(-22 * e, 0, 0, 1), rlRotatef(8 * e, 1, 0, 0); }
     rlRotatef(-sway.x * 120 + kickSide * kick * 2, 0, 1, 0);
-    float ik = (t - inspT) / 2.2f, ie = ik < 1 ? sinf(ik * PI) : 0; // inspect: turn the gun to show its side, then back
     rlRotatef(ie * 42, 0, 1, 0), rlRotatef(ie * 25, 0, 0, 1), rlRotatef(-ie * 10, 1, 0, 0);
     if (!custom) rlRotatef(rifle ? 4 : 3, 0, 1, 0), rlRotatef(rifle ? -5 : -3, 0, 0, 1); // cant: show the left side, like modern shooters
+    }
     float roll = 0, flip = 0, open = 0;
     if (knife) {
         float s = (t - swingT) / (swingHeavy ? 0.7f : 0.35f);
@@ -1365,13 +1377,16 @@ static void draw_gun(Vector3 at, float t, int flash) {
     rlScalef(0.6f, 0.6f, 0.6f);
     float muzzle = sniper ? -0.74f : rifle ? real ? -0.53f : -0.66f : -0.21f;
     if (custom) {
-        Matrix tf = MatrixMultiply(customGun.transform, MatrixMultiply(MatrixMultiply(MatrixScale(S.cScale, S.cScale, S.cScale), MatrixRotateY(S.cRot * DEG2RAD)), MatrixTranslate(S.cX, S.cY, S.cZ)));
+        Model *cm = sniper ? &customSn : &customGun;
+        float *ce = sniper ? snEm : customEm;
+        // shortcut: the rifle and sniper custom models share the scale / position / rotation sliders; give each its own if both get used
+        Matrix tf = MatrixMultiply(cm->transform, MatrixMultiply(MatrixMultiply(MatrixScale(S.cScale, S.cScale, S.cScale), MatrixRotateY(S.cRot * DEG2RAD)), MatrixTranslate(S.cX, S.cY, S.cZ)));
         for (int pass = 0; pass < 2; pass++) // opaque first, see-through parts (glass) after
-            for (int i = 0; i < customGun.meshCount; i++) {
-                int m = customGun.meshMaterial[i];
-                if ((customGun.materials[m].maps[MATERIAL_MAP_ALBEDO].color.a < 255) != pass) continue;
-                set_em(m < 64 ? customEm[m] : 0);
-                DrawMesh(customGun.meshes[i], customGun.materials[m], tf);
+            for (int i = 0; i < cm->meshCount; i++) {
+                int m = cm->meshMaterial[i];
+                if ((cm->materials[m].maps[MATERIAL_MAP_ALBEDO].color.a < 255) != pass) continue;
+                set_em(m < 64 ? ce[m] : 0);
+                DrawMesh(cm->meshes[i], cm->materials[m], tf);
             }
     } else if (knife) draw_knife(&SKINS[S.gunSkin], flip, roll, open);
     else if (!rifle) draw_pistol(&SKINS[S.gunSkin], real);
@@ -1682,24 +1697,24 @@ static void settings_screen(int W, int H) {
         toggle(49, ROW(6), "Points popup", "+points next to the crosshair", &S.pointsPopup);
         toggle(50, ROW(7), "Score counter", "Score box in the top left while playing", &S.scoreHud);
     } else if (tab == 2) {
-        group(cx, ry, rw, S.gun == 3 ? 14 : 9, rh);
+        int cust = (S.rifleModel == 2 && customName) || (S.sniperModel == 1 && snName);
+        group(cx, ry, rw, cust ? 14 : 9, rh);
         const char *q[4] = {"Minimal", "Low", "Medium", "High"};
         const char *qh[4] = {"Flat colors, no room, no effects", "Lit room, no extras", "Fog, neon, particles, bullet holes", "Everything + vignette"};
         seg(31, ROW(0), "Quality", qh[S.quality], q, &S.quality, 4);
-        const char *g[4] = {"Rifle", "Pistol", "None", "Custom"}, *pm[2] = {"Classic", "Realistic"};
-        if (S.gun == 3) load_custom_gun(); // picks up a file dropped in while the game runs
-        const char *gh = S.gun != 3 ? NULL : customName ? TextFormat("Loaded %s", customName) : customError ? customError : "Put gun.glb / gun.gltf / gun.obj next to the exe";
+        const char *g[3] = {"Rifle", "Pistol", "None"}, *pm[2] = {"Classic", "Realistic"};
+        load_custom_gun(); // picks up a file dropped in while the game runs
         cycler(34, ROW(1), "Arena", "Room style. Grid and glow need Low / Medium", ENV_NAMES[S.env], &S.env, NENV);
-        seg(32, ROW(2), "Gun model", gh ? gh : "Start weapon. 1 2 3 4 or the wheel switch, Q = last", g, &S.gun, 4);
+        seg(32, ROW(2), "Start weapon", "1 2 3 4 or the wheel switch, Q = last. Models: Inventory", g, &S.gun, 3);
         cycler(51, ROW(3), "Gun skin", "Rifle, pistol and knife colors", SKIN_NAMES[S.gunSkin], &S.gunSkin, NSKIN);
         cycler(33, ROW(4), "Target color", NULL, TG_NAMES[S.targetColor], &S.targetColor, 6);
         Rectangle sw = ROW(4);
         DrawCircleV((Vector2){sw.x + sw.width - 312 * U, sw.y + sw.height / 2}, 13 * U, TG_COLORS[S.targetColor]);
         cycler(59, ROW(5), "Knife", S.knife == 0 ? "\"Karambit Knife\" by JoshAS, CC-BY 3.0. F spins it" : S.knife >= 2 ? "Scanned model, CC0 from Poly Haven" : "Left slash, right stab, F inspect", KNIFE_NAMES[S.knife], &S.knife, 5);
         cycler(61, ROW(7), "Hands", "Rigged hand model", HAND_NAMES[S.hands], &S.hands, 3);
-        seg(60, ROW(6), "Gun models", S.pistolModel ? "AKM and pistol models, CC0" : NULL, pm, &S.pistolModel, 2);
+        seg(60, ROW(6), "Pistol model", S.pistolModel ? "Scanned pistol, CC0" : NULL, pm, &S.pistolModel, 2);
         seg(62, ROW(8), "Recoil", S.recoil ? "Full-auto rifle with a fixed AK-style spray pattern. Pull down to control it" : "Every shot hits the crosshair", (const char *[]){"Off", "AK pattern"}, &S.recoil, 2);
-        if (S.gun == 3) {
+        if (cust) {
             slider(39, ROW(9), "Custom scale", "Auto-fitted to rifle size. 1 = default", &S.cScale, 0.1f, 3, 0.01f, "%.2f");
             slider(40, ROW(10), "Custom position X", "Left / right", &S.cX, -1, 1, 0.01f, "%.2f");
             slider(41, ROW(11), "Custom position Y", "Down / up", &S.cY, -1, 1, 0.01f, "%.2f");
@@ -1881,6 +1896,113 @@ static void card(int i, Rectangle r, float f) { // f = focus 0..1
     if (S.best[i]) txt(TextFormat("BEST %d", S.best[i]), r.x + 22 * U * s, r.y + 16 * U * s, 20 * s, Fade(WHITE, 0.85f));
     if (f > 0.01f) DrawRectangleRoundedLinesEx((Rectangle){r.x - 6 * U, r.y - 6 * U, r.width + 12 * U, r.height + 12 * U}, 0.12f, 12, 3.5f * U, Fade(WHITE, f));
 }
+// ---------- inventory: one loadout slot per category, cards with a rarity stripe, turning 3D preview ----------
+typedef struct { const char *name, *src; int rar; } Item;
+static const Color RARITY[6] = {{176, 195, 217, 255}, {75, 105, 255, 255}, {136, 71, 255, 255}, {211, 44, 230, 255}, {235, 75, 75, 255}, {228, 174, 57, 255}};
+static const char *RAR_NAMES[6] = {"Common", "Rare", "Epic", "Exotic", "Covert", "Special"};
+static const char *CATS[6] = {"Rifle", "Pistol", "Knife", "Sniper", "Gloves", "Finish"};
+static const Item INV_RIFLE[3] = {{"Classic Rifle", "Built in, takes the Finish colors", 1}, {"AKM", "CC0 model by lonesomeducky", 4}, {"Custom Rifle", "gun.glb next to the exe", 3}};
+static const Item INV_PISTOL[2] = {{"Classic Pistol", "Built in, takes the Finish colors", 1}, {"Scanned Pistol", "CC0 scan, Poly Haven", 3}};
+static const Item INV_KNIFE[5] = {{"Karambit", "CC-BY 3.0 model by JoshAS", 5}, {"Butterfly", "Built in, flips open", 5}, {"Survival", "CC0 scan, Poly Haven", 5}, {"Dagger", "CC0 scan, Poly Haven", 5}, {"Machete", "CC0 scan, Poly Haven", 5}};
+static const Item INV_SNIPER[2] = {{"M700", "CC0 model by Stein Games", 4}, {"Custom Sniper", "sniper.glb next to the exe", 3}};
+static const Item INV_GLOVES[3] = {{"Gloves", "Dark tactical gloves", 2}, {"Bare Hands", "Realistic arm, CC0 Quaternius", 1}, {"Tan Gloves", "Desert gloves", 2}};
+static const Item INV_FINISH[4] = {{"Carbon", "Classic models", 0}, {"Ivory", "Classic models", 1}, {"Neon", "Classic models, glowing trim", 3}, {"Crimson", "Classic models", 2}};
+static const Item *INV[6] = {INV_RIFLE, INV_PISTOL, INV_KNIFE, INV_SNIPER, INV_GLOVES, INV_FINISH};
+static const int INV_N[6] = {3, 2, 5, 2, 3, 4};
+static int invCat, invHover = -1, invReturn = MENU;
+static RenderTexture prevRT;
+static int *inv_var(int c) { return c == 0 ? &S.rifleModel : c == 1 ? &S.pistolModel : c == 2 ? &S.knife : c == 3 ? &S.sniperModel : c == 4 ? &S.hands : &S.gunSkin; }
+static const char *inv_missing(int c, int i) { // custom slot without its file: say what to do
+    if (c == 0 && i == 2 && !customName) return customError ? customError : "Not found: put gun.glb next to the exe";
+    if (c == 3 && i == 1 && !snName) return snError ? snError : "Not found: put sniper.glb next to the exe";
+    return NULL;
+}
+static void render_preview(int camLoc, float now, int pw, int ph) { // draws the hovered (or equipped) item into prevRT
+    if (prevRT.texture.width != pw || prevRT.texture.height != ph) {
+        if (prevRT.id) UnloadRenderTexture(prevRT);
+        prevRT = LoadRenderTexture(pw, ph), SetTextureFilter(prevRT.texture, TEXTURE_FILTER_BILINEAR);
+    }
+    Settings keep = S;
+    int kw = wep;
+    float ky = yaw, kp = pitch, ki = inspT, kd = drawT, ksw = swingT, kk = kick, km = moveFrac, kj = jumpH, kt = vmTilt, kl = landT, kb = boltT;
+    Vector2 ks = sway;
+    if (invHover >= 0) *inv_var(invCat) = invHover;
+    if (invCat == 5) S.rifleModel = 0; // the finish shows on the classic rifle
+    wep = invCat == 1 ? 1 : invCat == 2 ? 2 : invCat == 3 ? 3 : 0;
+    yaw = pitch = kick = moveFrac = jumpH = vmTilt = boltT = 0, inspT = drawT = swingT = landT = -9, sway = (Vector2){0, 0};
+    preview = invCat != 4, vmSpin = 90 + 35 * sinf(now * 0.7f); // gloves: first-person view so the hands show
+    float zero = 0, f4[4] = {0};
+    SetShaderValue(sh, siteLoc, &zero, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, headLoc, &zero, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, flashLoc, f4, SHADER_UNIFORM_VEC4);
+    float half = invCat == 3 ? 0.5f : invCat == 0 || invCat == 5 ? 0.45f : 0.2f, d = fmaxf(half / (tanf(18 * DEG2RAD) * pw / ph), half * 1.6f); // back off until the whole length fits the panel width
+    Camera3D c = preview ? (Camera3D){{0, 0.02f, d}, {0, 0, 0}, {0, 1, 0}, 36, CAMERA_PERSPECTIVE}
+                         : (Camera3D){{0, 0, 0}, {0, -0.05f, -1}, {0, 1, 0}, 2 * atanf(tanf(VM_FOV * DEG2RAD / 2) / ((float)pw / ph)) * RAD2DEG, CAMERA_PERSPECTIVE};
+    SetShaderValue(sh, camLoc, &c.position, SHADER_UNIFORM_VEC3);
+    BeginTextureMode(prevRT);
+    ClearBackground(BLANK);
+    BeginMode3D(c);
+    draw_gun((Vector3){0, 0, 0}, now, 0);
+    EndMode3D();
+    EndTextureMode();
+    S = keep, wep = kw, yaw = ky, pitch = kp, inspT = ki, drawT = kd, swingT = ksw, kick = kk, moveFrac = km, jumpH = kj, vmTilt = kt, landT = kl, boltT = kb, sway = ks, preview = 0;
+}
+static Vector2 invPv = {400, 600}; // preview panel size, from the last frame's layout
+static void inventory_screen(int W, int H) {
+    float x0 = W * 0.05f, y0 = 150 * U, now = (float)GetTime();
+    txt("Inventory", x0, 40 * U, 64, C_TEXT);
+    txt("Click an item to equip it. ESC to go back.", x0, 112 * U, 22, C_MUTED);
+    if (button(87, "Back", W - x0 - 180 * U, 48 * U, 180 * U, 0) || IsKeyPressed(KEY_ESCAPE)) { save_settings(), go(invReturn); return; }
+    for (int i = 0; i < 6; i++) { // categories, with the equipped item under each name
+        Rectangle r = {x0, y0 + i * 84 * U, 250 * U, 74 * U};
+        int over = hover_track(81 + i, r);
+        rrect(r, 14 * U, i == invCat ? Fade(WHITE, 0.16f) : Fade(WHITE, 0.05f + 0.06f * hov[81 + i]));
+        if (i == invCat) rrect((Rectangle){r.x, r.y + 14 * U, 5 * U, r.height - 28 * U}, 3 * U, C_ACCENT);
+        txt(CATS[i], r.x + 22 * U, r.y + 10 * U, 28, C_TEXT);
+        const Item *eq = &INV[i][*inv_var(i)];
+        txt(eq->name, r.x + 22 * U, r.y + 42 * U, 20, RARITY[eq->rar]);
+        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && i != invCat) invCat = i, ui(sTick);
+    }
+    float gx = x0 + 290 * U, cw = 250 * U, chh = 170 * U, gap = 20 * U;
+    int hv = -1;
+    for (int i = 0; i < INV_N[invCat]; i++) { // item cards, 2 per row
+        const Item *it = &INV[invCat][i];
+        Rectangle r = {gx + (i % 2) * (cw + gap), y0 + (i / 2) * (chh + gap), cw, chh};
+        int over = hover_track(73 + i, r), eq = *inv_var(invCat) == i;
+        float h = hov[73 + i];
+        Rectangle rr = {r.x, r.y - 4 * U * h, r.width, r.height}; // lifts on hover
+        rrect(rr, 14 * U, ColorLerp((Color){30, 32, 40, 235}, (Color){44, 47, 58, 245}, h));
+        DrawRectangleGradientV((int)rr.x, (int)(rr.y + rr.height * 0.45f), (int)rr.width, (int)(rr.height * 0.55f - 8 * U), Fade(RARITY[it->rar], 0), Fade(RARITY[it->rar], 0.28f));
+        rrect((Rectangle){rr.x, rr.y + rr.height - 8 * U, rr.width, 8 * U}, 4 * U, RARITY[it->rar]); // rarity stripe
+        if (eq) rline(rr, 14 * U, 2.5f * U, C_ACCENT);
+        txt(it->name, rr.x + 18 * U, rr.y + 16 * U, 28, C_TEXT);
+        txt(RAR_NAMES[it->rar], rr.x + 18 * U, rr.y + 50 * U, 18, RARITY[it->rar]);
+        const char *miss = inv_missing(invCat, i);
+        txt(miss ? "File not found" : it->src, rr.x + 18 * U, rr.y + rr.height - 44 * U, 16, miss ? C_RED : C_MUTED);
+        if (eq) {
+            Rectangle b = {rr.x + rr.width - 112 * U, rr.y + 14 * U, 96 * U, 26 * U};
+            rrect(b, 13 * U, C_ACCENT), ctxt("EQUIPPED", b.x + b.width / 2, b.y + 4 * U, 16, WHITE);
+        }
+        if (over) hv = i;
+        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !eq) *inv_var(invCat) = i, ui(sTick), load_custom_gun(), save_settings();
+    }
+    invHover = hv;
+    // preview of the hovered (else equipped) item
+    int sel = hv >= 0 ? hv : *inv_var(invCat);
+    const Item *it = &INV[invCat][sel];
+    Rectangle pv = {gx + 2 * (cw + gap) + 10 * U, y0, W - x0 - (gx + 2 * (cw + gap) + 10 * U), H - y0 - 90 * U};
+    rrect(pv, 18 * U, Fade((Color){20, 22, 28, 255}, 0.8f));
+    invPv = (Vector2){pv.width, pv.height - 120 * U};
+    DrawCircleGradient((int)(pv.x + pv.width / 2), (int)(pv.y + pv.height * 0.45f), pv.width * 0.5f, Fade(RARITY[it->rar], 0.22f), Fade(RARITY[it->rar], 0));
+    if (prevRT.id) {
+        float s = fminf(pv.width / prevRT.texture.width, (pv.height - 120 * U) / prevRT.texture.height);
+        Rectangle d = {pv.x + (pv.width - prevRT.texture.width * s) / 2, pv.y + 10 * U, prevRT.texture.width * s, prevRT.texture.height * s};
+        DrawTexturePro(prevRT.texture, (Rectangle){0, 0, (float)prevRT.texture.width, (float)-prevRT.texture.height}, d, (Vector2){0, 0}, 0, WHITE);
+    }
+    txt(it->name, pv.x + 30 * U, pv.y + pv.height - 110 * U, 44, C_TEXT);
+    rrect((Rectangle){pv.x + 30 * U, pv.y + pv.height - 56 * U, 60 * U, 6 * U}, 3 * U, RARITY[it->rar]);
+    const char *miss = inv_missing(invCat, sel);
+    txt(miss ? miss : TextFormat("%s   /   %s", RAR_NAMES[it->rar], it->src), pv.x + 104 * U, pv.y + pv.height - 66 * U, 20, miss ? C_RED : C_MUTED);
+    (void)now;
+}
 static int menu_screen(int W, int H) { // returns 1 to quit
     const Mode *M = &MODES[S.mode];
     float dt = GetFrameTime(), x0 = W * 0.06f;
@@ -1894,18 +2016,19 @@ static int menu_screen(int W, int H) { // returns 1 to quit
     DrawRectangleGradientV(0, 0, W, (int)(150 * U), Fade(C_BG, 0.75f), Fade(C_BG, 0));
     // top bar: logo, nav pill, aim profile
     txt("AIM", x0, 36 * U, 40, C_TEXT), txt("MASTER", x0 + tw("AIM", 40) + 4 * U, 36 * U, 40, C_ACCENT);
-    const char *nav[3] = {"Home", "Settings", "Quit"};
+    const char *nav[4] = {"Home", "Inventory", "Settings", "Quit"};
+    static const int NID[4] = {44, 63, 45, 46}; // hover slots
     float nw = 0;
-    for (int i = 0; i < 3; i++) nw += tw(nav[i], 26) + 52 * U;
+    for (int i = 0; i < 4; i++) nw += tw(nav[i], 26) + 52 * U;
     Rectangle bar = {W / 2 - nw / 2 - 6 * U, 30 * U, nw + 12 * U, 58 * U};
     DrawRectangleRounded(bar, 1, 16, Fade((Color){40, 44, 56, 255}, 0.7f));
     DrawRectangleRoundedLinesEx(bar, 1, 16, 1.2f, Fade(WHITE, 0.12f));
-    for (int i = 0, x = (int)(bar.x + 6 * U); i < 3; i++) {
+    for (int i = 0, x = (int)(bar.x + 6 * U); i < 4; i++) {
         Rectangle r = {(float)x, bar.y + 6 * U, tw(nav[i], 26) + 52 * U, 46 * U};
-        int over = hover_track(44 + i, r);
-        DrawRectangleRounded(r, 1, 16, i == 0 ? WHITE : Fade(WHITE, 0.14f * hov[44 + i]));
+        int over = hover_track(NID[i], r);
+        DrawRectangleRounded(r, 1, 16, i == 0 ? WHITE : Fade(WHITE, 0.14f * hov[NID[i]]));
         ctxt(nav[i], r.x + r.width / 2, r.y + 9 * U, 26, i == 0 ? (Color){10, 10, 14, 255} : C_TEXT);
-        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && i) { ui(sTick); if (i == 1) open_settings(MENU); else quit = 1; }
+        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && i) { ui(sTick); if (i == 1) invReturn = MENU, go(INVENTORY); else if (i == 2) open_settings(MENU); else quit = 1; }
         x += (int)r.width;
     }
     const char *prof = TextFormat("SENS %.3g   %.1f CM/360   FOV %.0f", S.sens, cm360(S.sens, S.dpi), S.fov);
@@ -2195,7 +2318,7 @@ int main(int argc, char **argv) {
     emLoc = GetShaderLocation(sh, "emissive");
     int fxLoc = GetShaderLocation(sh, "fx");
     roughLoc = GetShaderLocation(sh, "rough"), nrmLoc = GetShaderLocation(sh, "nrm"), gridLoc = GetShaderLocation(sh, "grid"), surfLoc = GetShaderLocation(sh, "surf"), lineLoc = GetShaderLocation(sh, "lineCol"), fogLoc = GetShaderLocation(sh, "fogCol"), siteLoc = GetShaderLocation(sh, "site"), headLoc = GetShaderLocation(sh, "headLine"), flashLoc = GetShaderLocation(sh, "flash");
-    if (S.gun == 3) load_custom_gun();
+    load_custom_gun();
     load_weapons();
     load_custom_map();
     layout(0);
@@ -2436,6 +2559,7 @@ int main(int argc, char **argv) {
         }
         dispScore = Lerp(dispScore, (float)score, Clamp(dt * 12, 0, 1));
 
+        if (state == INVENTORY) render_preview(camLoc, now, (int)fminf(invPv.x * 2, 2048), (int)fminf(invPv.y * 2, 2048)); // 2x size: smoother edges once scaled down
         // ---------- 3D ----------
         int inMenu = state == MENU || (state == SETTINGS && settingsReturn == MENU);
         int showGun = state == PLAY || state == COUNTDOWN || state == PAUSE || (state == SETTINGS && settingsReturn == PAUSE);
@@ -2662,7 +2786,7 @@ int main(int argc, char **argv) {
             }
 
             if (S.gun != 2) { // weapon slots, bright for a moment after a switch; ammo box under them
-                const char *wn[4] = {S.gun == 3 && customName ? "CUSTOM" : S.recoil ? "AK RIFLE" : "RIFLE", "PISTOL", KNIFE_NAMES[S.knife], "SNIPER"};
+                const char *wn[4] = {S.rifleModel == 2 && customName ? "CUSTOM" : S.recoil ? "AK RIFLE" : "RIFLE", "PISTOL", KNIFE_NAMES[S.knife], S.sniperModel && snName ? "CUSTOM SNIPER" : "SNIPER"};
                 float wa = 0.35f + 0.65f * Clamp(2 - (now - drawT), 0, 1);
                 for (int i = 0; i < 4; i++) {
                     const char *s = TextFormat("%d  %s", i + 1, wn[i]);
@@ -2715,15 +2839,18 @@ int main(int argc, char **argv) {
             quit = menu_screen(W, H);
         } else if (state == SETTINGS) {
             settings_screen(W, H);
+        } else if (state == INVENTORY) {
+            inventory_screen(W, H);
         } else if (state == PAUSE) {
-            Rectangle p = {W / 2 - 250 * U, H / 2 - 260 * U, 500 * U, 400 * U};
+            Rectangle p = {W / 2 - 250 * U, H / 2 - 290 * U, 500 * U, 470 * U};
             panel(p, 0.85f);
             ctxt("Paused", W / 2.0f, p.y + 26 * U, 52, C_TEXT);
             float bx = p.x + 36 * U, bw = p.width - 72 * U, by = p.y + 104 * U;
             if (button(14, "Resume", bx, by, bw, 1)) resume();
             if (button(15, "Restart", bx, by + 70 * U, bw, 0)) start_round();
             if (button(16, "Settings", bx, by + 140 * U, bw, 0)) open_settings(PAUSE);
-            if (button(17, "Main Menu", bx, by + 210 * U, bw, 0)) go(MENU);
+            if (button(88, "Inventory", bx, by + 210 * U, bw, 0)) invReturn = PAUSE, go(INVENTORY);
+            if (button(17, "Main Menu", bx, by + 280 * U, bw, 0)) go(MENU);
             media_player(p.x, p.y + p.height + 16 * U, p.width);
         } else if (state == RESULTS) {
             float k = Clamp((now - resultT) / 0.9f, 0, 1), shown = score * (1 - powf(1 - k, 3));
