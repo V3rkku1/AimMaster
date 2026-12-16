@@ -35,3 +35,4 @@ Or make a folder called "music" next to AimMaster.exe with mp3/ogg files: the ga
 
 DISPLAY
 Starts borderless at your monitor's resolution, so Alt-Tab is instant. Settings > Display to change.
+Modding: change the files in the "data" folder (textures, sounds, models). See MODDING.txt.

@@ -1,0 +1,28 @@
+AimMaster - modding the game files
+
+The folder "data" holds a copy of every file the game uses. The game has the same
+files built in, so you can change, replace or delete any of them:
+
+  - Replace a file with your own (same name, same format) and restart the game.
+  - Delete a file from "data" to go back to the built-in one.
+  - Deleting the whole "data" folder plays the original game.
+
+What is where:
+  textures/m_*.jpg     map surfaces (sandstone, brick, concrete, wood, ...), any size, square works best
+  textures/wall.jpg, floor.jpg   grayscale detail for the target-practice rooms
+  sfx/*.ogg            sounds: ak / pistol / sniper shots, reloads, bolt, knife, footsteps (Ogg Vorbis)
+  weapons/*.glb        gun and knife models (glTF binary): ak47, pistol, sniper, survival, dagger, machete, karambit, hand
+  models/bot.glb       the bots / player body: must keep the same skeleton and animation names
+  models/arm.glb       your first-person arm
+  models/barrel.glb    barrels on the maps
+  Rajdhani-Bold.ttf    the UI font
+
+Tips for models:
+  - Guns point down -Z (muzzle away from you), Y up, sized in meters. Look at the file you replace
+    and keep its size and where the grip is: the hands are placed by position, not by name.
+  - ak47.glb: its lowest part is treated as the magazine (it comes out when you reload).
+  - Keep the textures inside the .glb (Blender: File > Export > glTF Binary).
+
+If the game will not start after a change, delete the file you changed.
+Other ways to customize, built in: Settings > Training (custom map .obj / .glb), Loadout > Custom
+model for the rifle and the sniper, and music files in the "music" folder.

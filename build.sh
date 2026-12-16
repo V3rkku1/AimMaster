@@ -8,6 +8,7 @@ x86_64-w64-mingw32-gcc -O2 -Wall src/main.c src/net.c app.res -o AimMaster.exe -
 rm app.res
 V=$(sed -n 's/#define VERSION "\(.*\)"/\1/p' src/main.c)
 rm -rf dist && mkdir -p dist/AimMaster
-cp AimMaster.exe assets/HOW-TO-PLAY.txt dist/AimMaster/
+cp AimMaster.exe assets/HOW-TO-PLAY.txt assets/MODDING.txt dist/AimMaster/
+for f in $(sed -n 's/^EMBED([a-z_0-9]*, "assets\/\([^"]*\)").*/\1/p' src/main.c); do mkdir -p "dist/AimMaster/data/$(dirname "$f")" && cp "assets/$f" "dist/AimMaster/data/$f"; done # moddable copies of the built-in files
 (cd dist && zip -qr "AimMaster-$V-windows.zip" AimMaster && rm -r AimMaster)
 echo "dist/AimMaster-$V-windows.zip"

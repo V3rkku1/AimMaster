@@ -19,9 +19,21 @@ int glfwRawMouseMotionSupported(void);
 #else
 #define RODATA ".section .rodata\n"
 #endif
-__asm__(RODATA ".global font_ttf\nfont_ttf:\n.incbin \"assets/Rajdhani-Bold.ttf\"\n.global font_ttf_end\nfont_ttf_end:\n.byte 0\n.text\n");
-extern const unsigned char font_ttf[], font_ttf_end[];
-#define EMBED(n, f) __asm__(RODATA ".global " #n "\n" #n ":\n.incbin \"" f "\"\n.global " #n "_end\n" #n "_end:\n.byte 0\n.text\n"); extern const unsigned char n[], n##_end[];
+// Mods: every asset is built into the exe, and data/<path> next to the exe (path as under assets/, e.g. data/weapons/ak47.glb) replaces it when present
+static void mod_file(const char *f, const unsigned char **p, const unsigned char **e) {
+    FILE *fp = fopen(TextFormat("%sdata/%s", GetApplicationDirectory(), f + 7), "rb"); // f + 7: skip "assets/"
+    if (!fp) return;
+    fseek(fp, 0, SEEK_END);
+    long n = ftell(fp);
+    unsigned char *b = n > 0 ? malloc(n + 1) : NULL; // shortcut: kept for the whole run (loaded once at start)
+    if (b && fseek(fp, 0, SEEK_SET) == 0 && fread(b, 1, n, fp) == (size_t)n) b[n] = 0, *p = b, *e = b + n, printf("mod: %s\n", f + 7);
+    else free(b);
+    fclose(fp);
+}
+#define EMBED(n, f) __asm__(RODATA ".global " #n "_raw\n" #n "_raw:\n.incbin \"" f "\"\n.global " #n "_raw_end\n" #n "_raw_end:\n.byte 0\n.text\n"); \
+    extern const unsigned char n##_raw[], n##_raw_end[]; static const unsigned char *n = n##_raw, *n##_end = n##_raw_end; \
+    __attribute__((constructor)) static void n##_mod(void) { mod_file(f, &n, &n##_end); }
+EMBED(font_ttf, "assets/Rajdhani-Bold.ttf")
 EMBED(wp_pistol, "assets/weapons/pistol.glb") // CC0 scans from Poly Haven, see assets/weapons/CREDITS.txt
 EMBED(wp_survival, "assets/weapons/survival.glb")
 EMBED(wp_dagger, "assets/weapons/dagger.glb")
