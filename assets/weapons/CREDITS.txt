@@ -22,3 +22,9 @@ hit.ogg                 "20 Sword Sound Effects (Attacks and Clashes)" by StarNi
 
 akm.glb       "AKM" by lonesomeducky  https://opengameart.org/content/akm  License CC0
               Changed: converted from .blend to glTF, base color with ambient occlusion baked in, 1024 px JPEG.
+
+By Quaternius (https://quaternius.com), license CC0:
+models/bot.glb  Mannequin and 6 clips (pistol idle, aim, shoot, walk, hit, death) from "Universal Animation Library"
+                https://opengameart.org/content/universal-animation-library  (trimmed to those clips)
+models/arm.glb  Right arm and hand of Superhero_Male from "Universal Base Characters"
+                https://quaternius.itch.io/universal-base-characters  (arm verts only, light skin texture at 1024 px, hand split as its own material)

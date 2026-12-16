@@ -29,6 +29,8 @@ EMBED(wp_machete, "assets/weapons/machete.glb")
 EMBED(wp_hand, "assets/weapons/hand.glb") // MIT, WebXR generic hand
 EMBED(wp_karambit, "assets/weapons/karambit.glb") // CC-BY 3.0, JoshAS
 EMBED(wp_rifle, "assets/weapons/akm.glb") // CC0, lonesomeducky
+EMBED(md_bot, "assets/models/bot.glb") // CC0, Quaternius Universal Animation Library mannequin
+EMBED(md_arm, "assets/models/arm.glb") // CC0, Quaternius Universal Base Characters: rigged right arm and hand
 EMBED(sf_slash1, "assets/sfx/slash1.ogg") // CC0 knife sounds, see assets/weapons/CREDITS.txt
 EMBED(sf_slash2, "assets/sfx/slash2.ogg")
 EMBED(sf_stab, "assets/sfx/stab.ogg")
@@ -47,7 +49,7 @@ EMBED(sf_hit, "assets/sfx/hit.ogg")
 #define VM_FOV 74.0f // horizontal view-model FOV
 #define CD ((float)S.countdown)
 #define RLEN (S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND)
-#define VERSION "v3.0"
+#define VERSION "v3.1"
 
 static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
                    C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
@@ -546,7 +548,14 @@ static void move_player(float dt) {
     if (!airborne && moveFrac > 0.6f && (footT += dt * hs / 2.2f) > 1) footT = 0, PlaySound(sStep); // walking (shift) is silent, like CS
 }
 // Scanned CC0 weapons, embedded in the exe. raylib has no load-from-memory for models, so its file callback serves the bytes.
-static Model wpModel[6], handM; // pistol, survival knife, dagger, machete, karambit, rifle; rigged hand
+static Model wpModel[6], handM, botM, armM; // pistol, survival knife, dagger, machete, karambit, rifle; rigged hand; bot body
+static void arm_setup(void);
+static ModelAnimation *botA;
+static int botAN, botHand = -1;
+static ModelAnimation *bot_anim(const char *n) { // by name, first one if missing
+    for (int i = 0; i < botAN; i++) if (strstr(botA[i].name, n)) return &botA[i];
+    return botA;
+}
 static Vector3 ringC; // karambit finger ring centre, model space
 static const unsigned char *embedP;
 static int embedN;
@@ -560,7 +569,15 @@ static void load_weapons(void) {
     embedP = wp_hand, embedN = (int)(wp_hand_end - wp_hand);
     SetLoadFileDataCallback(embed_file);
     handM = LoadModel("hand.glb");
+    embedP = md_bot, embedN = (int)(md_bot_end - md_bot);
+    botM = LoadModel("bot.glb"), botA = LoadModelAnimations("bot.glb", &botAN);
+    embedP = md_arm, embedN = (int)(md_arm_end - md_arm);
+    armM = LoadModel("arm.glb");
+    for (int m = 0; m < armM.materialCount; m++) armM.materials[m].shader = sh;
+    arm_setup();
     SetLoadFileDataCallback(NULL);
+    for (int m = 0; m < botM.materialCount; m++) botM.materials[m].shader = sh;
+    for (int i = 0; i < botM.boneCount; i++) if (!strcmp(botM.bones[i].name, "DEF-hand.R")) botHand = i;
     for (int m = 0; m < handM.materialCount; m++) handM.materials[m].shader = sh, handM.materials[m].maps[MATERIAL_MAP_ALBEDO].color = WHITE;
     const unsigned char *b[6] = {wp_pistol, wp_survival, wp_dagger, wp_machete, wp_karambit, wp_rifle}, *e[6] = {wp_pistol_end, wp_survival_end, wp_dagger_end, wp_machete_end, wp_karambit_end, wp_rifle_end};
     for (int i = 0; i < 6; i++) {
@@ -876,15 +893,58 @@ static float handDev; // wrist bend (degrees, ulnar deviation): turns only the w
 #define KB_Y 0.03f // karambit ring offset in the knife frame (y = wrist side, z = down the fist), tuned on screenshots
 #define KB_Z 0.01f
 #define KB_R -35.0f // model handle runs 35 degrees off its z axis
+// Realistic arm (Quaternius base character, CC0) posed through the WebXR hand: each finger joint copies the WebXR curl,
+// armA maps arm-model space onto WebXR hand space (wrist, finger direction and palm matched, scaled to the same size).
+static int abone[25], aHand = -1, aLow = -1, aUp = -1;
+static Matrix armA;
+static Quaternion qWU; // WebXR axes to arm-model axes
+static Transform *armPose;
+static int bone_of(const Model *m, const char *n) {
+    for (int i = 0; i < m->boneCount; i++) if (!strcmp(m->bones[i].name, n)) return i;
+    return -1;
+}
+static Matrix hand_basis(Vector3 w, Vector3 mid, Vector3 ix, Vector3 pk) { // columns: across (pinky to index), along the fingers, palm normal
+    Vector3 f = Vector3Normalize(Vector3Subtract(mid, w)), x = Vector3Subtract(ix, pk);
+    x = Vector3Normalize(Vector3Subtract(x, Vector3Scale(f, Vector3DotProduct(x, f))));
+    Vector3 z = Vector3CrossProduct(x, f);
+    return (Matrix){x.x, f.x, z.x, 0, x.y, f.y, z.y, 0, x.z, f.z, z.z, 0, 0, 0, 0, 1};
+}
+static void arm_setup(void) {
+    static const char *fn[5] = {"thumb", "index", "middle", "ring", "pinky"};
+    for (int i = 0; i < 25; i++) abone[i] = -1;
+    abone[0] = aHand = bone_of(&armM, "hand_r"), aLow = bone_of(&armM, "lowerarm_r"), aUp = bone_of(&armM, "upperarm_r");
+    for (int f = 0; f < 5; f++)
+        for (int j = 0; j < 4; j++) abone[f ? 5 * f + 1 + j : 1 + j] = bone_of(&armM, TextFormat(j < 3 ? "%s_0%d_r" : "%s_04_leaf_r", fn[f], j + 1));
+    for (int i = 0; i < 25; i++) if (i != 5 && i != 10 && i != 15 && i != 20 && abone[i] < 0) aHand = -1; // metacarpals have no match
+    if (aHand < 0 || aLow < 0 || aUp < 0 || !handM.meshCount) { UnloadModel(armM), armM = (Model){0}; return; }
+    Transform *wb = handM.bindPose, *ub = armM.bindPose;
+    Matrix bw = hand_basis(wb[0].translation, wb[11].translation, wb[6].translation, wb[21].translation);
+    Matrix bu = hand_basis(ub[aHand].translation, ub[abone[11]].translation, ub[abone[6]].translation, ub[abone[21]].translation);
+    float s = Vector3Distance(wb[0].translation, wb[11].translation) / Vector3Distance(ub[aHand].translation, ub[abone[11]].translation);
+    armA = MatrixMultiply(MatrixMultiply(MatrixMultiply(MatrixMultiply(MatrixTranslate(-ub[aHand].translation.x, -ub[aHand].translation.y, -ub[aHand].translation.z), MatrixTranspose(bu)), MatrixScale(s, s, s)), bw), MatrixTranslate(wb[0].translation.x, wb[0].translation.y, wb[0].translation.z));
+    qWU = QuaternionFromMatrix(MatrixMultiply(MatrixTranspose(bw), bu));
+    armPose = RL_CALLOC(armM.boneCount, sizeof(Transform));
+}
+static void turn_bone(int b, Vector3 pv, Quaternion r) {
+    armPose[b].translation = Vector3Add(pv, Vector3RotateByQuaternion(Vector3Subtract(armPose[b].translation, pv), r));
+    armPose[b].rotation = QuaternionNormalize(QuaternionMultiply(r, armPose[b].rotation));
+}
 static void pose_hand(const float *c, float thumbIn) { // c: curl 0..1 for thumb, index, middle, ring, pinky
     static const float amt[3] = {80, 100, 65}; // proximal, middle, distal joint, degrees at full curl
     for (int i = 0; i < 25; i++) handPose[i] = handM.bindPose[i];
+    for (int i = 0; armM.meshCount && i < armM.boneCount; i++) armPose[i] = armM.bindPose[i];
     handPose[0].rotation = QuaternionMultiply(QuaternionFromAxisAngle((Vector3){1, 0, 0}, -handDev * DEG2RAD), handPose[0].rotation);
     for (int f = 0; f < 5; f++) {
         int st = f ? 5 * f : 1, en = f ? st + 4 : 4; // joint chain, tip last
         for (int k = f ? st + 1 : st; k < en; k++) {
             float a = f ? amt[k - st - 1] * c[f] : k == st ? thumbIn : 45 * c[0];
-            Quaternion r = QuaternionFromAxisAngle(Vector3RotateByQuaternion((Vector3){1, 0, 0}, handPose[k].rotation), -a * DEG2RAD);
+            Vector3 ax = Vector3RotateByQuaternion((Vector3){1, 0, 0}, handPose[k].rotation);
+            Quaternion r = QuaternionFromAxisAngle(ax, -a * DEG2RAD);
+            if (armM.meshCount && abone[k] >= 0) { // same curl on the arm's finger, about the same physical axis
+                Quaternion ru = QuaternionFromAxisAngle(Vector3RotateByQuaternion(ax, qWU), -a * DEG2RAD);
+                Vector3 pu = armPose[abone[k]].translation;
+                for (int j = k; j <= en; j++) if (abone[j] >= 0) turn_bone(abone[j], pu, ru);
+            }
             Vector3 pv = handPose[k].translation;
             for (int j = k; j <= en; j++) {
                 handPose[j].translation = Vector3Add(pv, Vector3RotateByQuaternion(Vector3Subtract(handPose[j].translation, pv), r));
@@ -901,6 +961,12 @@ static void draw_hand(float curl, float trig, float thumb, int left, Vector3 elb
     if (!handM.meshCount) return;
     float c[5] = {thumb, trig, curl, curl, curl};
     pose_hand(c, 25);
+    if (armM.meshCount) { // swing forearm and upper arm round the wrist so the elbow points the asked way
+        Vector3 em = Vector3RotateByQuaternion(Vector3Transform(Vector3Normalize(elbow), MatrixRotateX(-PI / 2)), qWU), wr = armPose[aHand].translation;
+        Quaternion q = QuaternionFromVector3ToVector3(Vector3Normalize(Vector3Subtract(armPose[aLow].translation, wr)), Vector3Normalize(em));
+        turn_bone(aLow, wr, q), turn_bone(aUp, wr, q);
+        UpdateModelAnimation(armM, (ModelAnimation){armM.boneCount, 1, armM.bones, &armPose}, 0);
+    }
     Vector3 g = {0, 0, 0}; // center of the curled middle, ring and pinky = the grip axis
     for (int f = 2; f < 5; f++)
         for (int j = 1; j < 5; j++) g = Vector3Add(g, handPose[5 * f + j].translation);
@@ -909,13 +975,21 @@ static void draw_hand(float curl, float trig, float thumb, int left, Vector3 elb
     if (left) rlScalef(-1, 1, 1), rlDisableBackfaceCulling();
     Matrix hm = MatrixMultiply(MatrixMultiply(MatrixMultiply(MatrixTranslate(-g.x, -g.y, -g.z), MatrixScale(1.2f, 1.2f, 1.2f)), MatrixRotateX(PI / 2)), MatrixTranslate(0, -0.06f, 0));
     Vector3 en = Vector3Normalize(elbow), w = Vector3Add(Vector3Transform(handPose[0].translation, hm), Vector3Scale(en, handDev ? 0.012f : 0)); // a bent wrist moves the cuff off the back of the hand
-    forearm(w, Vector3Add(w, Vector3Scale(en, 0.42f)), k);
+    if (!armM.meshCount) forearm(w, Vector3Add(w, Vector3Scale(en, 0.42f)), k);
     rlTranslatef(0, -0.06f, 0);
     rlRotatef(90, 1, 0, 0); // hand z (index to pinky) runs down the grip, palm side wraps the front
     rlScalef(1.2f, 1.2f, 1.2f);
     rlTranslatef(-g.x, -g.y, -g.z);
     set_em(0);
-    DrawModel(handM, (Vector3){0, 0, 0}, 1, HAND_COLS[S.hands]);
+    if (armM.meshCount) {
+        rlMultMatrixf(MatrixToFloat(armA));
+        for (int m = 0; m < armM.meshCount; m++) { // material 2 = hand: glove tint unless bare skin is chosen
+            Material mt = armM.materials[armM.meshMaterial[m]];
+            mt.maps[MATERIAL_MAP_ALBEDO].color = armM.meshMaterial[m] == 2 && S.hands != 1 ? HAND_COLS[S.hands] : WHITE;
+            DrawMesh(armM.meshes[m], mt, armM.transform);
+        }
+    }
+    else DrawModel(handM, (Vector3){0, 0, 0}, 1, HAND_COLS[S.hands]);
     rlPopMatrix();
     if (left) rlEnableBackfaceCulling();
 }
@@ -1769,7 +1843,7 @@ static int selftest(void) {
     int hit = GetRayCollisionSphere((Ray){eye, forward_dir(y, p)}, t, RADIUS).hit;
     int miss = GetRayCollisionSphere((Ray){eye, forward_dir(0, 0)}, t, RADIUS).hit;
     int ok = hit && !miss && (int)roundf(360 / (YAW_PER_COUNT * 0.4f)) == 12857 && // sens 0.4: 12857 counts per 360
-             fabsf(cm360(0.4f, 800) - 40.8f) < 0.1f && font_ttf_end - font_ttf > 1000 && !memcmp(wp_pistol, "glTF", 4) && !memcmp(wp_survival, "glTF", 4) && !memcmp(wp_dagger, "glTF", 4) && !memcmp(wp_machete, "glTF", 4) && !memcmp(wp_hand, "glTF", 4) && !memcmp(wp_karambit, "glTF", 4) && !memcmp(wp_rifle, "glTF", 4) && !memcmp(sf_slash1, "OggS", 4) && !memcmp(sf_hit, "OggS", 4) &&
+             fabsf(cm360(0.4f, 800) - 40.8f) < 0.1f && font_ttf_end - font_ttf > 1000 && !memcmp(wp_pistol, "glTF", 4) && !memcmp(wp_survival, "glTF", 4) && !memcmp(wp_dagger, "glTF", 4) && !memcmp(wp_machete, "glTF", 4) && !memcmp(wp_hand, "glTF", 4) && !memcmp(wp_karambit, "glTF", 4) && !memcmp(wp_rifle, "glTF", 4) && !memcmp(md_bot, "glTF", 4) && !memcmp(md_arm, "glTF", 4) && !memcmp(sf_slash1, "OggS", 4) && !memcmp(sf_hit, "OggS", 4) &&
              kill_points(0.2f, 1) > kill_points(0.8f, 1) && kill_points(0.8f, 1) > kill_points(0.8f, 0.5f);
     S.movement = 1, vel = (Vector3){MOVES[1].maxSpeed, 0, 0}; // CS2: releasing the key, still inaccurate after 0.1 s, stopped by 0.5 s
     for (int i = 0; i < 64; i++) {
@@ -2137,7 +2211,7 @@ int main(int argc, char **argv) {
         }
         for (int i = 0; S.mode == SITE && !inMenu && i < 4; i++) { // bots, drawn in their own frame: +z faces you
             Bot *b = &bots[i];
-            float dk = b->hp > 0 ? 0 : Clamp((now - b->deadT) / 0.45f, 0, 1), sink = b->hp > 0 ? 0 : fmaxf(0, now - b->deadT - 0.9f);
+            float dk = b->hp > 0 ? 0 : Clamp((now - b->deadT) / 0.45f, 0, 1), sink = b->hp > 0 ? 0 : fmaxf(0, now - b->deadT - (botAN ? 1.8f : 0.9f)); // mannequin plays its fall first
             if (b->hp <= 0 && (!b->deadT || sink > 0.6f)) continue;
             Vector3 h = bot_head(b, now);
             float aim = b->hp > 0 && b->seen ? Clamp((now - b->seen) / bot_react(b, h, eye), 0, 1) : 0;
@@ -2147,6 +2221,34 @@ int main(int argc, char **argv) {
             rlPushMatrix();
             rlTranslatef(h.x, b->p.y - sink * 3.5f, h.z);                // sinks into the floor once down
             rlRotatef(atan2f(eye.x - h.x, eye.z - h.z) * RAD2DEG, 0, 1, 0);
+            if (botAN && botM.meshCount) { // animated mannequin: idles, walks the way it strafes, aims, shoots, flinches, falls
+                int shoot = now - b->shotT < 0.25f;
+                ModelAnimation *an = b->hp <= 0 ? bot_anim("Death") : fl > 0 ? bot_anim("Hit_Chest") : shoot ? bot_anim("Shoot") : aim > 0 ? bot_anim("Aim") : mv ? bot_anim("Walk") : bot_anim("Idle");
+                float at = b->hp <= 0 ? now - b->deadT : fl > 0 ? now - b->hitT : shoot ? now - b->shotT : now + b->phase;
+                int fr = (int)(at * 60), loop = b->hp > 0 && fl <= 0 && !shoot; // raylib samples glTF clips at 60 fps
+                fr = loop ? fr % an->frameCount : fr < an->frameCount ? fr : an->frameCount - 1;
+                if (mv && aim <= 0 && b->hp > 0) rlRotatef(bot_strafe(b, now + 0.05f) > bot_strafe(b, now) ? -90 : 90, 0, 1, 0); // strafe offset grows toward local -x
+                UpdateModelAnimation(botM, *an, fr);
+                rlScalef(EYE / 1.7f, EYE / 1.7f, EYE / 1.7f); // mannequin eyes at 1.7 m
+                for (int m = 0; m < botM.meshCount; m++) { // material 2 = joints: glow in the target color, red as it aims at you
+                    Material mt = botM.materials[botM.meshMaterial[m]];
+                    int jn = botM.meshMaterial[m] == 2;
+                    mt.maps[MATERIAL_MAP_ALBEDO].color = jn ? (b->hp <= 0 ? dark : aim > 0 ? ColorLerp(tc, RED, aim) : tc) : ColorLerp(body, WHITE, fl * 0.6f);
+                    set_em(jn && b->hp > 0 ? 0.8f : 0);
+                    DrawMesh(botM.meshes[m], mt, botM.transform);
+                }
+                set_em(0);
+                if (botHand >= 0 && wpModel[0].meshCount) { // pistol in the right hand
+                    Transform t = an->framePoses[fr][botHand];
+                    rlTranslatef(t.translation.x, t.translation.y, t.translation.z);
+                    rlMultMatrixf(MatrixToFloat(QuaternionToMatrix(t.rotation)));
+                    rlRotatef(90, 1, 0, 0); // hand bone y runs along the fingers: turn the muzzle out of the fist
+                    rlScalef(0.87f, 0.87f, 0.87f);
+                    DrawModel(wpModel[0], (Vector3){0, 0, 0}, 1, WHITE);
+                }
+                rlPopMatrix();
+                continue;
+            }
             rlRotatef(-85 * dk * dk, 1, 0, 0);                            // death: topples backwards
             set_em(0);
             for (int sd = -1; sd <= 1; sd += 2) // legs side-step in turn while strafing
