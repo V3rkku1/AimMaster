@@ -120,7 +120,7 @@ Linux cross-compile (needs `mingw-w64` and the raylib 5.5 `win64_mingw-w64` rele
 RAYLIB=path/to/raylib-5.5_win64_mingw-w64 ./build.sh
 ```
 Windows: same `gcc` command from `build.sh` inside w64devkit.
-GitHub: every push builds it (`.github/workflows/build.yml`). Actions tab > latest run > Artifacts > AimMaster-windows. Push a tag (`git tag v4.2 && git push origin v4.2`) to get a Release with the zip.
+GitHub: every push builds it (`.github/workflows/build.yml`) and puts the zip on the Releases page under "latest". Push a tag (`git tag v4.2 && git push origin v4.2`) to get a Release with the zip.
 Check: `AimMaster.exe --selftest`.
 
 Font: Rajdhani (SIL Open Font License, see `assets/OFL-Rajdhani.txt`).

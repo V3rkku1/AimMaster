@@ -1,4 +1,4 @@
-# Builds AimMaster.exe on every push (Actions tab > run > Artifacts) and attaches the zip to a GitHub Release when you push a tag like v4.2.
+# Builds AimMaster.exe on every push. The zip goes to the "latest" pre-release (Releases page), and to its own Release when you push a tag like v4.2.
 name: build
 on:
   push:
@@ -17,11 +17,20 @@ jobs:
       - name: Build
         run: RAYLIB=raylib-5.5_win64_mingw-w64 ./build.sh
       - uses: actions/upload-artifact@v4
+        continue-on-error: true # artifact storage can be full on private repos; the release below still gets the zip
         with:
           name: AimMaster-windows
           path: dist/*.zip
-      - name: Release (tags only)
-        if: startsWith(github.ref, 'refs/tags/')
+          retention-days: 3
+      - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --repo "$GITHUB_REPOSITORY" --title "AimMaster $GITHUB_REF_NAME" --notes "Unzip, run AimMaster.exe. See HOW-TO-PLAY.txt."
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            gh release create "$GITHUB_REF_NAME" dist/*.zip --repo "$GITHUB_REPOSITORY" --title "AimMaster $GITHUB_REF_NAME" --notes "Unzip, run AimMaster.exe. See HOW-TO-PLAY.txt."
+          else
+            gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create latest --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" --title "AimMaster latest build" --notes "Built from the newest push. Unzip, run AimMaster.exe."
+            rm -f dist/AimMaster-latest-windows.zip && cp dist/*.zip AimMaster-latest-windows.zip
+            gh release upload latest AimMaster-latest-windows.zip --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit latest --repo "$GITHUB_REPOSITORY" --notes "Built from $GITHUB_REF_NAME at ${GITHUB_SHA::7}. Unzip, run AimMaster.exe."
+          fi
