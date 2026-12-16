@@ -19,7 +19,7 @@ Detailed rifle viewmodel with hands, synthesized sounds, modern menu, pause menu
 Sniper (slot 4): an M700 bolt-action rifle (Stein Games, CC0) with a scope on its rail. Right click zooms (2 levels: 40 and 15 degrees), with a black scope overlay and scoped sensitivity matched to the zoom so the same mouse move covers the same distance on screen. No-scope shots spread 6 degrees. After a shot you unscope, work the bolt (1.5 s) and the scope comes back. One body shot kills in Site Clear.
 Recoil (Settings > Graphics > Recoil: AK pattern): the rifle goes full-auto at 600 rpm with a fixed spray pattern shaped like the AK one players learn in CS (first shots climb, then it swings left, right and left again). The view shows half the kick, bullets land at the full offset, and it recovers when you let go. The pattern is an approximation, not data from any game.
 Kills on the map modes show a Valorant-style banner: a diamond emblem pops in with a burst, one pip per kill in a chain (kills within 4 s, up to 5), the kill chime rises with the chain, gold for headshots, and the hit marker turns red. Guns sit closer and lower right so the barrel stays short of the crosshair.
-HUD on the map modes: health box bottom left, ammo bottom right (rifle 30, pistol 12, sniper 5) with auto reload, weapon slots above it. Muzzle flashes light up the room on High.
+HUD on the map modes: health box bottom left, ammo bottom right (rifle 30, pistol 12, sniper 5) with auto reload and R to reload early, weapon slots above it. Muzzle flashes light up the room on High.
 Sounds: real CC0 gunshot recordings (AK-47, Walther PPQ, Mosin-Nagant from The Free Firearm Sound Library), CC0 reload and bolt sounds, concrete footsteps (CC-BY 3.0). The opponent's shots and steps in the 1v1 arena get louder as they get closer and pan to their side.
 
 CS2 feel (v3.8):
@@ -93,6 +93,9 @@ New in v4.1:
 - **Real-time sun shadows** on every map (Graphics Medium and up): walls, crates, containers, barrels and bots cast soft shadows, and you, your gun and the bots darken when you stand in shade. Sky dome with a haze at the horizon and a sun (moon on Night Yard), soft vignette.
 - **Your own body**: a player mannequin (olive suit, blue joints) that walks with you, legs turning toward the way you move. Look down to see your legs and feet; it casts your shadow. **F5 = third-person camera** (testing: watch your movement, crouch and jumps; rebind in Settings > Keys). Map modes only.
 - **Body fixes**: crouching bends the knees and hips (head drops as far as the crouch hitbox), knees tuck in jumps, the pistol is held out in both hands and the knife forward in the right hand. Third person: the crosshair now sits on the spot your shot lands.
+- **Reload animations**: the AK tilts over, the magazine rocks out and drops, the left hand fetches a new one, rocks it in, slaps it and racks the bolt. The pistol tips, its magazine falls out of the grip and a new one is slapped in, then the slide is released. The AWP rolls over, rounds are thumbed in one by one, then the bolt closes. **R reloads early** on the map modes (CS2); in the other modes R still restarts the round. Rebind both in Settings > Keys.
+- **Fixes**: Resume no longer opens Settings (the mouse jumped onto that button), the click that resumes no longer fires a shot, the AK model is thicker in your hands.
+- **Buy menu like CS2 / Valorant** (Bomb Plant, B): full screen, money and buy-time bar, columns for Primary / Gear / Grenades, cards with the guns turning, click or 1-7 to buy, ESC closes.
 - **1v1 Arena**: the opponent uses the same body as you: you see their real crouch, jumps, legs walking the way they move, aim up/down and the weapon they hold (AK-47, AWP, pistol or knife), and they cast a proper shadow. They flash white when hit.
 
 ## 1v1 Arena (online)
@@ -111,7 +114,7 @@ Download [AimMaster.exe](https://github.com/V3rkku1/AimMaster/raw/claude/inspiri
 - **Resolution**: e.g. `1920x1440`. Fullscreen switches the monitor mode, like Valorant.
 - **FOV**: horizontal, Valorant uses 103.
 
-Controls: left click shoot, R restart round, ESC pause, SPACE play again on results, F11 windowed / borderless.
+Controls: left click shoot, R restart round (reload on the maps), ESC pause, SPACE play again on results, F11 windowed / borderless.
 Display modes: WINDOWED, FULLSCREEN (exclusive, switches monitor resolution), BORDERLESS (windowed fullscreen; the game renders at your resolution and stretches it to the screen, e.g. 1920x1440 = 4:3 stretched).
 
 ## Build

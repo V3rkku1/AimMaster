@@ -130,11 +130,11 @@ typedef struct {
     int siteMap, dailyDay, dailyBest, recoilPat, recoilXh, bindVer, sensCs; // siteMap 0 Dust, 1 Night Yard, 2 Harbor, 3 Old Town; recoilPat 0 AK, 1 M4; recoilXh: crosshair follows the spray; bindVer: settings file already has the v3.9 keys; sensCs: show and edit sensitivity in CS2 units
     int bind[24]; // raylib key code, 400 + mouse button, 500 wheel up, 501 wheel down, 0 unbound
 } Settings;
-enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_SNIPER, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, B_THIRD, NB };
-static const char *BIND_NAMES[NB] = {"Forward", "Back", "Left", "Right", "Jump", "Jump (second key)", "Crouch", "Walk", "Primary weapon", "Pistol", "Knife", "(unused)", "Last weapon", "Inspect", "Restart round", "Scoreboard", "Use / plant", "Throw grenade", "Next grenade", "Buy menu", "Third person (testing)"};
+enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_SNIPER, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, B_THIRD, B_RELOAD, NB };
+static const char *BIND_NAMES[NB] = {"Forward", "Back", "Left", "Right", "Jump", "Jump (second key)", "Crouch", "Walk", "Primary weapon", "Pistol", "Knife", "(unused)", "Last weapon", "Inspect", "Restart round", "Scoreboard", "Use / plant", "Throw grenade", "Next grenade", "Buy menu", "Third person (testing)", "Reload"};
 #define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .w = 0, .h = 0, \
                   .fullscreen = 2, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .recoil = 1, \
-                  .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, 0, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B, KEY_F5}}
+                  .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, 0, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B, KEY_F5, KEY_R}}
 static const Settings DEF = DEFAULTS;
 static Settings S = DEFAULTS;
 static const char *SETTINGS_FILE = "settings.txt";
@@ -150,7 +150,7 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"gun_skin", 0, &S.gunSkin}, {"custom_map", 0, &S.customMap}, {"countdown", 0, &S.countdown}, {"round_length", 0, &S.roundLen}, {"bot_level", 0, &S.botLevel}, {"head_line", 0, &S.headLine}, {"knife", 0, &S.knife}, {"pistol_model", 0, &S.pistolModel}, {"hand_color", 0, &S.hands}, {"recoil", 0, &S.recoil}, {"rifle_model", 0, &S.rifleModel}, {"sniper_model", 0, &S.sniperModel}, {"map_scale", &S.mapScale, 0}, {"trained_seconds", &S.trained, 0},
     {"key_forward", 0, &S.bind[0]}, {"key_back", 0, &S.bind[1]}, {"key_left", 0, &S.bind[2]}, {"key_right", 0, &S.bind[3]}, {"key_jump", 0, &S.bind[4]}, {"key_jump2", 0, &S.bind[5]},
     {"key_crouch", 0, &S.bind[6]}, {"key_walk", 0, &S.bind[7]}, {"key_primary", 0, &S.bind[8]}, {"key_pistol", 0, &S.bind[9]}, {"key_knife", 0, &S.bind[10]}, {"key_sniper", 0, &S.bind[11]},
-    {"key_last_weapon", 0, &S.bind[12]}, {"key_inspect", 0, &S.bind[13]}, {"key_restart", 0, &S.bind[14]}, {"key_scoreboard", 0, &S.bind[15]}, {"key_use", 0, &S.bind[16]}, {"key_grenade", 0, &S.bind[17]}, {"key_next_grenade", 0, &S.bind[18]}, {"key_buy", 0, &S.bind[19]}, {"key_third_person", 0, &S.bind[20]},
+    {"key_last_weapon", 0, &S.bind[12]}, {"key_inspect", 0, &S.bind[13]}, {"key_restart", 0, &S.bind[14]}, {"key_scoreboard", 0, &S.bind[15]}, {"key_use", 0, &S.bind[16]}, {"key_grenade", 0, &S.bind[17]}, {"key_next_grenade", 0, &S.bind[18]}, {"key_buy", 0, &S.bind[19]}, {"key_third_person", 0, &S.bind[20]}, {"key_reload", 0, &S.bind[21]},
     {"site_map", 0, &S.siteMap}, {"daily_day", 0, &S.dailyDay}, {"daily_best", 0, &S.dailyBest}, {"recoil_pattern", 0, &S.recoilPat}, {"recoil_crosshair", 0, &S.recoilXh}, {"binds_version", 0, &S.bindVer}, {"sens_cs2", 0, &S.sensCs},
 };
 #define NKEYS (int)(sizeof(KEYS) / sizeof(KEYS[0]))
@@ -198,7 +198,8 @@ static void load_settings(void) {
         if (S.fullscreen == 1 && S.w == 1920 && S.h == 1440) S.fullscreen = 2, S.w = S.h = 0;
         S.recoil = 1;
     }
-    S.bindVer = 40;
+    if (S.bindVer < 41 && !S.bind[B_RELOAD]) S.bind[B_RELOAD] = KEY_R; // v4.2: reload key
+    S.bindVer = 41;
     S.siteMap = abs(S.siteMap) % 4, S.recoilPat = abs(S.recoilPat) % 2, S.recoilXh = !!S.recoilXh, S.sensCs = !!S.sensCs;
     if (S.gun == 3) S.gun = 0, S.rifleModel = 2; // "Custom" start weapon moved to the inventory
     S.gun = abs(S.gun) % 3, S.gunSound = abs(S.gunSound) % 5, S.hitSound = abs(S.hitSound) % 5;
@@ -875,7 +876,35 @@ static void move_player(float dt) {
     if (!airborne && moveFrac > 0.6f && (footT += dt * hs / 2.2f) > 1) footT = 0, step_sound(); // walking (shift) is silent, like CS
 }
 // Scanned CC0 weapons, embedded in the exe. raylib has no load-from-memory for models, so its file callback serves the bytes.
+static Mesh akMag; // AK magazine cut out of the rifle mesh so reloads can pull it
+static Vector3 magOff, magRot, handOff; // reload pose: mag offset / rotation (deg about its front lip), support hand offset; zero = in place
 static Model wpModel[7], handM, botM, armM; // pistol, survival knife, dagger, machete, karambit, rifle, sniper; rigged hand; bot body
+static int is_mag(const Mesh *m, int v) { // the AK magazine: under the receiver, between the trigger guard and the handguard
+    const float *p = m->vertices + 3 * v;
+    return p[1] < -0.065f && p[2] > -0.12f && p[2] < 0.04f;
+}
+static void split_mag(Mesh *m) { // moves whole triangles of the magazine into akMag, sharing the same vertex data
+    if (!m->indices || !m->vertices) return;
+    unsigned short *keep = RL_MALLOC(m->triangleCount * 6), *mag = RL_MALLOC(m->triangleCount * 6);
+    int nk = 0, nm = 0;
+    for (int t = 0; t < m->triangleCount; t++) {
+        unsigned short *ix = m->indices + 3 * t;
+        int in = is_mag(m, ix[0]) && is_mag(m, ix[1]) && is_mag(m, ix[2]);
+        memcpy(in ? mag + 3 * nm++ : keep + 3 * nk++, ix, 6);
+    }
+    if (nm) {
+        akMag = (Mesh){.vertexCount = m->vertexCount, .triangleCount = nm, .indices = mag};
+        int n = m->vertexCount;
+        akMag.vertices = RL_MALLOC(n * 12), memcpy(akMag.vertices, m->vertices, n * 12);
+        if (m->normals) akMag.normals = RL_MALLOC(n * 12), memcpy(akMag.normals, m->normals, n * 12);
+        if (m->texcoords) akMag.texcoords = RL_MALLOC(n * 8), memcpy(akMag.texcoords, m->texcoords, n * 8);
+        if (m->tangents) akMag.tangents = RL_MALLOC(n * 16), memcpy(akMag.tangents, m->tangents, n * 16);
+        UploadMesh(&akMag, false);
+        memcpy(m->indices, keep, nk * 6), m->triangleCount = nk;
+        UpdateMeshBuffer(*m, 6, m->indices, nk * 6, 0);
+    } else RL_FREE(mag);
+    RL_FREE(keep);
+}
 static void arm_setup(void);
 static ModelAnimation *botA;
 static int botAN, botHand = -1, bArm[2][3] = {{-1, -1, -1}, {-1, -1, -1}}; // [right, left][upper arm, forearm, hand]
@@ -944,7 +973,7 @@ static void load_weapons(void) {
         if (i == 6) // sniper: muzzle -z at 0.74, bore y 0.03, grip just behind the trigger. Grip onto the hand at z 0.12
             wpModel[i].transform = MatrixTranslate(0, 0, 0.02f);
         else if (i == 5) // rifle: muzzle -z already, bore at y 0.01. Lift the bore to the hands' line. Model is only 5.4 cm wide: fatten it for the viewmodel
-            wpModel[i].transform = MatrixMultiply(MatrixScale(1.75f, 1.3f, 1.1f), MatrixTranslate(0, 0.02f, 0));
+            wpModel[i].transform = MatrixMultiply(MatrixScale(1.75f, 1.3f, 1.1f), MatrixTranslate(0, 0.02f, 0)), split_mag(&wpModel[i].meshes[0]);
         else if (i == 4) { // karambit: ring at -z, blade bulges to -x, tip curls back to +x (inner edge faces +x). Ring = vertices in the last 18% along z
             Vector3 sum = {0};
             int n = 0;
@@ -1329,6 +1358,12 @@ static void draw_wp(int mi) { // a weapon model in the equipped finish
     for (int m = 0; m < wpModel[mi].materialCount && S.gunSkin && skinTex[mi][S.gunSkin].id; m++)
         if (wpModel[mi].materials[m].maps[MATERIAL_MAP_ALBEDO].texture.id != rlGetTextureIdDefault()) { t = &wpModel[mi].materials[m].maps[MATERIAL_MAP_ALBEDO].texture, keep = *t, *t = skinTex[mi][S.gunSkin]; break; }
     DrawModel(wpModel[mi], (Vector3){0, 0, 0}, 1, WHITE);
+    if (mi == 5 && akMag.vaoId) {
+        Matrix lip = MatrixTranslate(0, 0.06f, 0.03f); // front top of the mag well (mesh space): AK mags rock in about it
+        Matrix off = MatrixMultiply(MatrixMultiply(MatrixMultiply(lip, MatrixRotateXYZ(Vector3Scale(magRot, DEG2RAD))), MatrixInvert(lip)), MatrixTranslate(magOff.x, magOff.y, magOff.z));
+        Material mt = wpModel[5].materials[wpModel[5].meshMaterial[0]];
+        DrawMesh(akMag, mt, MatrixMultiply(off, wpModel[5].transform));
+    }
     if (t) *t = keep;
 }
 
@@ -1544,7 +1579,7 @@ static void draw_rifle(const Skin *k, int real, int mi) {
     draw_hand(0.72f, 0.35f, 0.5f, 0, (Vector3){0.3f, -0.5f, 0.8f}, k);
     rlPopMatrix();
     rlPushMatrix(); // support hand: palm under the handguard, fingers wrap its far side
-    rlTranslatef(0, 0.03f, mi == 6 ? -0.34f : -0.21f);
+    rlTranslatef(handOff.x, 0.03f + handOff.y, (mi == 6 ? -0.34f : -0.21f) + handOff.z);
     rlRotatef(135, 0, 0, 1), rlRotatef(-90, 1, 0, 0);
     draw_hand(0.6f, 0.6f, 0.3f, 1, (Vector3){0, -0.5f, 0.85f}, k);
     rlPopMatrix();
@@ -1575,7 +1610,8 @@ static void draw_pistol(const Skin *k, int real) {
     rlRotatef(real ? -5 : -15, 1, 0, 0); // the scan's grip is steeper
     if (!real) box((Vector3){0, -0.06f, 0}, (Vector3){0.042f, 0.12f, 0.055f}, k->panel);              // grip
     draw_hand(0.72f, 0.35f, 0.5f, 0, (Vector3){0.25f, -0.8f, 0.55f}, k);
-    rlTranslatef(-0.012f, -0.006f, -0.014f), rlScalef(1.08f, 1.08f, 1.08f); // support hand cups the shooting hand
+    if (magOff.y < -0.005f) box((Vector3){0, -0.065f + magOff.y, 0.002f}, (Vector3){0.034f, 0.12f, 0.044f}, k->body), box((Vector3){0, -0.128f + magOff.y, 0.002f}, (Vector3){0.04f, 0.012f, 0.05f}, k->panel); // reload: mag out of the grip, base plate
+    rlTranslatef(-0.012f + handOff.x, -0.006f + handOff.y, -0.014f + handOff.z), rlScalef(1.08f, 1.08f, 1.08f); // support hand cups the shooting hand
     draw_hand(0.62f, 0.62f, 0.4f, 1, (Vector3){0.45f, -0.75f, 0.5f}, k);
     rlPopMatrix();
 }
@@ -1778,6 +1814,33 @@ static void draw_body(const Body *B, float now, int mode) { // mode 0: shadow (w
 static Body self_body(Vector3 eye) { return (Body){pos, vel, eye, yaw, pitch, duck, walkPh, wep, airborne, S.knife, {70, 78, 64, 255}, {40, 150, 255, 255}}; } // olive suit, blue joints: not a bot
 static Vector3 oppVel;
 static float oppPh;
+static float sstep(float a, float b, float x) { x = Clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }
+// Reload choreography, u 0..1 over the reload. Moves the whole gun (rlgl) and sets magOff / magRot / handOff for the AK's loose magazine
+static void reload_pose(float u, int w) {
+    float g = sstep(0, 0.14f, u) * (1 - sstep(0.86f, 1, u)); // tilt in, hold, back to ready
+    if (w == 0) { // AK: rock the mag out, drop it, fetch a new one, rock it in, slap, reach over and rack the bolt
+        float out = sstep(0.12f, 0.22f, u), fall = Clamp((u - 0.22f) / 0.16f, 0, 1), in = sstep(0.44f, 0.62f, u), seat = sstep(0.62f, 0.7f, u);
+        float slap = expf(-fmaxf(u - 0.7f, 0) * 30) * (u > 0.7f), rack = sstep(0.74f, 0.8f, u) * (1 - sstep(0.82f, 0.9f, u)), pull = sstep(0.79f, 0.82f, u) * (1 - sstep(0.82f, 0.86f, u));
+        rlTranslatef(-0.05f * g, 0.08f * g + 0.012f * slap, -0.03f * g + 0.02f * pull), rlRotatef(6 * g, 0, 1, 0), rlRotatef(8 * g - 4 * slap, 1, 0, 0), rlRotatef(-40 * g + 30 * rack, 0, 0, 1);
+        if (u < 0.44f) magRot = (Vector3){-22 * out - 40 * fall, 0, 0}, magOff = (Vector3){0, -0.05f * out - 0.9f * fall * fall, 0.03f * fall};
+        else magRot = (Vector3){-22 * (1 - seat), 0, 0}, magOff = (Vector3){0, -0.35f * (1 - in), 0};
+        float down = sstep(0.24f, 0.36f, u) * (1 - sstep(0.4f, 0.5f, u)); // hand leaves the screen for the new mag
+        Vector3 atMag = {0, -0.19f + magOff.y, 0.13f}, atBolt = {0.06f, 0.0f, 0.18f + 0.07f * pull};
+        float onMag = sstep(0.08f, 0.14f, u) * (1 - sstep(0.68f, 0.74f, u)), onBolt = rack;
+        handOff = Vector3Add(Vector3Scale(atMag, onMag), Vector3Scale(atBolt, onBolt)), handOff.y -= 0.3f * down;
+    } else if (w == 1) { // pistol: tip it, mag out, slap a new one up the grip, thumb the slide release
+        float slap = expf(-fmaxf(u - 0.55f, 0) * 28) * (u > 0.55f), rel = expf(-fmaxf(u - 0.8f, 0) * 30) * (u > 0.8f);
+        rlTranslatef(-0.02f * g, 0.03f * g + 0.015f * slap, 0.02f * g - 0.015f * rel), rlRotatef(30 * g, 0, 0, 1), rlRotatef(18 * g + 6 * slap - 5 * rel, 1, 0, 0);
+        float fall = Clamp((u - 0.14f) / 0.16f, 0, 1), in = sstep(0.38f, 0.55f, u), down = sstep(0.14f, 0.28f, u) * (1 - sstep(0.34f, 0.5f, u));
+        magOff.y = u < 0.34f ? -0.03f * (fall > 0) - 0.7f * fall * fall : -0.16f * (1 - in);
+        handOff = (Vector3){0.01f * down, -0.28f * down, 0.02f * down};
+    } else { // AWP: roll it over, thumb rounds in one by one, close the bolt
+        float push = 0;
+        for (int k = 0; k < 5; k++) push += expf(-fmaxf(u - (0.25f + k * 0.1f), 0) * 25) * (u > 0.25f + k * 0.1f);
+        float bolt = sstep(0.76f, 0.82f, u) * (1 - sstep(0.84f, 0.9f, u));
+        rlTranslatef(-0.02f * g, 0.03f * g - 0.006f * push, 0.04f * g + 0.03f * bolt), rlRotatef(-35 * g + 10 * bolt, 0, 0, 1), rlRotatef(10 * g, 1, 0, 0);
+    }
+}
 static void draw_gun(Vector3 at, float t, int flash) {
     rlPushMatrix();
     rlTranslatef(at.x, at.y, at.z);
@@ -1793,6 +1856,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
         }
         set_em(0);
     }
+    magOff = magRot = handOff = (Vector3){0};
     int knife = wep == 2, sniper = wep == 3, custom = (wep == 0 && S.rifleModel == 2 && customName) || (sniper && S.sniperModel == 1 && snName);
     int real = (sniper && !custom) || (wep == 1 ? S.pistolModel && wpModel[0].meshCount : !wep && !custom && S.rifleModel == 1 && wpModel[5].meshCount); // custom uses the rifle position
     int rifle = wep == 0 || sniper; // long guns share the rifle position
@@ -1812,6 +1876,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
     rlRotatef(-sway.x * 120 + kickSide * kick * 2, 0, 1, 0);
     rlRotatef(ie * 42, 0, 1, 0), rlRotatef(ie * 25, 0, 0, 1), rlRotatef(-ie * 10, 1, 0, 0);
     if (!custom) rlRotatef(rifle ? 4 : 3, 0, 1, 0), rlRotatef(rifle ? -5 : -3, 0, 0, 1); // cant: show the left side, like modern shooters
+    if (reloadT && !knife) reload_pose(1 - (reloadT - t) / RELOAD[wep], wep);
     }
     float roll = 0, flip = 1, open = 0, toss = 0, tilt = 0; // toss: knife thrown up (m); tilt: turned to show the edge (deg)
     if (knife) {
@@ -2178,18 +2243,18 @@ static void settings_screen(int W, int H) {
             }
         }
         float hw = cw / 2 - 8 * U, krh = 54 * U;
-        group(cx, ry, hw, 10, krh), group(cx + hw + 16 * U, ry, hw, 10, krh);
+        group(cx, ry, hw, 11, krh), group(cx + hw + 16 * U, ry, hw, 10, krh);
         for (int i = 0, j = 0; i < NB; i++, j++) {
             if (i == B_SNIPER) { j--; continue; } // one primary slot now: no sniper key
-            Rectangle r = {cx + (j / 10) * (hw + 16 * U), ry + (j % 10) * krh, hw, krh}, kb = {r.x + r.width - 186 * U, r.y + 8 * U, 170 * U, r.height - 16 * U};
+            Rectangle r = {cx + (j / 11) * (hw + 16 * U), ry + (j % 11) * krh, hw, krh}, kb = {r.x + r.width - 186 * U, r.y + 8 * U, 170 * U, r.height - 16 * U};
             row_base(r, BIND_NAMES[i], NULL);
             int over = hover_track(100 + i, kb);
             if (clicked(kb)) bindWait = i, ui(sTick);
             rrect(kb, 9 * U, bindWait == i ? Fade(C_ACCENT, 0.35f) : Fade(WHITE, 0.07f + 0.05f * hov[100 + i]));
             ctxt(bindWait == i ? "PRESS A KEY" : key_name(S.bind[i]), kb.x + kb.width / 2, kb.y + kb.height / 2 - 12 * U, 22, bindWait == i || over ? C_ACCENT : C_TEXT);
         }
-        txt("Click a box, then press a key, mouse button or scroll the wheel.  DELETE clears, ESC cancels.", cx, ry + 10 * krh + 16 * U, 20, C_MUTED);
-        txt("Jump on WHEEL DOWN makes bunny hops possible: press jump the moment you land.", cx, ry + 10 * krh + 42 * U, 20, C_MUTED);
+        txt("Click a box, then press a key, mouse button or scroll the wheel.  DELETE clears, ESC cancels.", cx, ry + 11 * krh + 16 * U, 20, C_MUTED);
+        txt("Jump on WHEEL DOWN makes bunny hops possible: press jump the moment you land.", cx, ry + 11 * krh + 42 * U, 20, C_MUTED);
     } else if (tab == 5) {
         group(cx, ry, rw, 9, rh);
         seg(63, ROW(6), "Map", "Site Clear, bot modes and 1v1 (both players pick the same)", (const char *[]){"Dust", "Night Yard", "Harbor", "Old Town"}, &S.siteMap, 4);
@@ -3279,7 +3344,7 @@ int main(int argc, char **argv) {
             pitch = Clamp(pitch - md.y * deg, -89, 89);
             if (buyOpen) md = (Vector2){0, 0};
             if ((IsKeyPressed(KEY_ESCAPE) && !buyOpen) || !IsWindowFocused()) pausedFrom = state, pausedAt = now, buyOpen = 0, EnableCursor(), go(PAUSE);
-            else if (BPRESS(B_RESTART)) start_round();
+            else if (BPRESS(B_RESTART) && !(AMMO && S.bind[B_RESTART] == S.bind[B_RELOAD])) start_round(); // same key: reloads on maps (CS2), restarts elsewhere
             else if (MV && !deadUntil) move_player(dt), eye = (Vector3){pos.x, EYE * (1 - 0.28f * duck) + pos.y - 0.12f * land_dip(), pos.z};
             if (BPRESS(B_INSPECT)) inspT = now; // inspect
             if (BPRESS(B_THIRD) && ONMAP) thirdP = !thirdP;
@@ -3370,7 +3435,7 @@ int main(int argc, char **argv) {
                 else if (hb) PlaySound(sKnHit), bot_hit(hb, kn == 2 ? 200 : 55, 2, Vector3Subtract(bot_head(hb, now), (Vector3){0, 0.6f, 0}), eye, now);
             }
             if (wep == 3 && now - drawT > 0.25f && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) scope = (scope + 1) % 3, PlaySound(sTick); // zoom 1, zoom 2, off
-            if (AMMO && wep != 2 && !ammo[wep] && !reloadT) reloadT = now + RELOAD[wep], PlaySound(wep ? sReload : sAkReload);
+            if (AMMO && wep != 2 && (!ammo[wep] || (BPRESS(B_RELOAD) && ammo[wep] < MAG[wep] && !scope)) && !reloadT && now >= boltT) reloadT = now + RELOAD[wep], PlaySound(wep ? sReload : sAkReload);
             if (wep == 3 && boltT - now < 1.05f && boltT - now > 1.05f - dt) PlaySound(sBolt); // bolt pulled 0.45 s after the shot
             if (reloadT && now >= reloadT) ammo[wep] = MAG[wep], reloadT = 0;
             int autoF = TRACKING || wep == 0; // the AK is always full-auto
