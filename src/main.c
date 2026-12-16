@@ -1,5 +1,5 @@
 // AimMaster - aim trainer FPS (Gridshot, Spidershot, Microshot, Sixshot, Tracking, Reflex). C + raylib only.
-// Skipped: asset loading at runtime (font embedded via .incbin, gun = shaded primitives, sounds synthesized), physics, ECS, UI lib.
+// Skipped: asset loading at runtime (font + CC0 weapon scans embedded via .incbin, gun = shaded primitives, sounds synthesized), physics, ECS, UI lib.
 #include "raylib.h"
 #include "raymath.h"
 #include "rlgl.h"
@@ -21,6 +21,11 @@ int glfwRawMouseMotionSupported(void);
 #endif
 __asm__(RODATA ".global font_ttf\nfont_ttf:\n.incbin \"assets/Rajdhani-Bold.ttf\"\n.global font_ttf_end\nfont_ttf_end:\n.byte 0\n.text\n");
 extern const unsigned char font_ttf[], font_ttf_end[];
+#define EMBED(n, f) __asm__(RODATA ".global " #n "\n" #n ":\n.incbin \"" f "\"\n.global " #n "_end\n" #n "_end:\n.byte 0\n.text\n"); extern const unsigned char n[], n##_end[];
+EMBED(wp_pistol, "assets/weapons/pistol.glb") // CC0 scans from Poly Haven, see assets/weapons/CREDITS.txt
+EMBED(wp_survival, "assets/weapons/survival.glb")
+EMBED(wp_dagger, "assets/weapons/dagger.glb")
+EMBED(wp_machete, "assets/weapons/machete.glb")
 
 #define YAW_PER_COUNT 0.07f // Valorant: degrees per mouse count at sens 1.0
 #define EYE 2.6f
@@ -34,7 +39,7 @@ extern const unsigned char font_ttf[], font_ttf_end[];
 #define VM_FOV 74.0f // horizontal view-model FOV
 #define CD ((float)S.countdown)
 #define RLEN (S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND)
-#define VERSION "v2.7"
+#define VERSION "v2.8"
 
 static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
                    C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
@@ -68,7 +73,7 @@ typedef struct {
     int quality, gun, gunSound, hitSound, uiSounds, targetColor; // quality: 0 minimal, 1 low, 2 medium, 3 high
     int vsync, hitMarker, pointsPopup, scoreHud; // sounds: 3 = off, 4 = custom file
     float musicVol, trained; // trained = seconds played in total
-    int shuffle, plays[NM], env, movement, speedMeter, gunSkin, customMap, countdown, roundLen, botLevel, headLine; // env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
+    int shuffle, plays[NM], env, movement, speedMeter, gunSkin, customMap, countdown, roundLen, botLevel, headLine, knife, pistolModel; // env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
     float cScale, cX, cY, cZ, cRot, mapScale; // custom gun model transform; mapScale multiplies the auto map size
 } Settings;
 #define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .w = 1920, .h = 1440, \
@@ -85,7 +90,7 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"ui_sounds", 0, &S.uiSounds}, {"target_color", 0, &S.targetColor}, {"custom_scale", &S.cScale, 0},
     {"custom_x", &S.cX, 0}, {"custom_y", &S.cY, 0}, {"custom_z", &S.cZ, 0}, {"custom_rotation", &S.cRot, 0},
     {"vsync", 0, &S.vsync}, {"hit_marker", 0, &S.hitMarker}, {"points_popup", 0, &S.pointsPopup}, {"score_hud", 0, &S.scoreHud},
-    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"speed_meter", 0, &S.speedMeter}, {"gun_skin", 0, &S.gunSkin}, {"custom_map", 0, &S.customMap}, {"countdown", 0, &S.countdown}, {"round_length", 0, &S.roundLen}, {"bot_level", 0, &S.botLevel}, {"head_line", 0, &S.headLine}, {"map_scale", &S.mapScale, 0}, {"trained_seconds", &S.trained, 0},
+    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"speed_meter", 0, &S.speedMeter}, {"gun_skin", 0, &S.gunSkin}, {"custom_map", 0, &S.customMap}, {"countdown", 0, &S.countdown}, {"round_length", 0, &S.roundLen}, {"bot_level", 0, &S.botLevel}, {"head_line", 0, &S.headLine}, {"knife", 0, &S.knife}, {"pistol_model", 0, &S.pistolModel}, {"map_scale", &S.mapScale, 0}, {"trained_seconds", &S.trained, 0},
 };
 #define NKEYS (int)(sizeof(KEYS) / sizeof(KEYS[0]))
 
@@ -121,7 +126,7 @@ static void load_settings(void) {
     if (S.w < 640 || S.h < 480) S.w = 1920, S.h = 1440;
     S.fov = Clamp(S.fov, 70, 130);
     S.dpi = Clamp(S.dpi, 100, 32000);
-    S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % 4, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3;
+    S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % 4, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 2;
     S.mapScale = Clamp(S.mapScale, 0.25f, 4);
     S.gun = abs(S.gun) % 4, S.gunSound = abs(S.gunSound) % 5, S.hitSound = abs(S.hitSound) % 5;
     save_settings();
@@ -171,6 +176,12 @@ static Sound make_sound(float secs, int kind) {
         } else if (kind == 7) { // click
             ph += 2 * PI * 3000 / 44100;
             s = (frand() * 2 - 1) * expf(-t * 400) * 0.6f + sinf(ph) * expf(-t * 150) * 0.3f;
+        } else if (kind == 9) { // knife whoosh: noise swept from dull to bright
+            lp += ((frand() * 2 - 1) - lp) * (0.04f + 0.4f * t / secs);
+            s = lp * sinf(PI * t / secs) * 1.4f;
+        } else if (kind == 10) { // knife draw: rising metallic ring
+            ph += 2 * PI * (2200 + 1800 * t / secs) / 44100, ph2 += 2 * PI * 3300 / 44100;
+            s = ((frand() * 2 - 1) * 0.25f * expf(-t * 20) + sinf(ph) * 0.3f + sinf(ph2) * 0.15f) * expf(-t * 9);
         } else { // ui tick (kind 2) / soft hover (kind 3)
             ph += 2 * PI * (kind == 2 ? 1100 : 2400) / 44100;
             s = sinf(ph) * expf(-t * 120) * (kind == 2 ? 0.4f : 0.12f);
@@ -431,6 +442,8 @@ enum { MENU, SETTINGS, COUNTDOWN, PLAY, RESULTS, PAUSE };
 static int state = MENU, settingsReturn = MENU, pausedFrom = PLAY, tab = 0;
 static Vector3 tp[6], trackV; // target positions; tracking velocity
 static int alive[6], kills, streak, bestStreak, spiderOut, score, hits, shotsFired, lastPts, newBest, skipDelta;
+static int wep, lastWep = 1, swingHeavy, swingSide = 1; // weapon slot: 0 primary, 1 pistol, 2 knife
+static float drawT = -9, swingT = -9; // last weapon switch, last knife attack
 static float inspT = -9, errSum, aimYaw, aimPitch; // inspect start; pre-aim error sum; view at last kill
 static int errN, missN, overN, missR, missLo; // miss analysis
 static float yaw, pitch, t0, lastKill, ttkSum, kick, kickSide, hitT = -9, dispScore, spawnT[6], nextT, turnT, fadeT, pausedAt, resultT;
@@ -468,7 +481,7 @@ static void move_player(float dt) {
     const Move *mv = &MOVES[MV];
     Vector3 f = forward_dir(yaw, 0), rt = {-f.z, 0, f.x};
     Vector3 wish = Vector3Add(Vector3Scale(f, (float)(IsKeyDown(KEY_W) - IsKeyDown(KEY_S))), Vector3Scale(rt, (float)(IsKeyDown(KEY_D) - IsKeyDown(KEY_A))));
-    float wl = Vector3Length(wish), wishSpeed = mv->maxSpeed * (IsKeyDown(KEY_LEFT_SHIFT) ? 0.52f : 1); // shift = walk
+    float wl = Vector3Length(wish), wishSpeed = mv->maxSpeed * (IsKeyDown(KEY_LEFT_SHIFT) ? 0.52f : 1) * (wep == 2 ? 1.163f : 1); // shift = walk; knife out runs faster (CS2: 250 vs 215)
     if (wl > 0) wish = Vector3Scale(wish, 1 / wl);
     float fl = floor_at();
     int ground = pos.y <= fl + 0.001f && vel.y <= 0;
@@ -515,6 +528,34 @@ static void move_player(float dt) {
     moveFrac = hs / mv->maxSpeed, jumpH = pos.y - fl, airborne = jumpH > 0.001f, walkPh += dt * hs * 1.5f;
     vmTilt = Lerp(vmTilt, (vel.x * rt.x + vel.z * rt.z) / mv->maxSpeed, Clamp(dt * 8, 0, 1));
     if (!airborne && moveFrac > 0.6f && (footT += dt * hs / 2.2f) > 1) footT = 0, PlaySound(sStep); // walking (shift) is silent, like CS
+}
+// Scanned CC0 weapons, embedded in the exe. raylib has no load-from-memory for models, so its file callback serves the bytes.
+static Model wpModel[4]; // pistol, survival knife, dagger, machete
+static const unsigned char *embedP;
+static int embedN;
+static unsigned char *embed_file(const char *name, int *size) {
+    (void)name;
+    unsigned char *d = RL_MALLOC(embedN);
+    memcpy(d, embedP, embedN), *size = embedN;
+    return d;
+}
+static void load_weapons(void) {
+    const unsigned char *b[4] = {wp_pistol, wp_survival, wp_dagger, wp_machete}, *e[4] = {wp_pistol_end, wp_survival_end, wp_dagger_end, wp_machete_end};
+    for (int i = 0; i < 4; i++) {
+        embedP = b[i], embedN = (int)(e[i] - b[i]);
+        SetLoadFileDataCallback(embed_file);
+        wpModel[i] = LoadModel("weapon.glb");
+        SetLoadFileDataCallback(NULL);
+        for (int m = 0; m < wpModel[i].materialCount; m++) wpModel[i].materials[m].shader = sh;
+        BoundingBox bb = GetModelBoundingBox(wpModel[i]);
+        if (i == 0) // pistol: muzzle +x, grip top at (-0.01, 0.02). Turn the muzzle to -z, put the grip top on the hand
+            wpModel[i].transform = MatrixMultiply(MatrixMultiply(MatrixTranslate(0.01f, -0.02f, 0), MatrixRotateY(PI / 2)), MatrixScale(1.15f, 1.15f, 1.15f));
+        else { // knives: blade +y, flat in xy. Pommel to the origin, blade to -z, edge down
+            Matrix r = {0, 0, 1, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 1}; // x' = z, y' = -x, z' = -y
+            Vector3 c = Vector3Scale(Vector3Add(bb.min, bb.max), 0.5f);
+            wpModel[i].transform = MatrixMultiply(MatrixMultiply(MatrixTranslate(-c.x, -bb.min.y, -c.z), r), MatrixScale(1.3f, 1.3f, 1.3f));
+        }
+    }
 }
 static float inaccuracy(void) { // degrees of random spread for the next shot
     if (!MV) return 0;
@@ -617,6 +658,7 @@ static void start_round(void) {
     score = hits = kills = shotsFired = streak = bestStreak = errN = missN = overN = missR = missLo = nfeed = 0, errSum = 0, inspT = -9, ttkSum = dispScore = 0, yaw = pitch = 0, t0 = now, skipDelta = 1;
     memset(parts, 0, sizeof parts), memset(decals, 0, sizeof decals), memset(pops, 0, sizeof pops), memset(tracers, 0, sizeof tracers);
     pos = vel = (Vector3){0, 0, 0}, shotsMoving = 0, moveFrac = 0, jumpH = 0, airborne = 0, vmTilt = 0, landT = -9, deaths = heads = 0, msgT = deathT = -9;
+    wep = S.gun == 1, lastWep = !wep, drawT = now, swingT = -9;
     if (S.mode == SITE) site_reset();
     DisableCursor();
     go(COUNTDOWN);
@@ -872,7 +914,14 @@ static void draw_rifle(const Skin *k) {
     forearm((Vector3){-0.045f, -0.05f, -0.22f}, (Vector3){-0.34f, -0.36f, -0.02f}, k);
 }
 
-static void draw_pistol(const Skin *k) {
+static void draw_pistol(const Skin *k, int real) {
+    if (real) { // scanned model; the hands below are shared
+        set_em(0);
+        rlPushMatrix();
+        rlTranslatef(0, -0.02f, 0.03f);
+        DrawModel(wpModel[0], (Vector3){0, 0, 0}, 1, WHITE);
+        rlPopMatrix();
+    } else {
     box((Vector3){0, 0.03f, -0.05f}, (Vector3){0.05f, 0.045f, 0.26f}, k->body);           // slide
     box((Vector3){0, 0.054f, -0.05f}, (Vector3){0.036f, 0.006f, 0.24f}, k->panel);
     for (int i = 0; i < 5; i++) box((Vector3){0, 0.035f, 0.03f + i * 0.012f}, (Vector3){0.052f, 0.03f, 0.005f}, k->panel); // serrations
@@ -884,10 +933,11 @@ static void draw_pistol(const Skin *k) {
     box((Vector3){0, 0.063f, -0.16f}, (Vector3){0.008f, 0.012f, 0.008f}, k->glow);        // front sight
     for (int s = -1; s <= 1; s += 2) box((Vector3){s * 0.0256f, 0.02f, -0.05f}, (Vector3){0.0015f, 0.004f, 0.2f}, k->glow);
     set_em(0);
+    }
     rlPushMatrix();
     rlTranslatef(0, -0.02f, 0.03f);
-    rlRotatef(-15, 1, 0, 0);
-    box((Vector3){0, -0.06f, 0}, (Vector3){0.042f, 0.12f, 0.055f}, k->panel);              // grip
+    rlRotatef(real ? -5 : -15, 1, 0, 0); // the scan's grip is steeper
+    if (!real) box((Vector3){0, -0.06f, 0}, (Vector3){0.042f, 0.12f, 0.055f}, k->panel);              // grip
     grip_hand(0.021f, k);
     for (int i = 0; i < 4; i++) { // support hand cups the shooting hand
         float y = -0.03f - i * 0.024f;
@@ -899,20 +949,108 @@ static void draw_pistol(const Skin *k) {
     forearm((Vector3){-0.06f, -0.13f, 0.08f}, (Vector3){-0.22f, -0.3f, 0.5f}, k);
 }
 
+// Knives, knife frame: pommel behind the fist (+z), blade forward (-z), edge down. a = inspect/draw phase 0..1 (butterfly flips).
+static const char *KNIFE_NAMES[5] = {"Karambit", "Butterfly", "Survival", "Dagger", "Machete"};
+static void blade_seg(Vector3 a, Vector3 b, float h, float th, Color c) { // flat blade piece from a to b in the yz plane, h tall
+    Vector3 d = Vector3Subtract(b, a);
+    rlPushMatrix();
+    rlTranslatef((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+    rlRotatef(atan2f(d.y, -d.z) * RAD2DEG, 1, 0, 0);
+    box((Vector3){0, 0, 0}, (Vector3){th, h, Vector3Length(d) + 0.002f}, c);
+    rlPopMatrix();
+}
+static void draw_knife(const Skin *k, float a, float roll) {
+    Color steel = {196, 202, 214, 255};
+    rlPushMatrix(); // fist + forearm, drawn first so the knife can roll inside it
+    rlRotatef(-90, 1, 0, 0); // grip_hand runs down -y: turn it to run back along +z
+    grip_hand(0.017f, k);
+    rlPopMatrix();
+    forearm((Vector3){0.03f, -0.03f, 0.15f}, (Vector3){0.15f, -0.3f, 0.52f}, k);
+    rlRotatef(roll, 0, 0, 1);
+    if (S.knife == 0) { // karambit: claw blade curving down, finger ring at the pommel
+        box((Vector3){0, 0, 0.065f}, (Vector3){0.02f, 0.03f, 0.13f}, k->body);
+        for (int sd = -1; sd <= 1; sd += 2) box((Vector3){sd * 0.0105f, 0, 0.065f}, (Vector3){0.002f, 0.024f, 0.11f}, k->panel);
+        for (int i = 0; i < 14; i++) { // ring
+            float a0 = i * 2 * PI / 14, a1 = (i + 1) * 2 * PI / 14;
+            caps((Vector3){0, 0.025f * sinf(a0), 0.155f + 0.025f * cosf(a0)}, (Vector3){0, 0.025f * sinf(a1), 0.155f + 0.025f * cosf(a1)}, 0.006f, k->metal);
+        }
+        Vector3 prev = {0, 0.004f, 0};
+        for (int i = 1; i <= 9; i++) {
+            float u = i / 9.0f, an = u * 1.5f;
+            Vector3 p = {0, 0.004f - 0.13f * (1 - cosf(an)) * 0.75f, -0.12f * sinf(an)};
+            blade_seg(prev, p, 0.034f * (1 - u * 0.8f), 0.005f, steel);
+            set_em(0.9f);
+            blade_seg(Vector3Add(prev, (Vector3){0, 0.016f * (1 - u * 0.8f), 0}), Vector3Add(p, (Vector3){0, 0.016f * (1 - u * 0.8f), 0}), 0.003f, 0.0055f, k->glow); // spine glow
+            set_em(0);
+            prev = p;
+        }
+    } else if (S.knife == 1) { // butterfly: blade and the free handle swing round the pivot pins while flipping
+        float bl = 180 * sinf(a * PI), hd = -360 * a;
+        box((Vector3){0.009f, 0, 0.065f}, (Vector3){0.008f, 0.026f, 0.13f}, k->body); // bite handle, in the fist
+        rlPushMatrix();
+        rlRotatef(hd, 1, 0, 0); // safe handle
+        box((Vector3){-0.009f, 0, 0.065f}, (Vector3){0.008f, 0.026f, 0.13f}, k->body);
+        set_em(0.9f);
+        box((Vector3){-0.0135f, 0, 0.065f}, (Vector3){0.001f, 0.004f, 0.1f}, k->glow);
+        set_em(0);
+        box((Vector3){-0.009f, 0, 0.128f}, (Vector3){0.009f, 0.028f, 0.008f}, k->metal);
+        rlPopMatrix();
+        ball((Vector3){0, 0, 0}, 0.009f, k->metal); // pivot pins
+        rlPushMatrix();
+        rlRotatef(-bl, 1, 0, 0); // blade folds back over the hand
+        box((Vector3){0, 0, -0.06f}, (Vector3){0.004f, 0.026f, 0.12f}, steel);
+        blade_seg((Vector3){0, 0.004f, -0.12f}, (Vector3){0, 0.008f, -0.16f}, 0.016f, 0.004f, steel); // tip
+        set_em(0.9f);
+        box((Vector3){0, 0.0125f, -0.06f}, (Vector3){0.0045f, 0.002f, 0.11f}, k->glow);
+        set_em(0);
+        rlPopMatrix();
+    } else { // scanned
+        Model *m = &wpModel[S.knife - 1];
+        set_em(0);
+        rlPushMatrix();
+        rlTranslatef(0, 0, 0.13f);
+        DrawModel(*m, (Vector3){0, 0, 0}, 1, WHITE);
+        rlPopMatrix();
+    }
+}
+
 static void draw_gun(Vector3 at, float t, int flash) {
     rlPushMatrix();
     rlTranslatef(at.x, at.y, at.z);
     rlRotatef(-yaw, 0, 1, 0);
     rlRotatef(pitch, 1, 0, 0);
-    int custom = S.gun == 3 && customName, rifle = S.gun != 1; // custom uses the rifle position
-    if (custom) flash = 0; // shortcut: muzzle position of a custom model is unknown, so no flash
-    rlTranslatef((custom ? 0.19f : rifle ? 0.13f : 0.09f) + sway.x + sinf(walkPh) * 0.008f * fminf(moveFrac, 1) - vmTilt * 0.012f, (custom ? -0.2f : rifle ? -0.145f : -0.1f) + sinf(t * 1.6f) * 0.004f + sway.y + fabsf(cosf(walkPh)) * 0.012f * fminf(moveFrac, 1) - jumpH * 0.02f - land_dip() * 0.025f, (custom ? -0.46f : rifle ? -0.5f : -0.42f) + kick * 0.05f);
+    int knife = wep == 2, rifle = wep == 0, custom = rifle && S.gun == 3 && customName, real = wep == 1 && S.pistolModel && wpModel[0].meshCount; // custom uses the rifle position
+    if (custom || knife) flash = 0; // shortcut: muzzle position of a custom model is unknown, so no flash
+    float dk = Clamp((t - drawT) / (knife ? 0.5f : 0.4f), 0, 1), de = 1 - (1 - dk) * (1 - dk) * (1 - dk); // deploy: comes up from below the screen
+    float bx = knife ? 0.1f : custom ? 0.19f : rifle ? 0.13f : 0.09f, by = knife ? -0.12f : custom ? -0.2f : rifle ? -0.145f : -0.1f, bz = knife ? -0.36f : custom ? -0.46f : rifle ? -0.5f : -0.42f;
+    rlTranslatef(bx + sway.x + sinf(walkPh) * 0.008f * fminf(moveFrac, 1) - vmTilt * 0.012f, by + sinf(t * 1.6f) * 0.004f + sway.y + fabsf(cosf(walkPh)) * 0.012f * fminf(moveFrac, 1) - jumpH * 0.02f - land_dip() * 0.025f - (1 - de) * 0.2f, bz + kick * 0.05f);
+    rlRotatef(-(1 - de) * 40, 1, 0, 0);
     rlRotatef(-vmTilt * 6, 0, 0, 1), rlRotatef(land_dip() * 4, 1, 0, 0); // lean into strafes, nod on landing
     rlRotatef(kick * (rifle ? 7 : 14) + sway.y * 120, 1, 0, 0);
     rlRotatef(-sway.x * 120 + kickSide * kick * 2, 0, 1, 0);
     float ik = (t - inspT) / 2.2f, ie = ik < 1 ? sinf(ik * PI) : 0; // inspect: turn the gun to show its side, then back
     rlRotatef(ie * 42, 0, 1, 0), rlRotatef(ie * 25, 0, 0, 1), rlRotatef(-ie * 10, 1, 0, 0);
     if (!custom) rlRotatef(rifle ? 7 : 4, 0, 1, 0), rlRotatef(rifle ? -5 : -3, 0, 0, 1); // cant: show the left side, like modern shooters
+    float roll = 0, flip = 0;
+    if (knife) {
+        float s = (t - swingT) / (swingHeavy ? 0.7f : 0.35f);
+        if (s >= 0 && s < 1 && !swingHeavy) { // slash: sweep across, alternating sides
+            float ev = sinf(s * PI), sm = s * s * (3 - 2 * s);
+            rlTranslatef(-0.05f * ev * swingSide, 0.02f * ev, -0.08f * ev);
+            rlRotatef(swingSide * (35 - 90 * sm) * ev, 0, 1, 0), rlRotatef(-25 * ev * swingSide, 0, 0, 1);
+        } else if (s >= 0 && s < 1) { // heavy: pull back, then stab forward
+            float z = s < 0.3f ? 0.06f * s / 0.3f : s < 0.45f ? 0.06f - 0.2f * (s - 0.3f) / 0.15f : -0.14f * (1 - (s - 0.45f) / 0.55f);
+            rlTranslatef(-0.03f * fmaxf(-z, 0) / 0.14f, 0.04f * fmaxf(-z, 0) / 0.14f, z);
+            rlRotatef(-20 * fmaxf(-z, 0) / 0.14f, 1, 0, 0);
+        }
+        rlRotatef(12, 1, 0, 0), rlRotatef(10, 0, 1, 0); // tip up and toward the crosshair
+        if (dk < 1) roll = S.knife == 1 ? 0 : -360 * (1 - de), flip = S.knife == 1 ? dk : 0; // draw: spin in / flick open
+        else if (ik >= 0 && ik < 1) {
+            float sm = Clamp((ik - 0.25f) / 0.5f, 0, 1);
+            if (S.knife == 1) flip = fmodf(ik * 2, 1); // two flips
+            else roll = (S.knife == 0 ? 720 : 360) * sm * sm * (3 - 2 * sm); // karambit twirl, scans turn over
+        }
+    }
     rlScalef(0.6f, 0.6f, 0.6f);
     float muzzle = rifle ? -0.66f : -0.21f;
     if (custom) {
@@ -924,7 +1062,8 @@ static void draw_gun(Vector3 at, float t, int flash) {
                 set_em(m < 64 ? customEm[m] : 0);
                 DrawMesh(customGun.meshes[i], customGun.materials[m], tf);
             }
-    } else if (!rifle) draw_pistol(&SKINS[S.gunSkin]);
+    } else if (knife) draw_knife(&SKINS[S.gunSkin], flip, roll);
+    else if (!rifle) draw_pistol(&SKINS[S.gunSkin], real);
     else draw_rifle(&SKINS[S.gunSkin]);
     set_em(1);
     if (flash) { // star-shaped muzzle flash
@@ -948,7 +1087,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
 // ---------- UI ----------
 static float U; // UI scale (1080p = 1)
 static Font F;
-static Sound sTick, sHover, gunS[3][4], hitS[3];
+static Sound sTick, sHover, gunS[3][4], hitS[3], sWhoosh, sShing;
 static void ui(Sound s) { if (S.uiSounds) PlaySound(s); }
 // Custom sounds: first of these files found next to the exe. 4 aliases so fast shots overlap instead of cutting off.
 static const char *SHOT_FILES[] = {"shoot.wav", "shoot.ogg", "shoot.mp3", "shoot.flac"}, *KILL_FILES[] = {"kill.wav", "kill.ogg", "kill.mp3", "kill.flac"};
@@ -971,7 +1110,7 @@ static void load_custom_sounds(void) {
     if (!killName && S.hitSound == 4) killName = load_user_sound(KILL_FILES, killC);
 }
 static void play_gun(int i) {
-    if (S.gunSound < 3) PlaySound(gunS[S.gunSound][i % 4]);
+    if (S.gunSound < 3) PlaySound(gunS[wep == 1 && S.gunSound == 0 ? 1 : S.gunSound][i % 4]); // pistol out: pistol crack
     else if (S.gunSound == 4 && shotName) PlaySound(shotC[i % 4]);
 }
 static void play_hit(int i) {
@@ -1224,25 +1363,27 @@ static void settings_screen(int W, int H) {
         toggle(49, ROW(6), "Points popup", "+points next to the crosshair", &S.pointsPopup);
         toggle(50, ROW(7), "Score counter", "Score box in the top left while playing", &S.scoreHud);
     } else if (tab == 2) {
-        group(cx, ry, rw, S.gun == 3 ? 10 : 5, rh);
+        group(cx, ry, rw, S.gun == 3 ? 12 : 7, rh);
         const char *q[4] = {"Minimal", "Low", "Medium", "High"};
         const char *qh[4] = {"Flat colors, no room, no effects", "Lit room, no extras", "Fog, neon, particles, bullet holes", "Everything + vignette"};
         seg(31, ROW(0), "Quality", qh[S.quality], q, &S.quality, 4);
-        const char *g[4] = {"Rifle", "Pistol", "None", "Custom"};
+        const char *g[4] = {"Rifle", "Pistol", "None", "Custom"}, *pm[2] = {"Classic", "Realistic"};
         if (S.gun == 3) load_custom_gun(); // picks up a file dropped in while the game runs
         const char *gh = S.gun != 3 ? NULL : customName ? TextFormat("Loaded %s", customName) : customError ? customError : "Put gun.glb / gun.gltf / gun.obj next to the exe";
         cycler(34, ROW(1), "Arena", "Room style. Grid and glow need Low / Medium", ENV_NAMES[S.env], &S.env, NENV);
-        seg(32, ROW(2), "Gun model", gh, g, &S.gun, 4);
-        cycler(51, ROW(3), "Gun skin", "Rifle and pistol colors", SKIN_NAMES[S.gunSkin], &S.gunSkin, NSKIN);
+        seg(32, ROW(2), "Gun model", gh ? gh : "Start weapon. 1 2 3 or the wheel switch, Q = last", g, &S.gun, 4);
+        cycler(51, ROW(3), "Gun skin", "Rifle, pistol and knife colors", SKIN_NAMES[S.gunSkin], &S.gunSkin, NSKIN);
         cycler(33, ROW(4), "Target color", NULL, TG_NAMES[S.targetColor], &S.targetColor, 6);
         Rectangle sw = ROW(4);
         DrawCircleV((Vector2){sw.x + sw.width - 312 * U, sw.y + sw.height / 2}, 13 * U, TG_COLORS[S.targetColor]);
+        cycler(59, ROW(5), "Knife", S.knife >= 2 ? "Scanned model, CC0 from Poly Haven" : "Left slash, right stab, F inspect", KNIFE_NAMES[S.knife], &S.knife, 5);
+        seg(60, ROW(6), "Pistol model", S.pistolModel ? "Scanned model, CC0 from Poly Haven" : NULL, pm, &S.pistolModel, 2);
         if (S.gun == 3) {
-            slider(39, ROW(5), "Custom scale", "Auto-fitted to rifle size. 1 = default", &S.cScale, 0.1f, 3, 0.01f, "%.2f");
-            slider(40, ROW(6), "Custom position X", "Left / right", &S.cX, -1, 1, 0.01f, "%.2f");
-            slider(41, ROW(7), "Custom position Y", "Down / up", &S.cY, -1, 1, 0.01f, "%.2f");
-            slider(42, ROW(8), "Custom position Z", "Forward (-) / back (+)", &S.cZ, -1, 1, 0.01f, "%.2f");
-            slider(43, ROW(9), "Custom rotation", "Try 180 if the gun faces backwards", &S.cRot, 0, 360, 15, "%.0f");
+            slider(39, ROW(7), "Custom scale", "Auto-fitted to rifle size. 1 = default", &S.cScale, 0.1f, 3, 0.01f, "%.2f");
+            slider(40, ROW(8), "Custom position X", "Left / right", &S.cX, -1, 1, 0.01f, "%.2f");
+            slider(41, ROW(9), "Custom position Y", "Down / up", &S.cY, -1, 1, 0.01f, "%.2f");
+            slider(42, ROW(10), "Custom position Z", "Forward (-) / back (+)", &S.cZ, -1, 1, 0.01f, "%.2f");
+            slider(43, ROW(11), "Custom rotation", "Try 180 if the gun faces backwards", &S.cRot, 0, 360, 15, "%.0f");
         }
     } else if (tab == 3) {
         group(cx, ry, rw, 6, rh);
@@ -1506,7 +1647,7 @@ static int menu_screen(int W, int H) { // returns 1 to quit
             focus[i] = Lerp(focus[i], (float)(i == S.mode), Clamp(dt * 12, 0, 1));
             card(i, r, focus[i]);
         }
-    txt(VERSION "   ARROWS + ENTER   ESC PAUSE   R RESTART   F INSPECT   F11 FULLSCREEN   M PLAY / PAUSE   N NEXT   B BACK", x0, H - 48 * U, 20, Fade(C_MUTED, 0.7f));
+    txt(VERSION "   ARROWS + ENTER   1 2 3 Q WEAPONS   F INSPECT   ESC PAUSE   R RESTART   F11 FULLSCREEN   M PLAY / PAUSE   N NEXT   B BACK", x0, H - 48 * U, 20, Fade(C_MUTED, 0.7f));
     return quit;
 }
 
@@ -1516,7 +1657,7 @@ static int selftest(void) {
     int hit = GetRayCollisionSphere((Ray){eye, forward_dir(y, p)}, t, RADIUS).hit;
     int miss = GetRayCollisionSphere((Ray){eye, forward_dir(0, 0)}, t, RADIUS).hit;
     int ok = hit && !miss && (int)roundf(360 / (YAW_PER_COUNT * 0.4f)) == 12857 && // sens 0.4: 12857 counts per 360
-             fabsf(cm360(0.4f, 800) - 40.8f) < 0.1f && font_ttf_end - font_ttf > 1000 &&
+             fabsf(cm360(0.4f, 800) - 40.8f) < 0.1f && font_ttf_end - font_ttf > 1000 && !memcmp(wp_pistol, "glTF", 4) && !memcmp(wp_survival, "glTF", 4) && !memcmp(wp_dagger, "glTF", 4) && !memcmp(wp_machete, "glTF", 4) &&
              kill_points(0.2f, 1) > kill_points(0.8f, 1) && kill_points(0.8f, 1) > kill_points(0.8f, 0.5f);
     S.movement = 1, vel = (Vector3){MOVES[1].maxSpeed, 0, 0}; // CS2: releasing the key, still inaccurate after 0.1 s, stopped by 0.5 s
     for (int i = 0; i < 64; i++) {
@@ -1567,6 +1708,22 @@ static int selftest(void) {
     return !ok;
 }
 
+static void bot_hit(Bot *b, int dmg, int kind, Vector3 at, Vector3 eye, float now) { // kind: 0 body, 1 head, 2 knife
+    hitT = now;
+    play_hit(hits);
+    if (S.quality >= 2) burst(at, kind == 1 ? WHITE : (Color){255, 90, 90, 255}, kind ? 14 : 6, 4);
+    b->hitT = now;
+    if ((b->hp -= dmg) > 0) return;
+    b->p = Vector3Subtract(bot_head(b, now), (Vector3){0, EYE, 0}), b->deadT = now; // freeze where it died, then fall
+    float ttk = b->seen ? now - b->seen : 0.3f; // time from first contact
+    kills++, heads += kind == 1, streak++, bestStreak = streak > bestStreak ? streak : bestStreak, ttkSum += ttk;
+    lastPts = kill_points(ttk, shotsFired ? (float)hits / shotsFired : 1) + 50 * kind, score += lastPts; // knife kill +100
+    pops[popIdx++ % 8] = (Pop){bot_head(b, now), now, 0.3f};
+    float e = b->seen ? b->err : ang_to(eye, at);
+    errSum += e, errN++;
+    memmove(feed + 1, feed, 3 * sizeof(Feed)), feed[0] = (Feed){now, e, kind}, nfeed += nfeed < 4;
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "--selftest")) return selftest();
     load_settings();
@@ -1585,7 +1742,7 @@ int main(int argc, char **argv) {
     for (int g = 0; g < 3; g++)
         for (int i = 0; i < 4; i++) gunS[g][i] = IsSoundValid(gunBase[g]) ? LoadSoundAlias(gunBase[g]) : gunBase[g]; // alias crashes without an audio device
     hitS[0] = make_sound(0.25f, 1), hitS[1] = make_sound(0.4f, 6), hitS[2] = make_sound(0.06f, 7);
-    sTick = make_sound(0.05f, 2), sHover = make_sound(0.03f, 3), sStep = make_sound(0.12f, 8);
+    sTick = make_sound(0.05f, 2), sHover = make_sound(0.03f, 3), sStep = make_sound(0.12f, 8), sWhoosh = make_sound(0.22f, 9), sShing = make_sound(0.35f, 10);
 
     F = LoadFontFromMemory(".ttf", font_ttf, (int)(font_ttf_end - font_ttf), 128, NULL, 0);
     GenTextureMipmaps(&F.texture);
@@ -1601,6 +1758,7 @@ int main(int argc, char **argv) {
     int fxLoc = GetShaderLocation(sh, "fx");
     surfLoc = GetShaderLocation(sh, "surf"), lineLoc = GetShaderLocation(sh, "lineCol"), fogLoc = GetShaderLocation(sh, "fogCol"), siteLoc = GetShaderLocation(sh, "site"), headLoc = GetShaderLocation(sh, "headLine");
     if (S.gun == 3) load_custom_gun();
+    load_weapons();
     load_custom_map();
     layout(0);
     cube = LoadModelFromMesh(GenMeshCube(1, 1, 1));
@@ -1639,6 +1797,9 @@ int main(int argc, char **argv) {
             else if (IsKeyPressed(KEY_R)) start_round();
             else if (MV) move_player(dt), eye = (Vector3){pos.x, EYE + pos.y - 0.12f * land_dip(), pos.z};
             if (IsKeyPressed(KEY_F)) inspT = now; // inspect
+            float wh = GetMouseWheelMove();
+            int nw = IsKeyPressed(KEY_ONE) ? 0 : IsKeyPressed(KEY_TWO) ? 1 : IsKeyPressed(KEY_THREE) ? 2 : IsKeyPressed(KEY_Q) ? lastWep : wh ? (wep + (wh < 0 ? 1 : 2)) % 3 : wep; // CS / Valorant slots, Q = last weapon
+            if (nw != wep) lastWep = wep, wep = nw, drawT = now, inspT = swingT = -9, PlaySound(wep == 2 ? sShing : hitS[2]);
         } else if (state == PAUSE && IsKeyPressed(KEY_ESCAPE)) resume();
         sway = Vector2Lerp(sway, (Vector2){Clamp(-md.x * 0.00025f, -0.025f, 0.025f), Clamp(md.y * 0.00025f, -0.02f, 0.02f)}, Clamp(dt * 8, 0, 1));
         if (state == COUNTDOWN && now - t0 >= CD) state = PLAY, t0 = lastKill = now, aimYaw = yaw, aimPitch = pitch;
@@ -1685,7 +1846,20 @@ int main(int argc, char **argv) {
                 if (!left && !clearAt) score += 500, msgT = now, msg = "Site cleared  +500", clearAt = now + 1.2f; // let the last bot fall first
                 if (clearAt && now >= clearAt) site_reset();
             }
-            int fire = TRACKING ? IsMouseButtonDown(MOUSE_BUTTON_LEFT) && now >= nextT : IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+            int kn = wep == 2 && now - drawT > 0.3f ? IsMouseButtonPressed(MOUSE_BUTTON_LEFT) ? 1 : IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) ? 2 : 0 : 0;
+            if (kn && now - swingT > (swingHeavy ? 0.9f : 0.4f)) { // knife: left slash 55, right stab 200, reach 2.2 m
+                swingT = now, swingHeavy = kn == 2, swingSide = -swingSide, inspT = -9;
+                PlaySound(sWhoosh);
+                Bot *hb = 0;
+                float hd = 2.2f;
+                for (int i = 0; S.mode == SITE && i < 4; i++) {
+                    Vector3 c = Vector3Subtract(bot_head(&bots[i], now), (Vector3){0, 0.6f, 0});
+                    float d = Vector3Distance(eye, c);
+                    if (bots[i].hp > 0 && d < hd && ang_to(eye, c) < 35) hb = &bots[i], hd = d;
+                }
+                if (hb) bot_hit(hb, kn == 2 ? 200 : 55, 2, Vector3Subtract(bot_head(hb, now), (Vector3){0, 0.6f, 0}), eye, now);
+            }
+            int fire = wep != 2 && now - drawT > 0.25f && (TRACKING ? IsMouseButtonDown(MOUSE_BUTTON_LEFT) && now >= nextT : IsMouseButtonPressed(MOUSE_BUTTON_LEFT)); // short deploy delay after a switch
             if (fire) {
                 inspT = -9;
                 if (TRACKING) nextT = now + 0.1f; // 10 shots/s while held
@@ -1712,21 +1886,8 @@ int main(int argc, char **argv) {
                     }
                     end = Vector3Add(eye, Vector3Scale(ray.direction, fminf(best, 200)));
                     if (bi >= 0) {
-                        Bot *b = &bots[bi];
-                        hitAny = 1, hits++, hitT = now;
-                        play_hit(hits);
-                        if (S.quality >= 2) burst(end, head ? WHITE : (Color){255, 90, 90, 255}, head ? 14 : 6, 4);
-                        b->hitT = now;
-                        if ((b->hp -= head ? 150 : 34) <= 0) { // head = one tap, body = 3 hits
-                            b->p = Vector3Subtract(bot_head(b, now), (Vector3){0, EYE, 0}), b->deadT = now; // freeze where it died, then fall
-                            float ttk = b->seen ? now - b->seen : 0.3f; // time from first contact
-                            kills++, heads += head, streak++, bestStreak = streak > bestStreak ? streak : bestStreak, ttkSum += ttk;
-                            lastPts = kill_points(ttk, (float)hits / shotsFired) + 50 * head, score += lastPts;
-                            pops[popIdx++ % 8] = (Pop){bot_head(b, now), now, 0.3f};
-                            float e = b->seen ? b->err : ang_to(eye, end);
-                            errSum += e, errN++;
-                            memmove(feed + 1, feed, 3 * sizeof(Feed)), feed[0] = (Feed){now, e, head}, nfeed += nfeed < 4;
-                        }
+                        hitAny = 1, hits++;
+                        bot_hit(&bots[bi], head ? 150 : 34, head, end, eye, now); // head = one tap, body = 3 hits
                     } else if (S.quality == 3 && best < 200) burst(end, (Color){255, 200, 120, 255}, 5, 2.5f);
                 }
                 float r = trad();
@@ -1936,7 +2097,7 @@ int main(int argc, char **argv) {
                 for (int i = 0; i < nfeed; i++) { // kill feed
                     float fa = Clamp(5 - (now - feed[i].t), 0, 1);
                     if (fa <= 0) continue;
-                    const char *s = TextFormat("Bot   %s   %.1f deg", feed[i].head ? "HEADSHOT" : "body", feed[i].err);
+                    const char *s = TextFormat("Bot   %s   %.1f deg", feed[i].head == 2 ? "KNIFE" : feed[i].head ? "HEADSHOT" : "body", feed[i].err);
                     Rectangle r = {W - 44 * U - tw(s, 20), 122 * U + i * 36 * U, tw(s, 20) + 20 * U, 30 * U};
                     rrect(r, 8 * U, Fade(BLACK, 0.45f * fa));
                     txt(s, r.x + 10 * U, r.y + 4 * U, 20, Fade(feed[i].head ? C_ACCENT : C_TEXT, fa));
@@ -1952,6 +2113,14 @@ int main(int argc, char **argv) {
                 DrawRectangle((int)(b.x + b.width * MOVES[MV].accurate), (int)(b.y - 3 * U), (int)fmaxf(1, 2 * U), (int)(10 * U), Fade(WHITE, 0.6f));
             }
 
+            if (S.gun != 2) { // weapon slots, bright for a moment after a switch
+                const char *wn[3] = {S.gun == 3 && customName ? "CUSTOM" : "RIFLE", "PISTOL", KNIFE_NAMES[S.knife]};
+                float wa = 0.35f + 0.65f * Clamp(2 - (now - drawT), 0, 1);
+                for (int i = 0; i < 3; i++) {
+                    const char *s = TextFormat("%d  %s", i + 1, wn[i]);
+                    txt(s, W - 30 * U - tw(s, 22), H - (130 - i * 32) * U, 22, Fade(i == wep ? C_ACCENT : C_TEXT, wa * (i == wep ? 1 : 0.5f)));
+                }
+            }
             int frozen = state == PAUSE || state == SETTINGS, running = state == PLAY || (frozen && pausedFrom == PLAY);
             float left = running ? fmaxf(0, RLEN - ((frozen ? pausedAt : now) - t0)) : RLEN;
             float acc = shotsFired ? 100.0f * hits / shotsFired : 100;

@@ -6,6 +6,8 @@ Tracking (moving target, hold fire), Reflex (0.9 s targets, scored by reaction t
 Strafe Track (ADAD target: bursts, stops, switches), Headshot Only (heads on bodies, a body hit is a miss),
 Precision (Spidershot, target shrinks with the streak), Timed Grid (targets expire, faster as the streak grows).
 
+Weapons like CS2 / Valorant: 1 rifle (or your custom gun), 2 pistol, 3 knife; mouse wheel cycles, Q switches to the last one. Each switch plays a deploy animation, and you can fire after 0.25 s. Knife out = faster running (250 vs 215 u/s). Knives: Karambit (twirl inspect), Butterfly (flip open, flip inspect), plus scanned Survival, Dagger and Machete. Left click slashes (55 damage, alternating sides), right click stabs (200 = kill). Reach is 2.2 m, a knife kill gives +100 bonus and shows KNIFE in the kill feed. Settings > GRAPHICS: knife, pistol model Classic or Realistic.
+Scanned models are CC0 from [Poly Haven](https://polyhaven.com), embedded in the exe (credits in `assets/weapons/CREDITS.txt`).
 F inspects the gun. The hit sound rises in pitch with your streak. Results show a miss analysis (overflick % and left/right, high/low bias) and confetti on a new best. Every round is appended to `history.csv` next to the exe.
 Settings > TRAINING: countdown 0-3 s, round length, bot difficulty, head-height line, custom map and its scale. Settings > GAMEPLAY shows the same feel in CS2 / Apex and Overwatch 2.
 Home screen: pick a card with the mouse or arrow keys, Enter to play.

@@ -1,0 +1,9 @@
+Scanned weapon models from Poly Haven (https://polyhaven.com), license CC0 (public domain).
+Repacked: diffuse texture only, 512 px, chosen nodes only.
+
+pistol.glb    "Service Pistol"          https://polyhaven.com/a/service_pistol  by Mateusz Sadek
+survival.glb  "Fish Knife"              https://polyhaven.com/a/fish_knife  by Mateusz Sadek
+dagger.glb    "Ornate Medieval Dagger"  https://polyhaven.com/a/ornate_medieval_dagger  by Sofia Pahaoja
+machete.glb   "Machete"                 https://polyhaven.com/a/machete  by Ulan Cabanilla
+
+pack.py rebuilds them from the Poly Haven 1k glTF downloads.
