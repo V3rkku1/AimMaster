@@ -62,7 +62,7 @@ EMBED(sf_step3, "assets/sfx/step3.ogg")
 #define VM_FOV 74.0f // horizontal view-model FOV
 #define CD ((float)S.countdown)
 #define RLEN (S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND)
-#define VERSION "v3.6"
+#define VERSION "v3.7"
 
 static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
                    C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
@@ -2282,6 +2282,7 @@ static void net_tick(float now, float dt) {
 
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "--selftest")) return selftest();
+    ChangeDirectory(GetApplicationDirectory()); // settings.txt, history.csv, music/ live next to the exe even from a shortcut
     load_settings();
     SetConfigFlags(FLAG_MSAA_4X_HINT);
     InitWindow(S.w, S.h, "AimMaster");
@@ -2366,7 +2367,7 @@ int main(int argc, char **argv) {
             float deg = YAW_PER_COUNT * S.sens * (SCOPED ? tanf((scope == 1 ? 40 : 15) * DEG2RAD / 2) / tanf(S.fov * DEG2RAD / 2) : 1); // scoped: same distance on screen per count
             yaw += md.x * deg;
             pitch = Clamp(pitch - md.y * deg, -89, 89);
-            if (IsKeyPressed(KEY_ESCAPE)) pausedFrom = state, pausedAt = now, EnableCursor(), go(PAUSE);
+            if (IsKeyPressed(KEY_ESCAPE) || !IsWindowFocused()) pausedFrom = state, pausedAt = now, EnableCursor(), go(PAUSE);
             else if (IsKeyPressed(KEY_R)) start_round();
             else if (MV && !deadUntil) move_player(dt), eye = (Vector3){pos.x, EYE * (1 - 0.28f * duck) + pos.y - 0.12f * land_dip(), pos.z};
             if (IsKeyPressed(KEY_F)) inspT = now; // inspect

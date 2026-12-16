@@ -9,3 +9,5 @@ gun.gltf
 gun.obj
 history.csv
 /sniper.*
+__pycache__/
+dist/

@@ -1,0 +1,29 @@
+AimMaster - 3D aim trainer (Windows 10/11, 64-bit)
+
+START
+1. Unzip this folder anywhere (Desktop, Documents). Do not run it from inside the zip.
+2. Double-click AimMaster.exe.
+3. Windows may say "Windows protected your PC": click "More info", then "Run anyway".
+   The game is not code-signed, so Windows shows this for every new download.
+
+Settings and scores are saved in settings.txt and history.csv in this folder.
+To keep them, keep the folder. To reset, delete settings.txt.
+
+CONTROLS
+Mouse aim, left click shoot, right click scope / stab
+1 rifle, 2 pistol, 3 knife, 4 sniper, Q last weapon, mouse wheel cycle
+WASD move, Ctrl crouch, F inspect, R restart round
+ESC pause (alt-tab also pauses), F11 windowed / borderless
+Menu: arrow keys + Enter, or the mouse
+
+SENSITIVITY
+Settings > Valorant sens: same number and same mouse DPI = same feel as Valorant.
+
+PLAY 1V1 ONLINE
+Pick "1v1 Arena". One player clicks Host, the other types the host's address and clicks Join.
+Allow AimMaster through the Windows firewall when asked.
+Over the internet the host needs UDP port 27015 open (the game tries UPnP itself).
+No cheat protection: play with people you trust.
+
+MUSIC (optional)
+Make a folder called "music" next to AimMaster.exe and put mp3/ogg files in it. M play/pause, N next, B back.

@@ -29,7 +29,10 @@ Command line: `AimMaster.exe --host` or `AimMaster.exe --join 192.168.1.20`.
 There is no cheat protection: play with people you trust.
 
 ## Play (Windows)
-Download [AimMaster.exe](https://github.com/V3rkku1/AimMaster/raw/claude/inspiring-lovelace-2b2lyh/AimMaster.exe) and run it. Settings are saved to `settings.txt` next to the exe.
+Download [AimMaster.exe](https://github.com/V3rkku1/AimMaster/raw/claude/inspiring-lovelace-2b2lyh/AimMaster.exe) and run it. Settings are saved to `settings.txt` next to the exe (even when started from a shortcut). Alt-tab pauses a round.
+
+## Share with a friend
+`./build.sh` also writes `dist/AimMaster-vX.Y-windows.zip`: the exe plus `HOW-TO-PLAY.txt` (unzip, run, SmartScreen "More info > Run anyway", controls, 1v1 setup). Send that zip (Discord, Drive, USB). The repo is private, so the download link above only works for you.
 
 - **Valorant sens**: same number + same mouse DPI = same feel (0.07 deg per mouse count x sens, raw mouse input).
 - **Resolution**: e.g. `1920x1440`. Fullscreen switches the monitor mode, like Valorant.
