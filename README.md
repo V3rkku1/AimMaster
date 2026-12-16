@@ -79,6 +79,10 @@ New in v4.0:
 - **Music card** shows and controls what Spotify, YouTube, SoundCloud, VLC or foobar2000 is playing (Windows).
 - Speed meter (counter-strafe indicator) removed.
 
+Fixed in v4.0.1:
+- The Speed meter toggle was still in Settings > Gameplay: removed.
+- Self-test now also checks running spread per weapon, the slot-1 weapon in every mode, and the music card's reading of Spotify, YouTube and VLC window titles.
+
 ## 1v1 Arena (online)
 Pick "1v1 Arena". One player clicks **Host**. The other types the host's address in the box and clicks **Join** (`ip` or `ip:port`). Same network: use the LAN address the host sees on screen. Over the internet: the host's game asks the router to open UDP port 27015 by UPnP and shows the public address to share; if the router has UPnP off, forward UDP 27015 to the host's PC by hand. Windows may ask to allow AimMaster through the firewall the first time you host: allow it.
 Deathmatch on the site map, no time limit, score at the top (you : them). Each player's game decides its own hits and sends the damage; you die at 0 HP and respawn after 2.5 s. ESC > Main Menu or closing the window ends the match, closes the socket and removes the router port mapping. The mapping also has a 1 hour lease, so it expires by itself if the game crashes. If the other player is silent for 3 s they are shown as left; the host can then take a new opponent.

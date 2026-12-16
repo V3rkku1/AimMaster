@@ -63,7 +63,7 @@ EMBED(sf_step3, "assets/sfx/step3.ogg")
 #define VM_FOV 74.0f // horizontal view-model FOV
 #define CD ((float)S.countdown)
 #define RLEN (S.mode == DAILY ? 60.0f : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v4.0"
+#define VERSION "v4.0.1"
 
 static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
                    C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
@@ -115,7 +115,7 @@ typedef struct {
     int quality, gun, gunSound, hitSound, uiSounds, targetColor; // quality: 0 minimal, 1 low, 2 medium, 3 high
     int vsync, hitMarker, pointsPopup, scoreHud; // sounds: 3 = off, 4 = custom file
     float musicVol, trained; // trained = seconds played in total
-    int shuffle, plays[NM], env, movement, speedMeter, gunSkin, customMap, countdown, roundLen, botLevel, headLine, knife, pistolModel, hands, recoil, rifleModel, sniperModel; // rifleModel 0 classic, 1 AKM, 2 custom file; sniperModel 0 M700, 1 custom file; env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
+    int shuffle, plays[NM], env, movement, gunSkin, customMap, countdown, roundLen, botLevel, headLine, knife, pistolModel, hands, recoil, rifleModel, sniperModel; // rifleModel 0 classic, 1 AKM, 2 custom file; sniperModel 0 M700, 1 custom file; env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
     float cScale, cX, cY, cZ, cRot, mapScale; // custom gun model transform; mapScale multiplies the auto map size
     int siteMap, dailyDay, dailyBest, recoilPat, recoilXh, bindVer, sensCs; // siteMap 0 Dust, 1 Night Yard; recoilPat 0 AK, 1 M4; recoilXh: crosshair follows the spray; bindVer: settings file already has the v3.9 keys; sensCs: show and edit sensitivity in CS2 units
     int bind[20]; // raylib key code, 400 + mouse button, 500 wheel up, 501 wheel down, 0 unbound
@@ -123,7 +123,7 @@ typedef struct {
 enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_SNIPER, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, NB };
 static const char *BIND_NAMES[NB] = {"Forward", "Back", "Left", "Right", "Jump", "Jump (second key)", "Crouch", "Walk", "Primary weapon", "Pistol", "Knife", "(unused)", "Last weapon", "Inspect", "Restart round", "Scoreboard", "Use / plant", "Throw grenade", "Next grenade", "Buy menu"};
 #define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .w = 0, .h = 0, \
-                  .fullscreen = 2, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .musicVol = 40, .movement = 1, .speedMeter = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .recoil = 1, \
+                  .fullscreen = 2, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .recoil = 1, \
                   .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, 0, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B}}
 static const Settings DEF = DEFAULTS;
 static Settings S = DEFAULTS;
@@ -137,7 +137,7 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"ui_sounds", 0, &S.uiSounds}, {"target_color", 0, &S.targetColor}, {"custom_scale", &S.cScale, 0},
     {"custom_x", &S.cX, 0}, {"custom_y", &S.cY, 0}, {"custom_z", &S.cZ, 0}, {"custom_rotation", &S.cRot, 0},
     {"vsync", 0, &S.vsync}, {"hit_marker", 0, &S.hitMarker}, {"points_popup", 0, &S.pointsPopup}, {"score_hud", 0, &S.scoreHud},
-    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"speed_meter", 0, &S.speedMeter}, {"gun_skin", 0, &S.gunSkin}, {"custom_map", 0, &S.customMap}, {"countdown", 0, &S.countdown}, {"round_length", 0, &S.roundLen}, {"bot_level", 0, &S.botLevel}, {"head_line", 0, &S.headLine}, {"knife", 0, &S.knife}, {"pistol_model", 0, &S.pistolModel}, {"hand_color", 0, &S.hands}, {"recoil", 0, &S.recoil}, {"rifle_model", 0, &S.rifleModel}, {"sniper_model", 0, &S.sniperModel}, {"map_scale", &S.mapScale, 0}, {"trained_seconds", &S.trained, 0},
+    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"gun_skin", 0, &S.gunSkin}, {"custom_map", 0, &S.customMap}, {"countdown", 0, &S.countdown}, {"round_length", 0, &S.roundLen}, {"bot_level", 0, &S.botLevel}, {"head_line", 0, &S.headLine}, {"knife", 0, &S.knife}, {"pistol_model", 0, &S.pistolModel}, {"hand_color", 0, &S.hands}, {"recoil", 0, &S.recoil}, {"rifle_model", 0, &S.rifleModel}, {"sniper_model", 0, &S.sniperModel}, {"map_scale", &S.mapScale, 0}, {"trained_seconds", &S.trained, 0},
     {"key_forward", 0, &S.bind[0]}, {"key_back", 0, &S.bind[1]}, {"key_left", 0, &S.bind[2]}, {"key_right", 0, &S.bind[3]}, {"key_jump", 0, &S.bind[4]}, {"key_jump2", 0, &S.bind[5]},
     {"key_crouch", 0, &S.bind[6]}, {"key_walk", 0, &S.bind[7]}, {"key_primary", 0, &S.bind[8]}, {"key_pistol", 0, &S.bind[9]}, {"key_knife", 0, &S.bind[10]}, {"key_sniper", 0, &S.bind[11]},
     {"key_last_weapon", 0, &S.bind[12]}, {"key_inspect", 0, &S.bind[13]}, {"key_restart", 0, &S.bind[14]}, {"key_scoreboard", 0, &S.bind[15]}, {"key_use", 0, &S.bind[16]}, {"key_grenade", 0, &S.bind[17]}, {"key_next_grenade", 0, &S.bind[18]}, {"key_buy", 0, &S.bind[19]},
@@ -1927,7 +1927,7 @@ static void settings_screen(int W, int H) {
     float ry = py + 66 * U, rh = 64 * U, rw = tab == 4 ? cw * 0.58f : cw;
 #define ROW(i) ((Rectangle){cx, ry + (i) * rh, rw, rh})
     if (tab == 0) {
-        group(cx, ry, rw, 6, rh);
+        group(cx, ry, rw, 5, rh);
         const char *sg[2] = {"Valorant", "CS2"};
         seg(16, ROW(0), "Sensitivity from", "Type the number from the game you play", sg, &S.sensCs, 2);
         if (S.sensCs) {
@@ -1939,8 +1939,7 @@ static void settings_screen(int W, int H) {
         slider(2, ROW(3), "Field of view", "Horizontal. Valorant uses 103", &S.fov, 70, 130, 1, "%.0f");
         const char *mv[3] = {"Off", "CS2", "Valorant"};
         seg(14, ROW(4), "Movement", "WASD, Shift walk, Space jump. Shots while running are inaccurate", mv, &S.movement, 3);
-        toggle(15, ROW(5), "Speed meter", "Speed under the crosshair, green = accurate", &S.speedMeter);
-        Rectangle info = {cx, ry + 6 * rh + 24 * U, rw, 150 * U};
+        Rectangle info = {cx, ry + 5 * rh + 24 * U, rw, 150 * U};
         rrect(info, 14 * U, Fade(C_GLASS, 0.88f));
         const char *lab[3] = {"eDPI", "cm / 360", "inches / 360"};
         const char *val[3] = {TextFormat("%.0f", S.sens * S.dpi), TextFormat("%.1f", cm360(S.sens, S.dpi)), TextFormat("%.1f", cm360(S.sens, S.dpi) / 2.54f)};
@@ -2082,6 +2081,7 @@ static void settings_screen(int W, int H) {
 
 // ---------- media player: songs from the "music" folder next to the exe. M = play/pause, N = next, B = previous ----------
 int sys_media(char *title, int tn, char *app, int an); // net.c: another app's now playing (Windows)
+int media_parse(const char *exe, const char *title, char *out, int on, char *app, int an); // net.c: one window title
 void sys_media_key(int k);                            // net.c: 0 previous, 1 play/pause, 2 next media key
 static Music mus;
 static int song = -1, musOn, sysOn;
@@ -2468,6 +2468,23 @@ static int selftest(void) {
         if (i == 12) ok &= inaccuracy() > 0;
     }
     ok &= hspeed() == 0 && inaccuracy() == 0;
+    vel = (Vector3){MOVES[1].maxSpeed, 0, 0}, landT = -9; // running shots: AK 9 degrees, pistol less, AWP more
+    float ia[4];
+    for (int w = 0; w < 4; w++) wep = w, ia[w] = inaccuracy();
+    ok &= fabsf(ia[0] - 9) < 0.01f && ia[1] < ia[0] && ia[3] > ia[0];
+    wep = 0, vel = (Vector3){0};
+    S.mode = 0, S.gun = 1, ok &= PRIM == 3; // slot 1 = the chosen primary; Bomb Plant: what you bought
+    S.gun = 0, ok &= PRIM == 0;
+    S.mode = BOMB, ownRifle = ownSniper = 0, ok &= PRIM == -1;
+    ownSniper = 1, ok &= PRIM == 3;
+    S.mode = 0, ownSniper = 0;
+    char mt[128], ma[32]; // music card: window titles of players
+    ok &= media_parse("Spotify.exe", "Artist - Song", mt, 128, ma, 32) && !strcmp(mt, "Artist - Song") && !strcmp(ma, "Spotify");
+    ok &= !media_parse("Spotify.exe", "Spotify Premium", mt, 128, ma, 32);
+    ok &= media_parse("chrome.exe", "(3) Lofi Beats - YouTube - Google Chrome", mt, 128, ma, 32) && !strcmp(mt, "Lofi Beats") && !strcmp(ma, "YouTube");
+    ok &= media_parse("msedge.exe", "Song - YouTube Music - Microsoft Edge", mt, 128, ma, 32) && !strcmp(ma, "YouTube Music");
+    ok &= media_parse("vlc.exe", "song.mp3 - VLC media player", mt, 128, ma, 32) && !strcmp(mt, "song.mp3");
+    ok &= !media_parse("firefox.exe", "Inbox - Mozilla Firefox", mt, 128, ma, 32) && !media_parse("notepad.exe", "a - YouTube", mt, 128, ma, 32);
     jumpBuf = (float)GetTime(), move_player(1 / 128.0f); // jump: in the air = inaccurate; jumping again right after landing hops lower (stamina)
     ok &= airborne && inaccuracy() >= 7 && fabsf(vel.y - MOVES[1].jump) < 0.2f;
     for (int i = 0; i < 400 && airborne; i++) move_player(1 / 128.0f);

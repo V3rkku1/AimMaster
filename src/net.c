@@ -233,6 +233,30 @@ const char *upnp_msg(void) { return upState ? upMsg : ""; }
 
 // ---------- system media: what another app is playing (Spotify, YouTube in a browser, VLC...), and the media keys ----------
 // shortcut: reads window titles, so a browser shows only its active tab and paused players vanish; WinRT media sessions would cover every app, upgrade if titles fall short.
+int media_parse(const char *exe, const char *title, char *out, int on, char *app, int an) { // 1 when this window title says something is playing
+    static const char *browsers[] = {"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "opera_gx.exe", "vivaldi.exe"};
+    static const char *sites[][2] = {{" - YouTube Music", "YouTube Music"}, {" - YouTube", "YouTube"}, {" | Free Listening on SoundCloud", "SoundCloud"}, {" | Spotify", "Spotify"}, {" - Twitch", "Twitch"}};
+    char t[256], *cut;
+    snprintf(t, sizeof t, "%s", title);
+    if (!strcasecmp(exe, "Spotify.exe")) { // idle title is "Spotify", "Spotify Premium" or "Spotify Free"; playing: "Artist - Song"
+        if (!strstr(t, " - ")) return 0;
+        snprintf(out, on, "%s", t), snprintf(app, an, "Spotify");
+        return 1;
+    }
+    if (!strcasecmp(exe, "vlc.exe") && (cut = strstr(t, " - VLC media player"))) { *cut = 0, snprintf(out, on, "%s", t), snprintf(app, an, "VLC"); return 1; }
+    if (!strcasecmp(exe, "foobar2000.exe") && (cut = strstr(t, "  [foobar2000]"))) { *cut = 0, snprintf(out, on, "%s", t), snprintf(app, an, "foobar2000"); return 1; }
+    for (unsigned b = 0; b < sizeof browsers / sizeof *browsers; b++)
+        if (!strcasecmp(exe, browsers[b]))
+            for (unsigned i = 0; i < sizeof sites / sizeof *sites; i++)
+                if ((cut = strstr(t, sites[i][0]))) {
+                    *cut = 0;
+                    char *q = t;
+                    if (*q == '(' && strchr(q, ')')) q = strchr(q, ')') + 1, q += *q == ' '; // "(3) Song": notification count
+                    snprintf(out, on, "%s", q), snprintf(app, an, "%s", sites[i][1]);
+                    return 1;
+                }
+    return 0;
+}
 #ifdef _WIN32
 static char mTitle[128], mApp[32];
 static BOOL CALLBACK media_win(HWND h, LPARAM lp) {
@@ -246,27 +270,7 @@ static BOOL CALLBACK media_win(HWND h, LPARAM lp) {
     HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
     if (p) QueryFullProcessImageNameA(p, 0, exe, &n), CloseHandle(p);
     const char *e = strrchr(exe, '\\') ? strrchr(exe, '\\') + 1 : exe;
-    static const char *browsers[] = {"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "opera_gx.exe", "vivaldi.exe"};
-    static const char *sites[][2] = {{" - YouTube Music", "YouTube Music"}, {" - YouTube", "YouTube"}, {" | Free Listening on SoundCloud", "SoundCloud"}, {" | Spotify", "Spotify"}, {" - Twitch", "Twitch"}};
-    char *cut;
-    if (!strcasecmp(e, "Spotify.exe")) { // idle title is "Spotify", "Spotify Premium" or "Spotify Free"; playing: "Artist - Song"
-        if (!strstr(t, " - ")) return TRUE;
-        snprintf(mTitle, sizeof mTitle, "%s", t), snprintf(mApp, sizeof mApp, "Spotify");
-        return FALSE;
-    }
-    if (!strcasecmp(e, "vlc.exe") && (cut = strstr(t, " - VLC media player"))) { *cut = 0, snprintf(mTitle, sizeof mTitle, "%s", t), snprintf(mApp, sizeof mApp, "VLC"); return FALSE; }
-    if (!strcasecmp(e, "foobar2000.exe") && (cut = strstr(t, "  [foobar2000]"))) { *cut = 0, snprintf(mTitle, sizeof mTitle, "%s", t), snprintf(mApp, sizeof mApp, "foobar2000"); return FALSE; }
-    for (unsigned b = 0; b < sizeof browsers / sizeof *browsers; b++)
-        if (!strcasecmp(e, browsers[b]))
-            for (unsigned s = 0; s < sizeof sites / sizeof *sites; s++)
-                if ((cut = strstr(t, sites[s][0]))) {
-                    *cut = 0;
-                    char *q = t;
-                    if (*q == '(' && strchr(q, ')')) q = strchr(q, ')') + 1 + (strchr(q, ')')[1] == ' '); // "(3) Song": notification count
-                    snprintf(mTitle, sizeof mTitle, "%s", q), snprintf(mApp, sizeof mApp, "%s", sites[s][1]);
-                    return FALSE;
-                }
-    return TRUE;
+    return !media_parse(e, t, mTitle, sizeof mTitle, mApp, sizeof mApp); // FALSE stops at the first player found
 }
 int sys_media(char *title, int tn, char *app, int an) { // 1 when another app is playing something; polls window titles
     mTitle[0] = 0;
