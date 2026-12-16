@@ -1533,31 +1533,48 @@ static void draw_knife(const Skin *k, float a, float roll, float open) { // open
             set_em(0);
             prev = p;
         }
-    } else if (S.knife == 1) { // butterfly: blade and the free handle swing round the pivot pins while flipping
-        float bl = 180 * sinf(a * PI), hd = -360 * a;
-        for (int hnd = 0; hnd < 2; hnd++) { // bite handle in the fist, safe handle swings
-            float x = hnd ? -0.009f : 0.009f;
+    } else if (S.knife == 1) { // butterfly (balisong): both handles turn on tang pins through the blade base, all on one x axis
+        float th, tb; // th: safe handle angle, tb: blade angle, about the pins; a = 1 open, 0 closed (blade between the handles)
+        if (a < 0.45f) { float u = a / 0.45f; th = 180 * u * u * (3 - 2 * u), tb = 180; } // swing the safe handle out under the blade
+        else { float u = (a - 0.45f) / 0.55f; u = u * u * (3 - 2 * u); th = 180 + 180 * u, tb = 180 + 180 * u; } // blade and handle round together, handle claps shut in the palm
+        Color tang = {118, 122, 134, 255};
+        for (int hnd = 0; hnd < 2; hnd++) { // 0 bite handle (held), 1 safe handle (swings)
+            float x = hnd ? -0.0058f : 0.0058f;
             rlPushMatrix();
-            if (hnd) rlRotatef(hd, 1, 0, 0);
-            box((Vector3){x, 0, 0.065f}, (Vector3){0.008f, 0.026f, 0.13f}, k->body);
-            for (int i = 0; i < 4; i++) box((Vector3){x * 1.5f, 0, 0.026f + i * 0.026f}, (Vector3){0.001f, 0.014f, 0.017f}, groove); // skeleton cut-outs
+            if (hnd) rlRotatef(-th, 1, 0, 0);
+            for (int r = -1; r <= 1; r += 2) box((Vector3){x, r * 0.0105f, 0.068f}, (Vector3){0.0062f, 0.0042f, 0.128f}, k->body); // channel rails
+            for (int i = 0; i < 6; i++) box((Vector3){x, 0, 0.012f + i * 0.0225f}, (Vector3){0.0058f, 0.017f, 0.0045f}, k->body); // cross bars: skeleton windows between them
+            box((Vector3){x * 0.55f, 0, 0.068f}, (Vector3){0.0012f, 0.017f, 0.12f}, groove); // dark liner shows through the windows
+            box((Vector3){x, 0, 0.126f}, (Vector3){0.0068f, 0.025f, 0.012f}, k->metal); // pommel cap
             set_em(0.9f);
-            box((Vector3){x * 1.5f, 0.0105f, 0.065f}, (Vector3){0.001f, 0.002f, 0.11f}, k->glow);
+            box((Vector3){x * 1.27f, 0.0105f, 0.068f}, (Vector3){0.0008f, 0.0016f, 0.11f}, k->glow);
             set_em(0);
-            box((Vector3){x, 0, 0.128f}, (Vector3){0.009f, 0.028f, 0.008f}, k->metal); // end cap
+            caps((Vector3){x * 1.35f, 0.0105f, 0.126f}, (Vector3){x * 0.6f, 0.0105f, 0.126f}, 0.0016f, k->metal); // pommel screws
+            caps((Vector3){x * 1.35f, -0.0105f, 0.126f}, (Vector3){x * 0.6f, -0.0105f, 0.126f}, 0.0016f, k->metal);
+            caps((Vector3){x * 1.35f, 0.0055f, 0.006f}, (Vector3){x * 0.6f, 0.0055f, 0.006f}, 0.0015f, k->metal); // zen pin screw
             rlPopMatrix();
         }
-        ball((Vector3){0, 0, 0}, 0.009f, k->metal); // pivot pins
+        rlPushMatrix(); // latch on the bite handle end, swings out of the way while flipping
+        rlTranslatef(0.0058f, -0.0125f, 0.13f), rlRotatef(-110 * sinf(Clamp(a, 0, 1) * PI) * (a < 1), 1, 0, 0);
+        box((Vector3){0, 0, 0.012f}, (Vector3){0.003f, 0.0025f, 0.026f}, k->metal);
+        rlPopMatrix();
+        caps((Vector3){-0.0095f, 0, 0}, (Vector3){0.0095f, 0, 0}, 0.0034f, k->metal); // pivot pins through the tang
+        caps((Vector3){-0.0098f, 0, 0}, (Vector3){0.0098f, 0, 0}, 0.0019f, steel);
         rlPushMatrix();
-        rlRotatef(-bl, 1, 0, 0); // blade folds back over the hand
-        box((Vector3){0, 0, -0.06f}, (Vector3){0.004f, 0.026f, 0.12f}, steel);
-        box((Vector3){0, -0.009f, -0.062f}, (Vector3){0.0045f, 0.008f, 0.116f}, edge); // polished edge
-        box((Vector3){0, 0.004f, -0.055f}, (Vector3){0.0046f, 0.002f, 0.08f}, groove); // fuller
-        blade_seg((Vector3){0, 0.0f, -0.12f}, (Vector3){0, 0.008f, -0.165f}, 0.02f, 0.004f, steel); // clip point
-        blade_seg((Vector3){0, -0.008f, -0.12f}, (Vector3){0, 0.004f, -0.163f}, 0.006f, 0.0045f, edge);
-        set_em(0.9f);
-        box((Vector3){0, 0.0125f, -0.06f}, (Vector3){0.0045f, 0.002f, 0.11f}, k->glow);
-        set_em(0);
+        rlRotatef(-tb, 1, 0, 0);
+        caps((Vector3){0, 0, 0}, (Vector3){0, 0, -0.004f}, 0.009f, tang); // round tang
+        box((Vector3){0, 0.0055f, -0.006f}, (Vector3){0.0042f, 0.006f, 0.008f}, tang); // kicker over the zen pin
+        for (int i = 0; i < 10; i++) { // blade: flat grind to a clip point, polished bevel along the edge, false edge on the spine
+            float u0 = i / 10.0f, u1 = (i + 1) / 10.0f, z0 = -0.012f - 0.1f * u0, z1 = -0.012f - 0.1f * u1;
+            float top0 = u0 < 0.7f ? 0.011f : 0.011f - 0.013f * (u0 - 0.7f) / 0.3f, top1 = u1 < 0.7f ? 0.011f : 0.011f - 0.013f * (u1 - 0.7f) / 0.3f; // clip drops the spine to the point
+            float bot0 = u0 < 0.8f ? -0.0105f : -0.0105f + 0.0085f * (u0 - 0.8f) / 0.2f, bot1 = u1 < 0.8f ? -0.0105f : -0.0105f + 0.0085f * (u1 - 0.8f) / 0.2f; // belly sweeps up
+            float mid0 = (top0 + bot0) / 2, mid1 = (top1 + bot1) / 2, h0 = fmaxf(top0 - bot0, 0.0015f);
+            blade_seg((Vector3){0, mid0, z0}, (Vector3){0, mid1, z1}, h0, 0.0034f, steel);
+            blade_seg((Vector3){0, bot0 + h0 * 0.16f, z0}, (Vector3){0, bot1 + fmaxf(top1 - bot1, 0.0015f) * 0.16f, z1}, h0 * 0.32f, 0.0038f, edge);
+            if (u0 >= 0.7f) blade_seg((Vector3){0, top0 - 0.0012f, z0}, (Vector3){0, top1 - 0.0012f, z1}, 0.0024f, 0.0037f, edge); // swedge
+        }
+        box((Vector3){0, -0.0085f, -0.0145f}, (Vector3){0.0036f, 0.004f, 0.005f}, groove); // choil notch
+        box((Vector3){0, 0.0058f, -0.048f}, (Vector3){0.0037f, 0.0014f, 0.052f}, groove); // engraved line
         rlPopMatrix();
     } else { // scanned
         Model *m = &wpModel[S.knife - 1];
@@ -1589,7 +1606,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
     int rifle = wep == 0 || sniper; // long guns share the rifle position
     if (custom || knife) flash = 0; // shortcut: muzzle position of a custom model is unknown, so no flash
     float dk = Clamp((t - drawT) / (knife ? 0.5f : 0.4f), 0, 1), de = 1 - (1 - dk) * (1 - dk) * (1 - dk); // deploy: comes up from below the screen
-    float bx = knife ? 0.1f : custom ? 0.19f : sniper ? 0.17f : rifle ? 0.15f : 0.1f, by = knife ? -0.08f : custom ? -0.2f : rifle ? -0.155f : -0.11f, bz = knife ? -0.34f : custom ? -0.46f : sniper ? -0.34f : rifle ? -0.4f : -0.36f; // close and low-right, so the barrel stays short of the crosshair
+    float bx = knife ? 0.12f : custom ? 0.21f : sniper ? 0.19f : rifle ? 0.17f : 0.12f, by = knife ? -0.09f : custom ? -0.21f : rifle ? -0.165f : -0.12f, bz = knife ? -0.4f : custom ? -0.56f : sniper ? -0.45f : rifle ? -0.51f : -0.47f; // low-right and held out at arm's length like CS2, so the gun takes less of the screen
     float ik = (t - inspT) / 2.2f, ie = ik < 1 ? sinf(ik * PI) : 0; // inspect: turn the gun to show its side, then back
     if (preview) rlRotatef(vmSpin, 0, 1, 0), rlRotatef(-8, 0, 0, 1), rlTranslatef(0, 0, knife ? 0.05f : wep == 1 ? 0.02f : 0.08f); // inventory: turn on the spot about the middle of the gun
     else {
@@ -1604,7 +1621,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
     rlRotatef(ie * 42, 0, 1, 0), rlRotatef(ie * 25, 0, 0, 1), rlRotatef(-ie * 10, 1, 0, 0);
     if (!custom) rlRotatef(rifle ? 4 : 3, 0, 1, 0), rlRotatef(rifle ? -5 : -3, 0, 0, 1); // cant: show the left side, like modern shooters
     }
-    float roll = 0, flip = 0, open = 0, toss = 0, tilt = 0; // toss: knife thrown up (m); tilt: turned to show the edge (deg)
+    float roll = 0, flip = 1, open = 0, toss = 0, tilt = 0; // toss: knife thrown up (m); tilt: turned to show the edge (deg)
     if (knife) {
         float s = (t - swingT) / (swingHeavy ? 0.7f : 0.35f);
         if (s >= 0 && s < 1 && !swingHeavy) { // slash: sweep across, alternating sides
@@ -1616,10 +1633,13 @@ static void draw_gun(Vector3 at, float t, int flash) {
             rlTranslatef(-0.03f * fmaxf(-z, 0) / 0.14f, 0.04f * fmaxf(-z, 0) / 0.14f, z);
             rlRotatef(-20 * fmaxf(-z, 0) / 0.14f, 1, 0, 0);
         }
-        if (dk < 1) roll = S.knife == 1 ? 0 : (S.knife ? -360 : -720) * (1 - de), flip = S.knife == 1 ? dk : 0, open = 1 - de; // draw: spin in / flick open
+        if (dk < 1) roll = S.knife == 1 ? 0 : (S.knife ? -360 : -720) * (1 - de), flip = dk, open = 1 - de; // draw: spin in / butterfly flips open from closed
         else if (ik >= 0 && ik < 1) {
             float sm = Clamp((ik - 0.25f) / 0.5f, 0, 1);
-            if (S.knife == 1) flip = fmodf(ik * 2, 1); // two flips
+            if (S.knife == 1) { // butterfly: close, open again, then toss it up for an aerial spin and catch
+                float c = Clamp((ik - 0.1f) / 0.22f, 0, 1), o = Clamp((ik - 0.34f) / 0.24f, 0, 1), ar = Clamp((ik - 0.62f) / 0.28f, 0, 1);
+                flip = ik < 0.34f ? 1 - c : o, toss = 0.16f * sinf(ar * PI), roll = 720 * ar * ar * (3 - 2 * ar);
+            }
             else if (S.knife == 2) { // survival: toss it up, one flip in the air, catch
                 float a = Clamp((ik - 0.15f) / 0.55f, 0, 1);
                 toss = 0.11f * sinf(a * PI), roll = 360 * a * a * (3 - 2 * a);
@@ -1896,8 +1916,13 @@ static void apply_window(void) {
 static void apply_vsync(void) { if (S.vsync) SetWindowState(FLAG_VSYNC_HINT); else ClearWindowState(FLAG_VSYNC_HINT); }
 static int prevW, prevH, prevFs, prevMap, prevSite;
 static void open_settings(int from) { settingsReturn = from, prevW = S.w, prevH = S.h, prevFs = S.fullscreen, prevMap = S.customMap, prevSite = S.siteMap, typeId = dragId = bindWait = -1, go(SETTINGS); }
+static void fix_prim(void) { // the primary may have changed (AK <-> AWP) under the gun in your hands
+    int p = PRIM < 0 ? 1 : PRIM;
+    if ((wep == 0 || wep == 3) && wep != p) wep = p, drawT = (float)GetTime();
+    if ((lastWep == 0 || lastWep == 3) && lastWep != p) lastWep = p;
+}
 static void close_settings(void) {
-    save_settings(), typeId = dragId = -1;
+    save_settings(), fix_prim(), typeId = dragId = -1;
     if (S.w != prevW || S.h != prevH || S.fullscreen != prevFs) apply_window();
     if (BOTS && settingsReturn == PAUSE && (S.customMap != prevMap || S.siteMap != prevSite)) site_reset(); // map swapped mid-round: respawn on the new one
     go(settingsReturn);
@@ -2237,43 +2262,48 @@ static void card(int i, Rectangle r, float f) { // f = focus 0..1
 typedef struct { const char *name, *src; int rar; } Item;
 static const Color RARITY[6] = {{176, 195, 217, 255}, {75, 105, 255, 255}, {136, 71, 255, 255}, {211, 44, 230, 255}, {235, 75, 75, 255}, {228, 174, 57, 255}};
 static const char *RAR_NAMES[6] = {"Common", "Rare", "Epic", "Exotic", "Covert", "Special"};
-static const char *CATS[6] = {"Rifle", "Pistol", "Knife", "Sniper", "Gloves", "Finish"};
+static const char *CATS[7] = {"Rifle", "Pistol", "Knife", "Sniper", "Gloves", "Finish", "Primary"};
 static const Item INV_RIFLE[3] = {{"Classic Rifle", "Built in, takes the Finish colors", 1}, {"AKM", "CC0 model by lonesomeducky", 4}, {"Custom Rifle", "gun.glb next to the exe", 3}};
 static const Item INV_PISTOL[2] = {{"Classic Pistol", "Built in, takes the Finish colors", 1}, {"Scanned Pistol", "CC0 scan, Poly Haven", 3}};
-static const Item INV_KNIFE[5] = {{"Karambit", "CC-BY 3.0 model by JoshAS", 5}, {"Butterfly", "Built in, flips open", 5}, {"Survival", "CC0 scan, Poly Haven", 5}, {"Dagger", "CC0 scan, Poly Haven", 5}, {"Machete", "CC0 scan, Poly Haven", 5}};
+static const Item INV_KNIFE[5] = {{"Karambit", "CC-BY 3.0 model by JoshAS", 5}, {"Butterfly", "Built in, channel handles, real flips", 5}, {"Survival", "CC0 scan, Poly Haven", 5}, {"Dagger", "CC0 scan, Poly Haven", 5}, {"Machete", "CC0 scan, Poly Haven", 5}};
 static const Item INV_SNIPER[2] = {{"M700", "CC0 model by Stein Games", 4}, {"Custom Sniper", "sniper.glb next to the exe", 3}};
 static const Item INV_GLOVES[3] = {{"Gloves", "Dark tactical gloves", 2}, {"Bare Hands", "Realistic arm, CC0 Quaternius", 1}, {"Tan Gloves", "Desert gloves", 2}};
 static const Item INV_FINISH[4] = {{"Carbon", "Factory look: the guns as they come", 0}, {"Ivory", "Cream paint on every gun", 1}, {"Neon", "Black with glowing pink highlights", 3}, {"Crimson", "Deep red paint on every gun", 2}};
-static const Item *INV[6] = {INV_RIFLE, INV_PISTOL, INV_KNIFE, INV_SNIPER, INV_GLOVES, INV_FINISH};
-static const int INV_N[6] = {3, 2, 5, 2, 3, 4};
-static int invCat, invHover = -1, invReturn = MENU;
-static RenderTexture prevRT;
-static int *inv_var(int c) { return c == 0 ? &S.rifleModel : c == 1 ? &S.pistolModel : c == 2 ? &S.knife : c == 3 ? &S.sniperModel : c == 4 ? &S.hands : &S.gunSkin; }
+static const Item INV_PRIMARY[3] = {{"AK-47", "Slot 1: full auto, learn the spray", 4}, {"AWP", "Slot 1: one shot, bolt action", 5}, {"None", "No viewmodel, crosshair only", 0}};
+static const Item *INV[7] = {INV_RIFLE, INV_PISTOL, INV_KNIFE, INV_SNIPER, INV_GLOVES, INV_FINISH, INV_PRIMARY};
+static const int INV_N[7] = {3, 2, 5, 2, 3, 4, 3}, LOADOUT[7] = {6, 0, 3, 1, 2, 4, 5}; // loadout order, like CS2: what you carry, then the looks
+static int invCat = -1, invHover = -1, invReturn = MENU; // invCat -1: loadout overview, else the item picker for that slot
+static RenderTexture prevRT, thumbRT[7];
+static int *inv_var(int c) { return c == 0 ? &S.rifleModel : c == 1 ? &S.pistolModel : c == 2 ? &S.knife : c == 3 ? &S.sniperModel : c == 4 ? &S.hands : c == 5 ? &S.gunSkin : &S.gun; }
 static const char *inv_missing(int c, int i) { // custom slot without its file: say what to do
     if (c == 0 && i == 2 && !customName) return customError ? customError : "Not found: put gun.glb next to the exe";
     if (c == 3 && i == 1 && !snName) return snError ? snError : "Not found: put sniper.glb next to the exe";
     return NULL;
 }
-static void render_preview(int camLoc, float now, int pw, int ph) { // draws the hovered (or equipped) item into prevRT
-    if (prevRT.texture.width != pw || prevRT.texture.height != ph) {
-        if (prevRT.id) UnloadRenderTexture(prevRT);
-        prevRT = LoadRenderTexture(pw, ph), SetTextureFilter(prevRT.texture, TEXTURE_FILTER_BILINEAR);
+static void render_preview(RenderTexture *rt, int cat, int item, int camLoc, float now, int pw, int ph, float zoom) { // draws one item of a slot into rt
+    if (rt->texture.width != pw || rt->texture.height != ph) {
+        if (rt->id) UnloadRenderTexture(*rt);
+        *rt = LoadRenderTexture(pw, ph), SetTextureFilter(rt->texture, TEXTURE_FILTER_BILINEAR);
+    }
+    if (cat == 6) { // primary: show that gun with its model, or nothing
+        if (item == 2) { BeginTextureMode(*rt), ClearBackground(BLANK), EndTextureMode(); return; }
+        cat = item ? 3 : 0, item = *inv_var(cat);
     }
     Settings keep = S;
     int kw = wep;
     float ky = yaw, kp = pitch, ki = inspT, kd = drawT, ksw = swingT, kk = kick, km = moveFrac, kj = jumpH, kt = vmTilt, kl = landT, kb = boltT;
     Vector2 ks = sway;
-    if (invHover >= 0) *inv_var(invCat) = invHover;
-    wep = invCat == 1 ? 1 : invCat == 2 ? 2 : invCat == 3 ? 3 : 0;
+    *inv_var(cat) = item;
+    wep = cat == 1 ? 1 : cat == 2 ? 2 : cat == 3 ? 3 : 0;
     yaw = pitch = kick = moveFrac = jumpH = vmTilt = boltT = 0, inspT = drawT = swingT = landT = -9, sway = (Vector2){0, 0};
-    preview = invCat != 4, vmSpin = 90 + 35 * sinf(now * 0.7f); // gloves: first-person view so the hands show
+    preview = cat != 4, vmSpin = 90 + 35 * sinf(now * 0.7f); // gloves: first-person view so the hands show
     float zero = 0, f4[4] = {0};
     SetShaderValue(sh, siteLoc, &zero, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, headLoc, &zero, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, flashLoc, f4, SHADER_UNIFORM_VEC4);
-    float half = invCat == 3 ? 0.5f : invCat == 0 || invCat == 5 ? 0.45f : 0.2f, d = fmaxf(half / (tanf(18 * DEG2RAD) * pw / ph), half * 1.6f); // back off until the whole length fits the panel width
+    float half = cat == 3 ? 0.5f : cat == 0 || cat == 5 ? 0.45f : cat == 2 ? 0.13f : 0.2f, d = fmaxf(half / (tanf(18 * DEG2RAD) * pw / ph), half * 1.6f) / zoom; // back off until the whole length fits the panel width
     Camera3D c = preview ? (Camera3D){{0, 0.02f, d}, {0, 0, 0}, {0, 1, 0}, 36, CAMERA_PERSPECTIVE}
                          : (Camera3D){{0, 0, 0}, {0, -0.05f, -1}, {0, 1, 0}, 2 * atanf(tanf(VM_FOV * DEG2RAD / 2) / ((float)pw / ph)) * RAD2DEG, CAMERA_PERSPECTIVE};
     SetShaderValue(sh, camLoc, &c.position, SHADER_UNIFORM_VEC3);
-    BeginTextureMode(prevRT);
+    BeginTextureMode(*rt);
     ClearBackground(BLANK);
     BeginMode3D(c);
     draw_gun((Vector3){0, 0, 0}, now, 0);
@@ -2281,16 +2311,48 @@ static void render_preview(int camLoc, float now, int pw, int ph) { // draws the
     EndTextureMode();
     S = keep, wep = kw, yaw = ky, pitch = kp, inspT = ki, drawT = kd, swingT = ksw, kick = kk, moveFrac = km, jumpH = kj, vmTilt = kt, landT = kl, boltT = kb, sway = ks, preview = 0;
 }
-static Vector2 invPv = {400, 600}; // preview panel size, from the last frame's layout
+static Vector2 invPv = {400, 600}, invTh = {300, 200}; // preview panel / loadout thumbnail size, from the last frame's layout
+static void inv_leave(void) { save_settings(), fix_prim(), go(invReturn); }
+static void loadout_screen(int W, int H) { // CS2-style overview: a card per slot with the equipped item turning in it; click to change
+    float x0 = W * 0.05f, y0 = 150 * U, gap = 22 * U, cw = (W - 2 * x0 - 3 * gap) / 4, ch = (H - y0 - 60 * U - gap) / 2;
+    txt("Loadout", x0, 40 * U, 64, C_TEXT);
+    txt("Click a slot to change it. ESC to go back.", x0, 112 * U, 22, C_MUTED);
+    if (button(96, "Back", W - x0 - 180 * U, 48 * U, 180 * U, 0) || IsKeyPressed(KEY_ESCAPE)) { inv_leave(); return; }
+    invTh = (Vector2){cw, ch - 96 * U};
+    for (int i = 0; i < 7; i++) {
+        int c = LOADOUT[i], over = hover_track(89 + i, (Rectangle){x0 + (i % 4) * (cw + gap), y0 + (i / 4) * (ch + gap), cw, ch});
+        float h = hov[89 + i];
+        const Item *it = &INV[c][*inv_var(c)];
+        Rectangle r = {x0 + (i % 4) * (cw + gap), y0 + (i / 4) * (ch + gap) - 4 * U * h, cw, ch};
+        rrect(r, 14 * U, ColorLerp((Color){30, 32, 40, 235}, (Color){44, 47, 58, 245}, h));
+        DrawRectangleGradientV((int)r.x, (int)(r.y + r.height * 0.4f), (int)r.width, (int)(r.height * 0.6f - 8 * U), Fade(RARITY[it->rar], 0), Fade(RARITY[it->rar], 0.22f + 0.1f * h));
+        rrect((Rectangle){r.x, r.y + r.height - 8 * U, r.width, 8 * U}, 4 * U, RARITY[it->rar]);
+        if (h > 0.01f) rline(r, 14 * U, 2.5f * U, Fade(C_ACCENT, h));
+        txt(TextToUpper(CATS[c]), r.x + 18 * U, r.y + 14 * U, 18, C_MUTED);
+        if (thumbRT[i].id) {
+            float sc = fminf(r.width / thumbRT[i].texture.width, (r.height - 96 * U) / thumbRT[i].texture.height);
+            DrawTexturePro(thumbRT[i].texture, (Rectangle){0, 0, (float)thumbRT[i].texture.width, (float)-thumbRT[i].texture.height}, (Rectangle){r.x + (r.width - thumbRT[i].texture.width * sc) / 2, r.y + 40 * U, thumbRT[i].texture.width * sc, thumbRT[i].texture.height * sc}, (Vector2){0, 0}, 0, WHITE);
+        }
+        txt(it->name, r.x + 18 * U, r.y + r.height - 52 * U, 26, RARITY[it->rar]);
+        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) invCat = c, invHover = -1, ui(sTick);
+    }
+    Rectangle r = {x0 + 3 * (cw + gap), y0 + ch + gap, cw, ch}; // 8th cell: what the slots mean
+    rline(r, 14 * U, 1.5f * U, Fade(WHITE, 0.12f));
+    txt("1  Primary", r.x + 18 * U, r.y + 20 * U, 22, C_TEXT), txt("2  Pistol", r.x + 18 * U, r.y + 52 * U, 22, C_TEXT), txt("3  Knife", r.x + 18 * U, r.y + 84 * U, 22, C_TEXT);
+    txt("Bomb Plant: buy the primary", r.x + 18 * U, r.y + 126 * U, 18, C_MUTED);
+    txt("Finish paints every gun", r.x + 18 * U, r.y + 150 * U, 18, C_MUTED);
+}
 static void inventory_screen(int W, int H) {
+    if (invCat < 0) { loadout_screen(W, H); return; }
     float x0 = W * 0.05f, y0 = 150 * U, now = (float)GetTime();
-    txt("Inventory", x0, 40 * U, 64, C_TEXT);
-    txt("Click an item to equip it. ESC to go back.", x0, 112 * U, 22, C_MUTED);
-    if (button(87, "Back", W - x0 - 180 * U, 48 * U, 180 * U, 0) || IsKeyPressed(KEY_ESCAPE)) { save_settings(), go(invReturn); return; }
-    for (int i = 0; i < 6; i++) { // categories, with the equipped item under each name
-        Rectangle r = {x0, y0 + i * 84 * U, 250 * U, 74 * U};
-        int over = hover_track(81 + i, r);
-        rrect(r, 14 * U, i == invCat ? Fade(WHITE, 0.16f) : Fade(WHITE, 0.05f + 0.06f * hov[81 + i]));
+    txt(CATS[invCat], x0, 40 * U, 64, C_TEXT);
+    txt("Click an item to equip it. ESC: back to the loadout.", x0, 112 * U, 22, C_MUTED);
+    if (button(96, "< Loadout", W - x0 - 180 * U, 48 * U, 180 * U, 0) || IsKeyPressed(KEY_ESCAPE)) { invCat = -1, save_settings(); return; }
+    for (int j = 0; j < 7; j++) { // slots, with the equipped item under each name
+        int i = LOADOUT[j];
+        Rectangle r = {x0, y0 + j * 84 * U, 250 * U, 74 * U};
+        int over = hover_track(81 + j, r);
+        rrect(r, 14 * U, i == invCat ? Fade(WHITE, 0.16f) : Fade(WHITE, 0.05f + 0.06f * hov[81 + j]));
         if (i == invCat) rrect((Rectangle){r.x, r.y + 14 * U, 5 * U, r.height - 28 * U}, 3 * U, C_ACCENT);
         txt(CATS[i], r.x + 22 * U, r.y + 10 * U, 28, C_TEXT);
         const Item *eq = &INV[i][*inv_var(i)];
@@ -2352,7 +2414,7 @@ static int menu_screen(int W, int H) { // returns 1 to quit
     DrawRectangleGradientV(0, 0, W, (int)(150 * U), Fade(C_BG, 0.75f), Fade(C_BG, 0));
     // top bar: logo, nav pill, aim profile
     txt("AIM", x0, 36 * U, 40, C_TEXT), txt("MASTER", x0 + tw("AIM", 40) + 4 * U, 36 * U, 40, C_ACCENT);
-    const char *nav[4] = {"Home", "Inventory", "Settings", "Quit"};
+    const char *nav[4] = {"Home", "Loadout", "Settings", "Quit"};
     static const int NID[4] = {44, 63, 45, 46}; // hover slots
     float nw = 0;
     for (int i = 0; i < 4; i++) nw += tw(nav[i], 26) + 52 * U;
@@ -2364,7 +2426,7 @@ static int menu_screen(int W, int H) { // returns 1 to quit
         int over = hover_track(NID[i], r);
         DrawRectangleRounded(r, 1, 16, i == 0 ? WHITE : Fade(WHITE, 0.14f * hov[NID[i]]));
         ctxt(nav[i], r.x + r.width / 2, r.y + 9 * U, 26, i == 0 ? (Color){10, 10, 14, 255} : C_TEXT);
-        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && i) { ui(sTick); if (i == 1) invReturn = MENU, go(INVENTORY); else if (i == 2) open_settings(MENU); else quit = 1; }
+        if (over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && i) { ui(sTick); if (i == 1) invReturn = MENU, invCat = -1, go(INVENTORY); else if (i == 2) open_settings(MENU); else quit = 1; }
         x += (int)r.width;
     }
     const char *prof = TextFormat("%s SENS %.3g   %.1f CM/360   FOV %.0f", S.sensCs ? "CS2" : "VAL", S.sensCs ? S.sens * CS_SENS : S.sens, cm360(S.sens, S.dpi), S.fov);
@@ -2475,6 +2537,8 @@ static int selftest(void) {
     wep = 0, vel = (Vector3){0};
     S.mode = 0, S.gun = 1, ok &= PRIM == 3; // slot 1 = the chosen primary; Bomb Plant: what you bought
     S.gun = 0, ok &= PRIM == 0;
+    wep = 0, lastWep = 2, S.gun = 1, fix_prim(), ok &= wep == 3 && lastWep == 2; // AK in hand, primary switched to the AWP
+    wep = 1, lastWep = 3, S.gun = 0, fix_prim(), ok &= wep == 1 && lastWep == 0;
     S.mode = BOMB, ownRifle = ownSniper = 0, ok &= PRIM == -1;
     ownSniper = 1, ok &= PRIM == 3;
     S.mode = 0, ownSniper = 0;
@@ -3169,7 +3233,8 @@ int main(int argc, char **argv) {
         }
         dispScore = Lerp(dispScore, (float)score, Clamp(dt * 12, 0, 1));
 
-        if (state == INVENTORY) render_preview(camLoc, now, (int)fminf(invPv.x * 2, 2048), (int)fminf(invPv.y * 2, 2048)); // 2x size: smoother edges once scaled down
+        if (state == INVENTORY && invCat < 0) for (int i = 0; i < 7; i++) render_preview(&thumbRT[i], LOADOUT[i], *inv_var(LOADOUT[i]), camLoc, now, (int)fminf(invTh.x * 1.5f, 1024), (int)fminf(invTh.y * 1.5f, 1024), 1.35f); // 1.5x: smoother edges once scaled down
+        else if (state == INVENTORY) render_preview(&prevRT, invCat, invHover >= 0 ? invHover : *inv_var(invCat), camLoc, now, (int)fminf(invPv.x * 2, 2048), (int)fminf(invPv.y * 2, 2048), 1);
         // ---------- 3D ----------
         int inMenu = state == MENU || (state == SETTINGS && settingsReturn == MENU);
         int showGun = state == PLAY || state == COUNTDOWN || state == PAUSE || (state == SETTINGS && settingsReturn == PAUSE);
@@ -3600,7 +3665,7 @@ int main(int argc, char **argv) {
             if (button(14, "Resume", bx, by, bw, 1)) resume();
             if (button(15, "Restart", bx, by + 70 * U, bw, 0)) start_round();
             if (button(16, "Settings", bx, by + 140 * U, bw, 0)) open_settings(PAUSE);
-            if (button(88, "Inventory", bx, by + 210 * U, bw, 0)) invReturn = PAUSE, go(INVENTORY);
+            if (button(88, "Loadout", bx, by + 210 * U, bw, 0)) invReturn = PAUSE, invCat = -1, go(INVENTORY);
             if (button(17, "Main Menu", bx, by + 280 * U, bw, 0)) go(MENU);
             media_player(p.x, p.y + p.height + 16 * U, p.width);
         } else if (state == RESULTS) {
