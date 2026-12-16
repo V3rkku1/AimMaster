@@ -34,6 +34,21 @@ CS2 feel (v3.8):
 - **Death cam**: you drop to the floor, roll over and turn to the killer, marked on screen, then respawn (2.2 s in Site Clear).
 - **Viewmodel**: figure-8 walk bob with a step roll; the gun dips on takeoff, lifts while falling and nods on landing.
 
+New in v3.9:
+- **Modes**: Deathmatch (8 roaming bots that respawn out of your sight), Bomb Plant (hold E on the site for 3.2 s, then hold it 40 s while 3 bots rotate in from spawn and try to defuse; money and a buy menu), Peek Duel (bots jiggle and wide-swing), Sound Hunt (no radar, bots walk: find them by their steps), Prefire (a bot on every angle; time left is the bonus), Daily (Gridshot seeded by the date, always 60 s, today's best kept).
+- **Second map**: Night Yard, a moonlit original layout with a three-door divider and tall crates. Settings > Training > Map (1v1: both players pick the same).
+- **Grenades** on the map modes: G throws, X picks HE (up to 98 damage in 5 m), flash (blinds you if you look, bots that see it can't shoot for 3 s), smoke (blocks sight for 15 s), molotov (burns 7 s, 32 damage a second). Unlimited with a short cooldown, except in Bomb Plant.
+- **Buy menu** (Bomb Plant): start with $800, +$300 a kill, +$3500 a won round, +$1900 a lost one. B opens it for the first 20 s of a round, number keys buy: rifle $2700, sniper $4750, Kevlar + helmet $1000, HE $300, flash $200 (2 max), smoke $300, molotov $400. Dying loses what you bought, so you play eco rounds with the pistol.
+- **Armor and helmets**: you start with Kevlar + helmet (100), it cuts bot damage to ~78% while it lasts. Bots wear helmets: a pistol head shot does 90, rifle and sniper still one-tap.
+- **Wallbangs**: bullets go through crates (not walls) at half damage, with a hole on both sides.
+- **Spray**: an M4-style pattern next to the AK one (Settings > Training), the pistol spreads out when you spam it, and an optional crosshair that follows the spray.
+- **Damage direction**: a red arc around the crosshair points to whoever hit you. Blood splats on the wall behind a bot you hit.
+- **Killcam**: after the death cam, 3 s replay of your last moves from the killer's eyes.
+- **Ranks**: Bronze I to Legend per mode, from your points per second (shown on the cards and the results). The thresholds are estimates.
+- **Progress graph**: the results screen plots your last 30 rounds of the mode (score and accuracy) from `history.csv`.
+- **Crosshair codes**: Settings > Crosshair > Copy code / Paste code (`AM1-...`) to share a crosshair.
+- **Knife inspects**: Survival tosses and catches, Dagger flips into a reverse grip, Machete turns to show its edge.
+
 ## 1v1 Arena (online)
 Pick "1v1 Arena". One player clicks **Host**. The other types the host's address in the box and clicks **Join** (`ip` or `ip:port`). Same network: use the LAN address the host sees on screen. Over the internet: the host's game asks the router to open UDP port 27015 by UPnP and shows the public address to share; if the router has UPnP off, forward UDP 27015 to the host's PC by hand. Windows may ask to allow AimMaster through the firewall the first time you host: allow it.
 Deathmatch on the site map, no time limit, score at the top (you : them). Each player's game decides its own hits and sends the damage; you die at 0 HP and respawn after 2.5 s. ESC > Main Menu or closing the window ends the match, closes the socket and removes the router port mapping. The mapping also has a 1 hour lease, so it expires by itself if the game crashes. If the other player is silent for 3 s they are shown as left; the host can then take a new opponent.

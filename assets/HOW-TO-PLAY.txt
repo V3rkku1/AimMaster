@@ -14,6 +14,7 @@ Mouse aim, left click shoot, right click scope / stab
 1 rifle, 2 pistol, 3 knife, 4 sniper, Q last weapon, mouse wheel cycle
 WASD move, Space jump, Ctrl crouch, Shift walk, F inspect, R restart round, hold TAB scoreboard
 ESC pause (alt-tab also pauses), F11 windowed / borderless
+G throw grenade, X next grenade, E plant (Bomb Plant), B buy menu (Bomb Plant, number keys buy)
 Rebind everything in Settings > Keys. Tip: put Jump (second key) on WHEEL DOWN for bunny hops.
 Menu: arrow keys + Enter, or the mouse
 
