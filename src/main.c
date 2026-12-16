@@ -30,6 +30,8 @@ EMBED(wp_hand, "assets/weapons/hand.glb") // MIT, WebXR generic hand
 EMBED(wp_karambit, "assets/weapons/karambit.glb") // CC-BY 3.0, JoshAS
 EMBED(wp_rifle, "assets/weapons/akm.glb") // CC0, lonesomeducky
 EMBED(md_bot, "assets/models/bot.glb") // CC0, Quaternius Universal Animation Library mannequin
+EMBED(tx_wall, "assets/textures/wall.jpg") // CC0 Poly Haven: clay_plaster, concrete_floor_worn_001 (grayscale detail)
+EMBED(tx_floor, "assets/textures/floor.jpg")
 EMBED(md_arm, "assets/models/arm.glb") // CC0, Quaternius Universal Base Characters: rigged right arm and hand
 EMBED(sf_slash1, "assets/sfx/slash1.ogg") // CC0 knife sounds, see assets/weapons/CREDITS.txt
 EMBED(sf_slash2, "assets/sfx/slash2.ogg")
@@ -49,7 +51,7 @@ EMBED(sf_hit, "assets/sfx/hit.ogg")
 #define VM_FOV 74.0f // horizontal view-model FOV
 #define CD ((float)S.countdown)
 #define RLEN (S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND)
-#define VERSION "v3.1"
+#define VERSION "v3.2"
 
 static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
                    C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
@@ -60,7 +62,7 @@ static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}
 #define TRACKING (S.mode == 4 || S.mode == 7)
 #define SPIDER (S.mode == 1 || S.mode == 9)
 #define GRID (S.mode == 0 || S.mode == 10)
-#define NENV 6 // arenas
+#define NENV 7 // arenas
 typedef struct { const char *name, *tag, *desc; int n; float r; Color a, b; } Mode;
 static const Mode MODES[NM] = {
     {"Gridshot", "3 TARGETS", "Three targets on a 3x3 grid. Flick fast, stay accurate.", 3, RADIUS, {0, 120, 255, 255}, {0, 220, 210, 255}},
@@ -218,7 +220,7 @@ static int emLoc;
 // Arena themes: walls, sides, floor, ceiling, target board, neon, grid lines, sky (clear color), ceiling lights
 typedef struct { Color wall, side, floor, ceil, board, neon, line, clear, lamp; float vig; } Theme;
 
-static const char *ENV_NAMES[NENV] = {"Midnight", "Studio", "Synthwave", "Sandstone", "Arctic", "Ember"};
+static const char *ENV_NAMES[NENV] = {"Midnight", "Studio", "Synthwave", "Sandstone", "Arctic", "Ember", "Dust"};
 static const Theme THEMES[NENV] = {
     {{32, 36, 46, 255}, {26, 29, 38, 255}, {20, 22, 28, 255}, {16, 18, 23, 255}, {38, 43, 56, 255}, {0, 170, 220, 255}, {62, 72, 92, 255}, {11, 12, 17, 255}, {200, 220, 255, 255}, 1},     // Midnight
     {{190, 194, 200, 255}, {172, 176, 184, 255}, {146, 150, 158, 255}, {205, 207, 212, 255}, {222, 224, 228, 255}, {10, 132, 255, 255}, {112, 116, 126, 255}, {176, 180, 186, 255}, {255, 255, 255, 255}, 0.4f}, // Studio
@@ -226,34 +228,45 @@ static const Theme THEMES[NENV] = {
     {{196, 168, 128, 255}, {178, 150, 112, 255}, {150, 122, 88, 255}, {210, 190, 160, 255}, {222, 204, 172, 255}, {255, 140, 40, 255}, {126, 100, 70, 255}, {188, 160, 122, 255}, {255, 236, 200, 255}, 0.5f}, // Sandstone
     {{196, 216, 232, 255}, {176, 198, 216, 255}, {150, 172, 192, 255}, {214, 228, 240, 255}, {232, 240, 248, 255}, {0, 200, 255, 255}, {120, 150, 176, 255}, {182, 204, 222, 255}, {230, 245, 255, 255}, 0.4f}, // Arctic
     {{40, 16, 14, 255}, {32, 12, 11, 255}, {22, 9, 8, 255}, {16, 6, 6, 255}, {52, 22, 18, 255}, {255, 90, 30, 255}, {150, 50, 24, 255}, {14, 6, 5, 255}, {255, 160, 90, 255}, 1},             // Ember
+    {{200, 176, 136, 255}, {184, 160, 122, 255}, {158, 140, 114, 255}, {150, 186, 220, 255}, {214, 196, 160, 255}, {255, 170, 60, 255}, {0, 0, 0, 0}, {176, 200, 222, 255}, {255, 240, 210, 255}, 0.3f}, // Dust: sunlit plaster, sky fog, no grid
 };
 static const char *VS =
-    "#version 330\nin vec3 vertexPosition; in vec3 vertexNormal; in vec2 vertexTexCoord;\n"
-    "uniform mat4 mvp; uniform mat4 matModel; uniform mat4 matNormal;\nout vec3 n; out vec3 wp; out vec2 uv;\n"
-    "void main(){ uv=vertexTexCoord; wp=vec3(matModel*vec4(vertexPosition,1.0)); n=normalize(vec3(matNormal*vec4(vertexNormal,0.0)));"
+    "#version 330\nin vec3 vertexPosition; in vec3 vertexNormal; in vec2 vertexTexCoord; in vec4 vertexTangent;\n"
+    "uniform mat4 mvp; uniform mat4 matModel; uniform mat4 matNormal;\nout vec3 n; out vec3 wp; out vec2 uv; out vec4 tg;\n"
+    "void main(){ uv=vertexTexCoord; wp=vec3(matModel*vec4(vertexPosition,1.0)); n=normalize(vec3(matNormal*vec4(vertexNormal,0.0))); tg=vec4(vec3(matModel*vec4(vertexTangent.xyz,0.0)),vertexTangent.w);"
     " gl_Position=mvp*vec4(vertexPosition,1.0); }\n";
 static const char *FS =
-    "#version 330\nin vec3 n; in vec3 wp; in vec2 uv; uniform sampler2D texture0; uniform vec4 colDiffuse; uniform vec3 camPos; uniform float emissive; uniform float fx; uniform float surf; uniform vec3 lineCol; uniform vec3 fogCol; uniform float site; uniform float headLine; out vec4 o;\n"
-    "void main(){ vec4 t=texture(texture0,uv); vec4 col=colDiffuse*t; vec3 N=normalize(n); vec3 L=normalize(vec3(0.35,1.0,0.55)); vec3 V=normalize(camPos-wp);"
-    " float d=max(dot(N,L),0.0); float s=pow(max(dot(reflect(-L,N),V),0.0),32.0);"
+    "#version 330\nin vec3 n; in vec3 wp; in vec2 uv; in vec4 tg; uniform sampler2D texture0; uniform sampler2D texture1; uniform sampler2D texture2; uniform float rough; uniform float nrm; uniform float grid; uniform vec4 colDiffuse; uniform vec3 camPos; uniform float emissive; uniform float fx; uniform float surf; uniform vec3 lineCol; uniform vec3 fogCol; uniform float site; uniform float headLine; out vec4 o;\n"
+    "void main(){ vec4 t=texture(texture0,uv); vec4 col=colDiffuse*t; vec3 N=normalize(n); vec3 L=normalize(vec3(0.55,0.8,0.3)); vec3 V=normalize(camPos-wp);"
+    " if(nrm>0.5&&fx>0.5){ vec3 T=normalize(tg.xyz-N*dot(N,tg.xyz)); vec3 B=cross(N,T)*(tg.w<0.0?-1.0:1.0); vec3 m=texture(texture2,uv).xyz*2.0-1.0; N=normalize(T*m.x+B*m.y+N*m.z); }"  // normal map (arms)
+    " vec3 A=abs(N);"
+    " if(surf>0.5&&fx>1.5){ vec3 w=A*A; w/=w.x+w.y+w.z; vec3 q=wp*0.3;"  // triplanar plaster on walls, worn concrete on floors (detail only, tinted by the arena colors)
+    "  float tw=texture(texture1,q.zy).r*w.x+texture(texture1,q.xy).r*w.z; float tf=texture(texture2,q.xz).r;"
+    "  col.rgb*=1.0+0.42*(mix(tw/(w.x+w.z+1e-4),tf,step(0.5,A.y))-0.5); }"
+    " float wr=rough*0.45; float d=max((dot(N,L)+wr)/(1.0+wr),0.0);"  // wrapped diffuse: soft, skin-like on rough surfaces
+    " float s=pow(max(dot(N,normalize(L+V)),0.0),mix(90.0,8.0,rough))*(1.0-rough)*(1.0-rough)*1.4;"
     " float rim=pow(1.0-max(dot(N,V),0.0),2.5);"
-    " vec3 c=col.rgb*(fx<0.5?0.6+0.4*d:0.28+0.72*d);"  // fx = graphics quality
-    " if(fx>1.5) c+=vec3((site>0.5?0.12:0.45)*s)+col.rgb*rim*(0.2+emissive);"  // big flat map floors would blow out
+    " vec3 amb=mix(vec3(0.46,0.40,0.34),vec3(0.52,0.58,0.68),N.y*0.5+0.5);"  // sky above, warm bounce below
+    " vec3 c=fx<0.5?col.rgb*(0.6+0.4*d):col.rgb*(amb*0.6+vec3(1.0,0.93,0.8)*0.85*d);"  // fx = graphics quality
+    " if(fx>1.5) c+=vec3(1.0,0.96,0.9)*s*(site>0.5?0.35:1.0)+col.rgb*rim*emissive;"  // big flat map floors would blow out
     " c=mix(c,col.rgb,emissive*0.6);"
     // room surfaces: anti-aliased grid (1 m floor, 2 m walls), soft corner shadows, glow on the wall behind the targets
-    " if(surf>0.5&&fx>0.5){ vec3 A=abs(N); vec2 g=(A.y>0.5?wp.xz:(A.x>0.5?wp.zy:wp.xy))*(A.y>0.5?1.0:0.5);"
-    "  vec2 q=abs(fract(g-0.5)-0.5)/fwidth(g); c=mix(c,lineCol,(1.0-min(min(q.x,q.y),1.0))*0.55);"
+    " if(surf>0.5&&fx>0.5){ vec2 g=(A.y>0.5?wp.xz:(A.x>0.5?wp.zy:wp.xy))*(A.y>0.5?1.0:0.5);"
+    "  vec2 q=abs(fract(g-0.5)-0.5)/fwidth(g); c=mix(c,lineCol,(1.0-min(min(q.x,q.y),1.0))*0.55*grid);"
     "  float ay=A.y>0.5?1.0:clamp(wp.y/1.6,0.0,1.0)*clamp((10.0-wp.y)/1.6,0.0,1.0);"
     "  float ax=A.x>0.5?1.0:clamp((14.0-abs(wp.x))/1.6,0.0,1.0); float az=A.z>0.5?1.0:clamp((wp.z+11.0)/1.6,0.0,1.0);"
     "  if(site<0.5) c*=0.55+0.45*ay*ax*az;"
     "  if(fx>1.5&&site<0.5&&wp.z<-9.0){ vec2 dd=vec2(wp.x,wp.y-2.6); c+=lineCol*0.22*exp(-dot(dd,dd)/12.0); } }"
     " if(headLine>0.5&&abs(N.y)<0.5&&emissive<0.5){ float hd=abs(wp.y-camPos.y)/fwidth(wp.y); c=mix(c,vec3(1.0,0.85,0.2),(1.0-min(hd/1.5,1.0))*0.8); }"  // head-height line on walls
     " if(fx>1.5) c=mix(c,fogCol,site>0.5?clamp((length(camPos-wp)-14.0)/60.0,0.0,0.35):clamp((length(camPos-wp)-6.0)/28.0,0.0,0.7));"  // distance fog
+    " if(fx>1.5){ c*=1.1; c=c*(2.51*c+0.03)/(c*(2.43*c+0.59)+0.14); c=mix(vec3(dot(c,vec3(0.3,0.59,0.11))),c,1.15); }"  // filmic tone curve: deeper shadows, soft highlights
     " o=vec4(c,col.a); }\n";
 
-static int surfLoc, lineLoc, fogLoc, siteLoc, headLoc;
+static int surfLoc, lineLoc, fogLoc, siteLoc, headLoc, roughLoc, nrmLoc, gridLoc;
 static void set_em(float e) { SetShaderValue(sh, emLoc, &e, SHADER_UNIFORM_FLOAT); }
-static void set_surf(float f) { SetShaderValue(sh, surfLoc, &f, SHADER_UNIFORM_FLOAT); }
+static void set_rough(float f) { SetShaderValue(sh, roughLoc, &f, SHADER_UNIFORM_FLOAT); } // 0 glossy .. 1 matte
+static void set_surf(float f) { SetShaderValue(sh, surfLoc, &f, SHADER_UNIFORM_FLOAT), set_rough(f > 0.5f ? 0.92f : 0.6f); } // room surfaces are matte
+static void set_nrm(float f) { SetShaderValue(sh, nrmLoc, &f, SHADER_UNIFORM_FLOAT); }
 static void box(Vector3 p, Vector3 size, Color c) { DrawModelEx(cube, p, (Vector3){0, 1, 0}, 0, size, c); }
 static void ball(Vector3 p, float r, Color c) { DrawModelEx(S.quality >= 2 ? sphere : sphereLo, p, (Vector3){0, 1, 0}, 0, (Vector3){r, r, r}, c); }
 static void cylz(float x, float y, float zFront, float len, float r, Color c) { // cylinder along +z from zFront
@@ -412,7 +425,7 @@ static void draw_map(const Theme *T) {
     set_em(0), set_surf(1);
     if (mapLive) { set_surf(0), DrawModel(cmap, (Vector3){0, 0, 0}, 1, (Color){215, 215, 220, 255}); return; }
     box((Vector3){0, -0.05f, -2}, (Vector3){31, 0.1f, 41}, T->floor);
-    if (S.quality) box((Vector3){0, 6.05f, -2}, (Vector3){31, 0.1f, 41}, T->ceil);
+    if (S.quality) set_em(0.7f), box((Vector3){0, 6.05f, -2}, (Vector3){31, 0.1f, 41}, T->ceil), set_em(0); // ceiling faces away from the sun: show its own color
     for (int i = 0; i < NMAP; i++) box(MAP[i].c, MAP[i].s, MAP[i].s.y < 4 ? ColorLerp(T->board, T->neon, 0.22f) : i < 4 ? T->wall : T->side); // crates tinted so cover reads at a glance
     set_surf(0);
     if (S.quality < 2) return;
@@ -434,7 +447,7 @@ static void draw_room(void) {
     }
     set_surf(1);
     box((Vector3){0, -0.05f, -1.5f}, (Vector3){28, 0.1f, 19}, T->floor);
-    box((Vector3){0, 10.05f, -1.5f}, (Vector3){28, 0.1f, 19}, T->ceil);
+    set_em(0.7f), box((Vector3){0, 10.05f, -1.5f}, (Vector3){28, 0.1f, 19}, T->ceil), set_em(0);
     box((Vector3){0, 5, -WALL_D - 1.1f}, (Vector3){28, 10, 0.2f}, T->wall);
     box((Vector3){-14.1f, 5, -1.5f}, (Vector3){0.2f, 10, 19}, T->side);
     box((Vector3){14.1f, 5, -1.5f}, (Vector3){0.2f, 10, 19}, T->side);
@@ -983,11 +996,13 @@ static void draw_hand(float curl, float trig, float thumb, int left, Vector3 elb
     set_em(0);
     if (armM.meshCount) {
         rlMultMatrixf(MatrixToFloat(armA));
+        set_rough(S.hands == 1 ? 0.8f : 0.7f), set_nrm(1); // skin: matte, wrapped light, normal-mapped detail
         for (int m = 0; m < armM.meshCount; m++) { // material 2 = hand: glove tint unless bare skin is chosen
             Material mt = armM.materials[armM.meshMaterial[m]];
             mt.maps[MATERIAL_MAP_ALBEDO].color = armM.meshMaterial[m] == 2 && S.hands != 1 ? HAND_COLS[S.hands] : WHITE;
             DrawMesh(armM.meshes[m], mt, armM.transform);
         }
+        set_rough(0.6f), set_nrm(0);
     }
     else DrawModel(handM, (Vector3){0, 0, 0}, 1, HAND_COLS[S.hands]);
     rlPopMatrix();
@@ -1843,7 +1858,7 @@ static int selftest(void) {
     int hit = GetRayCollisionSphere((Ray){eye, forward_dir(y, p)}, t, RADIUS).hit;
     int miss = GetRayCollisionSphere((Ray){eye, forward_dir(0, 0)}, t, RADIUS).hit;
     int ok = hit && !miss && (int)roundf(360 / (YAW_PER_COUNT * 0.4f)) == 12857 && // sens 0.4: 12857 counts per 360
-             fabsf(cm360(0.4f, 800) - 40.8f) < 0.1f && font_ttf_end - font_ttf > 1000 && !memcmp(wp_pistol, "glTF", 4) && !memcmp(wp_survival, "glTF", 4) && !memcmp(wp_dagger, "glTF", 4) && !memcmp(wp_machete, "glTF", 4) && !memcmp(wp_hand, "glTF", 4) && !memcmp(wp_karambit, "glTF", 4) && !memcmp(wp_rifle, "glTF", 4) && !memcmp(md_bot, "glTF", 4) && !memcmp(md_arm, "glTF", 4) && !memcmp(sf_slash1, "OggS", 4) && !memcmp(sf_hit, "OggS", 4) &&
+             fabsf(cm360(0.4f, 800) - 40.8f) < 0.1f && font_ttf_end - font_ttf > 1000 && !memcmp(wp_pistol, "glTF", 4) && !memcmp(wp_survival, "glTF", 4) && !memcmp(wp_dagger, "glTF", 4) && !memcmp(wp_machete, "glTF", 4) && !memcmp(wp_hand, "glTF", 4) && !memcmp(wp_karambit, "glTF", 4) && !memcmp(wp_rifle, "glTF", 4) && !memcmp(md_bot, "glTF", 4) && !memcmp(md_arm, "glTF", 4) && tx_wall[0] == 0xFF && tx_floor[0] == 0xFF && !memcmp(sf_slash1, "OggS", 4) && !memcmp(sf_hit, "OggS", 4) &&
              kill_points(0.2f, 1) > kill_points(0.8f, 1) && kill_points(0.8f, 1) > kill_points(0.8f, 0.5f);
     S.movement = 1, vel = (Vector3){MOVES[1].maxSpeed, 0, 0}; // CS2: releasing the key, still inaccurate after 0.1 s, stopped by 0.5 s
     for (int i = 0; i < 64; i++) {
@@ -1943,12 +1958,18 @@ int main(int argc, char **argv) {
     int camLoc = GetShaderLocation(sh, "camPos");
     emLoc = GetShaderLocation(sh, "emissive");
     int fxLoc = GetShaderLocation(sh, "fx");
-    surfLoc = GetShaderLocation(sh, "surf"), lineLoc = GetShaderLocation(sh, "lineCol"), fogLoc = GetShaderLocation(sh, "fogCol"), siteLoc = GetShaderLocation(sh, "site"), headLoc = GetShaderLocation(sh, "headLine");
+    roughLoc = GetShaderLocation(sh, "rough"), nrmLoc = GetShaderLocation(sh, "nrm"), gridLoc = GetShaderLocation(sh, "grid"), surfLoc = GetShaderLocation(sh, "surf"), lineLoc = GetShaderLocation(sh, "lineCol"), fogLoc = GetShaderLocation(sh, "fogCol"), siteLoc = GetShaderLocation(sh, "site"), headLoc = GetShaderLocation(sh, "headLine");
     if (S.gun == 3) load_custom_gun();
     load_weapons();
     load_custom_map();
     layout(0);
     cube = LoadModelFromMesh(GenMeshCube(1, 1, 1));
+    for (int i = 0; i < 2; i++) { // detail textures for room surfaces: texture1 = wall, texture2 = floor
+        Image im = LoadImageFromMemory(".jpg", i ? tx_floor : tx_wall, (int)((i ? tx_floor_end - tx_floor : tx_wall_end - tx_wall)));
+        Texture2D tx = LoadTextureFromImage(im);
+        UnloadImage(im), GenTextureMipmaps(&tx), SetTextureFilter(tx, TEXTURE_FILTER_TRILINEAR), SetTextureWrap(tx, TEXTURE_WRAP_REPEAT);
+        cube.materials[0].maps[i ? MATERIAL_MAP_NORMAL : MATERIAL_MAP_METALNESS].texture = tx;
+    }
     sphere = LoadModelFromMesh(GenMeshSphere(1, 32, 32));
     sphereLo = LoadModelFromMesh(GenMeshSphere(1, 14, 14));
     cyl = LoadModelFromMesh(GenMeshCylinder(1, 1, 20));
@@ -2166,10 +2187,11 @@ int main(int argc, char **argv) {
         cam.fovy = 2 * atanf(tanf(S.fov * DEG2RAD / 2) / ((float)W / H)) * RAD2DEG; // fixed horizontal FOV like Valorant
         SetShaderValue(sh, camLoc, &eye, SHADER_UNIFORM_VEC3);
         float qf = (float)S.quality;
-        SetShaderValue(sh, fxLoc, &qf, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(sh, fxLoc, &qf, SHADER_UNIFORM_FLOAT), set_rough(0.6f), set_nrm(0);
         const Theme *T = &THEMES[S.env];
         Vector3 lc = {T->line.r / 255.0f, T->line.g / 255.0f, T->line.b / 255.0f}, fc = {T->clear.r / 255.0f, T->clear.g / 255.0f, T->clear.b / 255.0f};
-        SetShaderValue(sh, lineLoc, &lc, SHADER_UNIFORM_VEC3), SetShaderValue(sh, fogLoc, &fc, SHADER_UNIFORM_VEC3);
+        float gr = T->line.a / 255.0f;
+        SetShaderValue(sh, lineLoc, &lc, SHADER_UNIFORM_VEC3), SetShaderValue(sh, fogLoc, &fc, SHADER_UNIFORM_VEC3), SetShaderValue(sh, gridLoc, &gr, SHADER_UNIFORM_FLOAT);
         float siteF = S.mode == SITE;
         SetShaderValue(sh, siteLoc, &siteF, SHADER_UNIFORM_FLOAT);
         float headF = S.headLine && S.mode == SITE && !inMenu;

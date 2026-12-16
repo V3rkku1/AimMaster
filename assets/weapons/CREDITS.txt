@@ -28,3 +28,8 @@ models/bot.glb  Mannequin and 6 clips (pistol idle, aim, shoot, walk, hit, death
                 https://opengameart.org/content/universal-animation-library  (trimmed to those clips)
 models/arm.glb  Right arm and hand of Superhero_Male from "Universal Base Characters"
                 https://quaternius.itch.io/universal-base-characters  (arm verts only, light skin texture at 1024 px, hand split as its own material)
+
+Textures from Poly Haven (https://polyhaven.com), license CC0, converted to 512 px grayscale detail maps:
+textures/wall.jpg   "Clay Plaster" by Amal Kumar  https://polyhaven.com/a/clay_plaster
+textures/floor.jpg  "Concrete Floor Worn 001" by Dimitrios Savva, Rico Cilliers  https://polyhaven.com/a/concrete_floor_worn_001
+arm.glb also carries the character's normal map (Unity/Godot convention) at 1024 px.
