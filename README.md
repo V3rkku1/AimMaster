@@ -89,6 +89,7 @@ New in v4.1:
 - **Loadout screen like CS2**: Main menu > Loadout shows a card per slot (Primary, Rifle, Sniper, Pistol, Knife, Gloves, Finish) with the equipped item turning in it. Click a card to pick. Primary (AK-47 / AWP) is set here too; switching it mid-game swaps the gun in your hands.
 - **Two new maps**: Harbor (container yard, overcast) and Old Town (brick plaza with three arches, late afternoon). Settings > Training > Map.
 - **Real surface textures on every map**: CC0 photo textures from Poly Haven (sandstone blocks, sand, concrete, asphalt, brick, plaster, pavement, wood planks, container metal) laid at real size. Barrels are the Poly Haven "Barrel 03" model.
+- **Shooting feel**: view jolts up a little per shot and settles on a spring (aim is not moved), the gun snaps back into the shoulder and settles, brass casings fly out to the right and tink on the floor, a light smoke puff at the muzzle, and a low thump under every shot.
 
 ## 1v1 Arena (online)
 Pick "1v1 Arena". One player clicks **Host**. The other types the host's address in the box and clicks **Join** (`ip` or `ip:port`). Same network: use the LAN address the host sees on screen. Over the internet: the host's game asks the router to open UDP port 27015 by UPnP and shows the public address to share; if the router has UPnP off, forward UDP 27015 to the host's PC by hand. Windows may ask to allow AimMaster through the firewall the first time you host: allow it.

@@ -271,6 +271,11 @@ static Sound make_sound(float secs, int kind) {
             lp += ((frand() * 2 - 1) - lp) * 0.12f;
             ph += 2 * PI * 90 / 44100;
             s = lp * expf(-t * 30) * 1.6f + sinf(ph) * expf(-t * 35) * 0.5f;
+        } else if (kind == 15) { // shot body: sub thump the recordings lack, felt in the chest
+            ph += 2 * PI * (95 * expf(-t * 30) + 48) / 44100;
+            s = sinf(ph) * expf(-t * 22) * 0.75f + (frand() * 2 - 1) * expf(-t * 90) * 0.12f;
+        } else if (kind == 16) { // brass casing on the floor: tiny inharmonic ring
+            s = (sinf(2 * PI * 4100 * t) * 0.5f + sinf(2 * PI * 6650 * t) * 0.3f + sinf(2 * PI * 9200 * t) * 0.15f) * expf(-t * 38) * 0.07f + (frand() * 2 - 1) * expf(-t * 600) * 0.04f;
         } else if (kind == 6) { // ding: bell, mellow
             ph += 2 * PI * 1320 / 44100, ph2 += 2 * PI * 3300 / 44100;
             s = sinf(ph) * expf(-t * 11) * 0.18f + sinf(ph2) * expf(-t * 30) * 0.05f;
@@ -750,6 +755,11 @@ static int errN, missN, overN, missR, missLo; // miss analysis
 static float yaw, pitch, t0, lastKill, ttkSum, kick, kickSide, hitT = -9, dispScore, spawnT[6], nextT, turnT, fadeT, pausedAt, resultT;
 static Vector2 sway;
 typedef struct { Vector3 p, v; float life; Color c; } Particle;
+typedef struct { Vector3 p, v, ax; float t, spin; int smoke, tink; } Shell; // brass casing kicked out to the right, or a muzzle smoke puff
+static Shell shells[24];
+static int shellIdx;
+static Vector2 punch, punchV; // view punch (deg): the camera jolts up and settles on a spring, aim is untouched
+static float vmK, vmKV; // viewmodel recoil spring: gun snaps back into the shoulder and settles
 static Particle parts[192];
 static int partIdx;
 typedef struct { Vector3 p; float t, r; } Pop; // expanding fade-out shell where a target died
@@ -1088,7 +1098,7 @@ static void start_round(void) {
     save_settings();
     score = hits = kills = shotsFired = streak = bestStreak = errN = missN = overN = missR = missLo = nfeed = 0, errSum = 0, inspT = -9, ttkSum = dispScore = 0, yaw = pitch = 0, t0 = now, skipDelta = 1;
     memset(nades, 0, sizeof nades), memset(areas, 0, sizeof areas), flashT = dmgT = -9, parmor = 100, recN = 0;
-    memset(parts, 0, sizeof parts), memset(decals, 0, sizeof decals), memset(pops, 0, sizeof pops), memset(tracers, 0, sizeof tracers);
+    memset(parts, 0, sizeof parts), memset(decals, 0, sizeof decals), memset(pops, 0, sizeof pops), memset(tracers, 0, sizeof tracers), memset(shells, 0, sizeof shells), punch = punchV = (Vector2){0, 0}, vmK = vmKV = 0;
     pos = vel = (Vector3){0, 0, 0}, shotsMoving = 0, moveFrac = 0, jumpH = duck = stamina = deadUntil = 0, airborne = 0, vmTilt = 0, landT = jumpBuf = -9, deaths = heads = 0, msgT = deathT = -9;
     wep = S.gun == 1 ? 3 : 0, lastWep = 1, drawT = now, swingT = -9, scope = sprayN = 0, boltT = reloadT = 0, rc = (Vector2){0, 0};
     for (int i = 0; i < 4; i++) ammo[i] = MAG[i];
@@ -1684,10 +1694,10 @@ static void draw_gun(Vector3 at, float t, int flash) {
     if (preview) rlRotatef(vmSpin, 0, 1, 0), rlRotatef(-8, 0, 0, 1), rlTranslatef(0, 0, knife ? 0.05f : wep == 1 ? 0.02f : 0.08f); // inventory: turn on the spot about the middle of the gun
     else {
     float mb = fminf(moveFrac, 1) * (1 - 0.5f * duck), jv = airborne ? Clamp(vel.y / 7.67f, -1, 1) : 0; // CS2-style figure-8 bob; jv: +1 takeoff .. -1 falling
-    rlTranslatef(bx + sway.x + sinf(walkPh) * 0.011f * mb - vmTilt * 0.012f, by + sinf(t * 1.6f) * 0.004f + sway.y - fabsf(sinf(walkPh)) * 0.014f * mb - jv * 0.025f - jumpH * 0.012f - land_dip() * 0.035f - (1 - de) * 0.2f, bz + kick * 0.05f + fabsf(jv) * 0.012f);
+    rlTranslatef(bx + sway.x + sinf(walkPh) * 0.011f * mb - vmTilt * 0.012f, by + sinf(t * 1.6f) * 0.004f + sway.y - fabsf(sinf(walkPh)) * 0.014f * mb - jv * 0.025f - jumpH * 0.012f - land_dip() * 0.035f - (1 - de) * 0.2f, bz + kick * 0.02f + vmK * 0.07f + fabsf(jv) * 0.012f);
     rlRotatef(-(1 - de) * 40, 1, 0, 0);
     rlRotatef(-vmTilt * 6 + sinf(walkPh) * 1.6f * mb, 0, 0, 1), rlRotatef(land_dip() * 6 + jv * 5, 1, 0, 0); // lean into strafes and steps; gun lags down on takeoff, lifts while falling, nods on landing
-    rlRotatef(kick * (sniper ? 12 : rifle ? 7 : 14) + sway.y * 120, 1, 0, 0);
+    rlRotatef(vmK * (sniper ? 14 : rifle ? 8 : 16) + kick * 2 + sway.y * 120, 1, 0, 0);
     float bk = sniper ? (t - boltT + 1.5f) / 1.5f : 1; // bolt cycle: roll the gun over and pull the bolt
     if (bk > 0.2f && bk < 0.85f) { float e = sinf((bk - 0.2f) / 0.65f * PI); rlTranslatef(0.02f * e, -0.03f * e, 0.03f * e), rlRotatef(-22 * e, 0, 0, 1), rlRotatef(8 * e, 1, 0, 0); }
     rlRotatef(-sway.x * 120 + kickSide * kick * 2, 0, 1, 0);
@@ -1768,7 +1778,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
 // ---------- UI ----------
 static float U; // UI scale (1080p = 1)
 static Font F;
-static Sound sTick, sHover, gunS[3][4], hitS[3], sWhoosh, sWhoosh2, sStab, sShing, sKnHit, sSnipe, sBolt, sReload, sAkReload, rShot[3], rStep; // knife, gun, reload sounds: CC0 recordings; r* = opponent copies
+static Sound sThump, sTink, sTick, sHover, gunS[3][4], hitS[3], sWhoosh, sWhoosh2, sStab, sShing, sKnHit, sSnipe, sBolt, sReload, sAkReload, rShot[3], rStep; // knife, gun, reload sounds: CC0 recordings; r* = opponent copies
 static void ui(Sound s) { if (S.uiSounds) PlaySound(s); }
 // Custom sounds: first of these files found next to the exe. 4 aliases so fast shots overlap instead of cutting off.
 static const char *SHOT_FILES[] = {"shoot.wav", "shoot.ogg", "shoot.mp3", "shoot.flac"}, *KILL_FILES[] = {"kill.wav", "kill.ogg", "kill.mp3", "kill.flac"};
@@ -1796,6 +1806,7 @@ static void play_gun(int i) {
         Sound s = gunS[wep == 1 && S.gunSound == 0 ? 1 : S.gunSound][i % 4];
         SetSoundPitch(s, 0.96f + frand() * 0.08f), PlaySound(s);
     }
+    if (S.gunSound != 2) SetSoundVolume(sThump, wep == 3 ? 1 : wep == 1 ? 0.55f : 0.8f), SetSoundPitch(sThump, (wep == 1 ? 1.25f : wep == 3 ? 0.8f : 1) * (0.95f + frand() * 0.1f)), PlaySound(sThump); // low end under every shot (not the silenced sound)
     else if (S.gunSound == 4 && shotName) PlaySound(shotC[i % 4]);
 }
 static float killFxT = -9;
@@ -2991,7 +3002,7 @@ int main(int argc, char **argv) {
     for (int g = 0; g < 3; g++)
         for (int i = 0; i < 4; i++) gunS[g][i] = IsSoundValid(gunBase[g]) ? LoadSoundAlias(gunBase[g]) : gunBase[g]; // alias crashes without an audio device
     hitS[0] = make_sound(0.25f, 1), hitS[1] = make_sound(0.4f, 6), sKill = make_sound(0.3f, 14), sDink = make_sound(0.35f, 11), sBoom = make_sound(1.4f, 12), sPop = make_sound(0.5f, 13), hitS[2] = make_sound(0.06f, 7);
-    sTick = make_sound(0.05f, 2), sHover = make_sound(0.03f, 3), sWhoosh = ogg_sound(sf_slash1, sf_slash1_end, 0.22f, 9, -14), sShing = ogg_sound(sf_draw, sf_draw_end, 0.35f, 10, -12);
+    sThump = make_sound(0.2f, 15), sTink = make_sound(0.15f, 16), sTick = make_sound(0.05f, 2), sHover = make_sound(0.03f, 3), sWhoosh = ogg_sound(sf_slash1, sf_slash1_end, 0.22f, 9, -14), sShing = ogg_sound(sf_draw, sf_draw_end, 0.35f, 10, -12);
     sWhoosh2 = ogg_sound(sf_slash2, sf_slash2_end, 0.22f, 9, -14), sStab = ogg_sound(sf_stab, sf_stab_end, 0.22f, 9, -8), sKnHit = ogg_sound(sf_hit, sf_hit_end, 0.35f, 10, -6);
     const unsigned char *st[4][2] = {{sf_step0, sf_step0_end}, {sf_step1, sf_step1_end}, {sf_step2, sf_step2_end}, {sf_step3, sf_step3_end}};
     for (int i = 0; i < 4; i++) sStep[i] = ogg_sound(st[i][0], st[i][1], 0.12f, 8, -14);
@@ -3183,6 +3194,8 @@ int main(int argc, char **argv) {
                 if (autoF) fireT = now + (S.recoilPat ? 0.09f : 0.1f); // AK 600 rpm, M4 666 rpm while held
                 shotsFired++;
                 kick = 1, kickSide = frand() * 2 - 1;
+                punchV.y += wep == 3 ? 80 : wep == 1 ? 30 : 18, punchV.x += (frand() * 2 - 1) * (wep == 3 ? 16 : 8); // deg/s kicks; small, as bullets still go where the crosshair was
+                vmKV += wep == 3 ? 14 : wep == 1 ? 11 : 9;
                 play_gun(shotsFired);
                 bloom = wep == 1 ? fminf(4, bloom * expf(-(now - lastShotT) * 4) + 1.1f) : 0; // pistol spam spreads out
                 float sp = inaccuracy() + (wep == 3 && !SCOPED ? 6 : 0) + (wep == 1 ? bloom - 1.1f : 0); // sniper: no-scope is a gamble; first pistol shot is exact
@@ -3197,6 +3210,12 @@ int main(int argc, char **argv) {
                 Ray ray = {eye, forward_dir(yaw + rk.x + (frand() * 2 - 1) * sp, pitch + rk.y + (frand() * 2 - 1) * sp)};
                 Vector3 f = forward_dir(yaw, pitch), rt = Vector3Normalize(Vector3CrossProduct(f, (Vector3){0, 1, 0}));
                 Vector3 muzzle = Vector3Add(Vector3Add(eye, Vector3Scale(f, 0.55f)), Vector3Add(Vector3Scale(rt, 0.12f), (Vector3){0, -0.1f, 0}));
+                for (int k = 0; k < 2; k++) { // smoke puff at the muzzle, then a casing (shortcut: AWP casing skipped, it would come out on the bolt pull)
+                    if (k && wep == 3) break;
+                    Shell *sh2 = &shells[shellIdx++ % 24];
+                    *sh2 = k ? (Shell){Vector3Add(Vector3Add(eye, Vector3Scale(f, 0.6f)), Vector3Add(Vector3Scale(rt, 0.22f), (Vector3){0, -0.2f, 0})), Vector3Add(vel, Vector3Add(Vector3Scale(rt, 2.2f + frand()), (Vector3){(frand() - 0.5f) * 0.6f, 2 + frand(), (frand() - 0.5f) * 0.6f})), Vector3Normalize((Vector3){frand() - 0.5f, frand() - 0.5f, frand() - 0.5f}), now, 900 + frand() * 900, 0, 0}
+                             : (Shell){Vector3Add(muzzle, Vector3Add(Vector3Scale(f, 0.3f), Vector3Scale(rt, 0.06f))), Vector3Add(Vector3Scale(f, 0.8f), (Vector3){0, 0.35f, 0}), {0, 1, 0}, now, 0, 1, 0};
+                }
                 Vector3 end = Vector3Add(eye, Vector3Scale(ray.direction, 40));
                 if (ray.direction.z < 0) end = Vector3Add(eye, Vector3Scale(ray.direction, (WALL_Z - eye.z) / ray.direction.z));
                 int hitAny = 0;
@@ -3307,6 +3326,21 @@ int main(int argc, char **argv) {
         }
         if (state != PAUSE) {
             kick = fmaxf(0, kick - dt * 9);
+            for (int it = 0; it < 4; it++) { // springs, substepped: stiff enough to snap, damped just under critical so they settle with a small overshoot
+                float h = dt / 4;
+                punchV = Vector2Add(punchV, Vector2Scale(Vector2Add(Vector2Scale(punch, -260), Vector2Scale(punchV, -26)), h)), punch = Vector2Add(punch, Vector2Scale(punchV, h));
+                vmKV += (-420 * vmK - 32 * vmKV) * h, vmK += vmKV * h;
+            }
+            for (int i = 0; i < 24; i++) {
+                Shell *c = &shells[i];
+                if (now - c->t > 1.5f) continue;
+                if (c->smoke) { c->p = Vector3Add(c->p, Vector3Scale(c->v, dt)), c->v = Vector3Scale(c->v, expf(-dt * 3)), c->v.y += 0.6f * dt; continue; }
+                c->v.y -= 12 * dt, c->p = Vector3Add(c->p, Vector3Scale(c->v, dt));
+                if (c->p.y < 0.02f && c->v.y < 0) { // bounce on the floor, tink on the first two hits
+                    c->p.y = 0.02f, c->v = (Vector3){c->v.x * 0.45f, -c->v.y * 0.35f, c->v.z * 0.45f}, c->spin *= 0.5f;
+                    if (c->tink++ < 2 && S.gunSound != 2) SetSoundPitch(sTink, 0.9f + frand() * 0.25f), play_at(sTink, c->p);
+                }
+            }
             for (int i = 0; i < 192; i++)
                 if (parts[i].life > 0) {
                     parts[i].v.y -= 12 * dt;
@@ -3321,7 +3355,7 @@ int main(int argc, char **argv) {
         // ---------- 3D ----------
         int inMenu = state == MENU || (state == SETTINGS && settingsReturn == MENU);
         int showGun = state == PLAY || state == COUNTDOWN || state == PAUSE || (state == SETTINGS && settingsReturn == PAUSE);
-        Camera3D cam = {eye, Vector3Add(eye, forward_dir(yaw + rc.x * 0.5f, pitch + rc.y * 0.5f)), {0, 1, 0}, 0, CAMERA_PERSPECTIVE}; // view shows half the spray
+        Camera3D cam = {eye, Vector3Add(eye, forward_dir(yaw + rc.x * 0.5f + punch.x, pitch + rc.y * 0.5f + punch.y)), {0, 1, 0}, 0, CAMERA_PERSPECTIVE}; // view shows half the spray, plus the shot jolt
         if (inMenu) cam.target = Vector3Add(eye, forward_dir(sinf(now * 0.12f) * 6 - 16, sinf(now * 0.2f) * 3 + 2));
         float dead = deadUntil && ONMAP && !inMenu ? 1 - powf(1 - Clamp((now - deathT) / 0.7f, 0, 1), 2) : 0;
         float kc = dead > 0 ? now - deathT - 1.6f : -1; // killcam: 1.6 s after the death, replay your last 3 s from the killer's head
@@ -3506,6 +3540,15 @@ int main(int argc, char **argv) {
         for (int i = 0; i < 192; i++)
             if (parts[i].life > 0) ball(parts[i].p, 0.05f * parts[i].life / 0.45f, parts[i].c);
         set_em(0);
+        for (int i = 0; !inMenu && S.quality >= 1 && i < 24; i++) {
+            Shell *c = &shells[i];
+            float a = now - c->t;
+            if (c->t <= 0 || a > 1.5f) continue;
+            if (c->smoke) { if (a < 0.6f) ball(c->p, 0.02f + 0.12f * a, Fade((Color){200, 200, 196, 255}, 0.1f * (1 - a / 0.6f))); continue; }
+            Vector3 d = Vector3Scale(Vector3RotateByAxisAngle(c->ax.x > 0.9f || c->ax.x < -0.9f ? (Vector3){0, 1, 0} : (Vector3){1, 0, 0}, c->ax, c->spin * a * DEG2RAD), 0.026f);
+            if (c->p.y <= 0.021f) d.y = 0; // lying on the floor
+            caps(Vector3Subtract(c->p, d), Vector3Add(c->p, d), 0.0055f, (Color){214, 168, 72, 255});
+        }
         EndMode3D();
         if (showGun && S.gun != 2 && !SCOPED && !dead) { // own narrower FOV like CS2 viewmodel_fov, so the 103 world FOV doesn't stretch the gun
             Camera3D vm = cam;
