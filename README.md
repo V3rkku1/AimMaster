@@ -49,6 +49,13 @@ New in v3.9:
 - **Crosshair codes**: Settings > Crosshair > Copy code / Paste code (`AM1-...`) to share a crosshair.
 - **Knife inspects**: Survival tosses and catches, Dagger flips into a reverse grip, Machete turns to show its edge.
 
+Fixed in v3.9.1:
+- 1v1: the opponent's grenades now show on your screen. Their flash blinds you, their smoke blocks your view, their fire and HE are drawn (their game deals the damage).
+- Deathmatch: you start out of the bots' sight, with 2 s spawn protection after every spawn. Bots fire a little slower (0.55 s) and walking bots react 0.2 s later.
+- Bomb Plant: the rotators no longer get stuck on crates by the right door (both maps). The self-test now walks them to the bomb from 5 plant spots on each map.
+- A key you clear in Settings > Keys stays cleared after a restart.
+- Still estimates: rank thresholds (no score data to tune them yet).
+
 ## 1v1 Arena (online)
 Pick "1v1 Arena". One player clicks **Host**. The other types the host's address in the box and clicks **Join** (`ip` or `ip:port`). Same network: use the LAN address the host sees on screen. Over the internet: the host's game asks the router to open UDP port 27015 by UPnP and shows the public address to share; if the router has UPnP off, forward UDP 27015 to the host's PC by hand. Windows may ask to allow AimMaster through the firewall the first time you host: allow it.
 Deathmatch on the site map, no time limit, score at the top (you : them). Each player's game decides its own hits and sends the damage; you die at 0 HP and respawn after 2.5 s. ESC > Main Menu or closing the window ends the match, closes the socket and removes the router port mapping. The mapping also has a 1 hour lease, so it expires by itself if the game crashes. If the other player is silent for 3 s they are shown as left; the host can then take a new opponent.

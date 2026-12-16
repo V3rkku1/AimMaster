@@ -62,7 +62,7 @@ EMBED(sf_step3, "assets/sfx/step3.ogg")
 #define VM_FOV 74.0f // horizontal view-model FOV
 #define CD ((float)S.countdown)
 #define RLEN (S.mode == DAILY ? 60.0f : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v3.9"
+#define VERSION "v3.9.1"
 
 static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
                    C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
@@ -116,7 +116,7 @@ typedef struct {
     float musicVol, trained; // trained = seconds played in total
     int shuffle, plays[NM], env, movement, speedMeter, gunSkin, customMap, countdown, roundLen, botLevel, headLine, knife, pistolModel, hands, recoil, rifleModel, sniperModel; // rifleModel 0 classic, 1 AKM, 2 custom file; sniperModel 0 M700, 1 custom file; env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
     float cScale, cX, cY, cZ, cRot, mapScale; // custom gun model transform; mapScale multiplies the auto map size
-    int siteMap, dailyDay, dailyBest, recoilPat, recoilXh; // siteMap 0 Dust, 1 Night Yard; recoilPat 0 AK, 1 M4; recoilXh: crosshair follows the spray
+    int siteMap, dailyDay, dailyBest, recoilPat, recoilXh, bindVer; // bindVer: settings file already has the v3.9 keys // siteMap 0 Dust, 1 Night Yard; recoilPat 0 AK, 1 M4; recoilXh: crosshair follows the spray
     int bind[20]; // raylib key code, 400 + mouse button, 500 wheel up, 501 wheel down, 0 unbound
 } Settings;
 enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_SNIPER, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, NB };
@@ -140,7 +140,7 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"key_forward", 0, &S.bind[0]}, {"key_back", 0, &S.bind[1]}, {"key_left", 0, &S.bind[2]}, {"key_right", 0, &S.bind[3]}, {"key_jump", 0, &S.bind[4]}, {"key_jump2", 0, &S.bind[5]},
     {"key_crouch", 0, &S.bind[6]}, {"key_walk", 0, &S.bind[7]}, {"key_primary", 0, &S.bind[8]}, {"key_pistol", 0, &S.bind[9]}, {"key_knife", 0, &S.bind[10]}, {"key_sniper", 0, &S.bind[11]},
     {"key_last_weapon", 0, &S.bind[12]}, {"key_inspect", 0, &S.bind[13]}, {"key_restart", 0, &S.bind[14]}, {"key_scoreboard", 0, &S.bind[15]}, {"key_use", 0, &S.bind[16]}, {"key_grenade", 0, &S.bind[17]}, {"key_next_grenade", 0, &S.bind[18]}, {"key_buy", 0, &S.bind[19]},
-    {"site_map", 0, &S.siteMap}, {"daily_day", 0, &S.dailyDay}, {"daily_best", 0, &S.dailyBest}, {"recoil_pattern", 0, &S.recoilPat}, {"recoil_crosshair", 0, &S.recoilXh},
+    {"site_map", 0, &S.siteMap}, {"daily_day", 0, &S.dailyDay}, {"daily_best", 0, &S.dailyBest}, {"recoil_pattern", 0, &S.recoilPat}, {"recoil_crosshair", 0, &S.recoilXh}, {"binds_version", 0, &S.bindVer},
 };
 #define NKEYS (int)(sizeof(KEYS) / sizeof(KEYS[0]))
 
@@ -179,7 +179,8 @@ static void load_settings(void) {
     S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % 4, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 2, S.hands = abs(S.hands) % 3, S.recoil = abs(S.recoil) % 2, S.rifleModel = abs(S.rifleModel) % 3, S.sniperModel = abs(S.sniperModel) % 2;
     S.mapScale = Clamp(S.mapScale, 0.25f, 4);
     for (int i = 0; i < NB; i++) if (S.bind[i] < 0 || S.bind[i] > 501) S.bind[i] = DEF.bind[i];
-    for (int i = B_USE; i < NB; i++) if (!S.bind[i]) S.bind[i] = DEF.bind[i]; // keys added in v3.9: older files have none
+    for (int i = B_USE; i < NB && S.bindVer < 39; i++) if (!S.bind[i]) S.bind[i] = DEF.bind[i]; // keys added in v3.9: older files have none; later a cleared key stays cleared
+    S.bindVer = 39;
     S.siteMap = abs(S.siteMap) % 2, S.recoilPat = abs(S.recoilPat) % 2, S.recoilXh = !!S.recoilXh;
     if (S.gun == 3) S.gun = 0, S.rifleModel = 2; // "Custom" start weapon moved to the inventory
     S.gun = abs(S.gun) % 3, S.gunSound = abs(S.gunSound) % 5, S.hitSound = abs(S.hitSound) % 5;
@@ -527,19 +528,20 @@ static int in_block(float x, float z, float r) {
 }
 typedef struct {
     Vector3 p; int hp; float seen, react, phase, hitT, deadT, err, shotT; // err: degrees off the head when first seen
-    int walk, moving, nwp, iwp; Vector2 wp[3]; float stepT, blindT, defuse; // walk: roams spots or follows wp[]; blindT: flashed until
+    int walk, moving, nwp, iwp; Vector2 wp[4]; float stepT, blindT, defuse; // walk: roams spots or follows wp[]; blindT: flashed until
 } Bot;
 #define NBOT 16
 static Bot bots[NBOT]; // 1v1 arena: bots[0] is the opponent, driven by the network
-static int netOn, netHost, netLink, dealt, lastDealt, oppDeaths, oppWep, shotCnt, oppShot, lastHead;
+static int netOn, netHost, netLink, dealt, lastDealt, oppDeaths, oppWep, shotCnt, oppShot, lastHead, throwCnt, oppThrow;
+static Vector3 throwP, throwV; // last grenade you threw, sent to the 1v1 opponent
 static float netSeen, netSendT, deadUntil, oppYaw, oppPitch, oppDuck, oppSpd, oppStepT;
 static Vector3 oppPos;
 static char joinIp[64] = "127.0.0.1";
 static int deaths, heads, php = 100; // php: player health in Site Clear
 static float msgT = -9, deathT = -9, clearAt;
 static Vector3 killerP; // death cam looks here
-typedef struct { Vector3 p, v; float t; int type, live; } Nade; // type 0 HE, 1 flash, 2 smoke, 3 molotov
-typedef struct { Vector3 p; float t, r, tick; int type; } Area; // smoke cloud or fire on the ground
+typedef struct { Vector3 p, v; float t; int type, live, remote; } Nade; // type 0 HE, 1 flash, 2 smoke, 3 molotov; remote: the 1v1 opponent threw it (they apply its damage)
+typedef struct { Vector3 p; float t, r, tick; int type, remote; } Area; // smoke cloud or fire on the ground
 static Nade nades[8];
 static Area areas[8];
 static int nadeType, nadeIdx, areaIdx;
@@ -548,6 +550,7 @@ static float dmgT = -9, parmor = 100; // damage indicator time; player armor (Ke
 static Vector3 dmgFrom;
 static void arena_hit(int dmg, int head, Vector3 at, float now);
 static int smoke_blocks(Vector3 a, Vector3 b);
+static float protT; // deathmatch spawn protection: bots hold fire until then
 #define KILLCAM 3.0f // seconds of replay from the killer's eyes after the death cam
 static Vector3 recP[128]; // your last ~4 s, 30 times a second, for the killcam
 static float recT[128], recD[128];
@@ -672,7 +675,7 @@ static Vector3 pos, vel; // feet position (y = jump height) and velocity
 static float footT, moveFrac, jumpH, duck, walkPh, vmTilt, landT = -9, landV, stamina, jumpBuf = -9; // stamina: CS2 sv_stamina*, 0..80; jumpBuf: time of the last jump press
 // jumpH: feet above the floor; walkPh: step phase; vmTilt: strafe lean of the gun
 static int airborne;
-static void site_reset(void), arena_reset(void), arena_start(const char *join);
+static void site_reset(void), arena_reset(void), arena_start(const char *join), dm_respawn(void), bomb_plant(float now, Vector3 at), bots_tick(float now, float dt, Vector3 eye);
 static void land(float vy) {
     stamina = fminf(stamina + 0.05f * -vy / 0.0254f, 80); // sv_staminalandcost 0.05 x fall speed in u/s
     if (vy < -3) landV = Clamp(-vy / 12, 0, 1), landT = (float)GetTime();
@@ -949,12 +952,13 @@ static void site_reset(void) { // player back to spawn, bots on random distinct 
         bots[i].walk = S.mode == DM || S.mode == SOUND;
     }
     pos = SITE_SPAWN, vel = (Vector3){0, 0, 0}, yaw = pitch = 0, lastKill = (float)GetTime();
+    if (S.mode == DM) dm_respawn(); // the fixed spawn is in view of the roamers
 }
 static float ang_to(Vector3 from, Vector3 to) { return acosf(Clamp(Vector3DotProduct(forward_dir(yaw, pitch), Vector3Normalize(Vector3Subtract(to, from))), -1, 1)) * RAD2DEG; }
 typedef struct { float t, err; int head; } Feed;
 static Feed feed[4];
 static int nfeed;
-static float bot_react(const Bot *b, Vector3 h, Vector3 eye) { return b->react + Vector3Distance(h, eye) * 0.025f; } // slower at range: 17 m adds ~0.4 s
+static float bot_react(const Bot *b, Vector3 h, Vector3 eye) { return b->react + Vector3Distance(h, eye) * 0.025f + (b->walk ? 0.2f : 0); } // slower at range: 17 m adds ~0.4 s
 
 static int histN; // last 30 rounds of this mode from history.csv: score, accuracy
 static float histS[30], histA[30];
@@ -2431,7 +2435,19 @@ static int selftest(void) {
     pos = (Vector3){0, 0, -15};
     for (int i = 0; i < 200; i++) vel.z = 4, move_player(1 / 128.0f); // the platform's 3 m back wall stops you 0.45 m short
     ok &= pos.y < 0.01f && fabsf(pos.z + 12.45f) < 0.05f;
-    cmapOk = 0;
+    cmapOk = S.customMap = 0, S.mode = BOMB;
+    for (int m = 0; m < 10; m++) { // after a plant (site center and 4 inner corners) on either map, all 3 rotators walk from spawn to the bomb within 30 s
+        S.siteMap = m & 1, memset(bots, 0, sizeof bots), bombT = 0;
+        bomb_plant(1, (Vector3){MD->site.x + (m / 2 == 0 ? 0 : m / 2 % 2 ? 2 : -2), 0, MD->site.y + (m / 2 == 0 ? 0 : m / 2 < 3 ? 2 : -2)});
+        int got = 0;
+        for (int i = 0; i < 1800 && got != 7; i++) {
+            bots_tick(1 + i / 60.0f, 1 / 60.0f, (Vector3){0, -100, 0});
+            for (int k = 0; k < 3; k++) if (bots[NBOT - 1 - k].defuse > 0) got |= 1 << k, bots[NBOT - 1 - k].defuse = 0;
+        }
+        if (got != 7) printf("bomb test %d: rotators at bomb mask %d/7\n", m, got);
+        ok &= got == 7;
+    }
+    S.siteMap = 0, S.mode = 0, bombT = 0;
     printf(ok ? "selftest ok\n" : "selftest FAIL\n");
     return !ok;
 }
@@ -2465,7 +2481,7 @@ const char *net_lan_ip(void);
 void upnp_start(int port);
 int upnp_stop(void);
 const char *upnp_msg(void);
-typedef struct { char magic[4]; float x, y, z, yaw, pitch, duck; int hp, dealt, deaths; unsigned char wep, shot, pad[2]; } NetPkt; // sent 60 times a second each way
+typedef struct { char magic[4]; float x, y, z, yaw, pitch, duck; int hp, dealt, deaths; unsigned char wep, shot, nade, nadeType; float nx, ny, nz, vx, vy, vz; } NetPkt; // sent 60 times a second each way; nade: throw counter, n/v: that throw
 static void play_at(Sound s, Vector3 p) { // quieter with distance, panned to the side it comes from
     Vector3 d = Vector3Subtract(p, pos), f = forward_dir(yaw, 0);
     float l = Vector3Length(d) + 0.01f;
@@ -2513,18 +2529,19 @@ static void dm_respawn(void) { // deathmatch: only you come back, somewhere no l
         for (int i = 0; i < NBOT; i++) ok &= bots[i].hp <= 0 || !clear_line(Vector3Add(bots[i].p, (Vector3){0, EYE, 0}), q);
         if (ok) { p = (Vector3){s[0], 0, s[1]}; break; }
     }
-    pos = p, vel = (Vector3){0, 0, 0}, php = 100, parmor = 100;
+    pos = p, vel = (Vector3){0, 0, 0}, php = 100, parmor = 100, protT = (float)GetTime() + 2;
 }
 static void throw_nade(Vector3 eye, float now) {
     Vector3 f = forward_dir(yaw, pitch);
-    nades[nadeIdx++ % 8] = (Nade){Vector3Add(eye, Vector3Scale(f, 0.5f)), Vector3Add(Vector3Add(Vector3Scale(f, 15), (Vector3){vel.x, vel.y + 2, vel.z}), (Vector3){0, 0, 0}), now, nadeType, 1};
+    throwP = Vector3Add(eye, Vector3Scale(f, 0.5f)), throwV = Vector3Add(Vector3Scale(f, 15), (Vector3){vel.x, vel.y + 2, vel.z}), throwCnt++;
+    nades[nadeIdx++ % 8] = (Nade){throwP, throwV, now, nadeType, 1, 0};
     nadeT = now, PlaySound(sWhoosh);
 }
 static void nade_go(Nade *n, Vector3 eye, float now) { // detonate
     n->live = 0;
     if (n->type == 0) { // HE: up to 98 damage, falls off to 0 at 5 m, walls block it
         PlaySound(sBoom), burst(n->p, (Color){255, 170, 70, 255}, 30, 7), burst(n->p, (Color){70, 64, 58, 255}, 20, 3);
-        for (int i = 0; i < NBOT; i++) {
+        for (int i = 0; i < NBOT && !n->remote; i++) {
             Bot *b = &bots[i];
             Vector3 c = Vector3Add(b->p, (Vector3){0, 1.2f, 0});
             float d = Vector3Distance(c, n->p);
@@ -2540,9 +2557,9 @@ static void nade_go(Nade *n, Vector3 eye, float now) { // detonate
             float dot = Vector3DotProduct(forward_dir(yaw, pitch), Vector3Normalize(Vector3Subtract(n->p, eye)));
             flashA = Clamp(0.35f + 0.65f * (dot + 0.2f) / 1.2f, 0.25f, 1) * Clamp(1.6f - Vector3Distance(eye, n->p) / 25, 0.3f, 1), flashT = now;
         }
-        for (int i = 0; i < NBOT; i++)
+        for (int i = 0; i < NBOT && !n->remote; i++)
             if (bots[i].hp > 0 && clear_line(n->p, bot_head(&bots[i], now))) bots[i].blindT = now + 3, bots[i].seen = 0;
-    } else areas[areaIdx++ % 8] = (Area){{n->p.x, 0, n->p.z}, now, n->type == 2 ? 3.2f : 2.5f, now, n->type}, PlaySound(sWhoosh2);
+    } else areas[areaIdx++ % 8] = (Area){{n->p.x, 0, n->p.z}, now, n->type == 2 ? 3.2f : 2.5f, now, n->type, n->remote}, PlaySound(sWhoosh2);
 }
 static void nades_tick(float now, float dt, Vector3 eye) {
     for (int i = 0; i < 8; i++) {
@@ -2561,11 +2578,23 @@ static void nades_tick(float now, float dt, Vector3 eye) {
     }
     for (int i = 0; i < 8; i++) { // fire burns whoever stands in it, 8 damage every 0.25 s
         Area *a = &areas[i];
-        if (a->type != 3 || !area_on(a, now) || now - a->tick < 0.25f) continue;
+        if (a->type != 3 || a->remote || !area_on(a, now) || now - a->tick < 0.25f) continue;
         a->tick = now;
         for (int j = 0; j < NBOT; j++)
             if (bots[j].hp > 0 && Vector2Distance((Vector2){bots[j].p.x, bots[j].p.z}, (Vector2){a->p.x, a->p.z}) < a->r) S.mode == ARENA ? arena_hit(8, 0, bots[j].p, now) : bot_hit(&bots[j], 8, 0, Vector3Add(bots[j].p, (Vector3){0, 1, 0}), eye, now);
         if (BOTS && jumpH < 0.3f && Vector2Distance((Vector2){pos.x, pos.z}, (Vector2){a->p.x, a->p.z}) < a->r) player_hurt(8, a->p, now);
+    }
+}
+static void bomb_plant(float now, Vector3 at) {
+    bombT = now, plantP = 0, bombP = (Vector3){at.x, 0.05f, at.z}, msg = "Bomb planted. Hold the site for 40 s", msgT = now;
+    Vector2 doors[2] = {{S.siteMap ? -5.75f : -7.5f, S.siteMap ? -2 : 2}, {S.siteMap ? 5.75f : 5.5f, S.siteMap ? -2 : 2}};
+    for (int k = 0; k < 3; k++) { // three rotate in from spawn through the doors
+        int j = NBOT - 1 - k, dr = k % 2;
+        float lx = dr ? (S.siteMap ? 5.2f : 7.6f) : doors[0].x; // spawn-side lane clear of crates and walls
+        bots[j] = (Bot){{lx + (k == 2 ? 0.8f : 0), 0, 15.5f - k * 0.8f}, 100, 0, bot_rt(), frand() * 6};
+        bots[j].walk = 1, bots[j].nwp = 4, bots[j].iwp = 0;
+        bots[j].wp[0] = (Vector2){lx, 6}, bots[j].wp[1] = (Vector2){doors[dr].x, doors[dr].y - 2}, bots[j].wp[3] = (Vector2){bombP.x + (dr ? 1 : -1), bombP.z};
+        bots[j].wp[2] = dr ? (S.siteMap ? (Vector2){8, -12} : (Vector2){5.5f, -12}) : bots[j].wp[1]; // right door: round the site crates on an open lane
     }
 }
 static void bot_goal(Bot *b) { // roamers: a new spot to walk to
@@ -2597,16 +2626,7 @@ static void bots_tick(float now, float dt, Vector3 eye) { // walking, deathmatch
     int inSite = fabsf(pos.x - sc.x) < 3 && fabsf(pos.z - sc.y) < 3;
     if (!bombT) { // plant: hold Use for 3.2 s on the site, standing still
         plantP = inSite && BDOWN(B_USE) && !deadUntil && hspeed() < 0.5f ? plantP + dt / 3.2f : 0;
-        if (plantP >= 1) {
-            bombT = now, plantP = 0, bombP = (Vector3){pos.x, 0.05f, pos.z}, msg = "Bomb planted. Hold the site for 40 s", msgT = now;
-            Vector2 doors[2] = {{S.siteMap ? -5.75f : -7.5f, S.siteMap ? -2 : 2}, {S.siteMap ? 5.75f : 5.5f, S.siteMap ? -2 : 2}};
-            for (int k = 0; k < 3; k++) { // three rotate in from spawn through the doors
-                int j = NBOT - 1 - k, dr = k % 2;
-                bots[j] = (Bot){{doors[dr].x + (k == 2 ? 0.8f : 0), 0, 15.5f - k * 0.8f}, 100, 0, bot_rt(), frand() * 6};
-                bots[j].walk = 1, bots[j].nwp = 3, bots[j].iwp = 0;
-                bots[j].wp[0] = (Vector2){doors[dr].x, 6}, bots[j].wp[1] = (Vector2){doors[dr].x, doors[dr].y - 2}, bots[j].wp[2] = (Vector2){bombP.x + (dr ? 1 : -1), bombP.z};
-            }
-        }
+        if (plantP >= 1) bomb_plant(now, pos);
         return;
     }
     for (int i = 0; i < NBOT; i++) { // a bot on the bomb defuses it in 5 s unless it dies
@@ -2647,10 +2667,10 @@ static void net_tick(float now, float dt) {
     NetPkt p;
     Bot *b = &bots[0];
     while (net_recv(&p, sizeof p) == sizeof p) {
-        if (memcmp(p.magic, "AM34", 4) || !isfinite(p.x + p.y + p.z + p.yaw + p.pitch + p.duck) || fabsf(p.x) > 500 || fabsf(p.y) > 500 || fabsf(p.z) > 500) continue; // untrusted input
+        if (memcmp(p.magic, "AM39", 4) || !isfinite(p.nx + p.ny + p.nz + p.vx + p.vy + p.vz) || !isfinite(p.x + p.y + p.z + p.yaw + p.pitch + p.duck) || fabsf(p.x) > 500 || fabsf(p.y) > 500 || fabsf(p.z) > 500) continue; // untrusted input
         p.hp = p.hp < 0 ? 0 : p.hp > 100 ? 100 : p.hp;
         if (!netLink) {
-            netLink = 1, lastDealt = p.dealt, oppDeaths = p.deaths, oppShot = p.shot, b->p = (Vector3){p.x, p.y, p.z}, msg = "Opponent connected", msgT = now;
+            netLink = 1, oppThrow = p.nade, lastDealt = p.dealt, oppDeaths = p.deaths, oppShot = p.shot, b->p = (Vector3){p.x, p.y, p.z}, msg = "Opponent connected", msgT = now;
             if (!netHost) arena_spawn();
         }
         netSeen = now, oppPos = (Vector3){p.x, p.y, p.z}, oppYaw = p.yaw, oppPitch = Clamp(p.pitch, -89, 89), oppDuck = Clamp(p.duck, 0, 1), oppWep = p.wep & 3;
@@ -2668,6 +2688,12 @@ static void net_tick(float now, float dt) {
             memmove(feed + 1, feed, 3 * sizeof(Feed)), feed[0] = (Feed){now, 0, lastHead}, nfeed += nfeed < 4;
         }
         oppDeaths = p.deaths;
+        if (p.nade != oppThrow) { // opponent threw a grenade: simulate it here for its flash, smoke and fire (they deal its damage)
+            Vector3 np = {Clamp(p.nx, -500, 500), Clamp(p.ny, -50, 100), Clamp(p.nz, -500, 500)}, nv = {p.vx, p.vy, p.vz};
+            if (Vector3Length(nv) > 40) nv = Vector3Scale(Vector3Normalize(nv), 40);
+            oppThrow = p.nade, nades[nadeIdx++ % 8] = (Nade){np, nv, now, p.nadeType & 3, 1, 1};
+            play_at(sWhoosh, np);
+        }
         if (p.shot != oppShot) { // opponent fired: sound, muzzle tracer along their view
             Vector3 h = bot_head(b, now), f = forward_dir(oppYaw, oppPitch);
             oppShot = p.shot, b->shotT = now;
@@ -2688,7 +2714,7 @@ static void net_tick(float now, float dt) {
     if (deadUntil && now >= deadUntil) deadUntil = 0, arena_spawn();
     if (now >= netSendT) {
         netSendT = now + 1 / 60.0f;
-        NetPkt o = {{'A', 'M', '3', '4'}, pos.x, pos.y, pos.z, yaw, pitch, duck, php, dealt, deaths, (unsigned char)wep, (unsigned char)shotCnt};
+        NetPkt o = {{'A', 'M', '3', '9'}, pos.x, pos.y, pos.z, yaw, pitch, duck, php, dealt, deaths, (unsigned char)wep, (unsigned char)shotCnt, (unsigned char)throwCnt, (unsigned char)nadeType, throwP.x, throwP.y, throwP.z, throwV.x, throwV.y, throwV.z};
         net_send(&o, sizeof o);
     }
 }
@@ -2848,7 +2874,7 @@ int main(int argc, char **argv) {
                     Vector3 h = bot_head(b, now);
                     if (!bot_sees(h, eye)) { b->seen = 0; continue; }
                     if (!b->seen) b->seen = now, b->err = ang_to(eye, h);
-                    if (now - b->seen < bot_react(b, h, eye) || now - b->shotT < 0.4f || now < b->blindT) continue;
+                    if (now - b->seen < bot_react(b, h, eye) || now - b->shotT < (S.mode == DM ? 0.55f : 0.4f) || now < b->blindT || (S.mode == DM && now < protT)) continue;
                     int hit = frand() < 0.3f + 0.15f * S.botLevel - 0.15f * fminf(moveFrac, 1); // bots miss, more so while you move
                     b->shotT = now, play_at(rShot[0], h);
                     tracers[tracerIdx++ % 8] = (Tracer){h, Vector3Add(eye, hit ? (Vector3){0, -0.3f, 0} : (Vector3){frand() - 0.5f, frand() * 0.6f - 0.4f, frand() - 0.5f}), now};
