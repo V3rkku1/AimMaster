@@ -41,12 +41,14 @@ arm.glb also carries the character's normal map (Unity/Godot convention) at 1024
 sniper.glb    "Free Sniper Rifle M700" by Stein Games  https://stein-indie.itch.io/m700  License CC0
               Changed: SKM_M700_02 converted from FBX to glTF, skeleton and bullets removed, base color x AO at 1024 px. Scope is drawn by the game.
 
-Sounds in assets/sfx, cut to one shot, mono 44.1 kHz Ogg Vorbis:
+Sounds in assets/sfx, 44.1 kHz Ogg Vorbis:
 ak.ogg, pistol.ogg, sniper.ogg  "The Free Firearm Sound Library" by Ben Jaszczak et al.  https://opengameart.org/content/the-free-firearm-sound-library  License CC0
-                                (AK-47 C_28P, Walther PPQ X_39P, Mosin Nagant M_21P)
+                                One shot each, stereo: the near-mic recording for the crack mixed with the mid-distance one for the tail
+                                (AK-47 C_28P + C_31P, Walther PPQ X_39P + X_31P, Mosin Nagant M_21P + M_26P)
+akfar.ogg                       same library, AK-47 C_31P (mid distance) alone: bots firing far away
 reload.ogg, akreload.ogg, bolt.ogg  "Gun reload sounds" by Joaken  https://opengameart.org/content/gun-reload-sounds  License CC0
-step0-3.ogg   "Footsteps on different surfaces" (boots) by congusbongus  https://opengameart.org/content/footsteps-on-different-surfaces
-              License CC-BY 3.0, derived from "footstep-concrete.wav" by swuing (freesound.org/people/swuing/sounds/38873)
+step0-5.ogg   "Fantozzi's Footsteps (Grass/Sand & Stone)", the six stone steps  https://opengameart.org/content/fantozzis-footsteps-grasssand-stone  License CC0
+imp_stone.ogg, imp_wood.ogg, imp_body.ogg  "Impact" by qubodup (Stone, Wood, Meat01)  https://opengameart.org/content/impact  License CC0
 
 Map surfaces and props from Poly Haven (https://polyhaven.com), license CC0, resized to 512 px:
 textures/m_sandblk.jpg    "Sandstone Blocks 08"      https://polyhaven.com/a/sandstone_blocks_08

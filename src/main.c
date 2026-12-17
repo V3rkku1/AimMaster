@@ -67,10 +67,16 @@ EMBED(sf_sniper, "assets/sfx/sniper.ogg")
 EMBED(sf_bolt, "assets/sfx/bolt.ogg") // CC0 reload / bolt sounds by Joaken
 EMBED(sf_reload, "assets/sfx/reload.ogg")
 EMBED(sf_akreload, "assets/sfx/akreload.ogg")
-EMBED(sf_step0, "assets/sfx/step0.ogg") // CC-BY 3.0 footsteps by congusbongus (from swuing)
+EMBED(sf_step0, "assets/sfx/step0.ogg") // CC0 footsteps on stone by Fantozzi
 EMBED(sf_step1, "assets/sfx/step1.ogg")
 EMBED(sf_step2, "assets/sfx/step2.ogg")
 EMBED(sf_step3, "assets/sfx/step3.ogg")
+EMBED(sf_step4, "assets/sfx/step4.ogg")
+EMBED(sf_step5, "assets/sfx/step5.ogg")
+EMBED(sf_akfar, "assets/sfx/akfar.ogg") // far mic of the same AK recording: bots shooting across the map
+EMBED(sf_impstone, "assets/sfx/imp_stone.ogg") // CC0 qubodup "Impact": bullets on walls, crates, bodies
+EMBED(sf_impwood, "assets/sfx/imp_wood.ogg")
+EMBED(sf_impbody, "assets/sfx/imp_body.ogg")
 EMBED(cat_txt, "assets/catalog.txt") // Downloads screen list
 
 #define YAW_PER_COUNT 0.07f // Valorant: degrees per mouse count at sens 1.0
@@ -827,8 +833,8 @@ static float floor_at(void) { // floor height under the player: 0 on built-in ma
     return rc.hit ? rc.point.y : -1e9f;
 }
 static int shotsMoving;
-static Sound sStep[4];
-static void step_sound(void) { Sound s = sStep[GetRandomValue(0, 3)]; SetSoundPitch(s, 0.9f + frand() * 0.2f), PlaySound(s); }
+static Sound sStep[6];
+static void step_sound(void) { Sound s = sStep[GetRandomValue(0, 5)]; SetSoundPitch(s, 0.9f + frand() * 0.2f), PlaySound(s); }
 static float hspeed(void) { return sqrtf(vel.x * vel.x + vel.z * vel.z); }
 static float wep_speed(int scoped) { // CS2 run speeds over the AK's 215 u/s: knife 250, pistol 240, AWP 200 (100 scoped). Valorant preset: only the knife is faster
     if (wep == 2) return 1.163f;
@@ -2997,7 +3003,7 @@ static int selftest(void) {
     int hit = GetRayCollisionSphere((Ray){eye, forward_dir(y, p)}, t, RADIUS).hit;
     int miss = GetRayCollisionSphere((Ray){eye, forward_dir(0, 0)}, t, RADIUS).hit;
     int ok = hit && !miss && (int)roundf(360 / (YAW_PER_COUNT * 0.4f)) == 12857 && // sens 0.4: 12857 counts per 360
-             fabsf(cm360(0.4f, 800) - 40.8f) < 0.1f && font_ttf_end - font_ttf > 1000 && !memcmp(wp_pistol, "glTF", 4) && !memcmp(wp_survival, "glTF", 4) && !memcmp(wp_dagger, "glTF", 4) && !memcmp(wp_machete, "glTF", 4) && !memcmp(wp_hand, "glTF", 4) && !memcmp(wp_karambit, "glTF", 4) && !memcmp(wp_rifle, "glTF", 4) && !memcmp(wp_sniper, "glTF", 4) && !memcmp(md_bot, "glTF", 4) && !memcmp(md_arm, "glTF", 4) && tx_wall[0] == 0xFF && tx_floor[0] == 0xFF && mt_sandblk[0] == 0xFF && mt_cont[0] == 0xFF && !memcmp(md_barrel, "glTF", 4) && !memcmp(sf_slash1, "OggS", 4) && !memcmp(sf_hit, "OggS", 4) && !memcmp(sf_ak, "OggS", 4) && !memcmp(sf_sniper, "OggS", 4) && !memcmp(sf_step3, "OggS", 4) && !memcmp(sf_akreload, "OggS", 4) &&
+             fabsf(cm360(0.4f, 800) - 40.8f) < 0.1f && font_ttf_end - font_ttf > 1000 && !memcmp(wp_pistol, "glTF", 4) && !memcmp(wp_survival, "glTF", 4) && !memcmp(wp_dagger, "glTF", 4) && !memcmp(wp_machete, "glTF", 4) && !memcmp(wp_hand, "glTF", 4) && !memcmp(wp_karambit, "glTF", 4) && !memcmp(wp_rifle, "glTF", 4) && !memcmp(wp_sniper, "glTF", 4) && !memcmp(md_bot, "glTF", 4) && !memcmp(md_arm, "glTF", 4) && tx_wall[0] == 0xFF && tx_floor[0] == 0xFF && mt_sandblk[0] == 0xFF && mt_cont[0] == 0xFF && !memcmp(md_barrel, "glTF", 4) && !memcmp(sf_slash1, "OggS", 4) && !memcmp(sf_hit, "OggS", 4) && !memcmp(sf_ak, "OggS", 4) && !memcmp(sf_sniper, "OggS", 4) && !memcmp(sf_step3, "OggS", 4) && !memcmp(sf_step5, "OggS", 4) && !memcmp(sf_akfar, "OggS", 4) && !memcmp(sf_impstone, "OggS", 4) && !memcmp(sf_impwood, "OggS", 4) && !memcmp(sf_impbody, "OggS", 4) && !memcmp(sf_akreload, "OggS", 4) &&
              kill_points(0.2f, 1) > kill_points(0.8f, 1) && kill_points(0.8f, 1) > kill_points(0.8f, 0.5f);
     S.movement = 1, vel = (Vector3){MOVES[1].maxSpeed, 0, 0}; // CS2: releasing the key, still inaccurate after 0.1 s, stopped by 0.5 s
     for (int i = 0; i < 64; i++) {
@@ -3146,8 +3152,8 @@ void upnp_start(int port);
 int upnp_stop(void);
 const char *upnp_msg(void);
 typedef struct { char magic[4]; float x, y, z, yaw, pitch, duck; int hp, dealt, deaths; unsigned char wep, shot, nade, nadeType; float nx, ny, nz, vx, vy, vz; } NetPkt; // sent 60 times a second each way; nade: throw counter, n/v: that throw
-static Sound rBot[2][6]; // bot rifle shots: near, far (muffled). Six voices so a firefight doesn't cut itself off
-static int rBotN;
+static Sound rBot[2][6], sImp[3][3]; // bot rifle shots: near, far. Six voices so a firefight doesn't cut itself off. sImp: bullet on stone, wood, body
+static int rBotN, impN;
 static void play_at(Sound s, Vector3 p) { // quieter with distance, panned to the side it comes from
     Vector3 d = Vector3Subtract(p, pos), f = forward_dir(yaw, 0);
     float l = Vector3Length(d) + 0.01f;
@@ -3483,12 +3489,15 @@ int main(int argc, char **argv) {
     hitS[0] = make_sound(0.25f, 1), hitS[1] = make_sound(0.4f, 6), sKill = make_sound(0.3f, 14), sDink = make_sound(0.35f, 11), sBoom = make_sound(1.4f, 12), sPop = make_sound(0.5f, 13), hitS[2] = make_sound(0.06f, 7);
     sThump = make_sound(0.2f, 15), sTink = make_sound(0.15f, 16), sTick = make_sound(0.05f, 2), sHover = make_sound(0.03f, 3), sWhoosh = ogg_sound(sf_slash1, sf_slash1_end, 0.22f, 9, -14), sShing = ogg_sound(sf_draw, sf_draw_end, 0.35f, 10, -12);
     sWhoosh2 = ogg_sound(sf_slash2, sf_slash2_end, 0.22f, 9, -14), sStab = ogg_sound(sf_stab, sf_stab_end, 0.22f, 9, -8), sKnHit = ogg_sound(sf_hit, sf_hit_end, 0.35f, 10, -6);
-    const unsigned char *st[4][2] = {{sf_step0, sf_step0_end}, {sf_step1, sf_step1_end}, {sf_step2, sf_step2_end}, {sf_step3, sf_step3_end}};
-    for (int i = 0; i < 4; i++) sStep[i] = ogg_sound(st[i][0], st[i][1], 0.12f, 8, -14);
+    const unsigned char *st[6][2] = {{sf_step0, sf_step0_end}, {sf_step1, sf_step1_end}, {sf_step2, sf_step2_end}, {sf_step3, sf_step3_end}, {sf_step4, sf_step4_end}, {sf_step5, sf_step5_end}};
+    for (int i = 0; i < 6; i++) sStep[i] = ogg_sound(st[i][0], st[i][1], 0.12f, 8, -14);
     sSnipe = ogg_sound(sf_sniper, sf_sniper_end, 0.35f, 0, 10), sBolt = ogg_sound(sf_bolt, sf_bolt_end, 0.1f, 2, -16), sReload = ogg_sound(sf_reload, sf_reload_end, 0.1f, 2, -10), sAkReload = ogg_sound(sf_akreload, sf_akreload_end, 0.1f, 2, -6);
     if (IsSoundValid(sSnipe)) rShot[0] = LoadSoundAlias(gunBase[0]), rShot[1] = LoadSoundAlias(gunBase[1]), rShot[2] = LoadSoundAlias(sSnipe), rStep = LoadSoundAlias(sStep[0]); // own copies: volume and pan are per sound
-    Wave fw = LoadWaveFromMemory(".ogg", sf_ak, (int)(sf_ak_end - sf_ak));
-    Sound farAk = fw.frameCount && IsSoundValid(sSnipe) ? wave_sound(fw, 4, 0.18f) : (Sound){0}; // distant gunfire: highs gone, a duller thud
+    Wave fw = LoadWaveFromMemory(".ogg", sf_akfar, (int)(sf_akfar_end - sf_akfar));
+    Sound farAk = fw.frameCount && IsSoundValid(sSnipe) ? wave_sound(fw, 4, 0) : (Sound){0}; // distant gunfire: recorded from far away, echo and all
+    Sound ib[3] = {ogg_sound(sf_impstone, sf_impstone_end, 0.1f, 16, -12), ogg_sound(sf_impwood, sf_impwood_end, 0.1f, 16, -10), ogg_sound(sf_impbody, sf_impbody_end, 0.1f, 15, -4)};
+    for (int k = 0; k < 3; k++)
+        for (int i = 0; i < 3; i++) sImp[k][i] = IsSoundValid(ib[k]) ? LoadSoundAlias(ib[k]) : ib[k];
     for (int i = 0; i < 6 && IsSoundValid(sSnipe); i++) rBot[0][i] = LoadSoundAlias(gunBase[0]), rBot[1][i] = IsSoundValid(farAk) ? LoadSoundAlias(farAk) : LoadSoundAlias(gunBase[0]);
 
     F = LoadFontFromMemory(".ttf", font_ttf, (int)(font_ttf_end - font_ttf), 128, NULL, 0);
@@ -3737,7 +3746,9 @@ int main(int argc, char **argv) {
                         RayCollision bl = map_ray((Ray){end, ray.direction}); // blood on the surface behind
                         if (S.quality >= 2 && bl.hit && bl.distance < 2.5f) decals[decalIdx++ % 64] = (Decal){bl.point, bl.normal, now, 1};
                         if (best > pen) msg = "WALLBANG", msgT = now;
-                    } else if (S.quality >= 2 && best < 200) { // bullet hole on any surface, sparks and a puff of plaster dust
+                        if (!head) play_at(sImp[2][impN++ % 3], end); // thud into the body (heads get the helmet dink)
+                    } else if (best < 200) play_at(sImp[mapBlk >= 0 && MAP[mapBlk].s.y < 4][impN++ % 3], end); // bullet on wall or crate
+                    if (bi < 0 && S.quality >= 2 && best < 200) { // bullet hole on any surface, sparks and a puff of plaster dust
                         decals[decalIdx++ % 64] = (Decal){end, mh.normal, now, 0};
                         if (S.quality == 3) burst(end, (Color){255, 200, 120, 255}, 4, 2.5f), burst(end, (Color){196, 176, 140, 255}, 6, 1.2f);
                     }
