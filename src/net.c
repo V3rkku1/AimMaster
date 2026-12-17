@@ -436,3 +436,34 @@ int cover_start(const char *query, const char *path) { // request id, or 0 while
 #endif
     return coverReq;
 }
+
+// ---------- raw mouse counts straight from Windows ----------
+// GLFW's raw mode can silently fall back to cursor moves, which Windows' pointer speed and "Enhance pointer precision" slow down.
+// So the game window is subclassed and every WM_INPUT mouse count is summed here, exactly what Valorant / CS2 read.
+#ifdef _WIN32
+static WNDPROC rawOld;
+static HWND rawWin;
+static long rawX, rawY;
+static LRESULT CALLBACK raw_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_INPUT) {
+        RAWINPUT ri;
+        UINT sz = sizeof ri;
+        if (GetRawInputData((HRAWINPUT)l, RID_INPUT, &ri, &sz, sizeof(RAWINPUTHEADER)) != (UINT)-1 && ri.header.dwType == RIM_TYPEMOUSE && !(ri.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE))
+            rawX += ri.data.mouse.lLastX, rawY += ri.data.mouse.lLastY;
+    }
+    return CallWindowProcW(rawOld, h, m, w, l);
+}
+void raw_mouse_grab(void *hwnd) { // after each cursor lock: GLFW drops the registration whenever it frees the cursor
+    if (!rawOld) rawWin = hwnd, rawOld = (WNDPROC)SetWindowLongPtrW(rawWin, GWLP_WNDPROC, (LONG_PTR)raw_proc);
+    RAWINPUTDEVICE d = {1, 2, 0, rawWin}; // generic desktop, mouse
+    RegisterRawInputDevices(&d, 1, sizeof d);
+    rawX = rawY = 0;
+}
+int raw_mouse_take(float *x, float *y) { // counts since the last call; 0 when not hooked (use GLFW's delta)
+    *x = (float)rawX, *y = (float)rawY, rawX = rawY = 0;
+    return rawOld != NULL;
+}
+#else
+void raw_mouse_grab(void *hwnd) { (void)hwnd; }
+int raw_mouse_take(float *x, float *y) { (void)x, (void)y; return 0; } // X11: GLFW's XInput2 raw motion, measured exact
+#endif

@@ -766,6 +766,9 @@ static int uiEat, clickHold; // clickHold: the menu click that started play is s
 static int state = MENU, settingsReturn = MENU, pausedFrom = PLAY, tab = 0;
 static Vector3 tp[6], trackV; // target positions; tracking velocity
 static int alive[6], kills, streak, bestStreak, spiderOut, score, hits, shotsFired, lastPts, newBest, skipDelta;
+void raw_mouse_grab(void *hwnd); // net.c: Windows raw mouse counts (exact sensitivity, no pointer acceleration)
+int raw_mouse_take(float *x, float *y);
+static void grab_mouse(void) { DisableCursor(), raw_mouse_grab(GetWindowHandle()); }
 static int wep, lastWep = 1, swingHeavy, swingSide = 1; // weapon: 0 AK, 1 pistol, 2 knife, 3 AWP. Slots: 1 primary (AK or AWP), 2 pistol, 3 knife
 static int scope, sprayN, ammo[4]; // scope: 0 off, 1 / 2 zoom levels
 static float boltT, reloadT, lastShotT = -9, fireT, zoomFov; // boltT: sniper ready again; reloadT: 0 = not reloading
@@ -1159,7 +1162,7 @@ static void start_round(void) {
     if (S.mode == BOMB) money = 800, ownRifle = ownSniper = ownArmor = 0, memset(nadeCnt, 0, sizeof nadeCnt);
     if (BOTS) site_reset();
     if (S.mode == ARENA) arena_reset();
-    DisableCursor(), clickHold = 1;
+    grab_mouse(), clickHold = 1;
     go(COUNTDOWN);
 }
 
@@ -1182,7 +1185,7 @@ static void resume(void) {
     }
     msgT += d, deathT += d, landT += d;
     if (deadUntil) deadUntil += d;
-    DisableCursor(), clickHold = 1, go(pausedFrom);
+    grab_mouse(), clickHold = 1, go(pausedFrom);
 }
 
 // Custom models: first of these files found next to the exe (rifle slot, sniper slot). Formats are the ones raylib loads.
@@ -3565,6 +3568,8 @@ int main(int argc, char **argv) {
         if (IsKeyPressed(KEY_F11)) S.fullscreen = S.fullscreen ? 0 : 2, prevFs = S.fullscreen, apply_window(), save_settings();
         if (state == PLAY || state == COUNTDOWN) {
             md = GetMouseDelta();
+            Vector2 rm;
+            if (raw_mouse_take(&rm.x, &rm.y)) md = rm; // Windows: counts read from WM_INPUT ourselves
             if (skipDelta) skipDelta = 0, md = (Vector2){0, 0}; // first delta after grabbing the cursor is a jump
             float deg = YAW_PER_COUNT * S.sens * (SCOPED ? tanf((scope == 1 ? 40 : 15) * DEG2RAD / 2) / tanf(S.fov * DEG2RAD / 2) : 1); // scoped: same distance on screen per count
             yaw += md.x * deg;
@@ -3587,7 +3592,7 @@ int main(int argc, char **argv) {
             else if (S.mode == BOMB && BPRESS(B_BUY)) buyOpen = !buyOpen && now - roundT < 20 && !bombT, PlaySound(sTick);
             if (buyOpen && (now - roundT >= 20 || bombT)) buyOpen = 0;
             if (buyOpen) for (int i = 0; i < 7; i++) if (IsKeyPressed(KEY_ONE + i)) buy_item(i, now); // number keys buy while the menu is open (clicks: buy_menu)
-            if (state == PLAY && buyOpen == IsCursorHidden()) buyOpen ? EnableCursor() : DisableCursor(), skipDelta = 1; // mouse is free while buying
+            if (state == PLAY && buyOpen == IsCursorHidden()) buyOpen ? EnableCursor() : grab_mouse(), skipDelta = 1; // mouse is free while buying
             int sl = wep == 1 ? 1 : wep == 2 ? 2 : 0, ns = (sl + (wh < 0 ? 1 : 2)) % 3; // wheel: slot 1 primary, 2 pistol, 3 knife
             if (wh && ns == 0 && PRIM < 0) ns = (ns + (wh < 0 ? 1 : 2)) % 3; // no primary bought: skip its slot
             if (lastWep == 0 || lastWep == 3) lastWep = PRIM >= 0 ? PRIM : 1;
