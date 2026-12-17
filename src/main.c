@@ -71,6 +71,7 @@ EMBED(sf_step0, "assets/sfx/step0.ogg") // CC-BY 3.0 footsteps by congusbongus (
 EMBED(sf_step1, "assets/sfx/step1.ogg")
 EMBED(sf_step2, "assets/sfx/step2.ogg")
 EMBED(sf_step3, "assets/sfx/step3.ogg")
+EMBED(cat_txt, "assets/catalog.txt") // Downloads screen list
 
 #define YAW_PER_COUNT 0.07f // Valorant: degrees per mouse count at sens 1.0
 #define CS_SENS (YAW_PER_COUNT / 0.022f) // CS2 sens per Valorant sens (CS2 m_yaw 0.022)
@@ -758,7 +759,7 @@ static void draw_room(void) {
 }
 
 // ---------- game state ----------
-enum { MENU, SETTINGS, COUNTDOWN, PLAY, RESULTS, PAUSE, INVENTORY };
+enum { MENU, SETTINGS, COUNTDOWN, PLAY, RESULTS, PAUSE, INVENTORY, DOWNLOADS };
 #define LPRESS (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !uiEat)
 static int uiEat, clickHold; // clickHold: the menu click that started play is still held, don't shoot it
  // screen changed this frame: later widgets ignore the click (DisableCursor warps the mouse onto them)
@@ -1187,6 +1188,7 @@ static void resume(void) {
 // Custom models: first of these files found next to the exe (rifle slot, sniper slot). Formats are the ones raylib loads.
 static const char *CUSTOM_FILES[2][6] = {{"gun.glb", "gun.gltf", "gun.obj", "gun.iqm", "gun.m3d", "gun.vox"}, {"sniper.glb", "sniper.gltf", "sniper.obj", "sniper.iqm", "sniper.m3d", "sniper.vox"}};
 static Model customGun, customSn;
+static char usePath[3][192]; // gun, sniper, map picked in Downloads (downloads/active.txt); tried before the files next to the exe
 static float customEm[64], snEm[64]; // per raylib material: 1 = glows
 static const char *customName, *customError, *snName, *snError;
 
@@ -1236,17 +1238,18 @@ static void fix_gltf(const char *path, Model *md, float *em) { // KHR_texture_tr
 }
 static void load_custom_map(void) {
     static const char *FILES[3] = {"map.glb", "map.gltf", "map.obj"};
-    for (int f = 0; f < 3; f++) {
-        if (!FileExists(FILES[f])) continue;
-        if (f == 2) { // raylib's OBJ loader crashes without UVs/normals
-            char *t = LoadFileText(FILES[f]);
+    for (int f = -1; f < 3; f++) {
+        const char *fn = f < 0 ? usePath[2] : FILES[f];
+        if (!*fn || !FileExists(fn)) continue;
+        if (IsFileExtension(fn, ".obj")) { // raylib's OBJ loader crashes without UVs/normals
+            char *t = LoadFileText(fn);
             int ok = t && strstr(t, "vt ") && strstr(t, "vn ");
             UnloadFileText(t);
             if (!ok) { cmapMsg = "map.obj needs UVs and normals: re-export with them, or use .glb"; return; }
         }
-        cmap = LoadModel(FILES[f]);
+        cmap = LoadModel(fn);
         if (!cmap.meshCount) { cmapMsg = "Could not read the map file"; return; }
-        if (f < 2) fix_gltf(FILES[f], &cmap, NULL);
+        if (!IsFileExtension(fn, ".obj")) fix_gltf(fn, &cmap, NULL);
         // shortcut: units and up axis are guessed (maps are wider than tall; over 600 wide = Source units). Add a scale setting if a map comes out wrong.
         BoundingBox bb = GetModelBoundingBox(cmap);
         Vector3 sz = Vector3Subtract(bb.max, bb.min);
@@ -1276,7 +1279,7 @@ static void load_custom_map(void) {
         build_spots(top);
         if (nspots < 30) { cmapMsg = "No walkable floor found in the map"; return; }
         for (int m = 0; m < cmap.materialCount; m++) cmap.materials[m].shader = sh;
-        snprintf(cmapBuf, sizeof cmapBuf, "Using %s: %d triangles, %d spots", FILES[f], n, nspots), cmapMsg = cmapBuf, cmapOk = 1;
+        snprintf(cmapBuf, sizeof cmapBuf, "Using %s: %d triangles, %d spots", GetFileName(fn), n, nspots), cmapMsg = cmapBuf, cmapOk = 1;
         TraceLog(LOG_INFO, "MAP: %s", cmapBuf);
         return;
     }
@@ -1285,17 +1288,17 @@ static void load_custom(int k) { // k 0: gun.* (rifle slot), 1: sniper.* (sniper
     Model *md = k ? &customSn : &customGun;
     const char **name = k ? &snName : &customName, **err = k ? &snError : &customError;
     if (*name || *err) return;
-    for (int i = 0; i < 6; i++) {
-        const char *f = CUSTOM_FILES[k][i];
-        if (!FileExists(f)) continue;
-        if (i == 2) { // raylib's OBJ loader crashes without UVs/normals: check first
+    for (int i = -1; i < 6; i++) {
+        const char *f = i < 0 ? usePath[k] : CUSTOM_FILES[k][i];
+        if (!*f || !FileExists(f)) continue;
+        if (IsFileExtension(f, ".obj")) { // raylib's OBJ loader crashes without UVs/normals: check first
             char *t = LoadFileText(f);
             int ok = t && strstr(t, "vt ") && strstr(t, "vn ");
             UnloadFileText(t);
             if (!ok) { *err = "The .obj needs UVs and normals: re-export with them, or use .glb"; return; }
         }
         *md = LoadModel(f), *name = f;
-        if (i < 2) fix_gltf(f, md, k ? snEm : customEm);
+        if (IsFileExtension(f, ".glb;.gltf")) fix_gltf(f, md, k ? snEm : customEm);
         // auto-fit: center, turn the longest horizontal axis to z, scale to rifle length (~1 unit, sniper 1.15). Sliders fine-tune from here.
         BoundingBox bb = GetModelBoundingBox(*md);
         Vector3 sz = Vector3Subtract(bb.max, bb.min), c = Vector3Scale(Vector3Add(bb.min, bb.max), 0.5f);
@@ -1996,8 +1999,8 @@ static void play_hit(int i) {
     SetSoundPitch(s, 1 + fminf(streak, 12) * 0.025f); // rises with the streak
     PlaySound(s);
 }
-static float hov[128];
-static int wasOver[128], dragId = -1, typeId = -1, bindWait = -1;
+static float hov[160];
+static int wasOver[160], dragId = -1, typeId = -1, bindWait = -1;
 static const Color TG_COLORS[6] = {{0, 212, 255, 255}, {255, 70, 80, 255}, {255, 220, 40, 255}, {40, 255, 130, 255}, {255, 80, 220, 255}, {235, 240, 248, 255}};
 static const char *TG_NAMES[6] = {"Cyan", "Red", "Yellow", "Green", "Pink", "White"};
 static char tbuf[16];
@@ -2426,17 +2429,39 @@ static void tri(Vector2 c, float s, int dir, Color col) { // play-style triangle
     if (dir > 0) DrawTriangle((Vector2){c.x - s * 0.45f, c.y - s * 0.55f}, (Vector2){c.x - s * 0.45f, c.y + s * 0.55f}, (Vector2){c.x + s * 0.55f, c.y}, col);
     else DrawTriangle((Vector2){c.x + s * 0.45f, c.y - s * 0.55f}, (Vector2){c.x - s * 0.55f, c.y}, (Vector2){c.x + s * 0.45f, c.y + s * 0.55f}, col); // counter-clockwise
 }
+static void app_glyph(const char *app, Vector2 c, float r) { // simple mark of the app that plays, drawn in white on its color tile
+    Color w = WHITE, k = Fade(BLACK, 0.85f);
+    if (!strcmp(app, "Spotify")) { // circle with three arcs
+        DrawCircleV(c, r, w);
+        for (int i = 0; i < 3; i++) DrawRing((Vector2){c.x, c.y + r * (0.95f + 0.12f * i)}, r * (0.95f - 0.2f * i), r * (0.95f - 0.2f * i) + r * (0.16f - 0.03f * i), 205 + 8 * i, 335 - 8 * i, 24, k);
+    } else if (!strcmp(app, "YouTube")) rrect((Rectangle){c.x - r * 1.2f, c.y - r * 0.82f, r * 2.4f, r * 1.64f}, r * 0.45f, w), tri((Vector2){c.x + r * 0.08f, c.y}, r * 0.8f, 1, (Color){255, 0, 51, 255});
+    else if (!strcmp(app, "YouTube Music")) DrawCircleV(c, r, w), DrawRing(c, r * 0.6f, r * 0.72f, 0, 360, 32, (Color){255, 0, 51, 255}), tri((Vector2){c.x + r * 0.06f, c.y}, r * 0.5f, 1, (Color){255, 0, 51, 255});
+    else if (!strcmp(app, "SoundCloud")) { // cloud
+        DrawCircleV((Vector2){c.x + r * 0.35f, c.y + r * 0.05f}, r * 0.6f, w), DrawCircleV((Vector2){c.x - r * 0.35f, c.y + r * 0.25f}, r * 0.4f, w), rrect((Rectangle){c.x - r * 0.95f, c.y + r * 0.2f, r * 1.9f, r * 0.45f}, r * 0.2f, w);
+        for (int i = 0; i < 4; i++) DrawRectangleRec((Rectangle){c.x - r * (1.05f - 0.22f * i), c.y - r * (0.05f + 0.1f * i), r * 0.1f, r * (0.7f + 0.1f * i)}, w);
+    } else if (!strcmp(app, "Twitch")) { // speech box with two bars
+        DrawRectangleRec((Rectangle){c.x - r * 0.8f, c.y - r * 0.9f, r * 1.6f, r * 1.4f}, w), DrawTriangle((Vector2){c.x - r * 0.4f, c.y + r * 0.5f}, (Vector2){c.x - r * 0.4f, c.y + r}, (Vector2){c.x, c.y + r * 0.5f}, w);
+        DrawRectangleRec((Rectangle){c.x - r * 0.25f, c.y - r * 0.55f, r * 0.15f, r * 0.55f}, (Color){145, 70, 255, 255}), DrawRectangleRec((Rectangle){c.x + r * 0.15f, c.y - r * 0.55f, r * 0.15f, r * 0.55f}, (Color){145, 70, 255, 255});
+    } else if (!strcmp(app, "VLC")) { // traffic cone
+        DrawTriangle((Vector2){c.x, c.y - r}, (Vector2){c.x - r * 0.6f, c.y + r * 0.7f}, (Vector2){c.x + r * 0.6f, c.y + r * 0.7f}, w);
+        DrawRectangleRec((Rectangle){c.x - r * 0.4f, c.y - r * 0.05f, r * 0.8f, r * 0.2f}, (Color){255, 136, 0, 255}), rrect((Rectangle){c.x - r * 0.85f, c.y + r * 0.62f, r * 1.7f, r * 0.3f}, r * 0.1f, w);
+    } else { // music note: own radio, foobar2000, anything else
+        DrawCircleV((Vector2){c.x - r * 0.35f, c.y + r * 0.55f}, r * 0.35f, w), DrawRectangleRec((Rectangle){c.x - r * 0.07f, c.y - r * 0.85f, r * 0.14f, r * 1.4f}, w);
+        DrawTriangle((Vector2){c.x - r * 0.07f, c.y - r * 0.85f}, (Vector2){c.x + r * 0.07f, c.y - r * 0.2f}, (Vector2){c.x + r * 0.6f, c.y - r * 0.45f}, w);
+    }
+}
 static void media_player(float x, float y, float w) { // Now Playing card
     Rectangle r = {x, y, w, 104 * U};
     panel(r, 0.8f);
     Rectangle art = {x + 16 * U, y + 16 * U, 72 * U, 72 * U};
     int ext = EXT_MEDIA;
-    Color ac = ext ? (!sysOn ? Fade(WHITE, 0.1f) : !strcmp(sysApp, "Spotify") ? (Color){30, 215, 96, 255} : strstr(sysApp, "YouTube") ? (Color){255, 0, 51, 255} : (Color){255, 136, 0, 255}) : (Color){255, 45, 85, 255};
+    Color ac = ext ? (!sysOn ? Fade(WHITE, 0.1f) : !strcmp(sysApp, "Spotify") ? (Color){30, 215, 96, 255} : strstr(sysApp, "YouTube") ? (Color){255, 0, 51, 255} : !strcmp(sysApp, "Twitch") ? (Color){145, 70, 255, 255} : !strcmp(sysApp, "foobar2000") ? (Color){60, 60, 70, 255} : (Color){255, 136, 0, 255}) : (Color){255, 45, 85, 255};
     rrect(art, 12 * U, ac);
     float t = (float)GetTime(), lv = ext ? (sysOn ? 0.35f : 0) : musLevel; // no access to other apps' audio: gentle bars
-    for (int i = 0; i < 4; i++) { // visualizer bars
-        float h = (6 + 34 * sqrtf(lv) * (0.45f + 0.55f * fabsf(sinf(t * (5 + i * 1.7f) + i)))) * U;
-        rrect((Rectangle){art.x + 15 * U + i * 12 * U, art.y + art.height - 14 * U - h, 7 * U, h}, 3 * U, Fade(WHITE, 0.92f));
+    if (!ext || sysOn) app_glyph(ext ? sysApp : "", (Vector2){art.x + art.width / 2, art.y + 30 * U}, 17 * U); // which app plays
+    for (int i = 0; i < 4; i++) { // visualizer bars, low under the app mark
+        float h = (3 + 12 * sqrtf(lv) * (0.45f + 0.55f * fabsf(sinf(t * (5 + i * 1.7f) + i)))) * U;
+        rrect((Rectangle){art.x + 15 * U + i * 12 * U, art.y + art.height - 8 * U - h, 7 * U, h}, 2 * U, Fade(WHITE, 0.92f));
     }
     float tx = art.x + art.width + 16 * U, cx = x + w - 150 * U, avail = cx - tx - 10 * U;
     static char name[128], sub[96];
@@ -2462,6 +2487,138 @@ static void media_player(float x, float y, float w) { // Now Playing card
     else tri((Vector2){pp.x + 2 * U, pp.y}, 22 * U, 1, ic);
     if (icon_btn(72, n, 22 * U)) media_cmd(2);
     tri((Vector2){n.x - 6 * U, n.y}, 14 * U, 1, ic), tri((Vector2){n.x + 5 * U, n.y}, 14 * U, 1, ic);
+}
+
+// ---------- Downloads: free models from the internet, listed in catalog.txt (data/catalog.txt: add your own) ----------
+int dl_start(const char *spec); // net.c: "path=url ..." fetched on a thread; 0 while busy
+extern volatile int dlBusy, dlDone, dlTotal, dlFail;
+typedef struct { int kind; char name[64], credit[96], thumb[256], id[64], main[96], files[8192]; Texture tex; int texTried; } DlItem; // kind: 0 gun, 1 sniper, 2 map
+static DlItem *dli;
+static int ndl = -1, dlJob = -1, thumbsAsked; // dlJob: item downloading, -2 thumbnails
+static const char *DL_KIND[3] = {"gun", "sniper", "map"}, *DL_LABEL[3] = {"RIFLE SLOT", "SNIPER SLOT", "MAP"};
+static char dlMsg[128];
+static int catalog_parse(const char *txt, int n, DlItem *out, int max) { // items read; skips # comments and bad lines
+    int c = 0;
+    for (const char *l = txt, *end = txt + n; l < end && c < max;) {
+        const char *e = l;
+        while (e < end && *e != '\n') e++;
+        static char line[8800];
+        char *f[5];
+        snprintf(line, sizeof line, "%.*s", (int)(e - l), l), line[strcspn(line, "\r")] = 0, l = e + 1;
+        int nf = 0;
+        for (char *p = line; p && nf < 5;) {
+            f[nf++] = p;
+            if (nf < 5 && (p = strchr(p, '|'))) *p++ = 0;
+        }
+        if (line[0] == '#' || nf < 5) continue;
+        DlItem *d = &out[c];
+        memset(d, 0, sizeof *d), d->kind = -1;
+        for (int k = 0; k < 3; k++) if (!strcmp(f[0], DL_KIND[k])) d->kind = k;
+        const char *eq = strchr(f[4], '=');
+        if (d->kind < 0 || !eq || strstr(f[4], "..") || strchr(f[4], '\\')) continue; // files stay inside the item's folder
+        snprintf(d->name, sizeof d->name, "%s", f[1]), snprintf(d->credit, sizeof d->credit, "%s", f[2]), snprintf(d->thumb, sizeof d->thumb, "%s", f[3]), snprintf(d->files, sizeof d->files, "%s", f[4]);
+        snprintf(d->main, sizeof d->main, "%.*s", (int)(eq - f[4]), f[4]), snprintf(d->id, sizeof d->id, "%s", GetFileNameWithoutExt(d->main));
+        if (strchr(d->main, '/') || strchr(d->main, ':') || !d->id[0]) continue;
+        c++;
+    }
+    return c;
+}
+static void active_load(void) { // downloads/active.txt: "gun|path" lines
+    if (!FileExists("downloads/active.txt")) return;
+    char *t = LoadFileText("downloads/active.txt");
+    for (char *l = t; l && *l;) {
+        char *e = l + strcspn(l, "\r\n"), *bar = strchr(l, '|');
+        for (int k = 0; k < 3; k++)
+            if (bar && bar < e && (size_t)(bar - l) == strlen(DL_KIND[k]) && !strncmp(l, DL_KIND[k], bar - l)) snprintf(usePath[k], sizeof usePath[k], "%.*s", (int)(e - bar - 1), bar + 1);
+        l = e + strspn(e, "\r\n");
+    }
+    UnloadFileText(t);
+}
+static void active_save(void) { SaveFileText("downloads/active.txt", (char *)TextFormat("gun|%s\nsniper|%s\nmap|%s\n", usePath[0], usePath[1], usePath[2])); }
+static const char *dl_main(const DlItem *d) { return TextFormat("downloads/%s/%s", d->id, d->main); }
+static void dl_use(DlItem *d) { // point the slot at the download and load it now
+    int k = d->kind;
+    snprintf(usePath[k], sizeof usePath[k], "%s", dl_main(d)), active_save();
+    if (k < 2) {
+        Model *md = k ? &customSn : &customGun;
+        const char **nm = k ? &snName : &customName, **er = k ? &snError : &customError;
+        if (*nm) UnloadModel(*md);
+        *nm = *er = NULL;
+        if (k) S.sniperModel = 1, S.gun = 1;
+        else S.rifleModel = 2, S.gun = 0;
+        load_custom(k);
+        snprintf(dlMsg, sizeof dlMsg, *nm ? "%s is now your %s" : "Could not load %s", d->name, k ? "sniper" : "rifle");
+    } else {
+        if (cmap.meshCount) UnloadModel(cmap), cmap = (Model){0};
+        cmapOk = 0, S.customMap = 1, load_custom_map();
+        if (cmapOk) S.mode = SITE;
+        else usePath[2][0] = 0, active_save(), load_custom_map(); // keep the old map, not one that can't load
+        snprintf(dlMsg, sizeof dlMsg, cmapOk ? "%s loaded. Play Site Clear on it" : "%s: %s", d->name, cmapMsg);
+    }
+    save_settings();
+}
+static void downloads_screen(int W, int H) {
+    (void)H;
+    if (ndl < 0) dli = calloc(30, sizeof *dli), ndl = catalog_parse((const char *)cat_txt, (int)(cat_txt_end - cat_txt), dli, 30);
+    float x0 = W * 0.05f;
+    txt("Downloads", x0, 40 * U, 64, C_TEXT);
+    txt("Free models from the internet. Download, then Use. Add more in data/catalog.txt", x0, 112 * U, 22, C_MUTED);
+    if (button(96, "Back", W - x0 - 180 * U, 48 * U, 180 * U, 0) || IsKeyPressed(KEY_ESCAPE)) { go(MENU); return; }
+    if (dlJob != -1 && !dlBusy) { // a job just ended
+        int j = dlJob;
+        dlJob = -1;
+        if (j >= 0 && dlFail) snprintf(dlMsg, sizeof dlMsg, "%s: %d of %d files failed. Check the connection and try again", dli[j].name, dlFail, dlTotal);
+        else if (j >= 0) dl_use(&dli[j]);
+    }
+    if (!thumbsAsked && !dlBusy) { // thumbnails: one job for every missing one
+        static char spec[8192];
+        int n = 0;
+        spec[0] = 0;
+        for (int i = 0; i < ndl; i++)
+            if (dli[i].thumb[0] && !FileExists(TextFormat("downloads/thumbs/%s.png", dli[i].id)) && strlen(spec) + strlen(dli[i].thumb) + 96 < sizeof spec) strcat(spec, TextFormat("%sdownloads/thumbs/%s.png=%s", n++ ? " " : "", dli[i].id, dli[i].thumb));
+        thumbsAsked = 1;
+        if (n && dl_start(spec)) dlJob = -2;
+    }
+    if (*dlMsg) txt(dlMsg, x0, 146 * U, 22, C_GOLD);
+    if (!ndl) txt("data/catalog.txt lists nothing", x0, 200 * U, 26, C_TEXT);
+    float cw = 330 * U, chh = 340 * U, gap = 22 * U, y0 = 190 * U;
+    int cols = (int)fmaxf(1, (W - 2 * x0 + gap) / (cw + gap));
+    for (int i = 0; i < ndl; i++) {
+        DlItem *d = &dli[i];
+        Rectangle r = {x0 + (i % cols) * (cw + gap), y0 + (i / cols) * (chh + gap), cw, chh};
+        panel(r, 0.7f);
+        Rectangle th = {r.x + 14 * U, r.y + 14 * U, r.width - 28 * U, 180 * U};
+        const char *tp = TextFormat("downloads/thumbs/%s.png", d->id);
+        if (!d->texTried && dlJob != -2 && FileExists(tp)) d->texTried = 1, d->tex = LoadTexture(tp), SetTextureFilter(d->tex, TEXTURE_FILTER_BILINEAR);
+        rrect(th, 10 * U, Fade(WHITE, 0.06f));
+        if (d->tex.id) {
+            float sc = fminf(th.width / d->tex.width, th.height / d->tex.height);
+            DrawTextureEx(d->tex, (Vector2){th.x + (th.width - d->tex.width * sc) / 2, th.y + (th.height - d->tex.height * sc) / 2}, 0, sc, WHITE);
+        } else ctxt(dlJob == -2 ? "Loading picture..." : "No picture", th.x + th.width / 2, th.y + th.height / 2 - 12 * U, 20, C_MUTED);
+        rrect((Rectangle){th.x + 8 * U, th.y + 8 * U, tw(DL_LABEL[d->kind], 16) + 16 * U, 24 * U}, 6 * U, Fade(BLACK, 0.6f)), txt(DL_LABEL[d->kind], th.x + 16 * U, th.y + 11 * U, 16, C_TEXT);
+        txt(d->name, r.x + 16 * U, th.y + th.height + 10 * U, 26, C_TEXT);
+        txt(d->credit, r.x + 16 * U, th.y + th.height + 42 * U, 16, C_MUTED);
+        int have = FileExists(dl_main(d)), inUse = have && !strcmp(usePath[d->kind], dl_main(d)) && (d->kind == 0 ? S.rifleModel == 2 : d->kind == 1 ? S.sniperModel == 1 : S.customMap);
+        float by = r.y + r.height - 60 * U, bw = r.width - 32 * U;
+        if (dlJob == i) {
+            rrect((Rectangle){r.x + 16 * U, by + 8 * U, bw, 34 * U}, 17 * U, Fade(WHITE, 0.1f));
+            rrect((Rectangle){r.x + 16 * U, by + 8 * U, fmaxf(34 * U, bw * dlDone / fmaxf(dlTotal, 1)), 34 * U}, 17 * U, C_ACCENT);
+            ctxt(TextFormat("Downloading %d / %d", dlDone, dlTotal), r.x + r.width / 2, by + 13 * U, 20, WHITE);
+        } else if (inUse) ctxt("In use", r.x + r.width / 2, by + 13 * U, 24, C_ACCENT);
+        else if (button(130 + i, have ? "Use" : dlBusy ? "Wait..." : "Download", r.x + 16 * U, by, bw, have) && !dlBusy) {
+            if (have) dl_use(d);
+            else {
+                static char spec[16384];
+                spec[0] = 0;
+                for (const char *t = d->files; *t;) { // "file=url ..." becomes "downloads/<id>/file=url ..."
+                    size_t n = strcspn(t, " ");
+                    if (n && strlen(spec) + n + 80 < sizeof spec) strcat(spec, TextFormat("%sdownloads/%s/%.*s", spec[0] ? " " : "", d->id, (int)n, t));
+                    t += n, t += strspn(t, " ");
+                }
+                if (dl_start(spec)) dlJob = i, *dlMsg = 0;
+            }
+        }
+    }
 }
 
 // ---------- home: TV-app style. Live 3D scene behind, hero for the selected mode, playlist row of cards ----------
@@ -2523,10 +2680,10 @@ typedef struct { const char *name, *src; int rar; } Item;
 static const Color RARITY[6] = {{176, 195, 217, 255}, {75, 105, 255, 255}, {136, 71, 255, 255}, {211, 44, 230, 255}, {235, 75, 75, 255}, {228, 174, 57, 255}};
 static const char *RAR_NAMES[6] = {"Common", "Rare", "Epic", "Exotic", "Covert", "Special"};
 static const char *CATS[7] = {"Rifle", "Pistol", "Knife", "Sniper", "Gloves", "Finish", "Primary"};
-static const Item INV_RIFLE[3] = {{"Classic Rifle", "Built in, takes the Finish colors", 1}, {"AK-47", "CC0 high-poly model (OpenGameArt)", 4}, {"Custom Rifle", "gun.glb next to the exe", 3}};
+static const Item INV_RIFLE[3] = {{"Classic Rifle", "Built in, takes the Finish colors", 1}, {"AK-47", "CC0 high-poly model (OpenGameArt)", 4}, {"Custom Rifle", "From Downloads, or gun.glb next to the exe", 3}};
 static const Item INV_PISTOL[2] = {{"Classic Pistol", "Built in, takes the Finish colors", 1}, {"Scanned Pistol", "CC0 scan, Poly Haven", 3}};
 static const Item INV_KNIFE[5] = {{"Karambit", "CC-BY 3.0 model by JoshAS", 5}, {"Butterfly", "Built in, channel handles, real flips", 5}, {"Survival", "CC0 scan, Poly Haven", 5}, {"Dagger", "CC0 scan, Poly Haven", 5}, {"Machete", "CC0 scan, Poly Haven", 5}};
-static const Item INV_SNIPER[2] = {{"M700", "CC0 model by Stein Games", 4}, {"Custom Sniper", "sniper.glb next to the exe", 3}};
+static const Item INV_SNIPER[2] = {{"M700", "CC0 model by Stein Games", 4}, {"Custom Sniper", "From Downloads, or sniper.glb next to the exe", 3}};
 static const Item INV_GLOVES[3] = {{"Gloves", "Dark tactical gloves", 2}, {"Bare Hands", "Realistic arm, CC0 Quaternius", 1}, {"Tan Gloves", "Desert gloves", 2}};
 static const Item INV_FINISH[4] = {{"Carbon", "Factory look: the guns as they come", 0}, {"Ivory", "Cream paint on every gun", 1}, {"Neon", "Black with glowing pink highlights", 3}, {"Crimson", "Deep red paint on every gun", 2}};
 static const Item INV_PRIMARY[3] = {{"AK-47", "Slot 1: full auto, learn the spray", 4}, {"AWP", "Slot 1: one shot, bolt action", 5}, {"None", "No viewmodel, crosshair only", 0}};
@@ -2687,19 +2844,19 @@ static int menu_screen(int W, int H) { // returns 1 to quit
     DrawRectangleGradientV(0, 0, W, (int)(150 * U), Fade(C_BG, 0.75f), Fade(C_BG, 0));
     // top bar: logo, nav pill, aim profile
     txt("AIM", x0, 36 * U, 40, C_TEXT), txt("MASTER", x0 + tw("AIM", 40) + 4 * U, 36 * U, 40, C_ACCENT);
-    const char *nav[4] = {"Home", "Loadout", "Settings", "Quit"};
-    static const int NID[4] = {44, 63, 45, 46}; // hover slots
+    const char *nav[5] = {"Home", "Loadout", "Downloads", "Settings", "Quit"};
+    static const int NID[5] = {44, 63, 128, 45, 46}; // hover slots
     float nw = 0;
-    for (int i = 0; i < 4; i++) nw += tw(nav[i], 26) + 52 * U;
+    for (int i = 0; i < 5; i++) nw += tw(nav[i], 26) + 52 * U;
     Rectangle bar = {W / 2 - nw / 2 - 6 * U, 30 * U, nw + 12 * U, 58 * U};
     DrawRectangleRounded(bar, 1, 16, Fade((Color){40, 44, 56, 255}, 0.7f));
     DrawRectangleRoundedLinesEx(bar, 1, 16, 1.2f, Fade(WHITE, 0.12f));
-    for (int i = 0, x = (int)(bar.x + 6 * U); i < 4; i++) {
+    for (int i = 0, x = (int)(bar.x + 6 * U); i < 5; i++) {
         Rectangle r = {(float)x, bar.y + 6 * U, tw(nav[i], 26) + 52 * U, 46 * U};
         int over = hover_track(NID[i], r);
         DrawRectangleRounded(r, 1, 16, i == 0 ? WHITE : Fade(WHITE, 0.14f * hov[NID[i]]));
         ctxt(nav[i], r.x + r.width / 2, r.y + 9 * U, 26, i == 0 ? (Color){10, 10, 14, 255} : C_TEXT);
-        if (over && LPRESS && i) { ui(sTick); if (i == 1) invReturn = MENU, invCat = -1, go(INVENTORY); else if (i == 2) open_settings(MENU); else quit = 1; }
+        if (over && LPRESS && i) { ui(sTick); if (i == 1) invReturn = MENU, invCat = -1, go(INVENTORY); else if (i == 2) go(DOWNLOADS); else if (i == 3) open_settings(MENU); else quit = 1; }
         x += (int)r.width;
     }
     const char *prof = TextFormat("%s SENS %.3g   %.1f CM/360   FOV %.0f", S.sensCs ? "CS2" : "VAL", S.sensCs ? S.sens * CS_SENS : S.sens, cm360(S.sens, S.dpi), S.fov);
@@ -2830,6 +2987,12 @@ static int selftest(void) {
     S.mode = BOMB, ownRifle = ownSniper = 0, ok &= PRIM == -1;
     ownSniper = 1, ok &= PRIM == 3;
     S.mode = 0, ownSniper = 0;
+    { // Downloads catalog: the shipped list parses; paths out of the item folder and unknown kinds are dropped
+        static DlItem ci[4];
+        const char *bad = "# c|o|m|m|ent\nmap|A|c|t|../x.glb=http://a\ngun|B|c|t|sub/x.glb=http://a\ntank|C|c|t|x.glb=http://a\nsniper|D|c|t|d.gltf=http://a d.bin=http://b\r\n";
+        ok &= catalog_parse((const char *)cat_txt, (int)(cat_txt_end - cat_txt), ci, 4) >= 2 && ci[0].kind == 1 && !strcmp(ci[0].id, "bolt_action_rifle_7_62_1k") && ci[1].kind == 2;
+        ok &= catalog_parse(bad, (int)strlen(bad), ci, 4) == 1 && !strcmp(ci[0].name, "D") && !strcmp(ci[0].files, "d.gltf=http://a d.bin=http://b");
+    }
     char mt[128], ma[32]; // music card: window titles of players
     ok &= media_parse("Spotify.exe", "Artist - Song", mt, 128, ma, 32) && !strcmp(mt, "Artist - Song") && !strcmp(ma, "Spotify");
     ok &= !media_parse("Spotify.exe", "Spotify Premium", mt, 128, ma, 32);
@@ -3318,7 +3481,7 @@ int main(int argc, char **argv) {
     { Image vi = GenImageGradientRadial(256, 256, 0.35f, BLANK, Fade(BLACK, 0.42f)); vign = LoadTextureFromImage(vi), UnloadImage(vi), SetTextureFilter(vign, TEXTURE_FILTER_BILINEAR); }
     int fxLoc = GetShaderLocation(sh, "fx");
     roughLoc = GetShaderLocation(sh, "rough"), nrmLoc = GetShaderLocation(sh, "nrm"), gridLoc = GetShaderLocation(sh, "grid"), surfLoc = GetShaderLocation(sh, "surf"), lineLoc = GetShaderLocation(sh, "lineCol"), fogLoc = GetShaderLocation(sh, "fogCol"), siteLoc = GetShaderLocation(sh, "site"), headLoc = GetShaderLocation(sh, "headLine"), flashLoc = GetShaderLocation(sh, "flash");
-    load_custom_gun();
+    active_load(), load_custom_gun();
     load_weapons(), make_skins();
     load_custom_map();
     layout(0);
@@ -3950,7 +4113,7 @@ int main(int argc, char **argv) {
                     for (int i = 0; i < killN; i++) DrawPoly((Vector2){c.x + (i - (killN - 1) / 2.0f) * 22 * U, c.y + R + 18 * U}, 4, 7 * U, 0, Fade(ec, al));
                     ctxt(killHead == 1 ? "HEADSHOT" : killHead == 2 ? "KNIFE KILL" : killN > 1 ? TextFormat("%d KILLS", killN) : "ELIMINATED", c.x, c.y + R + 32 * U, 24, Fade(WHITE, al));
                 }
-                if (S.mode == SITE || S.mode == PEEK || S.mode == SOUND || S.mode == PREFIRE) { // alive count under the top strip
+                if ((S.mode == SITE || S.mode == PEEK || S.mode == SOUND || S.mode == PREFIRE) && !kcam) { // alive count under the top strip
                     const char *bl = TextFormat("%d LEFT", left);
                     float bx = W / 2.0f - (tw(bl, 22) + 22 * U) / 2;
                     DrawPoly((Vector2){bx + 7 * U, 124 * U}, 4, 7 * U, 0, left ? C_RED : C_MUTED), txt(bl, bx + 22 * U, 112 * U, 22, C_TEXT);
@@ -4127,6 +4290,8 @@ int main(int argc, char **argv) {
             settings_screen(W, H);
         } else if (state == INVENTORY) {
             inventory_screen(W, H);
+        } else if (state == DOWNLOADS) {
+            downloads_screen(W, H);
         } else if (state == PAUSE) {
             Rectangle p = {W / 2 - 250 * U, H / 2 - 290 * U, 500 * U, 470 * U};
             panel(p, 0.85f);

@@ -26,3 +26,10 @@ Tips for models:
 If the game will not start after a change, delete the file you changed.
 Other ways to customize, built in: Settings > Training (custom map .obj / .glb), Loadout > Custom
 model for the rifle and the sniper, and music files in the "music" folder.
+
+DOWNLOADS (main menu > Downloads)
+data/catalog.txt lists the models the Downloads screen offers. One line per model:
+  kind|name|credit|thumbnail url|file=url file=url ...
+kind is gun (rifle slot), sniper (sniper slot) or map (Site Clear). The first file is the model; list the .bin and textures
+a .gltf needs with the path it expects (e.g. textures/wood.jpg=https://...). Files go to downloads/<model name>/.
+Download then Use; the pick is kept in downloads/active.txt. A map must have floor to walk on.

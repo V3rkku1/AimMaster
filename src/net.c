@@ -5,6 +5,8 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <urlmon.h>
+#include <direct.h>
 typedef int socklen_t;
 #define CLOSESOCK closesocket
 static void nap(int ms) { Sleep(ms); }
@@ -14,7 +16,10 @@ static void nap(int ms) { Sleep(ms); }
 #include <netdb.h>
 #include <netinet/in.h>
 #include <pthread.h>
+#include <spawn.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 #include <sys/time.h>
 #include <unistd.h>
 #define CLOSESOCK close
@@ -287,3 +292,62 @@ void sys_media_key(int k) { // 0 previous, 1 play/pause, 2 next: the same keys a
 int sys_media(char *title, int tn, char *app, int an) { (void)title, (void)tn, (void)app, (void)an; return 0; } // shortcut: Windows only; playerctl/MPRIS on Linux if ever needed
 void sys_media_key(int k) { (void)k; }
 #endif
+
+// ---------- downloads for the in-game browser: "path=url path=url ..." fetched one by one on a thread ----------
+// No HTTP library: Windows' own URLDownloadToFile, curl elsewhere (exec'd without a shell, so catalog text can't inject commands).
+volatile int dlBusy, dlDone, dlTotal, dlFail;
+static char dlSpec[32768];
+static int fetch(const char *url, const char *path) {
+    char tmp[512];
+    snprintf(tmp, sizeof tmp, "%s.part", path); // half files never look finished
+    for (char *c = tmp; (c = strchr(c + 1, '/'));) { // make the folders on the way
+        *c = 0;
+#ifdef _WIN32
+        _mkdir(tmp);
+#else
+        mkdir(tmp, 0755);
+#endif
+        *c = '/';
+    }
+#ifdef _WIN32
+    int ok = URLDownloadToFileA(NULL, url, tmp, 0, NULL) == S_OK;
+#else
+    extern char **environ;
+    char *av[] = {"curl", "-sfL", "--max-time", "300", "-o", tmp, (char *)url, NULL};
+    pid_t pid;
+    int st = 1, ok = !posix_spawnp(&pid, "curl", NULL, NULL, av, environ) && waitpid(pid, &st, 0) > 0 && WIFEXITED(st) && !WEXITSTATUS(st);
+#endif
+    remove(path);
+    if (ok && !rename(tmp, path)) return 1;
+    remove(tmp);
+    return 0;
+}
+static void dl_run(void) {
+    for (char *t = dlSpec, *e; *t; t = e) {
+        e = t + strcspn(t, " ");
+        if (*e) *e++ = 0;
+        char *eq = strchr(t, '=');
+        if (eq) *eq = 0, dlFail += !fetch(eq + 1, t), dlDone++;
+    }
+    dlBusy = 0;
+}
+#ifdef _WIN32
+static DWORD WINAPI dl_thread(LPVOID a) { (void)a; dl_run(); return 0; }
+#else
+static void *dl_thread(void *a) { (void)a; dl_run(); return NULL; }
+#endif
+int dl_start(const char *spec) { // 0 when a download is still running or the list is too long
+    if (dlBusy || strlen(spec) >= sizeof dlSpec) return 0;
+    snprintf(dlSpec, sizeof dlSpec, "%s", spec), dlDone = dlFail = 0, dlTotal = 0, dlBusy = 1;
+    for (const char *c = spec; (c = strchr(c, '=')); c++) dlTotal++;
+#ifdef _WIN32
+    HANDLE h = CreateThread(NULL, 0, dl_thread, NULL, 0, NULL);
+    if (h) CloseHandle(h);
+    else dlBusy = 0;
+#else
+    pthread_t t;
+    if (pthread_create(&t, NULL, dl_thread, NULL)) dlBusy = 0;
+    else pthread_detach(t);
+#endif
+    return dlBusy;
+}
