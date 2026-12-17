@@ -25,6 +25,7 @@ static void nap(int ms) { Sleep(ms); }
 #define CLOSESOCK close
 static void nap(int ms) { usleep(ms * 1000); }
 #endif
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -350,4 +351,88 @@ int dl_start(const char *spec) { // 0 when a download is still running or the li
     else pthread_detach(t);
 #endif
     return dlBusy;
+}
+
+// ---------- cover art for the Now Playing card ----------
+// Windows: the cover the player itself publishes (media session, what the volume flyout shows), read by a hidden PowerShell.
+// Otherwise / no cover there: look the title up on Deezer's public search (sends the song title to Deezer).
+volatile int coverDone, coverOk; // request id the last finished job served, and whether it wrote the file
+static volatile int coverBusy;
+static int coverReq;
+static char coverQ[160], coverOut[512];
+#ifdef _WIN32
+static int smtc_cover(const char *path) {
+    char cmd[3072];
+    snprintf(cmd, sizeof cmd, "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \""
+        "Add-Type -AssemblyName System.Runtime.WindowsRuntime;"
+        "$as=[System.WindowsRuntimeSystemExtensions].GetMethods()|?{$_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'}|select -First 1;"
+        "function W($o,$t){$as.MakeGenericMethod($t).Invoke($null,@($o)).Result};"
+        "[void][Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime];"
+        "$m=W ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]);"
+        "$s=$m.GetCurrentSession();if(-not $s){exit 1};"
+        "$p=W ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties]);"
+        "if(-not $p.Thumbnail){exit 1};"
+        "[void][Windows.Storage.Streams.IRandomAccessStreamWithContentType,Windows.Storage.Streams,ContentType=WindowsRuntime];"
+        "$r=W ($p.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType]);"
+        "$i=[System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($r);$f=[System.IO.File]::Create('%s.part');$i.CopyTo($f);$f.Close();exit 0\"", path);
+    STARTUPINFOA si = {sizeof si};
+    PROCESS_INFORMATION pi;
+    if (!CreateProcessA(NULL, cmd, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) return 0;
+    DWORD code = 1;
+    if (WaitForSingleObject(pi.hProcess, 15000) == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, &code);
+    else TerminateProcess(pi.hProcess, 1);
+    CloseHandle(pi.hProcess), CloseHandle(pi.hThread);
+    char tmp[520];
+    snprintf(tmp, sizeof tmp, "%s.part", path), remove(path);
+    return !code && !rename(tmp, path);
+}
+#endif
+int cover_url(const char *json, char *out, int on) { // Deezer search reply: first "cover_medium", with \/ unescaped
+    const char *p = strstr(json, "\"cover_medium\":\"");
+    if (!p) return 0;
+    int n = 0;
+    for (p += 16; *p && *p != '"' && n < on - 1; p++) if (*p != '\\') out[n++] = *p;
+    out[n] = 0;
+    return !strncmp(out, "https://", 8);
+}
+static int search_cover(const char *q, const char *path) {
+    char url[640] = "https://api.deezer.com/search?limit=1&q=", js[520], img[512];
+    int n = (int)strlen(url);
+    for (const unsigned char *c = (const unsigned char *)q; *c && n < (int)sizeof url - 4; c++) // URL-encode
+        n += isalnum(*c) || strchr("-_.~", *c) ? (url[n] = (char)*c, 1) : snprintf(url + n, 4, "%%%02X", *c);
+    url[n] = 0;
+    snprintf(js, sizeof js, "%s.json", path);
+    if (!fetch(url, js)) return 0;
+    FILE *f = fopen(js, "rb");
+    char buf[8192] = "";
+    if (f) buf[fread(buf, 1, sizeof buf - 1, f)] = 0, fclose(f);
+    remove(js);
+    return cover_url(buf, img, sizeof img) && fetch(img, path);
+}
+static void cover_run(void) {
+    int ok = 0;
+#ifdef _WIN32
+    ok = smtc_cover(coverOut);
+#endif
+    if (!ok) ok = search_cover(coverQ, coverOut);
+    coverOk = ok, coverDone = coverReq, coverBusy = 0;
+}
+#ifdef _WIN32
+static DWORD WINAPI cover_thread(LPVOID a) { (void)a; cover_run(); return 0; }
+#else
+static void *cover_thread(void *a) { (void)a; cover_run(); return NULL; }
+#endif
+int cover_start(const char *query, const char *path) { // request id, or 0 while one is running
+    if (coverBusy) return 0;
+    snprintf(coverQ, sizeof coverQ, "%s", query), snprintf(coverOut, sizeof coverOut, "%s", path), coverBusy = 1, coverReq++;
+#ifdef _WIN32
+    HANDLE h = CreateThread(NULL, 0, cover_thread, NULL, 0, NULL);
+    if (!h) return coverBusy = 0;
+    CloseHandle(h);
+#else
+    pthread_t t;
+    if (pthread_create(&t, NULL, cover_thread, NULL)) return coverBusy = 0;
+    pthread_detach(t);
+#endif
+    return coverReq;
 }

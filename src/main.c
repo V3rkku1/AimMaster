@@ -2371,6 +2371,12 @@ static void settings_screen(int W, int H) {
 int sys_media(char *title, int tn, char *app, int an); // net.c: another app's now playing (Windows)
 int media_parse(const char *exe, const char *title, char *out, int on, char *app, int an); // net.c: one window title
 void sys_media_key(int k);                            // net.c: 0 previous, 1 play/pause, 2 next media key
+int cover_start(const char *query, const char *path); // net.c: fetch the playing song's cover on a thread; request id or 0 while busy
+int cover_url(const char *json, char *out, int on);   // net.c: cover link out of a Deezer search reply
+extern volatile int coverDone, coverOk;
+static Texture coverTex;
+static int coverReq, coverShown;
+static char coverFor[128];
 static Music mus;
 static int song = -1, musOn, sysOn;
 static char sysTitle[128], sysApp[32];
@@ -2411,6 +2417,21 @@ static void media_cmd(int k) { // 0 previous, 1 play/pause, 2 next
 static void update_music(void) {
     float t = (float)GetTime();
     if (t - sysPoll > 1) sysPoll = t, sysOn = !musOn && sys_media(sysTitle, sizeof sysTitle, sysApp, sizeof sysApp);
+    if (sysOn && strcmp(coverFor, sysTitle)) { // new song: fetch its cover
+        int id = (MakeDirectory("downloads"), cover_start(sysTitle, TextFormat("%sdownloads/cover.img", GetApplicationDirectory())));
+        if (id) coverReq = id, snprintf(coverFor, sizeof coverFor, "%s", sysTitle);
+    }
+    if (coverDone == coverReq && coverReq != coverShown) { // finished: show it, or drop the last song's
+        coverShown = coverReq;
+        if (coverTex.id) UnloadTexture(coverTex), coverTex = (Texture){0};
+        int n = 0;
+        unsigned char *d = coverOk ? LoadFileData("downloads/cover.img", &n) : NULL;
+        if (d && n > 4) {
+            Image im = LoadImageFromMemory(d[0] == 0x89 ? ".png" : ".jpg", d, n); // players hand out PNG or JPEG
+            if (im.data) coverTex = LoadTextureFromImage(im), SetTextureFilter(coverTex, TEXTURE_FILTER_BILINEAR), UnloadImage(im);
+        }
+        UnloadFileData(d);
+    }
     if (IsKeyPressed(KEY_M)) media_cmd(1);
     if (IsKeyPressed(KEY_N)) media_cmd(2);
     if (IsKeyPressed(KEY_B) && !(state == PLAY && S.mode == BOMB && S.bind[B_BUY] == KEY_B)) media_cmd(0); // B is also the buy menu in Bomb Plant
@@ -2458,8 +2479,14 @@ static void media_player(float x, float y, float w) { // Now Playing card
     Color ac = ext ? (!sysOn ? Fade(WHITE, 0.1f) : !strcmp(sysApp, "Spotify") ? (Color){30, 215, 96, 255} : strstr(sysApp, "YouTube") ? (Color){255, 0, 51, 255} : !strcmp(sysApp, "Twitch") ? (Color){145, 70, 255, 255} : !strcmp(sysApp, "foobar2000") ? (Color){60, 60, 70, 255} : (Color){255, 136, 0, 255}) : (Color){255, 45, 85, 255};
     rrect(art, 12 * U, ac);
     float t = (float)GetTime(), lv = ext ? (sysOn ? 0.35f : 0) : musLevel; // no access to other apps' audio: gentle bars
-    if (!ext || sysOn) app_glyph(ext ? sysApp : "", (Vector2){art.x + art.width / 2, art.y + 30 * U}, 17 * U); // which app plays
-    for (int i = 0; i < 4; i++) { // visualizer bars, low under the app mark
+    int cov = ext && sysOn && coverTex.id && !strcmp(coverFor, sysTitle);
+    if (cov) { // the song's own cover, app mark in the corner
+        float sq = fminf(coverTex.width, coverTex.height);
+        DrawTexturePro(coverTex, (Rectangle){(coverTex.width - sq) / 2, (coverTex.height - sq) / 2, sq, sq}, art, (Vector2){0, 0}, 0, WHITE);
+        DrawCircleV((Vector2){art.x + art.width - 4 * U, art.y + art.height - 4 * U}, 13 * U, ac);
+        app_glyph(sysApp, (Vector2){art.x + art.width - 4 * U, art.y + art.height - 4 * U}, 8 * U);
+    } else if (!ext || sysOn) app_glyph(ext ? sysApp : "", (Vector2){art.x + art.width / 2, art.y + 30 * U}, 17 * U); // which app plays
+    for (int i = 0; i < 4 && !cov; i++) { // visualizer bars, low under the app mark
         float h = (3 + 12 * sqrtf(lv) * (0.45f + 0.55f * fabsf(sinf(t * (5 + i * 1.7f) + i)))) * U;
         rrect((Rectangle){art.x + 15 * U + i * 12 * U, art.y + art.height - 8 * U - h, 7 * U, h}, 2 * U, Fade(WHITE, 0.92f));
     }
@@ -2993,6 +3020,7 @@ static int selftest(void) {
         ok &= catalog_parse((const char *)cat_txt, (int)(cat_txt_end - cat_txt), ci, 4) >= 2 && ci[0].kind == 1 && !strcmp(ci[0].id, "bolt_action_rifle_7_62_1k") && ci[1].kind == 2;
         ok &= catalog_parse(bad, (int)strlen(bad), ci, 4) == 1 && !strcmp(ci[0].name, "D") && !strcmp(ci[0].files, "d.gltf=http://a d.bin=http://b");
     }
+    { char cu[128]; ok &= cover_url("{\"x\":1,\"cover_medium\":\"https:\\/\\/cdn.x\\/a\\/250.jpg\"}", cu, 128) && !strcmp(cu, "https://cdn.x/a/250.jpg") && !cover_url("{}", cu, 128); } // Deezer reply
     char mt[128], ma[32]; // music card: window titles of players
     ok &= media_parse("Spotify.exe", "Artist - Song", mt, 128, ma, 32) && !strcmp(mt, "Artist - Song") && !strcmp(ma, "Spotify");
     ok &= !media_parse("Spotify.exe", "Spotify Premium", mt, 128, ma, 32);
