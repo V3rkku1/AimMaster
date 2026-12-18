@@ -1420,8 +1420,8 @@ static Piece pc_ghost(void) { // the slot under the crosshair, from your feet le
     float gd = pitch < -1 ? EYE * (1 - 0.28f * duck) / tanf(-pitch * DEG2RAD) : 1e9f; // the crosshair's ground point (at your feet height), from your centre
     int step = gd > UC(256) && pitch < PITCH_OWN && !(buildP == P_RAMP && down); // past half a tile: the next cell toward your facing
     Piece g = {buildP, buildMat, 0, (int)floorf(pos.x / BW) + step * sx, (int)floorf(pos.z / BW) + step * sz, base + (pitch > PITCH_UP) - down, 0, 0, 0, 0};
-    if (buildP == P_WALL) { // that cell's edge you face. Only well above the horizon a level up, so walls in a ramp rush go under the next ramp's top, not across your path
-        g.lv = base + (pitch > 45), g.dir = !ax;
+    if (buildP == P_WALL) { // your own cell's edge you face, never the next cell's. Only well above the horizon a level up, so walls in a ramp rush go under the next ramp's top, not across your path
+        g.cx = (int)floorf(pos.x / BW), g.cz = (int)floorf(pos.z / BW), g.lv = base + (pitch > 45), g.dir = !ax;
         if (ax) g.cx += sx > 0; else g.cz += sz > 0;
         g.lv = (int)Clamp(g.lv, 0, 60);
         extern int pc_find(const Piece *);
