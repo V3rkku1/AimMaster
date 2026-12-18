@@ -144,7 +144,7 @@ typedef struct {
     float sens, dpi, fov, volume, chLen, chGap, chThick;
     int w, h, fullscreen, fps, showFps, chColor, chDot, chOutline, mode, best[NM], recent[NM][8];
     int quality, gun, gunSound, hitSound, uiSounds, targetColor; // quality: 0 minimal, 1 low, 2 medium, 3 high
-    int vsync, hitMarker, pointsPopup, scoreHud; // sounds: 3 = off, 4 = custom file
+    int vsync, hitMarker, pointsPopup, scoreHud, editRelease; // sounds: 3 = off, 4 = custom file
     float musicVol, trained; // trained = seconds played in total
     int shuffle, plays[NM], env, movement, gunSkin, customMap, countdown, roundLen, botLevel, headLine, knife, pistolModel, hands, recoil, rifleModel, sniperModel; // rifleModel 0 classic, 1 AKM, 2 custom file; sniperModel 0 M700, 1 custom file; env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
     float cScale, cX, cY, cZ, cRot, mapScale; // custom gun model transform; mapScale multiplies the auto map size
@@ -154,7 +154,7 @@ typedef struct {
 enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_SNIPER, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, B_THIRD, B_RELOAD, B_WALL, B_FLOOR, B_RAMP, B_CONE, B_EDIT, NB };
 static const char *BIND_NAMES[NB] = {"Forward", "Back", "Left", "Right", "Jump", "Jump (second key)", "Crouch", "Walk", "Primary weapon", "Pistol", "Knife", "(unused)", "Last weapon", "Inspect", "Restart round", "Scoreboard", "Use / plant", "Throw grenade", "Next grenade", "Buy menu", "Third person", "Reload", "Build wall", "Build floor", "Build ramp", "Build cone", "Edit piece"};
 #define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .w = 0, .h = 0, \
-                  .fullscreen = 2, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .recoil = 1, \
+                  .fullscreen = 2, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .recoil = 1, .editRelease = 1, \
                   .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, 0, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B, KEY_F5, KEY_R, KEY_Z, KEY_C, KEY_V, KEY_T, KEY_F}}
 static const Settings DEF = DEFAULTS;
 static Settings S = DEFAULTS;
@@ -162,7 +162,7 @@ static const char *SETTINGS_FILE = "settings.txt";
 static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"valorant_sens", &S.sens, 0}, {"dpi", &S.dpi, 0}, {"fov", &S.fov, 0}, {"volume", &S.volume, 0},
     {"width", 0, &S.w}, {"height", 0, &S.h}, {"fullscreen", 0, &S.fullscreen}, {"fps_cap", 0, &S.fps},
-    {"show_fps", 0, &S.showFps}, {"mode", 0, &S.mode}, {"ch_color", 0, &S.chColor}, {"ch_length", &S.chLen, 0},
+    {"show_fps", 0, &S.showFps}, {"edit_on_release", 0, &S.editRelease}, {"mode", 0, &S.mode}, {"ch_color", 0, &S.chColor}, {"ch_length", &S.chLen, 0},
     {"ch_gap", &S.chGap, 0}, {"ch_thickness", &S.chThick, 0}, {"ch_dot", 0, &S.chDot}, {"ch_outline", 0, &S.chOutline},
     {"quality", 0, &S.quality}, {"gun", 0, &S.gun}, {"gun_sound", 0, &S.gunSound}, {"hit_sound", 0, &S.hitSound},
     {"ui_sounds", 0, &S.uiSounds}, {"target_color", 0, &S.targetColor}, {"custom_scale", &S.cScale, 0},
@@ -902,9 +902,11 @@ static int tracerIdx;
 // ---------- movement: Source-style ground friction + acceleration, so counter-strafing works like in CS2 ----------
 // Meters (1 Source unit = 0.0254 m). CS2 rifle: 215 u/s, sv_accelerate 5.5, sv_friction 5.2, sv_stopspeed 80, jump 302 u/s, sv_gravity 800.
 // shortcut: Valorant's movement constants are not public; its preset is tuned by feel (snappier stop, lower jump).
-#define MV (S.movement ? S.movement : ONMAP) // site clear always moves (CS2 preset when movement is off)
+#define MV (S.mode == CREATIVE ? 3 : S.movement ? S.movement : ONMAP) // site clear always moves (CS2 preset when movement is off); Creative: builder preset
 typedef struct { float maxSpeed, accel, friction, stopSpeed, jump, gravity, accurate; } Move; // accurate = fraction of max speed
-static const Move MOVES[3] = {{0}, {5.46f, 5.5f, 5.2f, 2.03f, 7.67f, 20.32f, 0.34f}, {5.4f, 12, 12, 3, 6.2f, 20, 0.3f}};
+static const Move MOVES[4] = {{0}, {5.46f, 5.5f, 5.2f, 2.03f, 7.67f, 20.32f, 0.34f}, {5.4f, 12, 12, 3, 6.2f, 20, 0.3f},
+                               {6.2f, 16, 10, 3, 7.9f, 15.5f, 0.3f}}; // builder (Creative): snappy start/stop, ~2 m jump with ~1 s of air time to build in, full air control, no stamina
+#define BUILDER (MV == 3)
 static Vector3 pos, vel; // feet position (y = jump height) and velocity
 static float footT, moveFrac, jumpH, duck, walkPh, vmTilt, landT = -9, landV, stamina, jumpBuf = -9; // stamina: CS2 sv_stamina*, 0..80; jumpBuf: time of the last jump press
 // jumpH: feet above the floor; walkPh: step phase; vmTilt: strafe lean of the gun
@@ -939,6 +941,11 @@ static int pc_blocked(float x, float z) { // a ramp or cone surface cuts through
     return 0;
 }
 static void pc_collide(float ox, float oz) { // ox, oz: position before this step's horizontal move
+    for (int k = 0; k < npc; k++) { // a ramp or cone built through you (in the air or standing on its tile) lifts you onto it instead of trapping you
+        const Piece *p = &pcs[k];
+        float h = p->type >= P_RAMP ? pc_height(p, pos.x, pos.z) : -1e9f;
+        if (h > pos.y + PC_STEP && h < pc_top() + 0.6f && GetTime() - p->t < 0.3f) pos.y = h, vel.y = fmaxf(vel.y, 0); // only just built: walking under an old ramp's low end still blocks
+    }
     for (int k = 0; k < npc; k++) { // head into a piece while rising: stop under it
         const Piece *p = &pcs[k];
         if (vel.y <= 0) break;
@@ -963,7 +970,7 @@ static void pc_collide(float ox, float oz) { // ox, oz: position before this ste
             if (vn < 0) vel.x -= nx * vn, vel.z -= nz * vn;
         }
     }
-    if (pc_blocked(pos.x, pos.z)) { // ramp sides and undersides: undo the move on the blocked axis, slide along the other
+    if (pc_blocked(pos.x, pos.z) && !pc_blocked(ox, oz)) { // ramp sides and undersides: undo the move on the blocked axis, slide along the other (already inside: let you walk out)
         if (!pc_blocked(ox, pos.z)) pos.x = ox, vel.x = 0;
         else if (!pc_blocked(pos.x, oz)) pos.z = oz, vel.z = 0;
         else pos.x = ox, pos.z = oz, vel.x = vel.z = 0;
@@ -993,24 +1000,24 @@ static void move_player(float dt) {
     Vector3 wish = Vector3Add(Vector3Scale(f, (float)(BDOWN(B_FWD) - BDOWN(B_BACK))), Vector3Scale(rt, (float)(BDOWN(B_RIGHT) - BDOWN(B_LEFT))));
     duck = Clamp(duck + (BDOWN(B_CROUCH) ? dt : -dt) * 8, 0, 1); // crouch, ~0.12 s down
     float now = (float)GetTime();
-    if (BPRESS(B_JUMP) || BPRESS(B_JUMP2)) jumpBuf = now; // a fresh press only: holding jump never hops again
-    stamina = fmaxf(0, stamina - 60 * dt); // sv_staminarecoveryrate 60
+    if (BPRESS(B_JUMP) || BPRESS(B_JUMP2) || (BUILDER && (BDOWN(B_JUMP) || BDOWN(B_JUMP2)))) jumpBuf = now; // a fresh press only: holding jump never hops again (builder: holding hops)
+    stamina = BUILDER ? 0 : fmaxf(0, stamina - 60 * dt); // sv_staminarecoveryrate 60
     float wl = Vector3Length(wish), wishSpeed = mv->maxSpeed * (BDOWN(B_WALK) ? 0.52f : 1) * wep_speed(SCOPED) * (1 - 0.66f * duck); // shift = walk
     if (wl > 0) wish = Vector3Scale(wish, 1 / wl);
     float fl = floor_at();
     int ground = pos.y <= fl + 0.001f && vel.y <= 0;
     if (ground && now - jumpBuf < 0.016f) { // jump. Pressed in the same ~1 tick as landing = bunny hop: no friction, no landing slowdown
         vel.y = mv->jump * (1 - stamina / 100), ground = 0, jumpBuf = -9; // spamming jumps hops lower and lower
-        stamina = fminf(stamina + 0.08f * mv->jump / 0.0254f, 80); // sv_staminajumpcost 0.08 x jump speed
+        if (!BUILDER) stamina = fminf(stamina + 0.08f * mv->jump / 0.0254f, 80); // sv_staminajumpcost 0.08 x jump speed
     }
     if (ground) {
         float sp = hspeed(), ss = 1 - stamina / 100;
         if (sp > 0) { float k = fmaxf(sp - fmaxf(sp, mv->stopSpeed) * mv->friction * dt, 0) / sp; vel.x *= k, vel.z *= k; }
         if (stamina > 0) { float k = powf(ss * ss, dt * 64); vel.x *= k, vel.z *= k; } // CS:GO/CS2 landing slowdown (per 64-tick tick)
     }
-    float cap = ground ? wishSpeed : fminf(wishSpeed, 0.76f), add = cap - (vel.x * wish.x + vel.z * wish.z); // air: wishspeed capped at 30 u/s
+    float cap = ground || BUILDER ? wishSpeed : fminf(wishSpeed, 0.76f), add = cap - (vel.x * wish.x + vel.z * wish.z); // air: wishspeed capped at 30 u/s
     if (wl > 0 && add > 0) {
-        float as = fminf((ground ? mv->accel : 12) * dt * wishSpeed, add); // sv_airaccelerate 12
+        float as = fminf((ground ? mv->accel : BUILDER ? 5 : 12) * dt * wishSpeed, add); // sv_airaccelerate 12; builder: steer in the air
         vel.x += as * wish.x, vel.z += as * wish.z;
     }
     if (!ground) {
@@ -1187,7 +1194,6 @@ static void burst(Vector3 p, Color c, int n, float speed) {
 // New spot for target i, apart from the others. Gridshot uses the 3x3 grid, Spidershot alternates center / out.
 // ---------- Creative: build and edit controls ----------
 static void build_sound(Vector3 p), build_tick(void); // below the sound setup
-static int thirdP; // third-person camera (Creative starts in it)
 static int buildP = -1, buildMat, buildRot, editI = -1, editMask, editPaint = -1; // buildP: piece in hand (-1 = weapon); editPaint: tile state a held click paints, -1 none
 static float buildT;
 static const char *PIECE_NAMES[4] = {"WALL", "FLOOR", "RAMP", "CONE"}, *MAT_NAMES[3] = {"WOOD", "STONE", "METAL"};
@@ -1199,10 +1205,10 @@ static Piece pc_ghost(void) { // where the piece in hand goes: the tile you stan
         g.dir = !ax, g.lv += pitch > 35;
         if (ax) g.cx += f.x > 0; else g.cz += f.z > 0;
     } else if (buildP == P_FLOOR) { // down: where you look on your level; ahead: the next tile; up: over your head
-        float d = pitch < -10 ? fminf((pos.y + EYE - lv * BH) / tanf(-pitch * DEG2RAD), BW * 1.2f) : pitch > 25 ? 0 : BW * 0.75f;
+        float d = pitch < -10 ? fminf((pos.y + EYE - lv * BH) / tanf(-pitch * DEG2RAD), BW * 0.35f) : pitch > 25 ? 0 : BW * 0.75f; // looking down: your own tile unless you stand near its far edge
         g.lv += pitch > 25, g.cx = (int)floorf((pos.x + f.x * d) / BW), g.cz = (int)floorf((pos.z + f.z * d) / BW);
     } else { // ramp / cone: the tile ahead; a ramp turns to face away from you and keeps climbing from the one you stand on
-        g.cx = (int)floorf((pos.x + f.x * BW * 0.5f) / BW), g.cz = (int)floorf((pos.z + f.z * BW * 0.5f) / BW);
+        g.cx = (int)floorf((pos.x + f.x * BW * 0.35f) / BW), g.cz = (int)floorf((pos.z + f.z * BW * 0.35f) / BW); // mid-tile: this tile (1x1 climbs); near its far edge: the next (ramp runs)
         if (buildP == P_CONE) g.lv += pitch > 20;
         else {
             g.dir = ((ax ? (f.x > 0 ? 0 : 2) : (f.z > 0 ? 1 : 3)) + buildRot) % 4;
@@ -1235,28 +1241,53 @@ static int pc_edit_tile(Vector3 eye, Vector3 dir) { // tile of the edited piece 
     float pl = n == 1 ? y0 : n == 0 ? x0 : z0;
     if (fabsf(d[n]) < 1e-4f) return -1;
     float t = (pl - e[n]) / d[n];
-    if (t < 0 || t > 14) return -1;
+    if (t < 0 || t > 20) return -1;
     Vector3 h = Vector3Add(eye, Vector3Scale(dir, t));
     float a = p->type == P_FLOOR ? (h.x - x0) / BW : p->dir == 0 ? (h.z - z0) / BW : (h.x - x0) / BW, b = p->type == P_FLOOR ? (h.z - z0) / BW : (h.y - y0) / BH;
     if (a < 0 || a >= 1 || b < 0 || b >= 1) return -1;
     return (int)(b * 3) * 3 + (int)(a * 3);
 }
+static int thirdP; // third-person camera (Creative starts in it)
+static float camD = 4.2f; // third-person camera distance: snaps in at walls, eases back out
+#define TP (thirdP && ONMAP && !deadUntil)
+static Vector3 tp_off(void) { // camera offset from the eyes: behind along the view, right shoulder, a bit up
+    Vector3 f = forward_dir(yaw, pitch), rt = Vector3Normalize(Vector3CrossProduct(forward_dir(yaw, 0), (Vector3){0, 1, 0}));
+    return Vector3Add(Vector3Scale(f, -4.2f), Vector3Add(Vector3Scale(rt, 1.0f), (Vector3){0, 0.55f, 0}));
+}
+static Vector3 tp_cam(Vector3 eye) { Vector3 o = tp_off(); return Vector3Add(eye, Vector3Scale(o, camD / Vector3Length(o))); }
+static Ray view_ray(Vector3 eye) { // what the crosshair points along; third person: from the camera, started level with the player so nothing behind them counts
+    Vector3 d = forward_dir(yaw, pitch);
+    if (!TP) return (Ray){eye, d};
+    Vector3 c = tp_cam(eye);
+    return (Ray){Vector3Add(c, Vector3Scale(d, fmaxf(0, Vector3DotProduct(Vector3Subtract(eye, c), d)))), d};
+}
+static void aim_angles(Vector3 eye, float *ay, float *ap) { // third person: shots leave the eyes toward the spot under the crosshair
+    if (!TP) return;
+    Ray v = view_ray(eye);
+    Vector3 d = Vector3Normalize(Vector3Subtract(Vector3Add(v.position, Vector3Scale(v.direction, fminf(map_hit(v), 200))), eye));
+    *ay = atan2f(d.x, -d.z) * RAD2DEG, *ap = asinf(Clamp(d.y, -1, 1)) * RAD2DEG;
+}
 static void creative_tick(Vector3 eye, float now) { // build keys pick a piece, LMB places (hold to keep placing), RMB material, reload key turns the ramp; edit key opens / confirms an edit
-    Vector3 dir = forward_dir(yaw, pitch);
+    Ray vr = view_ray(eye);
+    static int edWas;
+    int ed = BDOWN(B_EDIT), confirm = editI >= 0 && (S.editRelease ? edWas && !ed : BPRESS(B_EDIT)); // edit on release: let go of the key to confirm
+    edWas = ed;
     for (int i = 0; i < 4; i++)
         if (BPRESS(B_WALL + i)) buildP = i, editI = -1, build_tick();
-    if (BPRESS(B_EDIT)) {
-        if (editI >= 0) { // confirm; a piece with every tile removed stays as it was
-            if (editMask != 0x1FF) pcs[editI].edit = editMask;
-            editI = -1, build_tick();
-        } else {
-            RayCollision rc = pc_ray((Ray){eye, dir}, 9);
+    if (confirm) { // a piece with every tile removed stays as it was
+        if (editMask != 0x1FF) pcs[editI].edit = editMask;
+        editI = -1, build_tick();
+        return;
+    }
+    if (BPRESS(B_EDIT) && editI < 0) {
+        {
+            RayCollision rc = pc_ray(vr, 9 + Vector3Distance(vr.position, eye));
             if (rc.hit && pcs[pcHit].type <= P_FLOOR) editI = pcHit, editMask = pcs[pcHit].edit, editPaint = -1, build_tick();
             else if (rc.hit) msg = "Ramps and cones have no edits", msgT = now;
         }
     }
     if (editI >= 0) {
-        int t = pc_edit_tile(eye, dir);
+        int t = pc_edit_tile(vr.position, vr.direction);
         if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) editPaint = -1;
         else if (t >= 0 && editPaint < 0 && !clickHold) editPaint = !(editMask >> t & 1);
         if (t >= 0 && editPaint >= 0) editMask = editPaint ? editMask | 1 << t : editMask & ~(1 << t);
@@ -2508,7 +2539,8 @@ static void settings_screen(int W, int H) {
         txt("Click a box, then press a key, mouse button or scroll the wheel.  DELETE clears, ESC cancels.", cx, ry + 13 * krh + 16 * U, 20, C_MUTED);
         txt("Jump on WHEEL DOWN makes bunny hops possible: press jump the moment you land.", cx, ry + 13 * krh + 42 * U, 20, C_MUTED);
     } else if (tab == 5) {
-        group(cx, ry, rw, 9, rh);
+        group(cx, ry, rw, 10, rh);
+        toggle(66, ROW(9), "Edit on release", "Creative: hold the edit key, pick tiles, let go to confirm", &S.editRelease);
         seg(63, ROW(6), "Map", "Site Clear, bot modes and 1v1 (both players pick the same)", (const char *[]){"Dust", "Night Yard", "Harbor", "Old Town"}, &S.siteMap, 4);
         seg(64, ROW(7), "Spray pattern", "Rifle with Recoil on (Graphics tab)", (const char *[]){"AK", "M4"}, &S.recoilPat, 2);
         toggle(65, ROW(8), "Recoil crosshair", "Crosshair follows where the spray lands", &S.recoilXh);
@@ -3303,10 +3335,23 @@ static int selftest(void) {
         float top = 0;
         for (int i = 0; i < 256; i++) move_player(1 / 128.0f), top = fmaxf(top, pc_top());
         ok &= top <= BH - BT + 0.01f && pos.y == 0;
-        buildP = P_RAMP, buildRot = 0, yaw = 90, pitch = 0, pos = (Vector3){BW * 0.6f, BH * 0.6f, BW / 2}; // halfway up a ramp in tile 0, facing +x: next ramp goes in tile 1, one level up
+        buildP = P_RAMP, buildRot = 0, yaw = 90, pitch = 0, pos = (Vector3){BW * 0.8f, BH * 0.8f, BW / 2}; // near the top of a ramp in tile 0, facing +x: next ramp goes in tile 1, one level up
         Piece g = pc_ghost();
         ok &= g.cx == 1 && g.lv == 1 && g.dir == 0;
-        npc = 0, buildP = -1, yaw = 0, pos = vel = (Vector3){0}, S.mode = 0;
+        { // 1x1 climb: wall + ramp, walk up, turn 90, jump, at the top build wall, floor, ramp toward the new facing; you land on it and keep climbing
+            npc = 0, yaw = 90, pitch = -20, pos = (Vector3){BW / 2, 0, BW / 2}, vel = (Vector3){0};
+            int ord[3] = {P_WALL, P_FLOOR, P_RAMP};
+            for (int lv = 0; lv < 3 && ok; lv++) {
+                for (int j = 0; j < 3; j++) { buildP = ord[j]; Piece g = pc_ghost(); ok &= g.lv == lv; if (pc_find(&g) < 0) g.t = (float)GetTime(), pcs[npc++] = g; }
+                for (int i = 0; i < 384 && pos.y < (lv + 1) * BH - 0.3f; i++) { Vector3 f = forward_dir(yaw, 0); vel.x = f.x * 6, vel.z = f.z * 6; move_player(1 / 128.0f); } // walk up to the top (past it you would step over the wall's top and fall)
+                vel.x = vel.z = 0;
+                ok &= fabsf(pos.y - (lv + 1) * BH) < 0.3f;
+                yaw += 90, jumpBuf = (float)GetTime(); // turn right, jump; build near the top
+                for (int i = 0; i < 60; i++) vel.x = vel.z = 0, move_player(1 / 128.0f);
+            }
+            ok &= npc == 9;
+        }
+        npc = 0, buildP = -1, yaw = pitch = 0, pos = vel = (Vector3){0}, S.mode = 0;
     }
     int fs0 = S.fullscreen, w0 = S.w, h0 = S.h; // CS2 FOV: 90 across 4:3, 106.26 across 16:9
     S.fullscreen = 2, S.w = 1440, S.h = 1080, ok &= fabsf(cs_fov() - 90) < 0.01f, S.w = 1920, ok &= fabsf(cs_fov() - 106.26f) < 0.01f;
@@ -3973,7 +4018,9 @@ int main(int argc, char **argv) {
                 if (AMMO) ammo[wep]--;
                 shotCnt++;
                 lastShotT = now;
-                Ray ray = {eye, forward_dir(yaw + rk.x + (frand() * 2 - 1) * sp, pitch + rk.y + (frand() * 2 - 1) * sp)};
+                float ay = yaw, ap = pitch;
+                aim_angles(eye, &ay, &ap);
+                Ray ray = {eye, forward_dir(ay + rk.x + (frand() * 2 - 1) * sp, ap + rk.y + (frand() * 2 - 1) * sp)};
                 Vector3 f = forward_dir(yaw, pitch), rt = Vector3Normalize(Vector3CrossProduct(f, (Vector3){0, 1, 0}));
                 Vector3 muzzle = Vector3Add(Vector3Add(eye, Vector3Scale(f, 0.55f)), Vector3Add(Vector3Scale(rt, 0.12f), (Vector3){0, -0.1f, 0}));
                 for (int k = 0; k < 2; k++) { // smoke puff at the muzzle, then a casing (shortcut: AWP casing skipped, it would come out on the bolt pull)
@@ -4143,12 +4190,12 @@ int main(int argc, char **argv) {
             Vector3 dir = Vector3Normalize(Vector3Lerp(Vector3Normalize(Vector3Subtract(cam.target, eye)), Vector3Normalize(Vector3Subtract(killerP, cam.position)), dead));
             cam.target = Vector3Add(cam.position, dir), cam.up = Vector3RotateByAxisAngle((Vector3){0, 1, 0}, dir, 0.45f * dead);
         }
-        if (thirdP && ONMAP && !inMenu && !deadUntil && !kcam && showGun) { // over the right shoulder, pulled in front of walls
-            Vector3 bk = Vector3Negate(Vector3Subtract(cam.target, cam.position)), rt = Vector3Normalize(Vector3CrossProduct(forward_dir(yaw, 0), (Vector3){0, 1, 0}));
-            Vector3 off = Vector3Add(Vector3Scale(bk, 3.2f), Vector3Add(Vector3Scale(rt, 0.7f), (Vector3){0, 0.3f, 0}));
-            float l = Vector3Length(off), hd = map_hit((Ray){eye, Vector3Scale(off, 1 / l)});
-            Vector3 af = Vector3Normalize(Vector3Negate(bk)), ap = Vector3Add(eye, Vector3Scale(af, Clamp(map_hit((Ray){eye, af}), 2, 60))); // crosshair on the spot your shot (from the eyes) lands
-            cam.position = Vector3Add(eye, Vector3Scale(off, fmaxf(0.2f, fminf(l, hd - 0.3f)) / l)), cam.target = ap;
+        if (TP && !inMenu && !kcam && showGun) { // over the right shoulder, looking where you aim; snaps in front of walls, eases back out
+            Vector3 off = tp_off();
+            float l = Vector3Length(off), want = fmaxf(0.4f, fminf(l, map_hit((Ray){eye, Vector3Scale(off, 1 / l)}) - 0.35f));
+            camD = want < camD ? want : Lerp(camD, want, Clamp(dt * 6, 0, 1));
+            Vector3 vd = Vector3Subtract(cam.target, cam.position); // view direction with the recoil jolt
+            cam.position = tp_cam(eye), cam.target = Vector3Add(cam.position, vd);
         }
         if (kcam) cam.position = killerP, cam.target = Vector3Add(recP[kr], (Vector3){0, EYE * 0.7f * (1 - 0.28f * recD[kr]), 0}), cam.up = (Vector3){0, 1, 0};
         zoomFov = SCOPED && showGun ? Lerp(zoomFov ? zoomFov : S.fov, scope == 1 ? 40 : 15, Clamp(dt * 25, 0, 1)) : S.fov; // quick ease into the zoom
@@ -4202,7 +4249,8 @@ int main(int argc, char **argv) {
         if (S.mode == CREATIVE && !inMenu && !deadUntil && showGun) { // piece in hand as a see-through ghost; an edit shows its tiles (red = removed)
             if (editI >= 0) {
                 Piece e = pcs[editI];
-                int ht = pc_edit_tile(eye, forward_dir(yaw, pitch));
+                Ray vr = view_ray(eye);
+                int ht = pc_edit_tile(vr.position, vr.direction);
                 for (int t = 0; t < 9; t++) e.edit = 0x1FF & ~(1 << t), draw_piece(&e, editMask >> t & 1 ? Fade(C_RED, t == ht ? 0.5f : 0.25f) : Fade(C_ACCENT, t == ht ? 0.75f : 0.5f), -1);
             } else if (buildP >= 0) {
                 Piece g = pc_ghost();
@@ -4533,7 +4581,7 @@ int main(int argc, char **argv) {
                                  : TextFormat("Build keys pick a piece   %s edit   %s camera", key_name(S.bind[B_EDIT]), key_name(S.bind[B_THIRD]));
                 ctxt(hint, W / 2.0f, by - 34 * U, 22, editI >= 0 ? C_GOLD : C_TEXT);
                 if (!kcam && npc) {
-                    RayCollision pr = pc_ray((Ray){eye, forward_dir(yaw, pitch)}, 40);
+                    RayCollision pr = pc_ray(view_ray(eye), 60);
                     if (pr.hit) { const Piece *p = &pcs[pcHit]; ctxt(TextFormat("%s %s  %.0f / %.0f", MAT_NAMES[p->mat], PIECE_NAMES[p->type], fmaxf(1, pc_hp(p, now)), PC_HP[p->mat] * (0.1f + 0.9f * pc_built(p, now))), W / 2.0f, H / 2.0f + 40 * U, 20, Fade(C_TEXT, 0.8f)); }
                 }
             }
