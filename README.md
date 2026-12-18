@@ -22,6 +22,10 @@ Kills on the map modes show a Valorant-style banner: a diamond emblem pops in wi
 HUD on the map modes: health box bottom left, ammo bottom right (rifle 30, pistol 12, sniper 5) with auto reload and R to reload early, weapon slots above it. Muzzle flashes light up the room on High.
 Sounds: real CC0 gunshot recordings (AK-47, Walther PPQ, Mosin-Nagant from The Free Firearm Sound Library), CC0 reload and bolt sounds, concrete footsteps (CC-BY 3.0). The opponent's shots and steps in the 1v1 arena get louder as they get closer and pan to their side.
 
+New in v4.2:
+- **Creative** (map modes): open ground, no bots, no timer, starts in third person (F5 toggles). Grid building: Z wall, C floor, V ramp, T cone (Settings > Keys). Left click places, hold it to keep placing as you move or turn; right click cycles wood / stone / metal; R turns the ramp. A tile is 7.68 m, a level 5.76 m (twice the player's height); ramps climb one level per tile and chain from the one you stand on. F on a wall or floor opens an edit: click or drag over its 3x3 tiles to remove them (a door is the middle column's bottom two), right click resets, F confirms. Pieces start at 10% HP and build up over 2.5 / 5 / 7.5 s to 150 / 300 / 500; bullets, the knife and grenades' rays break them. 1-3 put the piece away.
+- Shortcuts: no structural support (pieces float), ramps and cones have no edits, crouching does not lower your height for ceilings.
+
 CS2 feel (v3.8):
 - **Jumping**: CS2 jump height and gravity, Source air strafing. Stamina like CS2 (sv_stamina* values): each jump and landing costs stamina, so spamming jump hops lower and a landing slows you down. Holding jump never hops again: each jump needs a fresh press.
 - **Bunny hop**: possible but hard. Press jump within one 64-tick tick of landing and you keep your speed (no friction, no landing slowdown). Bind jump to WHEEL DOWN (Settings > Keys) to make it practical, like in CS.
