@@ -1,0 +1,666 @@
+# Builds the weapon models: python3.13 with "pip install bpy numpy pillow", then  python make.py <name|all> [out dir] [texture size]
+# Side view in cm: f = forward (muzzle, blade tip), u = up, s = right. The game frame is y up, -z forward, 0.0115 units per cm:
+# guns: bore at u 2.6, right hand on a grip that starts at f -10.4, u -3.9 (pistol f -2.6, u -1.7); knives: guard at f 0, edge down.
+# Baked to one colour JPEG and one mask JPEG (R finish paint x its shading, G roughness, B metal), written as a small GLB. No exporter add-on, no texture downloads.
+import bpy, bmesh, io, json, math, os, struct, sys
+import numpy as np
+from mathutils import Vector
+from PIL import Image
+
+K = 0.0115
+HERE = os.path.dirname(os.path.abspath(__file__))
+parts = []
+# name: colour, metal, roughness, edge wear colour, wear amount, grain, takes paint
+MAT = {
+    'black':   ((.032, .033, .0355), 1, .38, (.42, .43, .45), .75, 'fine', 1),    # blued / coated steel
+    'dark':    ((.024, .0245, .026), 1, .46, (.30, .31, .33), .55, 'fine', 0),    # barrel, small parts
+    'steel':   ((.42, .43, .45), 1, .27, (.75, .76, .78), .5, 'brush', 0),
+    'blade':   ((.27, .28, .30), 1, .27, (.62, .63, .66), .4, 'brush', 1),
+    'edge':    ((.92, .93, .95), 1, .12, (.95, .95, .97), .3, 'brush', 0),       # polished grind
+    'polymer': ((.040, .041, .044), 0, .55, (.12, .12, .125), .5, 'speck', 1),
+    'grip':    ((.026, .026, .028), 0, .78, (.07, .07, .072), .4, 'stipple', 0),
+    'rubber':  ((.020, .020, .021), 0, .88, (.05, .05, .05), .3, 'speck', 0),
+    'green':   ((.105, .130, .062), 0, .58, (.21, .23, .15), .5, 'speck', 1),    # AWP stock
+    'olive':   ((.085, .090, .060), 0, .70, (.17, .17, .13), .4, 'speck', 0),
+    'wood':    ((.20, .066, .021), 0, .34, (.42, .20, .09), .4, 'wood', 1),
+    'walnut':  ((.125, .052, .022), 0, .36, (.28, .14, .07), .4, 'wood', 0),
+    'g10':     ((.040, .042, .046), 0, .62, (.13, .13, .14), .5, 'weave', 0),
+    'brass':   ((.80, .54, .20), 1, .26, (.98, .80, .45), .6, 'brush', 0),
+    'glass':   ((.020, .035, .075), 0, .04, (.02, .035, .075), 0, 'none', 0),
+    'red':     ((.75, .03, .02), 0, .40, (.8, .1, .1), 0, 'none', 0),
+    'white':   ((.80, .82, .78), 0, .45, (.8, .8, .8), 0, 'none', 0),
+}
+
+
+def V(f, u, s): return Vector((s * K, f * K, u * K))
+
+
+def material(name):
+    if name in bpy.data.materials: return bpy.data.materials[name]
+    col, metal, rough, wcol, wamt, grain, paint = MAT[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    t = m.node_tree
+    t.nodes.clear()
+    N = lambda k, **kw: node(t, k, **kw)
+    link = t.links.new
+    geo = N('ShaderNodeNewGeometry')
+    # edges: where the bevelled normal differs from the face normal, broken up by noise
+    bev = N('ShaderNodeBevel', samples=8)
+    bev.inputs['Radius'].default_value = 0.10 * K
+    dot = N('ShaderNodeVectorMath', operation='DOT_PRODUCT')
+    link(bev.outputs[0], dot.inputs[0]), link(geo.outputs['True Normal'], dot.inputs[1])
+    edge = ramp(t, dot.outputs['Value'], .985, .90)
+    n1 = noise(t, geo, (1, 1, 1), 2.2 / K / 4, 6, .65)
+    wear = math_(t, 'MULTIPLY', edge, ramp(t, n1, .38, .62))
+    wear = math_(t, 'MULTIPLY', wear, wamt)
+    # surface grain
+    if grain == 'wood':
+        warp = noise(t, geo, (6, .5, 6), 1 / K / 7, 3, .5)
+        w = noise(t, geo, (7, .22, 7), 1 / K / 1.6, 8, .7)
+        g = math_(t, 'ADD', math_(t, 'MULTIPLY', ramp(t, w, .3, .7), 1.0), math_(t, 'MULTIPLY', ramp(t, warp, .3, .7), .5))
+        g = math_(t, 'MULTIPLY_ADD', g, .62, .42)
+        ro = math_(t, 'MULTIPLY_ADD', w, .25, rough - .1)
+    elif grain == 'brush':
+        w = noise(t, geo, (.4, .4, 9), 1 / K / .5, 4, .6)
+        g = math_(t, 'MULTIPLY_ADD', w, .22, .89)
+        sm = noise(t, geo, (1, 1, 1), 1 / K / 3, 5, .6)
+        ro = math_(t, 'ADD', math_(t, 'MULTIPLY_ADD', w, .16, rough - .1), math_(t, 'MULTIPLY', ramp(t, sm, .5, .75), .10))
+    elif grain == 'none':
+        g = value(t, 1); ro = value(t, rough)
+    else:
+        sc = {'fine': .10, 'speck': .06, 'stipple': .09, 'weave': .16}[grain]
+        w = noise(t, geo, (1, 1, 1), 1 / K / sc, 2, .5)
+        big = noise(t, geo, (1, 1, 1), 1 / K / 2.5, 6, .6)
+        k = {'fine': .15, 'speck': .30, 'stipple': .9, 'weave': .5}[grain]
+        g = math_(t, 'ADD', math_(t, 'MULTIPLY_ADD', w, k, 1 - k * .55), math_(t, 'MULTIPLY_ADD', big, .5, -.22))
+        ro = math_(t, 'MULTIPLY_ADD', big, .35, rough - .17)
+    ao = N('ShaderNodeAmbientOcclusion', samples=12)
+    ao.inputs['Distance'].default_value = 1.6 * K
+    aov = math_(t, 'POWER', ao.outputs['AO'], 1.15)
+    aov = math_(t, 'MULTIPLY_ADD', aov, .85, .15)
+    base = N('ShaderNodeMix', data_type='RGBA')
+    base.inputs[6].default_value = (*col, 1)
+    base.inputs[7].default_value = (*wcol, 1)
+    link(wear, base.inputs[0])
+    shade = N('ShaderNodeVectorMath', operation='SCALE')
+    link(base.outputs[2], shade.inputs[0])
+    link(math_(t, 'MULTIPLY', g, aov), shade.inputs['Scale'])
+    e1 = N('ShaderNodeEmission', name='COL')
+    link(shade.outputs[0], e1.inputs[0])
+    comb = N('ShaderNodeCombineColor')
+    # painted parts lose their paint where they are worn; corners are dull
+    coat = math_(t, 'MULTIPLY', math_(t, 'SUBTRACT', 1, math_(t, 'MULTIPLY', wear, 1.3), clamp=True), math_(t, 'MULTIPLY', math_(t, 'MULTIPLY', g, aov), .8 * paint))
+    link(coat, comb.inputs[0])
+    link(math_(t, 'ADD', math_(t, 'SUBTRACT', ro, math_(t, 'MULTIPLY', wear, .12)), math_(t, 'MULTIPLY', math_(t, 'SUBTRACT', 1, ao.outputs['AO']), .4), clamp=True), comb.inputs[1])
+    comb.inputs[2].default_value = metal
+    e2 = N('ShaderNodeEmission', name='ORM')
+    link(comb.outputs[0], e2.inputs[0])
+    N('ShaderNodeOutputMaterial', name='OUT')
+    N('ShaderNodeTexImage', name='BAKE')
+    return m
+
+
+def node(t, k, **kw):
+    n = t.nodes.new(k)
+    for a, b in kw.items(): setattr(n, a, b)
+    return n
+
+
+def value(t, v):
+    n = node(t, 'ShaderNodeValue')
+    n.outputs[0].default_value = v
+    return n.outputs[0]
+
+
+def math_(t, op, *a, clamp=False):
+    n = node(t, 'ShaderNodeMath', operation=op, use_clamp=clamp)
+    for i, x in enumerate(a):
+        if isinstance(x, (int, float)): n.inputs[i].default_value = x
+        else: t.links.new(x, n.inputs[i])
+    return n.outputs[0]
+
+
+def ramp(t, x, lo, hi):
+    n = node(t, 'ShaderNodeMapRange', clamp=True)
+    t.links.new(x, n.inputs[0])
+    n.inputs[1].default_value, n.inputs[2].default_value = lo, hi
+    return n.outputs[0]
+
+
+def noise(t, geo, scale, freq, detail, rough):
+    m = node(t, 'ShaderNodeVectorMath', operation='MULTIPLY')
+    t.links.new(geo.outputs['Position'], m.inputs[0])
+    m.inputs[1].default_value = scale
+    n = node(t, 'ShaderNodeTexNoise')
+    t.links.new(m.outputs[0], n.inputs['Vector'])
+    n.inputs['Scale'].default_value, n.inputs['Detail'].default_value, n.inputs['Roughness'].default_value = freq, detail, rough
+    return n.outputs[0]
+
+
+# ---------- shapes ----------
+def add(bm, mat, part, bevel=0, seg=2, name='p'):
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me), bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    for m in (mat if isinstance(mat, tuple) else (mat,)): me.materials.append(material(m))
+    o['part'], o['bevel'], o['seg'] = part, bevel, seg
+    parts.append(o)
+    return o
+
+
+def solid(pts, w, mat, bevel=.08, s=0, part=0, seg=2):  # side profile [(f, u)], w wide about s
+    bm = bmesh.new()
+    a = [bm.verts.new(V(f, u, s - w / 2)) for f, u in pts]
+    b = [bm.verts.new(V(f, u, s + w / 2)) for f, u in pts]
+    bm.faces.new(a), bm.faces.new(b)
+    for i in range(len(pts)): bm.faces.new((a[i], a[i - 1], b[i - 1], b[i]))
+    return add(bm, mat, part, bevel, seg)
+
+
+def xsec(pts, f0, f1, mat, bevel=.08, part=0, seg=2):  # front profile [(s, u)] from f0 to f1
+    bm = bmesh.new()
+    a = [bm.verts.new(V(f0, u, s)) for s, u in pts]
+    b = [bm.verts.new(V(f1, u, s)) for s, u in pts]
+    bm.faces.new(a), bm.faces.new(b)
+    for i in range(len(pts)): bm.faces.new((a[i], a[i - 1], b[i - 1], b[i]))
+    return add(bm, mat, part, bevel, seg)
+
+
+def box(f0, f1, u0, u1, w, mat, bevel=.05, s=0, part=0, seg=2): return solid([(f0, u0), (f1, u0), (f1, u1), (f0, u1)], w, mat, bevel, s, part, seg)
+
+
+def lathe(prof, u, mat, s=0, n=36, bevel=.05, part=0, flat=1):  # [(f, radius)] turned about the f axis; flat: squash in s
+    bm = bmesh.new()
+    rings = []
+    for f, r in prof:
+        if r <= 0: rings.append([bm.verts.new(V(f, u, s))]); continue
+        rings.append([bm.verts.new(V(f, u + r * math.cos(i * 2 * math.pi / n), s + flat * r * math.sin(i * 2 * math.pi / n))) for i in range(n)])
+    for a, b in zip(rings, rings[1:]):
+        for i in range(n):
+            q = [a[i % len(a)], a[(i + 1) % n % len(a)], b[(i + 1) % n % len(b)], b[i % len(b)]]
+            q = list(dict.fromkeys(q))
+            if len(q) > 2: bm.faces.new(q)
+    for r in (rings[0], rings[-1]):
+        if len(r) > 1: bm.faces.new(r)
+    return add(bm, mat, part, bevel)
+
+
+def pin(f, u, r, w, mat, s=0, n=24, bevel=.04, part=0):  # cylinder across the gun
+    return solid([(f + r * math.cos(i * 2 * math.pi / n), u + r * math.sin(i * 2 * math.pi / n)) for i in range(n)], w, mat, bevel, s, part)
+
+
+def post(f, s, u0, u1, r, mat, n=24, bevel=.05, part=0):  # upright cylinder
+    bm = bmesh.new()
+    a = [bm.verts.new(V(f + r * math.cos(i * 2 * math.pi / n), u0, s + r * math.sin(i * 2 * math.pi / n))) for i in range(n)]
+    b = [bm.verts.new(V(f + r * math.cos(i * 2 * math.pi / n), u1, s + r * math.sin(i * 2 * math.pi / n))) for i in range(n)]
+    bm.faces.new(a), bm.faces.new(b)
+    for i in range(n): bm.faces.new((a[i], a[i - 1], b[i - 1], b[i]))
+    return add(bm, mat, part, bevel)
+
+
+def rod(a, b, r, mat, n=16, bevel=.03, part=0):  # (f, u, s) to (f, u, s)
+    p, q = V(*a), V(*b)
+    d = (q - p).normalized()
+    x = d.orthogonal().normalized()
+    y = d.cross(x)
+    bm = bmesh.new()
+    ra = [bm.verts.new(p + (x * math.cos(i * 2 * math.pi / n) + y * math.sin(i * 2 * math.pi / n)) * r * K) for i in range(n)]
+    rb = [bm.verts.new(q + (x * math.cos(i * 2 * math.pi / n) + y * math.sin(i * 2 * math.pi / n)) * r * K) for i in range(n)]
+    bm.faces.new(ra), bm.faces.new(rb)
+    for i in range(n): bm.faces.new((ra[i], ra[i - 1], rb[i - 1], rb[i]))
+    return add(bm, mat, part, bevel)
+
+
+def loft(rows, mat, n=32, e=2.5, part=0, bevel=0):  # handle along f: rows (f, u centre, half height, half width), superellipse sections
+    bm = bmesh.new()
+    rings = []
+    for f, u, hu, hs in rows:
+        r = []
+        for i in range(n):
+            a = i * 2 * math.pi / n
+            c, d = math.cos(a), math.sin(a)
+            r.append(bm.verts.new(V(f, u + hu * math.copysign(abs(c) ** (2 / e), c), hs * math.copysign(abs(d) ** (2 / e), d))))
+        rings.append(r)
+    for a, b in zip(rings, rings[1:]):
+        for i in range(n): bm.faces.new((a[i], a[i - 1], b[i - 1], b[i]))
+    bm.faces.new(rings[0]), bm.faces.new(rings[-1])
+    return add(bm, mat, part, bevel)
+
+
+def blade(rows, t, part=0, mats=('blade', 'edge'), spine=.75):  # rows: (spine f, u, edge f, u, share of the width that stays flat); t thick. Last row is the tip
+    bm = bmesh.new()
+    R = []
+    for i, (sf, su, ef, eu, g) in enumerate(rows):
+        k = i / (len(rows) - 1)
+        tt = t * (1 - .55 * k ** 3)
+        S_, E = Vector((sf, su)), Vector((ef, eu))
+        G, C = S_.lerp(E, g), S_.lerp(E, .06)
+        if i == len(rows) - 1: R.append([bm.verts.new(V(sf, su, 0))]); continue
+        R.append([bm.verts.new(V(*p, s)) for p, s in ((S_, tt / 2 * spine), (C, tt / 2), (G, tt / 2), (E, .012), (E, -.012), (G, -tt / 2), (C, -tt / 2), (S_, -tt / 2 * spine))])
+    for a, b in zip(R, R[1:]):
+        for i in range(8):
+            q = list(dict.fromkeys([a[i], a[(i + 1) % 8], b[(i + 1) % 8 % len(b)], b[i % len(b)]]))
+            f = bm.faces.new(q)
+            f.material_index = 1 if i in (2, 4, 3) else 0
+        if len(b) > 1:
+            for i in range(8): bm.edges.get((a[i], b[i])).smooth = False
+        else:
+            for i in range(8): bm.edges.get((a[i], b[0])).smooth = False
+    bm.faces.new(R[0])
+    return add(bm, mats, part, 0)
+
+
+def curve(pts, n):  # smooth Catmull-Rom line through points
+    P = [Vector(p) for p in pts]
+    P = [P[0] * 2 - P[1]] + P + [P[-1] * 2 - P[-2]]
+    out = []
+    for i in range(n):
+        x = i / (n - 1) * (len(P) - 3)
+        k = min(int(x), len(P) - 4)
+        t = x - k
+        a, b, c, d = P[k:k + 4]
+        out.append(tuple(.5 * ((2 * b) + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)))
+    return out
+
+
+def cap(f0, f1, u, r, n=10):  # stadium outline: slots, fullers
+    return [(f1 + r * math.cos(a), u + r * math.sin(a)) for a in [-math.pi / 2 + math.pi * i / n for i in range(n + 1)]] + [(f0 + r * math.cos(a), u + r * math.sin(a)) for a in [math.pi / 2 + math.pi * i / n for i in range(n + 1)]]
+
+
+def apply(o):
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(dg))
+    o.modifiers.clear()
+    o.data = me
+
+
+def cut(o, *tools):  # subtract; each tool is a part just made
+    for t in tools:
+        m = o.modifiers.new('b', 'BOOLEAN')
+        m.operation, m.object, m.solver = 'DIFFERENCE', t, 'EXACT'
+        apply(o)
+        parts.remove(t), bpy.data.objects.remove(t)
+    return o
+
+
+# ---------- weapons ----------
+def rail(f0, f1, u, w=2.1, mat='black'):  # picatinny
+    box(f0, f1, u - .25, u + .28, w * .72, mat, .04)
+    xs = [(-w / 2, u + .28), (-w / 2 + .3, u + .58), (w / 2 - .3, u + .58), (w / 2, u + .28), (w / 2 - .22, u + .05), (-w / 2 + .22, u + .05)]
+    f = f0
+    while f < f1 - .4: xsec(xs, f, f + .55, mat, 0); f += 1.0
+
+
+def m4():
+    up = xsec([(-1.35, 1.0), (1.35, 1.0), (1.5, 1.6), (1.5, 3.7), (1.0, 4.7), (-1.0, 4.7), (-1.5, 3.7), (-1.5, 1.6)], -13, 8, 'black', .10)
+    cut(up, box(-4.2, 2.6, 1.9, 3.5, 1.2, 'black', 0, 1.6))
+    lathe([(-4.0, .78), (2.5, .78)], 2.6, 'steel', s=.55, n=20)
+    solid([(-5.6, 2.0), (-4.4, 2.0), (-4.4, 3.6), (-5.2, 3.4)], .9, 'black', .10, 1.7)              # brass deflector
+    rod((-8.6, 3.0, 1.2), (-10.4, 2.7, 2.5), .62, 'dark')                                          # forward assist
+    solid([(-13.4, 1.0), (8, 1.0), (8, .3), (6.0, -.3), (5.8, -4.8), (-2.0, -4.4), (-2.4, -1.5), (-7.4, -1.6), (-8.0, -2.6), (-12.9, -2.6), (-14.4, -.6), (-14.4, .6)], 2.5, 'black', .12)
+    xsec([(-1.55, -4.9), (1.55, -4.9), (1.45, -1.4), (-1.45, -1.4)], -2.0, 5.9, 'black', .12)
+    solid([(-1.8, -3.6), (-1.8, -4.1), (-8.2, -4.5), (-8.9, -3.9), (-8.6, -2.4), (-8.0, -2.4), (-8.0, -3.8), (-7.6, -4.0), (-2.6, -3.6)], 1.1, 'black', .10)
+    solid(curve([(-4.9, -1.4), (-5.1, -2.3), (-4.6, -3.3)], 7) + curve([(-5.2, -3.4), (-5.9, -2.3), (-5.8, -1.4)], 7), .75, 'steel', .08)
+    solid([(-7.7, -2.2), (-12.7, -2.2), (-13.4, -3.6), (-13.2, -4.6), (-16.0, -12.4), (-15.4, -13.2), (-11.8, -13.6), (-11.2, -13.0), (-10.2, -8.6), (-9.9, -7.0), (-9.0, -5.0)], 2.2, 'grip', .5, seg=3)
+    lathe([(-13, 1.55), (-14.2, 1.55), (-14.2, 1.85), (-15.2, 1.85), (-15.2, 1.45), (-29.5, 1.45)], 2.5, 'dark')
+    st = solid([(-17.5, 4.1), (-31, 4.4), (-32, 3.9), (-32, -7.2), (-31, -8.4), (-29.4, -8.2), (-26.6, -2.4), (-24.4, -.6), (-18.2, .2), (-17.5, 1.0)], 3.2, 'polymer', .45, seg=3)
+    cut(st, solid([(-25.8, -.4), (-29.8, -.6), (-30.4, -1.2), (-30.4, -5.8), (-29.8, -6.0), (-27.6, -2.0)], 6, 'polymer', 0))
+    for s in (-1, 1): box(-29.5, -19.5, 1.7, 3.3, .3, 'polymer', .10, s * 1.7)
+    box(-33.0, -31.7, -8.0, 4.0, 3.1, 'rubber', .30, seg=3)
+    for i in range(8): box(-33.12, -32.9, -7.0 + i * 1.35, -6.5 + i * 1.35, 2.7, 'rubber', .03)
+    hg = xsec([(-1.15, .15), (1.15, .15), (2.15, 1.35), (2.15, 3.7), (1.05, 4.75), (-1.05, 4.75), (-2.15, 3.7), (-2.15, 1.35)], 8, 30.5, 'polymer', .14)
+    cut(hg, *[solid(cap(f, f + 2.4, 2.5, .38), 8, 'dark', 0) for f in (10.6, 15.0, 19.4, 23.8)])
+    cut(hg, xsec([(-1.5, 1.2), (1.5, 1.2), (1.5, 3.6), (-1.5, 3.6)], 7, 31, 'dark', 0))
+    lathe([(8.2, 1.05), (31, 1.05)], 2.6, 'dark')                                                   # barrel under the handguard
+    rail(-12.6, 30.2, 4.95)
+    lathe([(30, 1.0), (33.4, 1.0), (33.4, 1.5), (36, 1.5), (36, .92), (45.5, .92)], 2.6, 'dark')     # gas block, barrel
+    br = lathe([(45.2, 1.15), (45.9, 1.25), (51.4, 1.25), (51.9, 1.1)], 2.6, 'black')
+    cut(br, *[box(f, f + .5, 2.0, 5, 5, 'dark', 0) for f in (47.0, 48.3, 49.6)])
+    lathe([(51.8, .55), (52.0, .55)], 2.6, 'rubber')
+    # red dot
+    box(-6.6, .6, 5.45, 6.3, 2.4, 'black', .10)
+    ho = xsec([(-1.7, 6.2), (1.7, 6.2), (1.95, 7.0), (1.95, 9.5), (1.4, 10.0), (-1.4, 10.0), (-1.95, 9.5), (-1.95, 7.0)], -6.0, .4, 'black', .16)
+    cut(ho, xsec([(-1.45, 6.7), (1.45, 6.7), (1.45, 9.4), (1.1, 9.65), (-1.1, 9.65), (-1.45, 9.4)], -9, 3, 'dark', 0))
+    post(-3.4, 0, 9.9, 10.45, .62, 'dark'), pin(-1.4, 6.9, .55, .5, 'dark', 2.0)
+    for f in (-12.3, 27.3):                                                                          # back-up sights, folded
+        solid([(f, 5.4), (f + 2.6, 5.4), (f + 2.6, 5.9), (f + 2.0, 6.35), (f + .4, 6.35), (f, 5.9)], 1.5, 'black', .08)
+    solid([(-13.8, 4.1), (-12.6, 4.1), (-12.6, 4.7), (-13.8, 4.7)], 3.8, 'dark', .10)                # charging handle
+    for f, u in ((6.9, .35), (-12.6, .1), (-6.6, -.2), (-3.9, -.2)): pin(f, u, .28, 2.75, 'dark')
+    pin(-10.2, .3, .42, 2.9, 'dark'), solid([(-10.4, .1), (-8.2, .5), (-8.2, .85), (-10.4, .7)], .5, 'dark', .06, -1.45)  # selector
+    # magazine
+    c = curve([(1.9, -1.2), (2.2, -6.5), (3.3, -12.0), (5.2, -17.4)], 14)
+    fr, bk = [], []
+    for i, p in enumerate(c):
+        d = Vector(c[min(i + 1, 13)]) - Vector(c[max(i - 1, 0)])
+        n = Vector((-d.y, d.x)).normalized()
+        fr.append((p[0] + n.x * 3.05, p[1] + n.y * 3.05)), bk.append((p[0] - n.x * 3.05, p[1] - n.y * 3.05))
+    solid(fr + bk[::-1], 2.1, 'polymer', .16, part=1)
+    for k in (4, 6, 8, 10):
+        a, b = Vector(fr[k]), Vector(bk[k])
+        d = (b - a) * .08
+        n = Vector((-(b - a).y, (b - a).x)).normalized() * .28
+        solid([tuple(a + d + n), tuple(b - d + n), tuple(b - d - n), tuple(a + d - n)], 2.45, 'polymer', .10, part=1)
+    a, b = Vector(fr[-1]), Vector(bk[-1])
+    d, n = (a - b).normalized() * .35, Vector((-(b - a).y, (b - a).x)).normalized()
+    n = n if n.y < 0 else -n
+    solid([tuple(a + d), tuple(b - d), tuple(b - d + n * .8), tuple(a + d + n * .8)], 2.6, 'grip', .14, part=1)
+
+
+def awp():
+    B = 2.6
+    lathe([(-14.5, 1.75), (-13.8, 1.9), (9.5, 1.9), (10.2, 1.6)], B, 'black', n=40)
+    lathe([(10, 1.55), (18, 1.5), (30, 1.28), (57, 1.12)], B, 'black', n=40)
+    for i in range(8):                                                                               # flutes read as dark lines
+        a = i * math.pi / 4 + .2
+        rod((21, B + 1.30 * math.cos(a), 1.30 * math.sin(a)), (54, B + 1.05 * math.cos(a), 1.05 * math.sin(a)), .20, 'dark', 8, 0)
+    br = lathe([(56.5, 1.3), (57.2, 1.75), (64.0, 1.75), (64.5, 1.5)], B, 'black', n=40)
+    cut(br, *[box(f, f + .9, B - .9, B + .9, 6, 'dark', 0) for f in (58.4, 60.2, 62.0)])
+    lathe([(64.4, .6), (64.6, .6)], B, 'rubber')
+    st = solid([(33, 2.0), (33.6, .8), (33, -.2), (30, -.7), (12, -1.5), (8.6, -2.6), (-1.6, -2.9), (-3.4, -2.2), (-7.2, -2.4), (-8.4, -3.4), (-9.6, -7.4), (-11.0, -13.4), (-11.8, -14.0), (-15.6, -13.6), (-16.4, -12.6), (-15.6, -9.2),
+                (-17.8, -8.2), (-22, -6.4), (-26, -6.0), (-33.6, -9.2), (-35.4, -9.0), (-36, -8.0), (-36, 3.0), (-35.2, 3.8), (-22.5, 3.9), (-20.0, 3.4), (-17.0, 1.5), (-14.6, 1.3), (-14, 2.0)], 4.3, 'green', .75, seg=4)
+    cut(st, solid([(-13.0, -1.2), (-15.0, -.4), (-18.6, -.3), (-20.8, -1.4), (-21.6, -3.2), (-20.6, -4.6), (-17.6, -6.2), (-15.2, -6.9), (-14.4, -5.0)], 9, 'dark', 0))
+    cut(st, *[solid(cap(f, f + 3.0, .4, .35), 1.2, 'dark', 0, s * 2.35) for f in (15, 20.5, 26) for s in (-1, 1)])
+    for s in (-1, 1): solid([(9, 1.2), (-12.5, 1.2), (-12.5, .2), (8.4, .2)], .3, 'dark', .08, s * 2.1)
+    solid([(-22.6, 3.6), (-23.4, 4.9), (-33.8, 4.9), (-34.6, 3.6)], 3.3, 'green', .6, seg=3)          # cheek piece
+    for f in (-25.5, -31.5): pin(f, 1.5, .55, 4.5, 'dark')
+    box(-38.0, -35.8, -8.6, 3.4, 3.9, 'rubber', .45, seg=3)
+    solid([(-3.2, -2.4), (-3.3, -4.6), (-4.4, -5.6), (-8.0, -5.8), (-8.9, -5.0), (-8.9, -4.4), (-8.3, -4.4), (-7.8, -5.1), (-4.8, -4.9), (-4.0, -4.2), (-3.9, -2.4)], 1.4, 'dark', .10)
+    solid(curve([(-5.4, -2.0), (-5.7, -3.2), (-5.1, -4.5)], 7) + curve([(-5.7, -4.6), (-6.6, -3.2), (-6.4, -2.0)], 7), .8, 'steel', .08)
+    # bolt: shroud, handle, knob
+    lathe([(-19.0, 0), (-18.8, .9), (-17.2, 1.35), (-14.4, 1.45)], B, 'steel')
+    rod((-12.4, 2.4, 1.6), (-13.0, .7, 3.9), .42, 'steel'), lathe([(-14.2, .0), (-14.05, .7), (-13.4, 1.02), (-12.6, 1.02), (-12.0, .7), (-11.85, 0)], .2, 'dark', s=4.4, n=24, bevel=0)
+    box(-3.8, 4.6, 2.3, 4.0, 1.0, 'steel', .10, 1.55)
+    # scope on its mount
+    S = 7.9
+    box(-9.6, 9.0, 4.3, 5.1, 2.2, 'black', .10)
+    for f in (-7.6, 5.4):
+        box(f, f + 2.4, 4.9, S - .3, 2.2, 'black', .12), lathe([(f, 1.85), (f + 2.4, 1.85)], S, 'black', bevel=.10)
+        for s in (-1, 1): rod((f + 1.2, S - .1, s * 1.7), (f + 1.2, S - .1, s * 2.25), .32, 'steel', 12)
+    lathe([(-19.4, 1.95), (-19.2, 2.1), (-14.2, 2.1), (-13.4, 1.9), (-11.4, 1.5), (11.8, 1.5), (16.2, 2.75), (17.0, 2.9), (25.6, 2.9), (25.8, 2.7)], S, 'black', n=44, bevel=.06)
+    for f in (-18.6, -17.8, -17.0, -16.2): lathe([(f, 2.18), (f + .4, 2.18)], S, 'rubber', n=44, bevel=.03)
+    lathe([(-2.9, 2.0), (2.1, 2.0)], S, 'black', n=40, bevel=.20)
+    post(-.4, 0, S + 1.6, S + 2.6, 1.05, 'black'), post(-.4, 0, S + 2.6, S + 3.7, 1.25, 'dark', bevel=.10)
+    rod((-.4, S, 1.8), (-.4, S, 3.6), 1.15, 'dark', 24, .10), rod((-.4, S, -1.8), (-.4, S, -3.2), 1.0, 'dark', 24, .10)
+    lathe([(25.4, 2.45), (25.75, 2.45)], S, 'glass', n=40), lathe([(-19.45, 1.75), (-19.0, 1.75)], S, 'glass', n=40)
+    # folded bipod
+    box(27.5, 30.5, -2.3, -.5, 2.6, 'dark', .15)
+    for s in (-1, 1): rod((29, -1.6, s * 1.7), (47, -.9, s * 1.95), .52, 'dark'), rod((41, -1.15, s * 1.87), (48.5, -.85, s * 1.97), .68, 'black'), rod((48.5, -.85, s * 1.97), (50.2, -.8, s * 1.99), .8, 'rubber')
+    # magazine
+    solid([(-1.2, -1.6), (7.0, -1.4), (7.2, -7.6), (-1.0, -8.0)], 2.5, 'black', .16, part=1)
+    solid([(-1.4, -7.8), (7.5, -7.4), (7.5, -8.2), (-1.4, -8.6)], 2.8, 'dark', .12, part=1)
+    for u in (-4.0, -5.4): box(-.2, 6.3, u - .2, u + .2, 2.65, 'dark', .06, part=1)
+
+
+def pistol():
+    sl = xsec([(-1.3, 1.45), (1.3, 1.45), (1.3, 3.7), (.95, 4.35), (-.95, 4.35), (-1.3, 3.7)], -6.8, 15.4, 'black', .10)
+    cut(sl, *[solid([(f, 1.2), (f + .32, 1.2), (f + .72, 4.9), (f + .40, 4.9)], .5, 'dark', 0, s * 1.42) for f in (-6.0, -5.3, -4.6, -3.9, -3.2, 11.4, 12.1, 12.8, 13.5) for s in (-1, 1)])
+    cut(sl, solid([(1.0, 3.0), (6.6, 3.0), (6.6, 5), (1.0, 5)], 2.0, 'dark', 0, .75))
+    cut(sl, lathe([(14, .82), (17, .82)], B := 2.75, 'dark'))
+    xsec([(-.85, 2.0), (1.12, 2.0), (1.12, 3.6), (.8, 4.15), (-.6, 4.15), (-.85, 3.6)], .9, 6.7, 'steel', .06)  # barrel hood in the port
+    ba = lathe([(6, .72), (15.7, .72)], B, 'steel')
+    cut(ba, lathe([(14.6, .48), (17, .48)], B, 'dark')), lathe([(14.5, .47), (14.7, .47)], B, 'rubber')
+    solid([(13.6, 4.3), (14.7, 4.3), (14.5, 4.95), (13.8, 4.95)], .45, 'dark', .04), pin(13.72, 4.66, .13, .1, 'white', n=12, bevel=0)
+    rs = solid([(-6.4, 4.3), (-4.9, 4.3), (-5.2, 5.05), (-6.4, 5.05)], 2.0, 'dark', .06)
+    cut(rs, box(-8, -3, 4.62, 6, .5, 'dark', 0))
+    for s in (-.62, .62): rod((-6.45, 4.72, s), (-6.38, 4.72, s), .14, 'white', 12, 0)
+    fr = solid([(14.6, 1.45), (14.6, .35), (14.2, -.05), (7.6, -.35), (7.0, -.9), (6.9, -3.4), (6.0, -4.4), (1.6, -4.6), (.3, -4.2), (-.4, -4.6), (-2.6, -11.6), (-3.0, -12.2), (-7.4, -11.8), (-7.6, -11.1), (-6.1, -5.0), (-5.6, -2.6), (-6.3, -.6), (-8.2, .6), (-8.3, 1.1), (-7.0, 1.45)], 2.35, 'polymer', .35, seg=3)
+    cut(fr, solid([(6.1, -1.0), (5.9, -3.2), (5.4, -3.7), (1.8, -3.9), (.6, -3.3), (.3, -1.6), (1.0, -.8)], 6, 'dark', 0))
+    cut(fr, *[box(f, f + .55, -1.2, .35, 6, 'dark', 0) for f in (9.0, 11.2)])
+    for s in (-1, 1):
+        solid([(-.9, -4.4), (-3.2, -11.2), (-6.9, -10.8), (-5.3, -4.6), (-4.6, -2.8), (-2.0, -2.9)], .3, 'grip', .12, s * 1.16)
+        solid([(-6.6, 1.0), (8.6, 1.0), (8.6, 1.45), (-6.6, 1.45)], .22, 'polymer', .05, s * 1.24)
+    solid(curve([(3.7, -.6), (3.3, -1.9), (3.9, -3.2)], 8) + curve([(3.2, -3.3), (2.2, -1.9), (2.4, -.6)], 8), .85, 'black', .10)
+    solid([(1.0, .15), (4.6, .3), (4.6, .75), (1.0, .7)], .35, 'dark', .06, -1.4), pin(6.3, .55, .22, 2.8, 'dark'), pin(-3.2, -.2, .2, 2.8, 'dark'), pin(.2, -2.3, .42, 2.95, 'dark')
+    lathe([(8, .38), (15.2, .38)], 1.75, 'steel', n=20)
+    si = lathe([(15.5, .95), (15.7, 1.35), (16.1, 1.5), (28.6, 1.5), (29.0, 1.3)], B, 'black', n=40, part=2)       # silencer
+    cut(si, lathe([(28, .55), (30, .55)], B, 'dark'), *[pin(f, B + 1.5, .22, 4, 'dark', n=12) for f in (17.4, 18.4)]), lathe([(28.2, .5), (28.4, .5)], B, 'rubber', part=2)
+    # magazine: slides out along the grip
+    solid([(-.9, -1.2), (-4.4, -1.0), (-6.8, -11.4), (-3.4, -11.8)], 1.9, 'steel', .10, part=1)
+    solid([(-2.6, -11.7), (-7.4, -11.3), (-7.7, -12.2), (-7.3, -12.6), (-3.0, -13.0), (-2.5, -12.6)], 2.7, 'polymer', .20, part=1, seg=3)
+
+
+def ak():  # "High poly AK-47" (CC0, OpenGameArt): its shape, our surfaces
+    bpy.ops.object.select_all(action='DESELECT')
+    b = open(HERE + '/ak47_src.glb', 'rb').read()
+    n = struct.unpack('<I', b[12:16])[0]
+    g, data = json.loads(b[20:20 + n]), b[28 + n:]
+
+    def acc(i):
+        a = g['accessors'][i]; v = g['bufferViews'][a['bufferView']]
+        t = {5126: 'f4', 5125: 'u4', 5123: 'u2'}[a['componentType']]; c = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3}[a['type']]
+        return np.frombuffer(data, '<' + t, a['count'] * c, v.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(-1, c)
+    for nd in g['nodes']:
+        p = g['meshes'][nd['mesh']]['primitives'][0]
+        x, idx = acc(p['attributes']['POSITION']), acc(p['indices']).reshape(-1, 3)
+        x = x + np.array([0, .03, .07])
+        bm = bmesh.new()
+        vs = [bm.verts.new((q[0], -q[2], q[1])) for q in x.tolist()]
+        for t in idx.tolist():
+            try: bm.faces.new([vs[i] for i in t])
+            except ValueError: pass
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+        o = add(bm, {'wood': 'wood', 'metal': 'black', 'mag': 'dark'}[nd['name']], int(nd['name'] == 'mag'))
+        o['angle'] = 32
+
+
+def karambit():  # finger ring at the origin, handle back along -f, the claw curls up
+    ring = lambda r, n=40: [(r * math.cos(i * 2 * math.pi / n), r * math.sin(i * 2 * math.pi / n)) for i in range(n)]
+    A = 9.2
+    mid = lambda a: .016 * (a - 5.0) ** 2 - .4
+    top = [(-a, mid(a) + 1.22 + .16 * math.cos((a - 2.6) * 2 * math.pi / 2.75)) for a in [2.0 + .3 * i for i in range(25)]]   # finger side, scalloped
+    bot = [(-a, mid(a) - 1.30) for a in [2.0 + .4 * i for i in range(19)]]
+    solid(top + bot[::-1], .42, 'blade', .06)
+    r = solid(ring(2.0), .62, 'blade', .14)
+    cut(r, solid(ring(1.28), 3, 'dark', 0))
+    solid([(-1.7, .7), (-3.0, 1.0), (-3.0, -1.2), (-1.7, -.9)], .5, 'blade', .06)
+    k = lambda P, d: [(f, u + d) for f, u in P]
+    sc = [p for p in k(top, -.14) if -A + .4 < p[0] < -2.7] + [p for p in k(bot, .14) if -A + .4 < p[0] < -2.7][::-1]
+    for s in (-1, 1):
+        o = solid(sc, .56, 'g10', .20, s * .46, seg=3)
+        cut(o, *[solid([(f, u0 - .9), (f + .16, u0 - .9), (f + .86, u0 + .9), (f + .70, u0 + .9)], .2, 'dark', 0, s * .74) for f, u0 in [(-A + 1 + i * .95, mid(A - 1.4 - i * .95)) for i in range(6)]])
+        for a in (3.6, A - 1.4): pin(-a, mid(a), .30, .14, 'brass', s * .74, 20, .03), pin(-a, mid(a), .13, .17, 'dark', s * .74, 6, 0)
+    solid([(-A + .5, mid(A) + 1.40), (-A - .5, mid(A) + 1.55), (-A - .5, mid(A) - 1.45), (-A + .5, mid(A) - 1.45)], 1.1, 'steel', .12)
+    rows, C, R0 = [], (-A, mid(A) + 7.2), 7.2                                                         # claw: an arc from the handle round to the tip
+    for i in range(29):
+        k_ = i / 28
+        a = math.radians(-2 + 84 * k_)
+        hw = 1.62 * (1 - k_ ** 2.4) * (1 + .10 * math.sin(k_ * math.pi))
+        d = (-math.sin(a), -math.cos(a))
+        rr = R0 - .35 * k_
+        so, ed = rr + hw * .95, rr - hw * 1.05
+        rows.append((C[0] + d[0] * so, C[1] + d[1] * so, C[0] + d[0] * ed, C[1] + d[1] * ed, .50))
+    b = blade(rows, .42)
+    cut(b, *[pin(C[0] - math.sin(math.radians(a)) * (R0 + .55), C[1] - math.cos(math.radians(a)) * (R0 + .55), .24, 2, 'dark') for a in (10, 18, 26)])
+
+
+def butterfly():  # part 0: a handle on its pin at the origin, channel open upward; part 1: blade; part 2: latch
+    out = curve([(.55, .42), (-1.5, .52), (-5.5, .50), (-9.5, .55), (-11.6, .66)], 14) + curve([(-11.9, .40), (-11.9, -.45)], 3) + curve([(-11.6, -.70), (-9.5, -.55), (-5.5, -.50), (-1.5, -.52), (.55, -.42)], 14) + [(.75, 0)]
+    h = solid(out, 1.12, 'blade', .10)
+    cut(h, box(-11.0, 2, -.22, 3, .46, 'dark', 0))
+    cut(h, *[solid(cap(f - .75, f + .55, .02, .27), 4, 'dark', 0) for f in (-2.4, -4.6, -6.8, -9.0)])
+    pin(0, 0, .30, 1.24, 'steel'), pin(0, 0, .13, 1.27, 'dark', n=6, bevel=0), pin(-11.3, 0, .26, 1.22, 'brass')
+    # blade, pins at u +.55 and -.55
+    solid([(-.75, .9), (-.95, .5), (-.95, -.5), (-.75, -.9), (.6, -1.05), (1.4, -1.0), (1.4, 1.0), (.6, 1.05)], .40, 'steel', .06, part=1)
+    top, bot = curve([(1.2, 1.02), (5, 1.05), (8.2, 1.0), (10.2, .62), (12.4, -.15)], 26), curve([(1.2, -1.02), (5, -1.08), (8.6, -1.05), (10.8, -.80), (12.4, -.15)], 26)
+    b = blade([(*t, *e, .46) for t, e in zip(top, bot)], .38, 1)
+    cut(b, *[solid(cap(2.6, 7.4, .42, .14), .2, 'dark', 0, s * .22) for s in (-1, 1)])
+    for u in (.55, -.55): pin(0, u, .22, .5, 'dark', part=1)
+    solid([(.3, .16), (-1.7, .13), (-1.95, .30), (-2.15, .1), (-2.0, -.16), (.3, -.16)], .34, 'steel', .05, part=2)
+
+
+def bayonet():
+    top = curve([(.6, 1.45), (7, 1.48), (11.8, 1.40), (13.4, .92), (15.4, .42), (17.8, -.22)], 34)
+    bot = curve([(.6, -1.45), (7, -1.5), (12.2, -1.46), (14.8, -1.25), (16.6, -.85), (17.8, -.22)], 34)
+    b = blade([(*t, *e, .55) for t, e in zip(top, bot)], .52)
+    cut(b, *[solid(cap(2.0, 10.6, .55, .30), .3, 'dark', 0, s * .33) for s in (-1, 1)])
+    cut(b, *[solid([(f, 1.9), (f + .34, 1.05), (f + .5, 1.9)], 2, 'dark', 0) for f in [2.2 + .62 * i for i in range(11)]])
+    cut(b, solid(cap(13.0, 13.9, -.25, .30), 2, 'dark', 0))
+    solid([(-.1, -2.3), (.35, -2.6), (.75, -2.2), (.75, 2.2), (.75, 4.3), (-.1, 4.3)], 2.0, 'black', .14)
+    r = lathe([(-.1, 1.5), (.75, 1.5)], 3.9, 'black')
+    cut(r, lathe([(-2, 1.05), (2, 1.05)], 3.9, 'dark'))
+    rows = []
+    for i in range(61):
+        k = i / 60
+        f = -.1 - 10.4 * k
+        g = .10 * (1 if (i % 4) in (0, 1) else 0) if 4 < i < 56 else .08
+        w = 1.38 + .16 * math.sin(k * math.pi) - .10 * math.sin(k * 2 * math.pi)
+        rows.append((f, 0, w + g, w * .82 + g))
+    loft(rows, 'olive', e=2.6)
+    lathe([(-10.3, 1.52), (-10.6, 1.62), (-11.6, 1.62), (-11.9, 1.45)], 0, 'black', flat=.85), box(-12.2, -11.7, -.9, .9, 1.4, 'dark', .12), pin(-11.1, .7, .28, 2.9, 'steel')
+
+
+def dagger():  # double edged
+    n = 30
+    bm = bmesh.new()
+    R = []
+    for i in range(n):
+        k = i / (n - 1)
+        f = .5 + 17.6 * k
+        w = (1.22 - .22 * math.sin(k * math.pi) + .10 * k) * (1 - max(0, (k - .55) / .45) ** 1.9)
+        t = .34 * (1 - .75 * k)
+        if i == n - 1: R.append([bm.verts.new(V(f, 0, 0))]); continue
+        R.append([bm.verts.new(V(f, u, s)) for u, s in ((w, 0), (w * .45, t * .80), (0, t), (-w * .45, t * .80), (-w, 0), (-w * .45, -t * .80), (0, -t), (w * .45, -t * .80))])
+    for a, b in zip(R, R[1:]):
+        for i in range(8):
+            fc = bm.faces.new(list(dict.fromkeys([a[i], a[(i + 1) % 8], b[(i + 1) % 8 % len(b)], b[i % len(b)]])))
+            fc.material_index = int(i in (0, 3, 4, 7))
+        for i in range(8): bm.edges.get((a[i], b[i % len(b)])).smooth = False
+    bm.faces.new(R[0])
+    b = add(bm, ('blade', 'edge'), 0)
+    cut(b, *[solid(cap(1.0, 7.0, 0, .16), .3, 'dark', 0, s * .42) for s in (-1, 1)])
+    # guard with quillons bent toward the blade
+    q = curve([(-.35, 0), (-.30, 1.8), (.25, 3.3), (1.15, 4.1)], 10)
+    o = [(f + .85 - .35 * abs(u) / 4.1, u) for f, u in q]
+    solid([(f, -u) for f, u in q[::-1]] + q[1:] + o[::-1] + [(f, -u) for f, u in o[1:]], 1.15, 'brass', .16, seg=3)
+    for s in (-1, 1): lathe([(.35, 0), (.45, .34), (.9, .50), (1.4, .50), (1.85, .34), (1.95, 0)], s * 4.15, 'brass', n=20, bevel=0)
+    rows = []
+    for i in range(97):                                                                              # wire wrap
+        k = i / 96
+        rows.append((-.35 - 9.3 * k, 0, 1.02 + .24 * math.sin(k * math.pi) - .10 * k + .055 * math.sin(i * math.pi / 2), 0))
+    loft([(f, u, h, h * .84) for f, u, h, _ in rows], 'g10', e=2.1)
+    for f in (-.5, -5.0, -9.6): lathe([(f - .28, 1.22), (f, 1.36), (f + .28, 1.22)], 0, 'brass', n=32, flat=.88, bevel=.03)
+    lathe([(-9.7, .9), (-10.0, 1.1), (-10.7, 1.5), (-11.4, 1.5), (-12.1, 1.05), (-12.3, .5), (-12.6, .42), (-12.8, 0)], 0, 'brass', n=10, bevel=.06)
+
+
+def kukri():
+    top = curve([(.4, 1.05), (3.2, 1.35), (6.6, 1.15), (10.2, .15), (14.2, -1.35), (18.0, -3.1), (21.4, -5.3)], 40)
+    bot = curve([(.4, -1.0), (2.4, -1.15), (5.6, -1.35), (9.2, -2.75), (13.0, -4.9), (17.0, -6.4), (21.4, -5.3)], 40)
+    b = blade([(*t, *e, .58) for t, e in zip(top, bot)], .62)
+    P = curve([(2.0, .72), (6.4, .62), (10.0, -.35), (13.6, -1.65)], 14)
+    ou = [(f + .05, u - .30) for f, u in P]
+    cut(b, *[solid(P + ou[::-1], .24, 'dark', 0, s * .36) for s in (-1, 1)])
+    cut(b, solid([(1.7, -1.6), (2.1, -.72), (2.5, -1.6)], 2, 'dark', 0))                               # cho notch
+    lathe([(-.7, 1.35), (-.5, 1.5), (.35, 1.42), (.6, 1.2)], 0, 'brass', flat=.72)
+    rows = [(-.6, 0, 1.36, 1.0), (-2, -.02, 1.30, 1.0), (-3.4, -.05, 1.42, 1.12), (-5.0, -.1, 1.52, 1.2), (-6.6, -.1, 1.40, 1.12), (-8.4, 0, 1.36, 1.08), (-10.0, .02, 1.7, 1.2), (-11.2, .0, 2.05, 1.32), (-11.7, 0, 1.95, 1.2)]
+    pr = curve([(a, b_, c) for a, b_, c, d in rows], 40)
+    ws = curve([(a, d) for a, b_, c, d in rows], 40)
+    loft([(a, b_, c, d) for (a, b_, c), (_, d) in zip(pr, ws)], 'walnut', e=2.4)
+    for f, hu, hs in ((-3.4, 1.48, 1.18), (-6.7, 1.46, 1.17)): loft([(f - .16, -.07, hu, hs), (f + .16, -.07, hu, hs)], 'steel', e=2.4, bevel=.04)
+    lathe([(-11.65, 1.7), (-11.9, 1.55), (-11.95, 0)], 0, 'brass', flat=.66, bevel=0), pin(-9.6, 0, .24, 2.5, 'brass')
+
+
+# ---------- finish, bake, write ----------
+def finish(name, out, size):
+    sc = bpy.context.scene
+    for o in parts:
+        if o['bevel'] > 0:
+            m = o.modifiers.new('bev', 'BEVEL')
+            m.width, m.segments, m.limit_method, m.angle_limit, m.use_clamp_overlap = o['bevel'] * K, o['seg'], 'ANGLE', math.radians(32), True
+            apply(o)
+        me = o.data
+        if 'part' not in me.attributes: me.attributes.new('part', 'INT', 'FACE')
+        me.attributes['part'].data.foreach_set('value', [o['part']] * len(me.polygons))
+        me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in parts: o.select_set(True)
+    o = parts[0]
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.join()
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.dissolve_degenerate(threshold=1e-6)
+    bpy.ops.mesh.quads_convert_to_tris()
+    bpy.ops.mesh.set_sharpness_by_angle(angle=math.radians(38), extend=True)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=.0015, scale_to_bounds=False)
+    bpy.ops.uv.select_all(action='SELECT')
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.uv.pack_islands(margin=.0015, rotate=True)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    m = o.modifiers.new('wn', 'WEIGHTED_NORMAL')
+    m.keep_sharp, m.weight = True, 80
+    apply(o)
+    sc.render.engine = 'CYCLES'
+    sc.cycles.samples, sc.cycles.use_denoising = 4, False
+    sc.render.bake.margin = 6
+    imgs = {}
+    for kind in ('COL', 'ORM'):
+        im = bpy.data.images.new(kind, size, size, float_buffer=True)
+        im.colorspace_settings.name = 'Non-Color'
+        for s in o.data.materials:
+            t = s.node_tree
+            t.nodes['BAKE'].image = im
+            t.nodes.active = t.nodes['BAKE']
+            t.links.new(t.nodes[kind].outputs[0], t.nodes['OUT'].inputs[0])
+        bpy.ops.object.bake(type='EMIT')
+        a = np.empty(size * size * 4, 'f4')
+        im.pixels.foreach_get(a)
+        a = np.clip(a.reshape(size, size, 4)[::-1, :, :3], 0, 1)
+        if kind == 'COL': a = np.where(a <= .0031308, a * 12.92, 1.055 * a ** (1 / 2.4) - .055)      # to sRGB
+        b = io.BytesIO()
+        Image.fromarray((a * 255 + .5).astype('u1')).save(b, 'JPEG', quality=90 if kind == 'COL' else 86, subsampling=0 if kind == 'ORM' else 1)
+        imgs[kind] = b.getvalue()
+    write(o.data, out, imgs)
+
+
+def write(me, out, imgs):
+    n = len(me.loops)
+    vi, co, no, uv = np.empty(n, 'i4'), np.empty(len(me.vertices) * 3, 'f4'), np.empty(n * 3, 'f4'), np.empty(n * 2, 'f4')
+    me.loops.foreach_get('vertex_index', vi), me.vertices.foreach_get('co', co), me.corner_normals.foreach_get('vector', no), me.uv_layers.active.data.foreach_get('uv', uv)
+    part = np.empty(len(me.polygons), 'i4')
+    me.attributes['part'].data.foreach_get('value', part)
+    p, no, uv = co.reshape(-1, 3)[vi], no.reshape(-1, 3), uv.reshape(-1, 2)
+    p, no = p[:, [0, 2, 1]] * [1, 1, -1], no[:, [0, 2, 1]] * [1, 1, -1]                               # z up to y up
+    uv = np.stack([uv[:, 0], 1 - uv[:, 1]], 1)
+    assert len(me.polygons) * 3 == n
+    loop_part = np.repeat(part, 3)
+    blob, views, accs, meshes = b'', [], [], []
+
+    def view(b):
+        nonlocal blob
+        views.append({'buffer': 0, 'byteOffset': len(blob), 'byteLength': len(b)})
+        blob += b + b'\0' * (-len(b) % 4)
+        return len(views) - 1
+
+    def acc(a, ct, ty, **kw):
+        accs.append({'bufferView': view(a.tobytes()), 'componentType': ct, 'count': len(a), 'type': ty, **kw})
+        return len(accs) - 1
+    tri = []
+    for k in range(part.max() + 1):
+        s = loop_part == k
+        row = np.concatenate([np.round(p[s], 6), np.round(no[s], 3), np.round(uv[s], 5)], 1).astype('f4')
+        u, ix = np.unique(row, axis=0, return_inverse=True)
+        assert len(u) < 65536, (k, len(u))
+        tri.append(len(ix) // 3)
+        meshes.append({'primitives': [{'attributes': {'POSITION': acc(u[:, :3], 5126, 'VEC3', min=u[:, :3].min(0).tolist(), max=u[:, :3].max(0).tolist()), 'NORMAL': acc(u[:, 3:6], 5126, 'VEC3'), 'TEXCOORD_0': acc(u[:, 6:], 5126, 'VEC2')},
+                                       'indices': acc(ix.astype('u2').reshape(-1), 5123, 'SCALAR'), 'material': 0}]})
+    g = {'asset': {'version': '2.0'}, 'scene': 0, 'scenes': [{'nodes': list(range(len(meshes)))}], 'nodes': [{'mesh': i, 'name': str(i)} for i in range(len(meshes))], 'meshes': meshes,
+         'materials': [{'pbrMetallicRoughness': {'baseColorTexture': {'index': 0}, 'metallicFactor': 0}, 'occlusionTexture': {'index': 1}}], 'textures': [{'source': 0}, {'source': 1}],
+         'images': [{'bufferView': view(imgs[k]), 'mimeType': 'image/jpeg'} for k in ('COL', 'ORM')], 'accessors': accs, 'bufferViews': views, 'buffers': [{'byteLength': len(blob)}]}
+    js = json.dumps(g, separators=(',', ':')).encode()
+    js += b' ' * (-len(js) % 4)
+    with open(out, 'wb') as f: f.write(struct.pack('<III', 0x46546C67, 2, 28 + len(js) + len(blob)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(blob), 0x004E4942) + blob)
+    lo, hi = p.min(0), p.max(0)
+    print(os.path.basename(out), 'tris', tri, 'KB', os.path.getsize(out) // 1024, 'box', lo.round(3).tolist(), hi.round(3).tolist(), flush=True)
+
+
+ALL = {'ak47': ak, 'm4': m4, 'awp': awp, 'pistol': pistol, 'karambit': karambit, 'butterfly': butterfly, 'bayonet': bayonet, 'dagger': dagger, 'kukri': kukri}
+if __name__ == '__main__':
+    want = list(ALL) if sys.argv[1] == 'all' else sys.argv[1].split(',')
+    for w in want:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        parts.clear()
+        ALL[w]()
+        finish(w, os.path.join(sys.argv[2] if len(sys.argv) > 2 else HERE + '/../guns', w + '.glb'), int(sys.argv[3]) if len(sys.argv) > 3 else 1024)

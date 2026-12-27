@@ -1,28 +1,17 @@
-Scanned weapon models from Poly Haven (https://polyhaven.com), license CC0 (public domain).
-Repacked: diffuse texture only, 512 px, chosen nodes only.
+Weapon models: pistol, m4, awp, karambit, butterfly, bayonet, dagger, kukri and all weapon textures are made by make.py in this folder. They are in ../guns.
 
-pistol.glb    "Service Pistol"          https://polyhaven.com/a/service_pistol  by Mateusz Sadek
-survival.glb  "Fish Knife"              https://polyhaven.com/a/fish_knife  by Mateusz Sadek
-dagger.glb    "Ornate Medieval Dagger"  https://polyhaven.com/a/ornate_medieval_dagger  by Sofia Pahaoja
-machete.glb   "Machete"                 https://polyhaven.com/a/machete  by Ulan Cabanilla
+ak47.glb      shape from "High poly AK-47" by Kimmo Pihlajamaki (OpenGameArt user "Kimmo")  https://opengameart.org/content/high-poly-ak-47  License CC0
+              ak47_src.glb: subdivided once and decimated to 27k triangles, parts joined into wood / metal / magazine. make.py gives it our textures.
 
-pack.py rebuilds them from the Poly Haven 1k glTF downloads.
+pack.py packs a Poly Haven 1k glTF download into one small GLB (used for models/barrel.glb).
 
 hand.glb      "generic-hand" right.glb from @webxr-input-profiles/assets 1.0.20 (npm), MIT License, see LICENSE-hand.md
-
-karambit.glb  "Karambit Knife" by JoshAS (http://opengameart.org/users/JoshAS)
-              https://opengameart.org/content/karambit-knife  License CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
-              Changed: converted from .blend to glTF, texture packed and brightened.
 
 Knife sounds in assets/sfx (CC0 / public domain, from OpenGameArt), converted to mono Ogg:
 slash1.ogg, slash2.ogg  "Swishes Sound Pack" by artisticdude  https://opengameart.org/content/swishes-sound-pack
 stab.ogg                "3 Melee sounds" by remaxim (original by qubodup)  https://opengameart.org/content/3-melee-sounds
 draw.ogg                "80 CC0 RPG SFX" by rubberduck  https://opengameart.org/content/80-cc0-rpg-sfx
 hit.ogg                 "20 Sword Sound Effects (Attacks and Clashes)" by StarNinjas  https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes
-
-ak47.glb      "High poly AK-47" by Kimmo Pihlajamaki (OpenGameArt user "Kimmo")  https://opengameart.org/content/high-poly-ak-47  License CC0
-              Changed: subdivided once and decimated to 27k triangles, parts joined into wood / metal / magazine,
-              wood UV-mapped and textured with Poly Haven "Lacquered Cherry Wood" (CC0, recolored), 512 px JPEG.
 
 By Quaternius (https://quaternius.com), license CC0:
 models/bot.glb  6 clips (pistol idle, aim, shoot, walk, hit, death) and the rig from "Universal Animation Library"
@@ -37,9 +26,6 @@ Textures from Poly Haven (https://polyhaven.com), license CC0, converted to 512 
 textures/wall.jpg   "Clay Plaster" by Amal Kumar  https://polyhaven.com/a/clay_plaster
 textures/floor.jpg  "Concrete Floor Worn 001" by Dimitrios Savva, Rico Cilliers  https://polyhaven.com/a/concrete_floor_worn_001
 arm.glb also carries the character's normal map (Unity/Godot convention) at 1024 px.
-
-sniper.glb    "Free Sniper Rifle M700" by Stein Games  https://stein-indie.itch.io/m700  License CC0
-              Changed: SKM_M700_02 converted from FBX to glTF, skeleton and bullets removed, base color x AO at 1024 px. Scope is drawn by the game.
 
 Sounds in assets/sfx, 44.1 kHz Ogg Vorbis:
 ak.ogg, pistol.ogg, sniper.ogg  "The Free Firearm Sound Library" by Ben Jaszczak et al.  https://opengameart.org/content/the-free-firearm-sound-library  License CC0
