@@ -384,12 +384,14 @@ static const Theme THEMES[NENV] = {
     {{70, 74, 92, 255}, {58, 62, 80, 255}, {44, 46, 58, 255}, {16, 22, 44, 255}, {80, 84, 104, 255}, {120, 170, 255, 255}, {0, 0, 0, 0}, {20, 26, 44, 255}, {170, 190, 255, 255}}, // Night: moonlit concrete, dark blue sky
 };
 static const char *VS =
-    "#version 330\nin vec3 vertexPosition; in vec3 vertexNormal; in vec2 vertexTexCoord; in vec4 vertexTangent;\n"
-    "uniform mat4 mvp; uniform mat4 matModel; uniform mat4 matNormal; uniform vec2 ol;\nout vec3 n; out vec3 wp; out vec2 uv; out vec4 tg;\n"
-    "void main(){ uv=vertexTexCoord; wp=vec3(matModel*vec4(vertexPosition,1.0)); n=normalize(vec3(matNormal*vec4(vertexNormal,0.0))); tg=vec4(vec3(matModel*vec4(vertexTangent.xyz,0.0)),vertexTangent.w);"
-    " gl_Position=mvp*vec4(vertexPosition,1.0); if(ol.x>0.0){ vec2 d=(mvp*vec4(vertexNormal,0.0)).xy; gl_Position.xy+=normalize(d+1e-6)*ol*gl_Position.w; } }\n"; // ol: outline pass, the shape swells by that many pixels (clip space)
+    "#version 330\nin vec3 vertexPosition; in vec3 vertexNormal; in vec2 vertexTexCoord; in vec4 vertexTangent; in vec4 vertexColor;\n"
+    "uniform mat4 mvp; uniform mat4 matModel; uniform mat4 matNormal; uniform vec2 ol; uniform float alb; uniform float grow;\nout vec3 n; out vec3 wp; out vec2 uv; out vec4 tg; out vec4 vc;\n"
+    "void main(){ uv=vertexTexCoord; vc=vertexColor; vec3 vp=vertexPosition;"
+    " if(alb<0.0&&grow<1.0){ float g=1.0-clamp(grow*1.8-vertexTangent.w*0.8,0.0,1.0); g*=g; vp=mix(vp,vertexTangent.xyz+vec3(0.0,g*1.5,0.0),g); }"  // Creative pieces: each plank flies to its place while the piece snaps together
+    " wp=vec3(matModel*vec4(vp,1.0)); n=normalize(vec3(matNormal*vec4(vertexNormal,0.0))); tg=vec4(vec3(matModel*vec4(vertexTangent.xyz,0.0)),vertexTangent.w);"
+    " gl_Position=mvp*vec4(vp,1.0); if(ol.x>0.0){ vec2 d=(mvp*vec4(vertexNormal,0.0)).xy; gl_Position.xy+=normalize(d+1e-6)*ol*gl_Position.w; } }\n"; // ol: outline pass, the shape swells by that many pixels (clip space)
 static const char *FS =
-    "#version 330\nin vec3 n; in vec3 wp; in vec2 uv; in vec4 tg; uniform sampler2D texture0; uniform sampler2D texture1; uniform sampler2D texture2; uniform float rough; uniform float nrm; uniform float grid; uniform vec4 colDiffuse; uniform vec3 camPos; uniform float emissive; uniform float fx; uniform float surf; uniform vec3 lineCol; uniform vec3 fogCol; uniform float site; uniform float headLine; uniform vec4 flash; uniform float alb; uniform mat4 lightVP; uniform sampler2D shadowMap; uniform float shOn; uniform float val; uniform vec2 ol; uniform float sky; uniform vec3 sunCol; uniform float hdr; uniform float time; uniform int nb; uniform vec3 bc[24]; uniform vec3 bs[24]; uniform vec4 tg3[6]; uniform vec3 tgCol; uniform vec3 neonCol; out vec4 o;\n"
+    "#version 330\nin vec3 n; in vec3 wp; in vec2 uv; in vec4 tg; in vec4 vc; uniform sampler2D texture0; uniform sampler2D texture1; uniform sampler2D texture2; uniform float rough; uniform float nrm; uniform float grid; uniform vec4 colDiffuse; uniform vec3 camPos; uniform float emissive; uniform float fx; uniform float surf; uniform vec3 lineCol; uniform vec3 fogCol; uniform float site; uniform float headLine; uniform vec4 flash; uniform float alb; uniform mat4 lightVP; uniform sampler2D shadowMap; uniform float shOn; uniform float val; uniform vec2 ol; uniform float sky; uniform vec3 sunCol; uniform float hdr; uniform float time; uniform int nb; uniform vec3 bc[24]; uniform vec3 bs[24]; uniform vec4 tg3[6]; uniform vec3 tgCol; uniform vec3 neonCol; out vec4 o;\n"
     "float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }"
     " float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }"
     " float fbm(vec2 p){ float s=0.0,a=0.5; for(int i=0;i<5;i++){ s+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=0.5; } return s; }"
@@ -404,7 +406,9 @@ static const char *FS =
     " vec4 t=texture(texture0,uv); vec4 col=colDiffuse*t; vec3 N=normalize(n); vec3 V=normalize(camPos-wp);"
     " if(nrm>0.5&&fx>0.5){ vec3 T=normalize(tg.xyz-N*dot(N,tg.xyz)); vec3 B=cross(N,T)*(tg.w<0.0?-1.0:1.0); vec3 m=texture(texture2,uv).xyz*2.0-1.0; N=normalize(T*m.x+B*m.y+N*m.z); }"  // normal map (arms)
     " vec3 A=abs(N);"
-    " if(surf>0.5&&alb>0.0){ vec3 w=A*A; w/=w.x+w.y+w.z; vec3 q=wp*alb;"  // map materials: photo texture laid in world space on every face, so it tiles at its real size
+    " if(alb<-1.5) col.rgb=colDiffuse.rgb*(0.45+0.75*vc.b);"  // blueprint: one colour, planks and frame still readable
+    " else if(alb<0.0) { vec3 x=texture(texture0,uv,val*2.0).rgb; col.rgb=colDiffuse.rgb*vc.rgb*mix(vec3(0.6),mix(vec3(dot(x,vec3(0.3,0.59,0.11))),x,0.72)*1.85,vc.a); }"  // Creative pieces: laid out by the mesh, vertex alpha = how much photo texture
+    " else if(surf>0.5&&alb>0.0){ vec3 w=A*A; w/=w.x+w.y+w.z; vec3 q=wp*alb;"  // map materials: photo texture laid in world space on every face, so it tiles at its real size
     "  col.rgb=colDiffuse.rgb*1.3*(texture(texture0,q.zy,val*2.5).rgb*w.x+texture(texture0,q.xz,val*2.5).rgb*w.y+texture(texture0,q.xy,val*2.5).rgb*w.z); }"  // val (Valorant style): blurrier mip = flat, painted surfaces
     " else if(surf>0.5&&fx>1.5){ vec3 w=A*A; w/=w.x+w.y+w.z; vec3 q=wp*0.3;"  // triplanar plaster on walls, worn concrete on floors (detail only, tinted by the arena colors)
     "  float tw=texture(texture1,q.zy).r*w.x+texture(texture1,q.xy).r*w.z; float tf=texture(texture2,q.xz).r;"
@@ -419,7 +423,7 @@ static const char *FS =
     " float rim=pow(1.0-max(dot(N,V),0.0),2.5);"
     " vec3 amb=mix(vec3(0.46,0.40,0.34),vec3(0.52,0.58,0.68),N.y*0.5+0.5);"  // sky above, warm bounce below
     " amb=mix(amb,mix(vec3(0.60,0.60,0.66),vec3(0.66,0.76,0.86),N.y*0.5+0.5),val);"
-    " float ao=1.0; if(fx>2.5&&site>0.5&&surf>0.5&&nb>0) ao=1.0-0.4*(1.0-min(scene(wp+N*0.25)/0.25,1.0))-0.45*(1.0-min(scene(wp+N*1.1)/1.1,1.0));"  // High: ambient occlusion straight from the map's boxes, so corners and crate feet darken without noise
+    " float ao=alb<0.0?1.55:1.0; if(fx>2.5&&site>0.5&&surf>0.5&&nb>0) ao=1.0-0.4*(1.0-min(scene(wp+N*0.25)/0.25,1.0))-0.45*(1.0-min(scene(wp+N*1.1)/1.1,1.0));"  // High: ambient occlusion straight from the map's boxes, so corners and crate feet darken without noise
     " vec3 c=fx<0.5?col.rgb*(0.6+0.4*d):col.rgb*(amb*0.6*ao+mix(vec3(0.74,0.83,1.0),vec3(1.0,0.93,0.8),site>0.5?smoothstep(0.1,0.4,dot(fogCol,vec3(0.33))):1.0)*0.85*d*(0.5+0.5*ao));"  // fx = graphics quality
     " if(fx>1.5) c+=vec3(1.0,0.96,0.9)*s*(site>0.5?0.35:1.0)+col.rgb*rim*emissive;"  // big flat map floors would blow out
     " if(fx>1.5&&flash.w>0.0){ vec3 fd=flash.xyz-wp; c+=col.rgb*vec3(1.0,0.72,0.4)*flash.w*max(dot(N,normalize(fd)),0.0)/(1.0+dot(fd,fd)*0.6); }"  // muzzle flash lights the room
@@ -562,7 +566,7 @@ static void outline(int on, int W, int H) { // Valorant style: enemies get a red
     else rlEnableDepthMask();
 }
 static void set_em(float e) { SetShaderValue(sh, emLoc, &e, SHADER_UNIFORM_FLOAT); }
-static int albLoc;
+static int albLoc, growLoc;
 enum { MT_SANDBLK, MT_SAND, MT_WOOD, MT_CONCRETE, MT_ASPHALT, MT_BRICK, MT_PAVE, MT_PLASTER, MT_CONT, NMT };
 static Model matCube[NMT]; // unit cube per map material (albedo in texture0)
 static const float MT_TILE[NMT] = {1 / 3.0f, 1 / 4.0f, 1 / 1.6f, 1 / 3.0f, 1 / 4.0f, 1 / 1.8f, 1 / 3.0f, 1 / 2.5f, 1 / 2.4f}; // 1 / meters one texture covers
@@ -805,12 +809,27 @@ static int hf_quad(const Piece *p, int i, int j, Vector3 *q) { // corners of gri
     static const float E = 1e-3f;
     float u0 = (float)i / HF + E, u1 = (float)(i + 1) / HF - E, v0 = (float)j / HF + E, v1 = (float)(j + 1) / HF - E;
     q[0] = pc_pt(p, u0, v0), q[1] = pc_pt(p, u1, v0), q[2] = pc_pt(p, u1, v1), q[3] = pc_pt(p, u0, v1);
+    q[0].x = q[3].x = (p->cx + (float)i / HF) * BW, q[1].x = q[2].x = (p->cx + (i + 1.0f) / HF) * BW, q[0].z = q[1].z = (p->cz + (float)j / HF) * BW, q[2].z = q[3].z = (p->cz + (j + 1.0f) / HF) * BW; // heights from just inside, corners on the grid: no slits for bullets to slip through
     return q[0].y > -1e8f && q[1].y > -1e8f && q[2].y > -1e8f && q[3].y > -1e8f;
 }
 static void pc_take(RayCollision rc, Ray r, RayCollision *best, int k) {
     if (!rc.hit || rc.distance >= best->distance) return;
     if (Vector3DotProduct(rc.normal, r.direction) > 0) rc.normal = Vector3Negate(rc.normal); // triangles are two-sided: face the shooter
     *best = rc, pcHit = k;
+}
+static void pc_hit(const Piece *p, Ray r, RayCollision *best, int k) { // the piece's own surface, holes left out
+    if (p->type <= P_FLOOR) {
+        int n = pc_n(p);
+        for (int t = 0; t < n * n; t++) if (!(p->edit >> t & 1)) pc_take(GetRayCollisionBox(r, pc_tile(p, t % n, t / n)), r, best, k);
+    } else if (p->type == P_RAMP && !p->edit) {
+        Vector3 c[4] = {pc_pt(p, 0, 0), pc_pt(p, 1, 0), pc_pt(p, 1, 1), pc_pt(p, 0, 1)};
+        for (int t = 0; t < 2; t++) pc_take(GetRayCollisionTriangle(r, c[0], c[1 + t], c[2 + t]), r, best, k);
+    } else
+        for (int i = 0; i < HF; i++)
+            for (int j = 0; j < HF; j++) {
+                Vector3 q[4];
+                if (hf_quad(p, i, j, q)) pc_take(GetRayCollisionTriangle(r, q[0], q[1], q[2]), r, best, k), pc_take(GetRayCollisionTriangle(r, q[0], q[2], q[3]), r, best, k);
+            }
 }
 static RayCollision pc_ray(Ray r, float maxd) { // nearest piece along the ray (holes let it through), sets pcHit (-1 none)
     RayCollision best = {0};
@@ -820,18 +839,7 @@ static RayCollision pc_ray(Ray r, float maxd) { // nearest piece along the ray (
         BoundingBox bb = pc_box(p);
         RayCollision rb = GetRayCollisionBox(r, bb); // cheap reject (unless the ray starts inside the box)
         if ((!rb.hit || rb.distance > best.distance) && !CheckCollisionBoxes(bb, (BoundingBox){r.position, r.position})) continue;
-        if (p->type <= P_FLOOR) {
-            int n = pc_n(p);
-            for (int t = 0; t < n * n; t++) if (!(p->edit >> t & 1)) pc_take(GetRayCollisionBox(r, pc_tile(p, t % n, t / n)), r, &best, k);
-        } else if (p->type == P_RAMP && !p->edit) {
-            Vector3 c[4] = {pc_pt(p, 0, 0), pc_pt(p, 1, 0), pc_pt(p, 1, 1), pc_pt(p, 0, 1)};
-            for (int t = 0; t < 2; t++) pc_take(GetRayCollisionTriangle(r, c[0], c[1 + t], c[2 + t]), r, &best, k);
-        } else
-            for (int i = 0; i < HF; i++)
-                for (int j = 0; j < HF; j++) {
-                    Vector3 q[4];
-                    if (hf_quad(p, i, j, q)) pc_take(GetRayCollisionTriangle(r, q[0], q[1], q[2]), r, &best, k), pc_take(GetRayCollisionTriangle(r, q[0], q[2], q[3]), r, &best, k);
-                }
+        pc_hit(p, r, &best, k);
     }
     best.hit = pcHit >= 0;
     return best;
@@ -940,36 +948,185 @@ static void mbox(Vector3 p, Vector3 size, Color c, int mt) { // box in a map mat
     DrawModelEx(matCube[mt], p, (Vector3){0, 1, 0}, 0, size, c);
     SetShaderValue(sh, albLoc, &z, SHADER_UNIFORM_FLOAT);
 }
-static Model coneM; // square pyramid for cones
-static const Color PC_COL[3] = {{190, 140, 92, 255}, {172, 170, 164, 255}, {136, 148, 160, 255}};
+static const Color PC_COL[3] = {{190, 140, 92, 255}, {172, 170, 164, 255}, {136, 148, 160, 255}}; // chips when shot
 static const int PC_MT[3] = {MT_WOOD, MT_BRICK, MT_CONT};
-static void draw_piece(const Piece *p, Color c, int mt) { // mt < 0: flat color (ghost, edit overlay)
+// Piece meshes: made the first time a shape is needed, then one draw call each. Every plank, beam or panel stores its centre (tangent xyz)
+// and a delay (tangent w) for the build-in animation; colour alpha = how much photo texture shows.
+#define PMV 9000
+static float pmP[PMV * 3], pmN[PMV * 3], pmT[PMV * 2], pmG[PMV * 4];
+static Color pmC[PMV];
+static int pmn;
+static unsigned pmSeed;
+static float pm_rnd(void) { pmSeed = pmSeed * 1103515245u + 12345u; return (pmSeed >> 16 & 1023) / 1023.0f; }
+static float board_v(int b, int n, float k) { static const int B[10] = {2, 68, 123, 182, 231, 279, 337, 386, 435, 478}; b %= 10 - n; return Lerp(B[b] + 4, B[b + n] - 4, k) / 480; } // n boards of the wood photo
+static void pm_quad(const Vector3 *q, const Vector2 *uv, Vector3 out, Color c, Vector3 ctr, float d) { // q in a ring; out: which way it faces
+    if (pmn + 6 > PMV) return;
+    Vector3 n = Vector3Normalize(Vector3CrossProduct(Vector3Subtract(q[1], q[0]), Vector3Subtract(q[2], q[0])));
+    int fl = Vector3DotProduct(n, out) < 0;
+    if (fl) n = Vector3Negate(n);
+    static const int ix[2][6] = {{0, 1, 2, 0, 2, 3}, {0, 2, 1, 0, 3, 2}};
+    for (int k = 0; k < 6; k++, pmn++) {
+        int i = ix[fl][k];
+        memcpy(pmP + pmn * 3, &q[i], 12), memcpy(pmN + pmn * 3, &n, 12), memcpy(pmT + pmn * 2, &uv[i], 8), pmC[pmn] = c;
+        pmG[pmn * 4] = ctr.x, pmG[pmn * 4 + 1] = ctr.y, pmG[pmn * 4 + 2] = ctr.z, pmG[pmn * 4 + 3] = d;
+    }
+}
+static void pm_box(Vector3 c, const Vector3 *h, Color col, float d, int board) { // h: three half edges. board: grain along the longest edge, else the texture at its real size
+    float len[3] = {Vector3Length(h[0]), Vector3Length(h[1]), Vector3Length(h[2])}, off = pm_rnd();
+    int L = len[0] >= len[1] && len[0] >= len[2] ? 0 : len[1] >= len[2] ? 1 : 2, b = (int)(pm_rnd() * 8.99f);
+    for (int ax = 0; ax < 3; ax++) for (int s = -1; s <= 1; s += 2) {
+        int a = ax ? 0 : 2, e = ax == 1 ? 2 : 1;
+        if (board && e == L) e = a, a = L;
+        Vector3 q[4];
+        Vector2 uv[4];
+        for (int k = 0; k < 4; k++) {
+            float x = k == 1 || k == 2 ? 1 : -1, y = k > 1 ? 1 : -1;
+            q[k] = Vector3Add(Vector3Add(c, Vector3Scale(h[ax], (float)s)), Vector3Add(Vector3Scale(h[a], x), Vector3Scale(h[e], y)));
+            uv[k] = board ? (Vector2){off + x * len[a] / 4.8f, board_v(b, 1, (y + 1) / 2)} : (Vector2){Vector3DotProduct(q[k], h[a]) / len[a] / 1.8f, -Vector3DotProduct(q[k], h[e]) / len[e] / 1.8f};
+        }
+        pm_quad(q, uv, Vector3Scale(h[ax], (float)s), col, c, d);
+    }
+}
+static Color shade(Color c, float k) { return (Color){(unsigned char)Clamp(c.r * k, 0, 255), (unsigned char)Clamp(c.g * k, 0, 255), (unsigned char)Clamp(c.b * k, 0, 255), c.a}; }
+static const Color PM_FILL[3] = {{250, 230, 200, 255}, {236, 228, 220, 255}, {186, 198, 212, 60}}, PM_FRAME[3] = {{186, 150, 110, 255}, {214, 208, 198, 0}, {108, 120, 136, 30}};
+static void pm_beam(Vector3 a, Vector3 b, Vector3 up, float w, float t, int mat, float d) { // square bar from a to b, w wide, t thick along up
+    Vector3 l = Vector3Subtract(b, a), sd = Vector3Normalize(Vector3CrossProduct(l, up)), n = Vector3Normalize(Vector3CrossProduct(sd, l));
+    pm_box(Vector3Scale(Vector3Add(a, b), 0.5f), (Vector3[3]){Vector3Scale(l, 0.5f), Vector3Scale(sd, w / 2), Vector3Scale(n, t / 2)}, shade(PM_FRAME[mat], 0.92f + 0.12f * pm_rnd()), d, mat == 0);
+}
+static void pm_panel(Vector3 o, Vector3 a, Vector3 b, int N, int holes, int mat) { // N x N cells spanned by a (planks run along it) and b, BT thick about the plane; a frame round it and round every hole
+    Vector3 n = Vector3Normalize(Vector3CrossProduct(a, b)), ua = Vector3Normalize(a), ub = Vector3Normalize(b);
+    float la = Vector3Length(a), lb = Vector3Length(b), W = 0.3f;
+#define SOLID(i, j) ((i) >= 0 && (i) < N && (j) >= 0 && (j) < N && !(holes >> ((j) * N + (i)) & 1))
+#define AT(x, y) Vector3Add(o, Vector3Add(Vector3Scale(ua, x), Vector3Scale(ub, y)))
+    for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) { // backing: a cell each, held back from the frame's outer faces so they don't flicker
+        if (!SOLID(i, j)) continue;
+        float cw = la / N, ch = lb / N, x0 = i * cw + 0.05f * !SOLID(i - 1, j), x1 = (i + 1) * cw - 0.05f * !SOLID(i + 1, j), y0 = j * ch + 0.05f * !SOLID(i, j - 1), y1 = (j + 1) * ch - 0.05f * !SOLID(i, j + 1);
+        pm_box(AT((x0 + x1) / 2, (y0 + y1) / 2), (Vector3[3]){Vector3Scale(ua, (x1 - x0) / 2), Vector3Scale(ub, (y1 - y0) / 2), Vector3Scale(n, BT * (mat == 1 ? 0.4f : 0.17f))}, mat ? PM_FILL[mat] : (Color){90, 62, 40, 0}, mat ? 0.6f * j / N + 0.4f * pm_rnd() : 1, 0);
+        int R = mat == 2 ? (int)roundf(cw / 0.5f) : 0;
+        for (int p = 0; p < R; p++) pm_box(AT((i + (p + 0.5f) / R) * cw, (y0 + y1) / 2), (Vector3[3]){Vector3Scale(ua, cw / R * 0.26f), Vector3Scale(ub, (y1 - y0) / 2), Vector3Scale(n, BT * 0.34f)}, shade(PM_FILL[2], 1.12f + 0.08f * pm_rnd()), 0.6f * j / N + 0.4f * p / R, 0); // corrugation
+    }
+    for (int j = 0; mat == 0 && j < N; j++) for (int i = 0; i < N; i++) { // planks across each run of solid cells
+        if (!SOLID(i, j)) continue;
+        int e = i, P = (int)roundf(lb / N / 0.52f);
+        while (SOLID(e, j)) e++;
+        float ph = lb / N / P;
+        for (int p = 0; p < P; p++) pm_box(AT((i + e) * 0.5f * la / N, j * lb / N + (p + 0.5f) * ph), (Vector3[3]){Vector3Scale(ua, (e - i) * 0.5f * la / N - W / 2), Vector3Scale(ub, ph / 2 - 0.014f), Vector3Scale(n, BT * (0.32f + 0.08f * pm_rnd()))}, shade(PM_FILL[0], 0.78f + 0.24f * pm_rnd()), 0.6f * j / N + 0.4f * pm_rnd(), 1);
+        i = e;
+    }
+    for (int o2 = 0; o2 < 2; o2++) for (int k = 0; k <= N; k++) for (int s = -1; s <= 0; s++) for (int i = 0; i < N; i++) { // frame: bars on the solid side of every edge to a hole or the outside. o2 0: along a, 1: along b
+#define EDGE(i) (o2 ? SOLID(k + s, i) && !SOLID(k - 1 - s, i) : SOLID(i, k + s) && !SOLID(i, k - 1 - s))
+        if (!EDGE(i)) continue;
+        int e = i;
+        while (e < N && EDGE(e)) e++;
+        float at = k * (o2 ? la : lb) / N + (s ? -W / 2 : W / 2), l = (o2 ? lb : la) / N;
+        Vector3 p0 = o2 ? AT(at, i * l + 0.02f) : AT(i * l + 0.02f, at), p1 = o2 ? AT(at, e * l - 0.02f) : AT(e * l - 0.02f, at);
+        pm_beam(p0, p1, n, W, BT * (o2 ? 0.97f : 1), mat, 0.5f + 0.5f * pm_rnd()); // 0.97: crossing bars don't flicker
+        i = e;
+    }
+#undef SOLID
+#undef AT
+#undef EDGE
+}
+static void pm_slab(int t0, int t1, int d, float h0, float h1, int mat) { // the part of a ramp over 2x2 tiles t0..t1 (corners), rising toward d from h0 to h1
+    float h = BW / 2, x0 = t0 % 2 * h, z0 = t0 / 2 * h, x1 = t1 % 2 * h + h, z1 = t1 / 2 * h + h;
+    Vector3 a = d % 2 ? (Vector3){x1 - x0, 0, 0} : (Vector3){0, 0, z1 - z0}, b = d == 0 ? (Vector3){x1 - x0, h1 - h0, 0} : d == 1 ? (Vector3){0, h1 - h0, z1 - z0} : d == 2 ? (Vector3){x0 - x1, h1 - h0, 0} : (Vector3){0, h1 - h0, z0 - z1};
+    Vector3 o = {d == 2 ? x1 : x0, h0, d == 3 ? z1 : z0}, n = Vector3Normalize(Vector3CrossProduct(a, b));
+    if (n.y < 0) n = Vector3Negate(n);
+    pm_panel(Vector3Subtract(o, Vector3Scale(n, BT / 2)), a, b, 1, 0, mat);
+}
+static void pm_roof(const Piece *p) { // cone, any edit: its height grid with courses of boards along the slope, bars on the rim and the ridges
+    int m = p->edit, mat = p->mat;
+    float T = BT * 0.7f;
+    for (int i = 0; i < HF; i++) for (int j = 0; j < HF; j++) {
+        Vector3 q[4], c = pc_pt(p, (i + 0.5f) / HF, (j + 0.5f) / HF);
+        if (!hf_quad(p, i, j, q)) continue;
+        int fl = fabsf((q[0].y + q[2].y) / 2 - c.y) > fabsf((q[1].y + q[3].y) / 2 - c.y); // split along the crease
+        if (fl) { Vector3 t = q[0]; q[0] = q[1], q[1] = q[2], q[2] = q[3], q[3] = t; }
+        for (int k = 0; k < 2; k++) for (int side = 0; side < 2; side++) { // two triangles (quads with a doubled corner), top and underside
+            Vector3 v[4] = {q[0], q[1 + k], q[2 + k], q[2 + k]};
+            Vector3 fn = Vector3CrossProduct(Vector3Subtract(v[1], v[0]), Vector3Subtract(v[2], v[0]));
+            if (fn.y < 0) fn = Vector3Negate(fn);
+            Vector2 g = Vector2Normalize((Vector2){fn.x, fn.z}); // downhill; flat: any
+            if (fabsf(fn.x) + fabsf(fn.z) < 1e-4f) g = (Vector2){1, 0};
+            int band = (int)roundf(fminf(v[0].y, fminf(v[1].y, v[2].y)) / (BH / 2) * HF); // same for a whole course
+            float lo = 1e9f, hi = -1e9f;
+            for (int e = 0; e < 3; e++) { float w = v[e].x * g.x + v[e].z * g.y; lo = fminf(lo, w), hi = fmaxf(hi, w); }
+            Vector2 uv[4];
+            pmSeed = band * 7919 + 13;
+            float jit = pm_rnd();
+            for (int e = 0; e < 4; e++) {
+                float al = v[e].x * -g.y + v[e].z * g.x, dn = v[e].x * g.x + v[e].z * g.y;
+                uv[e] = mat == 0 ? (Vector2){al / 4.8f + jit, board_v(band * 2, 2, (dn - lo) / (hi - lo))} : (Vector2){al / 1.8f, dn * 1.25f / 1.8f};
+                if (side) v[e].y -= T;
+            }
+            Color col = shade(PM_FILL[mat], mat == 2 ? 1.05f + 0.12f * (band & 1) : 0.82f + 0.2f * jit);
+            pm_quad(v, uv, (Vector3){0, side ? -1 : 1, 0}, col, c, Clamp(c.y / (BH / 2) * 0.8f, 0, 1));
+        }
+    }
+    Vector3 k[4] = {pc_pt(p, 0, 0), pc_pt(p, 1, 0), pc_pt(p, 1, 1), pc_pt(p, 0, 1)}, mid = pc_pt(p, 0.5f, 0.5f), up = {0, 1, 0}, in = {0, 0.02f - T / 2, 0};
+    for (int e = 0; e < 4; e++) { // rim
+        in.y = 0.02f - T / 2 - 0.015f * (e & 1); // corners overlap: no two tops level
+        Vector3 a = Vector3Add(k[e], in), b = Vector3Add(k[(e + 1) % 4], in), iw = Vector3Scale((Vector3[4]){{0, 0, 1}, {-1, 0, 0}, {0, 0, -1}, {1, 0, 0}}[e], 0.15f);
+        pm_beam(Vector3Add(a, iw), Vector3Add(b, iw), up, 0.3f, T, mat, 0.2f * e);
+    }
+    int d1 = !m || m == 9 || m == 1 || m == 8 || m == 14 || m == 7, d2 = !m || m == 6 || m == 2 || m == 4 || m == 13 || m == 11; // creases run corner to corner
+    in.y = 0.05f - T / 2;
+    for (int e = 0; e < 4; e++) if (e % 2 ? d2 : d1) pm_beam(Vector3Add(k[e], in), Vector3Add(mid, in), up, 0.26f, T, mat, 0.6f + 0.1f * e);
+}
+static Mesh *pc_mesh(const Piece *g) {
+    static Mesh ms[3][4][1 << 11]; // shape = edit bits plus direction
+    Mesh *m = &ms[g->mat][g->type][g->edit | g->dir << 9];
+    if (m->vaoId) return m;
+    Piece p = *g;
+    p.cx = p.cz = p.lv = 0, pmn = 0, pmSeed = 77u + g->type * 31 + g->edit * 7 + g->dir;
+    int e = p.edit, a = e >> 2 & 3, b = e >> 4 & 3, c = e >> 6 & 3;
+    if (p.type == P_WALL) pm_panel((Vector3){0}, p.dir ? (Vector3){BW, 0, 0} : (Vector3){0, 0, BW}, (Vector3){0, BH, 0}, 3, e, p.mat);
+    else if (p.type == P_FLOOR) pm_panel((Vector3){0, -BT / 2, 0}, (Vector3){BW, 0, 0}, (Vector3){0, 0, BW}, 2, e, p.mat);
+    else if (p.type == P_CONE) pm_roof(&p);
+    else if ((e & 3) == 2) pm_slab(a, a, tile_dir(a, b), 0, BH / 2, p.mat), pm_slab(b, b, 0, BH / 2, BH / 2, p.mat), pm_slab(c, c, tile_dir(b, c), BH / 2, BH, p.mat);
+    else { int t0 = 0, t1 = 3; if (e & 3) { t0 = 3, t1 = 0; for (int t = 0; t < 4; t++) if (e >> 2 >> t & 1) t0 = t < t0 ? t : t0, t1 = t > t1 ? t : t1; } pm_slab(t0, t1, p.dir, 0, BH, p.mat); }
+    m->vertexCount = pmn, m->triangleCount = pmn / 3, m->vertices = pmP, m->normals = pmN, m->texcoords = pmT, m->tangents = pmG, m->colors = (unsigned char *)pmC;
+    UploadMesh(m, 0);
+    m->vertices = m->normals = m->texcoords = m->tangents = NULL, m->colors = NULL; // on the GPU now; the buffers are shared
+    return m;
+}
+static void draw_piece(const Piece *p, Color c, float grow, int ghost) { // grow 0..1: snapping together
+    static Material mt[4];
+    if (!mt[3].maps) {
+        for (int i = 0; i < 3; i++) mt[i] = matCube[PC_MT[i]].materials[0], mt[i].maps = memcpy(MemAlloc(12 * sizeof(MaterialMap)), mt[i].maps, 12 * sizeof(MaterialMap)); // 12 = MAX_MATERIAL_MAPS
+        mt[3] = LoadMaterialDefault(), mt[3].shader = sh;
+    }
+    Material *m = &mt[ghost ? 3 : p->mat];
+    m->maps[MATERIAL_MAP_ALBEDO].color = c;
+    float a = ghost ? -2 : -1, z = 0, one = 1;
+    if (!ghost) set_rough(p->mat == 2 ? 0.45f : 0.9f);
+    SetShaderValue(sh, growLoc, grow < 1 ? &grow : &one, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(sh, albLoc, &a, SHADER_UNIFORM_FLOAT);
+    Mesh *ms = pc_mesh(p);
+    Matrix at = MatrixTranslate(p->cx * BW, p->lv * BH + (p->type == P_FLOOR && !p->lv ? 0.04f : 0), p->cz * BW); // a floor on the ground lies just on top of it
+    rlDrawRenderBatchActive();
+    if (ghost) rlColorMask(0, 0, 0, 0), DrawMesh(*ms, *m, at), rlColorMask(1, 1, 1, 1), set_em(0.7f); // depth first, so only the front of the blueprint shows
+    DrawMesh(*ms, *m, at);
+    if (ghost) set_em(0);
+    SetShaderValue(sh, albLoc, &z, SHADER_UNIFORM_FLOAT);
+}
+static void draw_tile(const Piece *p, int t, Color c) { // one tile of the edit grid, just proud of the piece, seen from both sides
     if (p->type <= P_FLOOR) {
         int n = pc_n(p);
-        for (int t = 0; t < n * n; t++) {
-            if (p->edit >> t & 1) continue;
-            BoundingBox b = pc_tile(p, t % n, t / n);
-            Vector3 ctr = Vector3Scale(Vector3Add(b.min, b.max), 0.5f), sz = Vector3Subtract(b.max, b.min);
-            if (mt >= 0) mbox(ctr, sz, c, mt); else box(ctr, sz, c);
-        }
+        BoundingBox b = pc_tile(p, t % n, t / n);
+        Vector3 sz = Vector3Subtract(b.max, b.min), g = {0.1f, 0.1f, 0.1f};
+        if (p->type == P_FLOOR) g.y = -0.06f; else if (p->dir) g.z = -0.06f; else g.x = -0.06f;
+        box(Vector3Scale(Vector3Add(b.min, b.max), 0.5f), Vector3Subtract(sz, g), c);
         return;
     }
-    Vector3 o = {(p->cx + 0.5f) * BW, p->lv * BH, (p->cz + 0.5f) * BW};
-    if (p->type == P_CONE && !p->edit) { DrawModelEx(coneM, o, (Vector3){0, 1, 0}, 45, (Vector3){BW * 0.7072f, BH / 2, BW * 0.7072f}, c); return; }
-    if (p->type == P_CONE || p->edit) { // edited ramp or cone: its height grid, flat-shaded by how much each face points up, both sides
-        for (int i = 0; i < HF; i++) for (int j = 0; j < HF; j++) {
-            Vector3 v[4];
-            if (!hf_quad(p, i, j, v)) continue;
-            Color sc = ColorBrightness(c, -0.35f + 0.35f * fabsf(Vector3Normalize(Vector3CrossProduct(Vector3Subtract(v[1], v[0]), Vector3Subtract(v[3], v[0]))).y));
-            DrawTriangle3D(v[0], v[1], v[2], sc), DrawTriangle3D(v[0], v[2], v[1], sc), DrawTriangle3D(v[0], v[2], v[3], sc), DrawTriangle3D(v[0], v[3], v[2], sc);
-        }
-        return;
+    Piece f = *p;
+    f.edit = 0;
+    for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) for (int s = 0; s < 2; s++) {
+        float u = t % 2 * 0.5f + 0.0125f, v = t / 2 * 0.5f + 0.0125f, k = 0.475f / 4;
+        Vector3 q[4] = {pc_pt(&f, u + i * k, v + j * k), pc_pt(&f, u + (i + 1) * k, v + j * k), pc_pt(&f, u + (i + 1) * k, v + (j + 1) * k), pc_pt(&f, u + i * k, v + (j + 1) * k)};
+        for (int e = 0; e < 4; e++) q[e].y += s ? -BT * 1.3f - 0.05f : 0.06f;
+        if (s) DrawTriangle3D(q[0], q[1], q[2], c), DrawTriangle3D(q[0], q[2], q[3], c); else DrawTriangle3D(q[0], q[2], q[1], c), DrawTriangle3D(q[0], q[3], q[2], c);
     }
-    rlPushMatrix(); // ramp: a slab turned to its direction and tilted up one level over one tile
-    rlTranslatef(o.x, o.y + BH / 2 - BT / 2, o.z), rlRotatef(-90.0f * p->dir, 0, 1, 0), rlRotatef(atan2f(BH, BW) * RAD2DEG, 0, 0, 1);
-    Vector3 sz = {sqrtf(BW * BW + BH * BH), BT, BW};
-    if (mt >= 0) mbox((Vector3){0, 0, 0}, sz, c, mt); else box((Vector3){0, 0, 0}, sz, c);
-    rlPopMatrix();
 }
 static void draw_map(const Theme *T) {
     set_em(0), set_surf(1);
@@ -991,7 +1148,10 @@ static void draw_map(const Theme *T) {
                 mbox((Vector3){0, -0.05f, 0}, (Vector3){300, 0.1f, 300}, MD->tint, MD->mFloor);
                 for (int i = -19; i <= 19; i++) box((Vector3){i * BW, 0.006f, 0}, (Vector3){0.05f, 0.01f, 38 * BW}, Fade(BLACK, 0.18f)), box((Vector3){0, 0.006f, i * BW}, (Vector3){38 * BW, 0.01f, 0.05f}, Fade(BLACK, 0.18f));
             }
-            for (int k = 0; k < npc; k++) draw_piece(&pcs[k], ColorLerp((Color){200, 225, 255, 255}, ColorTint(PC_COL[pcs[k].mat], MD->tint), 0.35f + 0.65f * pc_built(&pcs[k], now)), PC_MT[pcs[k].mat]);
+            for (int k = 0; k < npc; k++) { // fresh pieces are bluish, shot ones darken
+                float hp = Clamp(pc_hp(&pcs[k], now) / pc_max(&pcs[k], now), 0, 1);
+                draw_piece(&pcs[k], ColorBrightness(ColorLerp((Color){150, 205, 255, 255}, (Color){255, 250, 240, 255}, Clamp((now - pcs[k].t) / 1.2f, 0, 1)), -0.5f * (1 - hp)), (now - pcs[k].t) / 0.3f, 0);
+            }
             set_surf(0);
             return;
         }
@@ -1247,12 +1407,11 @@ static void pc_collide(float ox, float oz) { // ox, oz: position before this ste
         pos.y = fl;
     }
 }
-static void pc_new_push(const Piece *g) { // a floor, ramp or cone built through you lifts you onto it (+1 cm); a wall pushes you out to the side you face
+static void pc_new_push(const Piece *g) { // a floor, ramp or cone built through you lifts you onto it (+1 cm); a wall pushes you back to your own side
     if (g->type == P_WALL) {
         BoundingBox b = pc_box(g);
         if (!pc_disc(b, PR) || b.max.y <= pos.y + PC_STEP || b.min.y >= pc_top()) return;
-        Vector3 f = forward_dir(yaw, 0);
-        float s = (g->dir == 0 ? f.x : f.z) >= 0 ? 1 : -1, w = (g->dir == 0 ? g->cx : g->cz) * BW + s * (BT / 2 + PR + UC(1));
+        float pl = (g->dir == 0 ? g->cx : g->cz) * BW, s = (g->dir == 0 ? pos.x : pos.z) >= pl ? 1 : -1, w = pl + s * (BT / 2 + PR + UC(1));
         if (g->dir == 0) pos.x = w; else pos.z = w;
         return;
     }
@@ -1361,7 +1520,7 @@ static void move_builder(float dt) {
     else if (wasAir) { // fall damage: none up to 3 levels, then rising to lethal at 8
         float lv = (fallTop - pos.y) / BH;
         if (lv > MB_FALL_SAFE) php -= (int)ceilf(100 * fminf(1, (lv - MB_FALL_SAFE) / (MB_FALL_LETHAL - MB_FALL_SAFE)));
-        if (php <= 0) php = 100, pos = vel = (Vector3){0}, msg = "Fell too far", msgT = now;
+        if (php <= 0) php = 100, pos = (Vector3){BW / 2, 0, BW / 2}, vel = (Vector3){0}, msg = "Fell too far", msgT = now;
     }
     wasAir = airborne;
     moveFrac = hs / MB_WALK;
@@ -1584,6 +1743,7 @@ static int cr_key(int a) { // Creative: this action's key is also a build or edi
     return 0;
 }
 static int buildP = -1, buildMat, buildRot, editI = -1, editMask, editPaint = -1, editPath[4], editPathN; // buildP: piece in hand (-1 = weapon); editPaint: what a held click paints, -1 none; editPath: a ramp edit's drag, in order
+#define BUILDING (S.mode == CREATIVE && (buildP >= 0 || editI >= 0))
 static float buildT;
 static const char *PIECE_NAMES[4] = {"WALL", "FLOOR", "RAMP", "CONE"}, *MAT_NAMES[3] = {"WOOD", "BRICK", "METAL"};
 #define PITCH_UP 15 // looking above this: one level up
@@ -1660,12 +1820,17 @@ static void pc_damage(int k, float dmg, Vector3 at, float now) {
     editI = editI == k ? -1 : editI - (editI > k);
     memmove(pcs + k, pcs + k + 1, (--npc - k) * sizeof *pcs), pc_collapse(at, now);
 }
-static float pc_edit_plane(const Piece *p) { return p->lv * BH + (p->type == P_RAMP ? BH / 2 : p->type == P_CONE ? BH / 4 : 0); } // height of a horizontal edit grid
 static int pc_edit_tile(Vector3 eye, Vector3 dir) { // tile of the edited piece under the crosshair, -1 off it
     const Piece *p = &pcs[editI];
+    if (p->type >= P_RAMP) { // on the full ramp or cone itself, so you can aim at every tile from any height
+        Piece q = *p;
+        RayCollision h = {0};
+        q.edit = 0, h.distance = 30, pc_hit(&q, (Ray){eye, dir}, &h, editI);
+        return h.hit ? (h.point.z / BW - p->cz >= 0.5f) * 2 + (h.point.x / BW - p->cx >= 0.5f) : -1;
+    }
     float x0 = p->cx * BW, z0 = p->cz * BW, y0 = p->lv * BH, *e = &eye.x, *d = &dir.x;
     int ax = p->type != P_WALL ? 1 : p->dir == 0 ? 0 : 2, n = pc_n(p); // plane normal axis
-    float pl = ax == 1 ? pc_edit_plane(p) : ax == 0 ? x0 : z0;
+    float pl = ax == 1 ? y0 : ax == 0 ? x0 : z0;
     if (fabsf(d[ax]) < 1e-4f) return -1;
     float t = (pl - e[ax]) / d[ax];
     if (t < 0 || t > 30) return -1;
@@ -1911,7 +2076,7 @@ static void start_round(void) {
     if (BOTS) site_reset();
     if (S.mode == ARENA) arena_reset();
     npc = 0, buildP = editI = -1, buildRot = 0, mats[0] = mats[1] = mats[2] = MAT_MAX;
-    if (S.mode == CREATIVE) thirdP = 1;
+    if (S.mode == CREATIVE) thirdP = 1, pos = (Vector3){BW / 2, 0, BW / 2}; // middle of a tile, not on a corner of the grid
     grab_mouse(), clickHold = 1;
     go(COUNTDOWN);
 }
@@ -3924,6 +4089,15 @@ static int selftest(void) {
         npc = 0, pcs[npc++] = (Piece){P_WALL, 0, 0, 1, 0, 0, 0, 0, -99}, editI = 0, editMask = 1 << 1 | 1 << 4, ok &= pc_apply_edit() && pcs[0].edit == 0x12; // door edit
         editI = 0, editMask = 1 | 1 << 8, ok &= !pc_apply_edit() && pcs[0].edit == 0x12; // two corners: cancelled
         mats[0] = MAT_MAX;
+        for (int ty = P_RAMP; ty <= P_CONE; ty++) for (int t = 0; t < 4; t++) { // edit grid: every ramp tile, and the cone tiles on your side, can be aimed at from the ground
+            if (ty == P_CONE && t % 2) continue;
+            npc = 1, pcs[0] = (Piece){ty, 0, 0, 1, 0, 0, 0, 0, -99}, editI = 0;
+            Vector3 e = {BW / 2, EYE, BW / 2};
+            ok &= pc_edit_tile(e, Vector3Normalize(Vector3Subtract(pc_pt(&pcs[0], t % 2 * 0.5f + 0.2f, t / 2 * 0.5f + 0.25f), e))) == t;
+        }
+        npc = 0, editI = -1, buildP = P_WALL, yaw = 90, pitch = -10, pos = (Vector3){BW - 0.1f, 0, BW / 2}; // a wall built through you leaves you on your own side
+        ok &= pc_place(pc_ghost(), 0) && pos.x < BW - PR;
+        mats[0] = MAT_MAX;
         npc = 0, pcs[npc++] = (Piece){P_WALL, 0, 0, 1, 0, 0, 0, 0, -99}, pcs[npc++] = (Piece){P_WALL, 0, 0, 1, 0, 1, 0, 0, -99}, pcs[npc++] = (Piece){P_FLOOR, 0, 0, 0, 0, 2, 0, 0, -99}, pcs[npc++] = (Piece){P_FLOOR, 0, 0, -1, 0, 2, 0, 0, -99};
         Piece fl2 = {P_FLOOR, 0, 0, 3, 0, 1};
         ok &= !pc_supported(&fl2); // nothing holds it up: red ghost
@@ -4461,7 +4635,7 @@ static void hud_weapons(int W, int H, float now) { // what you carry, bottom rig
     }
 }
 static void hud_vitals(int W, int H, float now) { // health, armor, ammo, grenades, money
-    int v = VAL && S.mode != CREATIVE, gun = S.gun != 2 && AMMO && wep != 2; // Creative keeps the corner layout: its build bar sits in the middle
+    int v = VAL && S.mode != CREATIVE, gun = S.gun != 2 && AMMO && wep != 2 && !BUILDING; // Creative keeps the corner layout: its build bar sits in the middle
     float low = php <= 34, y = H - 92 * U;
     Color tc = v ? V_CREAM : CS_HUD, hc = low ? C_RED : tc, lc = gun && ammo[wep] * 4 <= mag(wep) ? C_RED : tc;
     const char *hp = TextFormat("%d", php), *ar = TextFormat("%d", (int)parmor);
@@ -4521,6 +4695,52 @@ static void hud_vitals(int W, int H, float now) { // health, armor, ammo, grenad
         txt(mt, mx, my, 32, v ? C_ACCENT : (Color){130, 220, 120, 255});
         if (!buyOpen && now - roundT < 20 && !bombT) txt(bh, v ? mx - 20 * U - tw(bh, 20) : mx + tw(mt, 32) + 20 * U, my + 9 * U, 20, WHITE);
     }
+}
+static void piece_icon(int t, float x, float y, float k, float a) { // blueprint drawing of a piece, 2k wide, centred on (x, y)
+    Color f = Fade((Color){120, 195, 255, 255}, 0.55f * a), g = Fade((Color){60, 130, 215, 255}, 0.7f * a), l = Fade(WHITE, 0.95f * a);
+#define P(X, Y) ((Vector2){x + (X) * k, y + (Y) * k})
+#define L(A, B) DrawLineEx(A, B, 2.2f * U, l)
+    if (t == P_WALL) { quad(P(-0.9f, -0.75f), P(0.9f, -0.75f), P(0.9f, 0.75f), P(-0.9f, 0.75f), f); L(P(-0.9f, -0.75f), P(0.9f, -0.75f)), L(P(0.9f, -0.75f), P(0.9f, 0.75f)), L(P(0.9f, 0.75f), P(-0.9f, 0.75f)), L(P(-0.9f, 0.75f), P(-0.9f, -0.75f)), L(P(-0.9f, -0.25f), P(0.9f, -0.25f)), L(P(-0.9f, 0.25f), P(0.9f, 0.25f)); }
+    else if (t == P_FLOOR) { quad(P(0, -0.5f), P(1, 0), P(0, 0.5f), P(-1, 0), f); L(P(0, -0.5f), P(1, 0)), L(P(1, 0), P(0, 0.5f)), L(P(0, 0.5f), P(-1, 0)), L(P(-1, 0), P(0, -0.5f)), L(P(-0.5f, -0.25f), P(0.5f, 0.25f)), L(P(0.5f, -0.25f), P(-0.5f, 0.25f)); }
+    else if (t == P_RAMP) { DrawTriangle(P(0.95f, -0.45f), P(-0.45f, 0.8f), P(0.95f, 0.8f), g), quad(P(0.35f, -0.8f), P(0.95f, -0.45f), P(-0.45f, 0.8f), P(-1, 0.45f), f); L(P(0.35f, -0.8f), P(0.95f, -0.45f)), L(P(0.95f, -0.45f), P(-0.45f, 0.8f)), L(P(-0.45f, 0.8f), P(-1, 0.45f)), L(P(-1, 0.45f), P(0.35f, -0.8f)), L(P(0.95f, -0.45f), P(0.95f, 0.8f)), L(P(0.95f, 0.8f), P(-0.45f, 0.8f)); }
+    else { DrawTriangle(P(0, -0.8f), P(-1, 0.35f), P(0.1f, 0.8f), f), DrawTriangle(P(0, -0.8f), P(0.1f, 0.8f), P(1, 0.3f), g); L(P(0, -0.8f), P(-1, 0.35f)), L(P(-1, 0.35f), P(0.1f, 0.8f)), L(P(0.1f, 0.8f), P(1, 0.3f)), L(P(1, 0.3f), P(0, -0.8f)), L(P(0, -0.8f), P(0.1f, 0.8f)); }
+#undef P
+#undef L
+}
+static void hud_build(int W, int H, float now, const Vector3 *eye) { // Creative: piece bar bottom centre, materials bottom right while building, health of the piece you aim at (eye NULL: not alive)
+    float bw = 104 * U, bh = 108 * U, bx = W / 2.0f - 2 * bw - 12 * U, by = H - 132 * U;
+    for (int i = 0; i < 4; i++) {
+        int on = buildP == i && editI < 0;
+        Rectangle r = {bx + i * (bw + 8 * U), by - (on ? 8 * U : 0), bw, bh};
+        rrect(r, 8 * U, on ? (Color){22, 70, 130, 220} : Fade(BLACK, 0.5f));
+        if (on) rline(r, 8 * U, 3 * U, (Color){140, 205, 255, 255});
+        piece_icon(i, r.x + bw / 2, r.y + 44 * U, 28 * U, on ? 1 : 0.65f);
+        ctxt(key_name(S.bind[B_WALL + i]), r.x + bw / 2, r.y + bh - 30 * U, 22, on ? WHITE : Fade(WHITE, 0.75f));
+    }
+    const char *hint = editI >= 0 ? (pcs[editI].type == P_RAMP ? "EDIT   drag from tile to tile: it rises that way   Right click resets" : TextFormat("EDIT   click or drag tiles   %s   Right click resets", S.editRelease ? "let go to confirm" : TextFormat("%s confirms", key_name(S.bind[B_EDIT]))))
+                     : buildP >= 0 ? TextFormat("%s   Right click material   %s turn   %s edit", PIECE_NAMES[buildP], key_name(S.bind[B_RELOAD]), key_name(S.bind[B_EDIT]))
+                     : TextFormat("Build keys pick a piece   %s edit   %s camera", key_name(S.bind[B_EDIT]), key_name(S.bind[B_THIRD]));
+    float hw = tw(hint, 20) + 28 * U;
+    rrect((Rectangle){W / 2.0f - hw / 2, by - 46 * U, hw, 30 * U}, 6 * U, Fade(BLACK, 0.45f)), ctxt(hint, W / 2.0f, by - 42 * U, 20, editI >= 0 ? C_GOLD : WHITE);
+    if (sprintSt < 100) DrawRectangle(W / 2 - 100 * U, by - 58 * U, 200 * U * sprintSt / 100, 4 * U, Fade(C_GOLD, 0.8f)); // sprint stamina
+    if (BUILDING) for (int i = 0; i < 3; i++) { // materials
+        Rectangle r = {W - 28 * U - (3 - i) * 112 * U + 8 * U, H - 132 * U, 104 * U, 108 * U};
+        int on = buildMat == i;
+        Texture t = matCube[PC_MT[i]].materials[0].maps[MATERIAL_MAP_ALBEDO].texture;
+        rrect(r, 8 * U, on ? (Color){22, 70, 130, 220} : Fade(BLACK, 0.5f));
+        DrawTexturePro(t, (Rectangle){0, 0, t.width / 2.0f, t.height / 4.0f}, (Rectangle){r.x + 12 * U, r.y + 12 * U, r.width - 24 * U, 40 * U}, (Vector2){0, 0}, 0, i == 2 ? (Color){190, 205, 225, 255} : WHITE);
+        if (on) rline(r, 8 * U, 3 * U, (Color){140, 205, 255, 255});
+        ctxt(TextFormat("%d", mats[i]), r.x + r.width / 2, r.y + 54 * U, 28, mats[i] < MAT_COST ? C_RED : WHITE), ctxt(MAT_NAMES[i], r.x + r.width / 2, r.y + 84 * U, 16, Fade(WHITE, 0.7f));
+    }
+    if (!eye || !npc) return;
+    RayCollision pr = pc_ray(view_ray(*eye), 60);
+    if (!pr.hit) return;
+    const Piece *p = &pcs[pcHit];
+    float hp = fmaxf(1, pc_hp(p, now)), k = hp / PC_HP1[p->type != P_WALL][p->mat], g = pc_max(p, now) / PC_HP1[p->type != P_WALL][p->mat]; // the bar is the finished piece; grey: still to grow
+    Rectangle b = {W / 2.0f - 80 * U, H / 2.0f + 44 * U, 160 * U, 8 * U};
+    DrawRectangleRec((Rectangle){b.x - 2 * U, b.y - 2 * U, b.width + 4 * U, b.height + 4 * U}, Fade(BLACK, 0.55f));
+    DrawRectangleRec((Rectangle){b.x, b.y, b.width * g, b.height}, Fade(WHITE, 0.25f)), DrawRectangleRec((Rectangle){b.x, b.y, b.width * k, b.height}, hp < pc_max(p, now) * 0.35f ? C_RED : (Color){120, 220, 130, 255});
+    ctxt(TextFormat("%.0f / %.0f", hp, pc_max(p, now)), W / 2.0f, b.y + 12 * U, 18, Fade(WHITE, 0.85f));
 }
 static void hud_kill(int W, int H, float now) {
     float kt = now - killFxT;
@@ -4596,7 +4816,7 @@ int main(int argc, char **argv) {
     clipLoc = GetShaderLocation(clipSh, "clip");
     int camLoc = GetShaderLocation(sh, "camPos");
     olLoc = GetShaderLocation(sh, "ol"), valLoc = GetShaderLocation(sh, "val");
-    emLoc = GetShaderLocation(sh, "emissive"), albLoc = GetShaderLocation(sh, "alb"), skyLoc = GetShaderLocation(sh, "sky"), sunLoc = GetShaderLocation(sh, "sunCol");
+    emLoc = GetShaderLocation(sh, "emissive"), albLoc = GetShaderLocation(sh, "alb"), growLoc = GetShaderLocation(sh, "grow"), skyLoc = GetShaderLocation(sh, "sky"), sunLoc = GetShaderLocation(sh, "sunCol");
     int lvpLoc = GetShaderLocation(sh, "lightVP"), smLoc = GetShaderLocation(sh, "shadowMap"), shOnLoc = GetShaderLocation(sh, "shOn");
     RenderTexture2D smRT = {0}; // sun shadow map: depth only, 2048 px over the 31 x 41 m map (about 2.5 cm a texel)
     smRT.id = rlLoadFramebuffer(), smRT.texture.width = smRT.texture.height = 2048;
@@ -4637,7 +4857,6 @@ int main(int argc, char **argv) {
     sphereLo = LoadModelFromMesh(GenMeshSphere(1, 14, 14));
     smokeBall = LoadModelFromMesh(GenMeshSphere(1, 90, 90)), smokeBall.materials[0].shader = sh; // seen from up close: finer than the target sphere
     cyl = LoadModelFromMesh(GenMeshCylinder(1, 1, 20));
-    coneM = LoadModelFromMesh(GenMeshCone(1, 1, 4)), coneM.materials[0].shader = sh;
     cube.materials[0].shader = sphere.materials[0].shader = sphereLo.materials[0].shader = cyl.materials[0].shader = sh;
 
     int quit = 0;
@@ -4764,7 +4983,7 @@ int main(int argc, char **argv) {
             if (S.mode == ARENA) nades_tick(now, dt, eye);
             if (ONMAP && !deadUntil && (!recN || now - recT[(recN - 1) % 128] > 1 / 30.0f)) recB[recN % 128] = self_body(eye), recT[recN % 128] = now, recN++; // killcam recording
             if (S.mode == CREATIVE && !deadUntil) creative_tick(eye, now);
-            int building = S.mode == CREATIVE && (buildP >= 0 || editI >= 0);
+            int building = BUILDING;
             if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) clickHold = 0;
             int kn = wep == 2 && !building && !deadUntil && !buyOpen && !clickHold && now - drawT > 0.3f ? IsMouseButtonPressed(MOUSE_BUTTON_LEFT) ? 1 : IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) ? 2 : 0 : 0;
             if (kn && now - swingT > (swingHeavy ? 0.9f : 0.4f)) { // knife: left slash 55, right stab 200, reach 2.2 m
@@ -5003,7 +5222,9 @@ int main(int argc, char **argv) {
         }
         if (TP && !inMenu && !kcam && showGun) { // over the right shoulder, looking where you aim; snaps in front of walls, eases back out
             Vector3 off = tp_off();
-            float l = Vector3Length(off), want = fmaxf(0.4f, fminf(l, map_hit((Ray){eye, Vector3Scale(off, 1 / l)}) - 0.35f));
+            float l = Vector3Length(off), want = fminf(l, map_hit((Ray){{eye.x, eye.y + stepLag, eye.z}, Vector3Scale(off, 1 / l)}) - 0.35f); // from where your head really is: the eased eyes can still be inside a ramp just built under you
+            if (off.y < 0 && !CUSTOM) want = fminf(want, (eye.y - 0.3f) * l / -off.y); // looking up: stay above the ground
+            want = fmaxf(0.4f, want);
             camD = want < camD ? want : Lerp(camD, want, Clamp(dt * 6, 0, 1));
             Vector3 vd = Vector3Subtract(cam.target, cam.position); // view direction with the recoil jolt
             cam.position = tp_cam(eye), cam.target = Vector3Add(cam.position, vd);
@@ -5044,6 +5265,7 @@ int main(int argc, char **argv) {
         rlActiveTextureSlot(10), rlEnableTexture(0), rlActiveTextureSlot(0); // the map must not be bound while it is drawn into
         if (shOn) { // sun's view of the map: walls, crates, props, bots (as capsules) into the depth map
             Vector3 L = Vector3Normalize((Vector3){0.55f, 0.8f, 0.3f}), c0 = {0, 0, -2};
+            if (S.mode == CREATIVE) c0 = (Vector3){floorf(pos.x / 8) * 8 + 4, floorf(pos.y / 8) * 8, floorf(pos.z / 8) * 8 + 4}; // endless ground: the shadow map goes with you, in steps so edges don't swim
             Camera3D lc = {Vector3Add(c0, Vector3Scale(L, 60)), c0, {0, 1, 0}, 52, CAMERA_ORTHOGRAPHIC};
             float zero = 0;
             SetShaderValue(sh, shOnLoc, &zero, SHADER_UNIFORM_FLOAT);
@@ -5073,20 +5295,16 @@ int main(int argc, char **argv) {
         BeginMode3D(cam);
         draw_room();
         if (kcam) draw_body(&recB[kr], recT[kr], 2); // you, as the killer saw you
-        if (ONMAP && !inMenu && !deadUntil && showGun && !kcam) { Body me = self_body(eye); draw_body(&me, now, thirdP ? 2 : 1); }
+        if (ONMAP && !inMenu && !deadUntil && showGun && !kcam) { Body me = self_body(eye); draw_body(&me, now, thirdP && camD > 1.6f ? 2 : 1); } // camera pushed into your back by a wall: only the legs, not the inside of your head
         if (S.mode == CREATIVE && !inMenu && !deadUntil && showGun) { // piece in hand as a see-through ghost; an edit shows its tiles (red = removed)
             if (editI >= 0) {
-                Piece e = pcs[editI];
                 Ray vr = view_ray(eye);
-                int ht = pc_edit_tile(vr.position, vr.direction), n = pc_n(&e);
-                for (int t = 0; t < n * n; t++) {
-                    Color tc = editMask >> t & 1 ? Fade(C_RED, t == ht ? 0.5f : 0.25f) : Fade(C_ACCENT, t == ht ? 0.75f : 0.5f);
-                    if (e.type <= P_FLOOR) e.edit = ((1 << n * n) - 1) & ~(1 << t), draw_piece(&e, tc, -1);
-                    else box((Vector3){(e.cx + (t % 2) * 0.5f + 0.25f) * BW, pc_edit_plane(&e), (e.cz + (t / 2) * 0.5f + 0.25f) * BW}, (Vector3){BW / 2 - 0.12f, 0.06f, BW / 2 - 0.12f}, tc); // ramp / cone: a flat 2x2 grid through it
-                }
+                int ht = pc_edit_tile(vr.position, vr.direction), n = pc_n(&pcs[editI]);
+                for (int t = 0; t < n * n; t++) draw_tile(&pcs[editI], t, editMask >> t & 1 ? Fade(C_RED, t == ht ? 0.6f : 0.4f) : Fade((Color){70, 170, 255, 255}, t == ht ? 0.8f : 0.45f));
             } else if (buildP >= 0) {
                 Piece g = pc_ghost();
-                draw_piece(&g, pc_valid(&g) ? Fade((Color){90, 170, 255, 255}, 0.4f) : Fade(C_RED, 0.25f), -1); // red: taken or nothing holds it up
+                int own = g.cx == (int)floorf(pos.x / BW) && g.cz == (int)floorf(pos.z / BW);
+                if (pc_find(&g) < 0 && (!own || pc_valid(&g))) draw_piece(&g, pc_valid(&g) ? (Color){70, 165, 255, 95} : (Color){255, 70, 70, 80}, 1, 1); // blueprint; red: nothing holds it up or out of material. A taken slot, or a red one round you, shows nothing
             }
         }
         for (int i = 0; i < 64; i++) { // holes stay 20 s on the maps, 3 s on the target wall
@@ -5275,7 +5493,7 @@ int main(int argc, char **argv) {
             caps(Vector3Subtract(c->p, d), Vector3Add(c->p, d), 0.0045f, (Color){214, 168, 72, 255});
         }
         EndMode3D();
-        if (showGun && S.gun != 2 && !SCOPED && !dead && !(thirdP && ONMAP) && !(S.mode == CREATIVE && (buildP >= 0 || editI >= 0))) { // own narrower FOV like CS2 viewmodel_fov, so the 103 world FOV doesn't stretch the gun
+        if (showGun && S.gun != 2 && !SCOPED && !dead && !(thirdP && ONMAP) && !BUILDING) { // own narrower FOV like CS2 viewmodel_fov, so the 103 world FOV doesn't stretch the gun
             Camera3D vm = cam;
             vm.fovy = 2 * atanf(tanf(VM_FOV * DEG2RAD / 2) / ((float)W / H)) * RAD2DEG;
             BeginMode3D(vm);
@@ -5354,25 +5572,8 @@ int main(int argc, char **argv) {
                 }
                 hud_vitals(W, H, now), hud_feed(W, now);
             }
-            if (S.gun != 2) hud_weapons(W, H, now);
-            if (S.mode == CREATIVE) { // build bar, bottom centre: a slot per piece with its key, material, edit help; HP of the piece you aim at
-                float bw = 110 * U, bx = W / 2 - 2 * bw - 15 * U, by = H - 120 * U;
-                for (int i = 0; i < 4; i++) {
-                    Rectangle r = {bx + i * (bw + 10 * U), by, bw, 96 * U};
-                    panel(r, buildP == i ? 0.8f : 0.45f);
-                    if (buildP == i) rline(r, 12 * U, 3 * U, C_ACCENT);
-                    ctxt(key_name(S.bind[B_WALL + i]), r.x + bw / 2, r.y + 8 * U, 20, C_MUTED), ctxt(PIECE_NAMES[i], r.x + bw / 2, r.y + 40 * U, 26, buildP == i ? C_TEXT : Fade(C_TEXT, 0.7f));
-                }
-                const char *hint = editI >= 0 ? (pcs[editI].type == P_RAMP ? "EDIT RAMP   drag from tile to tile: it rises that way   RMB reset" : TextFormat("EDIT   click or drag tiles to make holes   %s   RMB reset", S.editRelease ? "release confirms" : TextFormat("%s confirms", key_name(S.bind[B_EDIT]))))
-                                 : buildP >= 0 ? TextFormat("%s   RMB material   %s rotate ramp   %s edit   1-3 weapons", MAT_NAMES[buildMat], key_name(S.bind[B_RELOAD]), key_name(S.bind[B_EDIT]))
-                                 : TextFormat("Build keys pick a piece   %s edit   %s camera", key_name(S.bind[B_EDIT]), key_name(S.bind[B_THIRD]));
-                ctxt(hint, W / 2.0f, by - 34 * U, 22, editI >= 0 ? C_GOLD : C_TEXT);
-                if (sprintSt < 100) DrawRectangle(W / 2 - 100 * U, by - 52 * U, 200 * U * sprintSt / 100, 4 * U, Fade(C_GOLD, 0.8f)); // sprint stamina
-                if (!kcam && npc) {
-                    RayCollision pr = pc_ray(view_ray(eye), 60);
-                    if (pr.hit) { const Piece *p = &pcs[pcHit]; ctxt(TextFormat("%s %s  %.0f / %.0f", MAT_NAMES[p->mat], PIECE_NAMES[p->type], fmaxf(1, pc_hp(p, now)), pc_max(p, now)), W / 2.0f, H / 2.0f + 40 * U, 20, Fade(C_TEXT, 0.8f)); }
-                }
-            }
+            if (S.gun != 2 && !BUILDING) hud_weapons(W, H, now);
+            if (S.mode == CREATIVE) hud_build(W, H, now, kcam ? NULL : &eye);
             int frozen = state == PAUSE || state == SETTINGS, running = state == PLAY || (frozen && pausedFrom == PLAY);
             float left = running ? fmaxf(0, RLEN - ((frozen ? pausedAt : now) - t0)) : RLEN;
             float acc = shotsFired ? 100.0f * hits / shotsFired : 0; // same as the results screen
@@ -5381,8 +5582,8 @@ int main(int argc, char **argv) {
             if (S.mode == ARENA) snprintf(rs, sizeof rs, "%d", deaths);
             else snprintf(rs, sizeof rs, "%.1f%%", acc);
             int untimed = S.mode == ARENA || S.mode == CREATIVE;
-            hud_top(W, S.mode == ARENA ? "YOU" : "KILLS", ls, S.mode == ARENA ? "1V1" : S.mode == CREATIVE ? "BUILD" : TextFormat("%d:%04.1f", (int)left / 60, fmodf(left, 60)), S.mode == ARENA ? "ENEMY" : "ACCURACY", rs, untimed ? -1 : left / RLEN, !untimed && left < 10);
-            if (S.mode == CREATIVE) ctxt(TextFormat("WOOD %d   BRICK %d   METAL %d", mats[0], mats[1], mats[2]), W / 2.0f, 78 * U, 18, C_TEXT);
+            if (S.mode == CREATIVE) snprintf(ls, sizeof ls, "%d", npc), snprintf(rs, sizeof rs, "%.0f m", fmaxf(0, pos.y) / GS);
+            hud_top(W, S.mode == ARENA ? "YOU" : S.mode == CREATIVE ? "PIECES" : "KILLS", ls, S.mode == ARENA ? "1V1" : S.mode == CREATIVE ? "BUILD" : TextFormat("%d:%04.1f", (int)left / 60, fmodf(left, 60)), S.mode == ARENA ? "ENEMY" : S.mode == CREATIVE ? "HEIGHT" : "ACCURACY", rs, untimed ? -1 : left / RLEN, !untimed && left < 10);
             float sy = 0; // score box moves under the radar
             if (ONMAP && !CUSTOM && S.mode != SOUND && S.mode != CREATIVE) { // top left. CS2: round, turns with you, 36 m across. Valorant: the whole map, fixed. Enemies show while in sight or just after they fire
                 float R0 = (VAL ? 270 : 240) * U, k = R0 / (VAL ? 42 : 36), ang = VAL ? 0 : yaw, yr = ang * DEG2RAD;
@@ -5419,7 +5620,7 @@ int main(int argc, char **argv) {
 #undef RP
                 sy = R0 + 12 * U;
             }
-            if (S.scoreHud) {
+            if (S.scoreHud && S.mode != CREATIVE) {
                 hbox((Rectangle){24 * U, 16 * U + sy, 150 * U, 62 * U}, 0.55f);
                 txt("SCORE", 38 * U, 22 * U + sy, 16, Fade(WHITE, 0.65f));
                 txt(TextFormat("%d", (int)roundf(dispScore)), 38 * U, 36 * U + sy, 36, WHITE);
