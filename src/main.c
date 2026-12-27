@@ -94,7 +94,7 @@ EMBED(cat_txt, "assets/catalog.txt") // Downloads screen list
 #define VM_FOV 74.0f // horizontal view-model FOV
 #define CD (warm >= 0 ? 3.0f : (float)S.countdown)
 #define RLEN (warm >= 0 ? 30.0f : S.mode == DAILY ? 60.0f : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v4.6"
+#define VERSION "v4.7"
 
 #define C_ACCENT (VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -771,8 +771,8 @@ static int roomy(Vector3 p) { // no wall within 0.5 m at chest height
 #define RAIL (BH / 4) // rails on edited floors: as high as a low wall
 #define REACH 1.5f // tiles from the player's centre to the slot
 enum { P_WALL, P_FLOOR, P_RAMP, P_CONE };
-typedef struct { int type, mat, dir, cx, cz, lv, edit; float dmg, t, die; int open; float openT; } Piece; // wall dir 0: on x = cx*BW, 1: on z = cz*BW; ramp rises toward dir 0 +x, 1 +z, 2 -x, 3 -z
-// edit: wall 9 bits (j*3+i, j up) and floor 4 bits (j*2+i, i along x, j along z) = tiles out; cone 4 bits = raised corners; ramp: bits 0-1 kind (0 full, 1 half, 2 quarter turn, 3 half turn), half: bits 2-5 tiles kept, turns: tiles A, B, C at bits 2, 4, 6 (half turn: D is the one left). die: time a collapsing piece goes. open: its door, 1 = open, 2 = which way it swings
+typedef struct { int type, mat, dir, cx, cz, lv, edit; float dmg, t, die; int open; float openT; int wait; } Piece; // wall dir 0: on x = cx*BW, 1: on z = cz*BW; ramp rises toward dir 0 +x, 1 +z, 2 -x, 3 -z
+// edit: wall 9 bits (j*3+i, j up) and floor 4 bits (j*2+i, i along x, j along z) = tiles out; cone 4 bits = raised corners; ramp: bits 0-1 kind (0 full, 1 half, 2 quarter turn, 3 half turn), half: bits 2-5 tiles kept, turns: tiles A, B, C at bits 2, 4, 6 (half turn: D is the one left). die: time a collapsing piece goes. open: its door, 1 = open, 2 = which way it swings. wait: built into you, yellow and open until you are out
 static Piece pcs[NPC + 1]; // the last one: the blueprint while you edit it before placing
 static int npc, pcHit = -1, mats[3]; // pcHit: piece the last map_ray / pc_ray hit; mats: wood, brick, metal on hand
 static const float PC_HP0[2][3] = {{90, 99, 110}, {84, 93, 103}}, PC_HP1[2][3] = {{150, 300, 500}, {140, 280, 467}}, PC_BUILDT[2][3] = {{4, 11.5f, 24.5f}, {3.5f, 12, 23}}; // [wall, other][wood, brick, metal]: start HP, max HP, seconds to grow
@@ -977,6 +977,7 @@ static RayCollision pc_ray(Ray r, float maxd) { // nearest piece along the ray (
     best.distance = maxd, pcHit = -1;
     for (int k = 0; k < npc; k++) {
         const Piece *p = &pcs[k];
+        if (p->wait) continue;
         BoundingBox bb = pc_box(p);
         RayCollision rb = GetRayCollisionBox(r, bb); // cheap reject (unless the ray starts inside the box)
         if ((!rb.hit || rb.distance > best.distance) && !CheckCollisionBoxes(bb, (BoundingBox){r.position, r.position})) continue;
@@ -1385,6 +1386,7 @@ static void draw_map(const Theme *T) {
             extern int editing(void);
             for (int k = 0; k < npc; k++) { // fresh pieces are bluish, shot ones darken
                 if (k == editing()) continue; // shown as its edit grid
+                if (pcs[k].wait) { if (!shadowPass) draw_piece(&pcs[k], (Color){255, 205, 50, 110}, 1, 1); continue; } // yellow: waits for you to step out
                 float hp = Clamp(pc_hp(&pcs[k], now) / pc_max(&pcs[k], now), 0, 1);
                 draw_piece(&pcs[k], ColorBrightness(ColorLerp((Color){150, 205, 255, 255}, (Color){255, 250, 240, 255}, Clamp((now - pcs[k].t) / 1.2f, 0, 1)), -0.5f * (1 - hp)), (now - pcs[k].t) / 0.3f, 0);
             }
@@ -1565,30 +1567,29 @@ static void land(float vy) {
 }
 static float land_dip(void) { float k = ((float)GetTime() - landT) / 0.28f; return k < 1 ? landV * sinf(k * PI) : 0; } // 0..1, down and back up
 // Builder movement (Creative). Tuning in cm and seconds
-#define MB_WALK UC(450) // run speed
-#define MB_BACK 0.85f // backwards
-#define MB_CROUCH 0.5f // crouch-walk
-#define MB_SPRINT UC(650) // shift: tactical sprint
-#define MB_STAM_DRAIN 20 // stamina (0..100) per second of sprinting
-#define MB_STAM_REGEN 34 // per second, once you stop sprinting for MB_STAM_DELAY
-#define MB_STAM_DELAY 1.0f
-#define MB_JUMP UC(140) // jump apex
-#define MB_SPRINT_JUMP 1.2f // jump height while sprinting
-#define MB_GRAV UC(2000)
+#define MB_WALK UC(548) // run: measured (Fortnite Wiki)
+#define MB_BACK 0.85f // backwards: a guess, not published
+#define MB_CROUCH 0.763f // crouched: measured, 418
+#define MB_SPRINT UC(739) // shift: tactical sprint, measured
+#define MB_STAM_DRAIN 15 // energy (0..100) per second of sprinting: 6.67 s, measured
+#define MB_STAM_REGEN 45 // per second, once you stop sprinting for MB_STAM_DELAY (Epic's settings page; matches the measured 6.2 s to refill)
+#define MB_STAM_DELAY 4.0f
+#define MB_STAM_JUMP 10 // a sprinting jump costs energy: true, but the amount is a guess
+#define MB_JUMP UC(216) // jump apex: jumping off 4 and 5 walls hurts like walking off 0.56 walls more (fall damage chart)
+#define MB_SPRINT_JUMP 1.2f // jump height while sprinting (Epic)
+#define MB_GRAV UC(2600) // measured (Vanden Heuvel's physics lab)
+#define MB_FALL UC(3700) // fastest fall
 #define MB_ACCEL 18 // ground acceleration (wish speed fractions per second): instant starts
 #define MB_FRICTION 12 // ground friction: instant stops and turns
 #define MB_AIR 0.3f // air control, as a share of the ground acceleration
 #define MB_SLIDE_DECAY UC(250) // slide slows this much per second on flat ground; downhill it speeds up
-#define MB_MANTLE_MIN UC(100) // mantle: ledge tops this far above the feet...
-#define MB_MANTLE_MAX UC(250)
-#define MB_MANTLE_T 0.4f // ...are climbed in this long
-#define MB_FALL_SAFE 3 // levels you fall without damage
-#define MB_FALL_LETHAL 8 // levels that kill
+#define MB_SLIDE_MAX UC(1300) // to this: Epic says there is a limit, not how much
+#define MB_HURDLE UC(130) // jump key while running at something this low, or a window: over it, speed kept
 #define PC_STEP UC(45) // walked over without jumping
-#define PC_HURDLE UC(110) // hopped over while sprinting
+static int sliding;
 static float stepLag; // eyes trail a step-up and catch up, so hurdles don't jolt the view
 static float pc_top(void) { return pos.y + PH * (1 - 0.28f * duck); } // top of the head
-static int pc_far(const Piece *p, float x, float z) { return fabsf(x - (p->cx + 0.5f) * BW) > 1.1f * BW || fabsf(z - (p->cz + 0.5f) * BW) > 1.1f * BW; }
+static int pc_far(const Piece *p, float x, float z) { return p->wait || fabsf(x - (p->cx + 0.5f) * BW) > 1.1f * BW || fabsf(z - (p->cz + 0.5f) * BW) > 1.1f * BW; }
 static float part_out(const Part *q, float x, float z, float y0, float y1, float side, Vector2 *n) { // distance from (x, z) to what the plate fills between heights y0 and y1, seen from above; 1e9 none, below 0 inside. n: the way out; side: the side of a wall to leave it on, 0 = the nearest
     if (q->kind == 1) { // slab
         if (q->o.y + q->t / 2 <= y0 || q->o.y - q->t / 2 >= y1) return 1e9f;
@@ -1651,7 +1652,7 @@ static int pc_room(float x, float z, float y0, float y1) { // nothing solid betw
 }
 static int pc_blocked(float x, float z) { // a ramp or cone surface cuts through the body at (x, z)
     for (int k = 0; k < npc; k++) {
-        if (pcs[k].type < P_RAMP) continue;
+        if (pcs[k].type < P_RAMP || pcs[k].wait) continue;
         float h = pc_height(&pcs[k], x, z);
         if (h > pos.y + PC_STEP && h - BT < pc_top()) return 1;
     }
@@ -1665,7 +1666,7 @@ static void pc_push(Piece *p, float ox, float oz) { // out of the piece's plates
         Vector2 o;
         float d = part_out(&q[i], pos.x, pos.z, pos.y + PC_STEP, pc_top(), side, &o), vn = vel.x * o.x + vel.z * o.y;
         if (d >= PR) continue;
-        if (q[i].kind == 2 && BDOWN(B_WALK) && vn < -MB_WALK) { door_turn(p, ox, oz); continue; } // sprint into a door: it bursts open
+        if (q[i].kind == 2 && (sliding || BDOWN(B_WALK)) && vn < -MB_WALK * MB_CROUCH) { door_turn(p, ox, oz); continue; } // sprint or slide into a door: it bursts open
         pos.x += o.x * (PR - d), pos.z += o.y * (PR - d);
         if (vn < 0) vel.x -= o.x * vn, vel.z -= o.y * vn;
     }
@@ -1697,16 +1698,24 @@ static void pc_collide(float ox, float oz) { // ox, oz: position before this ste
         pos.y = fl;
     }
 }
-static void pc_new_push(Piece *g) { // a floor, ramp or cone built through you lifts you onto it (+1 cm); a wall pushes you back to your own side
-    if (g->type == P_WALL) { pc_push(g, pos.x, pos.z); return; }
+static int pc_overlap(const Piece *g) { // it cuts through your body
+    Part q[NPART];
+    Vector2 o;
+    if (g->type >= P_RAMP) { float h = pc_height(g, pos.x, pos.z); if (h > pos.y + UC(5) && h - BT < pc_top()) return 1; }
+    for (int i = pc_parts(g, q) - 1; i >= 0; i--) if (part_out(&q[i], pos.x, pos.z, pos.y + UC(5), pc_top(), 0, &o) < PR - UC(2)) return 1;
+    return 0;
+}
+static void pc_new_push(Piece *g) { // a floor up to your waist or a slope through you lifts you onto it; anything else built into you stays yellow and open until you are out of it
     float h = -1e9f;
     if (g->type == P_FLOOR) {
         Part q[NPART];
         Vector2 o;
         for (int i = pc_parts(g, q) - 1; i >= 0; i--) if (q[i].kind == 1 && part_out(&q[i], pos.x, pos.z, -1e6f, 1e6f, 0, &o) < PR) h = g->lv * BH;
-    } else h = pc_height(g, pos.x, pos.z);
-    if (h > pos.y && h < pc_top() + UC(40)) stepLag += h + UC(1) - pos.y, pos.y = h + UC(1), vel.y = fmaxf(vel.y, 0);
+    } else if (g->type != P_WALL) h = pc_height(g, pos.x, pos.z);
+    if (h > pos.y && h <= (g->type == P_FLOOR ? pos.y + UC(100) : pc_top() + UC(40))) stepLag += h + UC(1) - pos.y, pos.y = h + UC(1), vel.y = fmaxf(vel.y, 0);
+    g->wait = pc_overlap(g);
 }
+static float fall_damage(float w) { return w < 3.7f ? 0 : w < 5 ? 19 + 30 * (w - 4) : 49 + 50 * (w - 5); } // w walls high, from a player's chart: 4 walls 19, 5 walls 49, 6 walls 99
 static float floor_at(void) { // floor height under the player: 0 on built-in maps; steps up to 0.75 m count as floor
     if (S.mode == CREATIVE) return pc_floor();
     if (!CUSTOM) return 0;
@@ -1723,9 +1732,22 @@ static float wep_speed(int scoped) { // CS2 run speeds over the AK's 215 u/s: kn
     if (MV != 1) return 1;
     return wep == 1 ? 1.116f : wep == 3 ? (scoped ? 0.465f : 0.93f) : 1;
 }
-static float sprintSt = 100, sprintT, mantleT, fallTop;
-static int sliding, wasAir;
-static Vector3 mantleA, mantleB;
+static float sprintSt = 100, sprintT, hurdleT, hurdleL, hurdleY, fallTop, groundT = -9, splatT = -9;
+static int wasAir, chain; // chain: jumps in quick succession
+static Vector3 hurdleA, hurdleB;
+static int try_hurdle(Vector3 f, float now) { // jump at a low wall, rail or window while running: a flat hop over it that lands behind it. 0: nothing to hurdle
+    float sp = hspeed();
+    if (sp < UC(250)) return 0;
+    for (float d = PR; d < PR + UC(110); d += UC(8)) {
+        float x = pos.x + f.x * d, z = pos.z + f.z * d, top = pc_top_at(x, z, pos.y + MB_HURDLE, UC(4), 1), e = d + fmaxf(d, PR + UC(30));
+        if (top < pos.y + PC_STEP) continue;
+        if (!pc_room(x, z, top + UC(5), top + UC(115))) return 0; // tucked up
+        if (!pc_room(pos.x + f.x * e, pos.z + f.z * e, pos.y + PC_STEP, pos.y + PH)) return 0;
+        hurdleT = now, hurdleL = e / fmaxf(sp, MB_WALK), hurdleY = top + UC(5), hurdleA = pos, hurdleB = (Vector3){pos.x + f.x * e, pos.y, pos.z + f.z * e};
+        return 1;
+    }
+    return 0;
+}
 static void move_builder(float dt) {
     float now = (float)GetTime();
     Vector3 f = forward_dir(yaw, 0), rt = {-f.z, 0, f.x};
@@ -1734,23 +1756,28 @@ static void move_builder(float dt) {
     float wl = Vector3Length(wish);
     if (wl > 0) wish = Vector3Scale(wish, 1 / wl);
     stamina = 0, stepLag *= expf(-dt * 14);
-    if (mantleT) { // climbing a ledge: rise first, then over the edge
-        float k = (now - mantleT) / MB_MANTLE_T;
-        if (k < 1) { pos = (Vector3){Lerp(mantleA.x, mantleB.x, k * k), Lerp(mantleA.y, mantleB.y, sqrtf(k)), Lerp(mantleA.z, mantleB.z, k * k)}, vel = (Vector3){0}; return; }
-        mantleT = 0, pos = mantleB, vel = Vector3Scale(f, MB_WALK * 0.5f), fallTop = pos.y;
+    if (hurdleT) { // over the obstacle and down behind it
+        float k = (now - hurdleT) / hurdleL;
+        if (k < 1) { pos = Vector3Lerp(hurdleA, hurdleB, k), pos.y += (hurdleY - hurdleA.y) * fminf(1, 1.7f * sinf(k * PI)), airborne = 1; return; }
+        vel = Vector3Scale(Vector3Subtract(hurdleB, hurdleA), 1 / hurdleL), vel.y = 0, hurdleT = 0, pos = hurdleB, fallTop = pos.y;
     }
     int crouch = BDOWN(B_CROUCH);
+    if (now - splatT < 1.2f) crouch = 1, fw = wl = 0, wish = (Vector3){0}; // knocked down
     float fl = pc_floor();
     int ground = pos.y <= fl + 0.001f && vel.y <= 0;
     int sprint = BDOWN(B_WALK) && fw > 0 && sprintSt > 0 && !crouch && !sliding;
-    if (sprint && hspeed() > 0.5f) sprintSt = fmaxf(0, sprintSt - MB_STAM_DRAIN * dt), sprintT = now;
+    if (sprint && ground && hspeed() > 0.5f) sprintSt = fmaxf(0, sprintSt - MB_STAM_DRAIN * dt), sprintT = now;
     else if (now - sprintT > MB_STAM_DELAY) sprintSt = fminf(100, sprintSt + MB_STAM_REGEN * dt);
     if (ground && !sliding && BPRESS(B_CROUCH) && BDOWN(B_WALK) && hspeed() > MB_WALK * 0.9f) sliding = 1; // crouch while sprinting: slide
     if (sliding && (!crouch || BPRESS(B_JUMP) || BPRESS(B_JUMP2) || BPRESS(B_WALK) || hspeed() < MB_WALK * MB_CROUCH)) sliding = 0; // jump or sprint cancels
     duck = Clamp(duck + (crouch ? dt : -dt) * 8, 0, 1);
     if (BPRESS(B_JUMP) || BPRESS(B_JUMP2) || BDOWN(B_JUMP) || BDOWN(B_JUMP2)) jumpBuf = now; // holding jump keeps hopping
-    if (ground && now - jumpBuf < 0.016f) { // jump keeps your speed; higher out of a sprint
-        vel.y = sqrtf(2 * MB_GRAV * MB_JUMP * (sprint || now - sprintT < 0.1f ? MB_SPRINT_JUMP : 1)), ground = 0, jumpBuf = -9, sliding = 0;
+    if (ground && (BPRESS(B_JUMP) || BPRESS(B_JUMP2)) && fw > 0 && try_hurdle(f, now)) return;
+    if (ground && now - jumpBuf < 0.016f && now - splatT > 1.2f) { // jump keeps your speed; higher out of a sprint
+        int sj = sprint || now - sprintT < 0.1f;
+        chain = now - groundT < 0.1f ? chain + (chain < 3) : 0; // jump fatigue: hop after hop gets lower. Epic has it, the amounts are guesses
+        vel.y = sqrtf(2 * MB_GRAV * MB_JUMP * (sj ? MB_SPRINT_JUMP : 1)) * (1 - 0.1f * chain), ground = 0, jumpBuf = -9, sliding = 0;
+        if (sj) sprintSt = fmaxf(0, sprintSt - MB_STAM_JUMP), sprintT = now;
     }
     float wishSpeed = (sprint ? MB_SPRINT : MB_WALK) * (fw < 0 ? MB_BACK : 1) * (duck > 0.5f ? MB_CROUCH : 1);
     if (ground && sliding) { // keeps its line; slows on the flat, speeds up downhill
@@ -1758,42 +1785,28 @@ static void move_builder(float dt) {
         Vector3 d = {vel.x / sp, 0, vel.z / sp};
         float sl = (pc_floor_at(pos.x + d.x * 0.2f, pos.z + d.z * 0.2f, pos.y + PC_STEP) - fl) / 0.2f; // rise per unit along the slide
         sp += (sl < -0.05f ? MB_GRAV * 0.6f * -sl / sqrtf(1 + sl * sl) : -MB_SLIDE_DECAY) * dt;
-        vel.x = d.x * sp, vel.z = d.z * sp;
+        sp = fminf(sp, MB_SLIDE_MAX), vel.x = d.x * sp, vel.z = d.z * sp;
     } else {
         if (ground) { float sp = hspeed(); if (sp > 0) { float k = fmaxf(sp - fmaxf(sp, UC(300)) * MB_FRICTION * dt, 0) / sp; vel.x *= k, vel.z *= k; } }
-        float add = wishSpeed - (vel.x * wish.x + vel.z * wish.z);
+        float add = wishSpeed - (vel.x * wish.x + vel.z * wish.z), most = fmaxf(hspeed(), wishSpeed);
         if (wl > 0 && add > 0) { float as = fminf(MB_ACCEL * (ground ? 1 : MB_AIR) * dt * wishSpeed, add); vel.x += as * wish.x, vel.z += as * wish.z; }
+        if (hspeed() > most) { float k = most / hspeed(); vel.x *= k, vel.z *= k; } // turning in the air steers, it never adds speed
     }
     if (!ground) {
-        vel.y -= MB_GRAV * dt, pos.y += vel.y * dt;
-        if (pos.y <= fl) land(vel.y), pos.y = fl, vel.y = 0;
+        vel.y = fmaxf(vel.y - MB_GRAV * dt, -MB_FALL), pos.y += vel.y * dt;
+        if (pos.y <= fl) land(vel.y), pos.y = fl, vel.y = 0, groundT = now;
     }
     float ox = pos.x, oz = pos.z;
     pos.x += vel.x * dt, pos.z += vel.z * dt;
     pc_collide(ox, oz);
     fl = pc_floor();
-    if (pos.y > fl + 0.01f && fw > 0) // mantle: jumping into a ledge 1 to 2.5 m above your feet with room on top
-        for (float d = PR + 0.1f; d < PR + UC(80); d += UC(20)) {
-            float x = pos.x + f.x * d, z = pos.z + f.z * d, top = pc_floor_at(x, z, pos.y + MB_MANTLE_MAX);
-            if (top < pos.y + MB_MANTLE_MIN || top > pos.y + MB_MANTLE_MAX) continue;
-            float lx = pos.x + f.x * (d + PR), lz = pos.z + f.z * (d + PR);
-            if (!pc_room(lx, lz, top, top + PH)) break;
-            mantleT = now, mantleA = pos, mantleB = (Vector3){lx, fmaxf(top, pc_floor_at(lx, lz, top + 0.05f)), lz}, vel = (Vector3){0};
-            return;
-        }
-    if (pos.y <= fl + 0.01f && BDOWN(B_WALK) && fw > 0 && !crouch && hspeed() > MB_WALK) { // hurdle: sprinting at a low wall or rail hops over it, speed kept
-        for (float d = PR; d < UC(110); d += UC(12)) {
-            float x = pos.x + f.x * d, z = pos.z + f.z * d, top = pc_top_at(x, z, pos.y + PC_HURDLE, UC(10), 1);
-            if (top > pos.y + PC_STEP && pc_room(x, z, top + UC(12), top + UC(120))) { vel.y = sqrtf(2 * MB_GRAV * (top - pos.y + UC(12))); break; }
-        }
-    }
     float hs = hspeed();
     jumpH = pos.y - fl, airborne = jumpH > 0.001f;
     if (airborne) fallTop = wasAir ? fmaxf(fallTop, pos.y) : pos.y;
-    else if (wasAir) { // fall damage: none up to 3 levels, then rising to lethal at 8
-        float lv = (fallTop - pos.y) / BH;
-        if (lv > MB_FALL_SAFE) php -= (int)ceilf(100 * fminf(1, (lv - MB_FALL_SAFE) / (MB_FALL_LETHAL - MB_FALL_SAFE)));
-        if (php <= 0) php = 100, pos = (Vector3){BW / 2, 0, BW / 2}, vel = (Vector3){0}, msg = "Fell too far", msgT = now;
+    else if (wasAir) {
+        int dm = (int)roundf(fall_damage((fallTop - pos.y) / BH)), dead = dm > 0 && dm >= php;
+        php = dead ? 1 : php - dm;
+        if (dead) splatT = now, vel = (Vector3){0}, msg = "Splat", msgT = now; // a deadly fall leaves 1 health and knocks you flat (Fortnite v40.40)
     }
     wasAir = airborne;
     moveFrac = hs / MB_WALK;
@@ -2009,7 +2022,7 @@ static int goneN;
 int editing(void) { return editI; }
 static const char *PIECE_NAMES[4] = {"WALL", "FLOOR", "RAMP", "CONE"}, *MAT_NAMES[3] = {"WOOD", "BRICK", "METAL"};
 #define PITCH_UP 15 // looking above this: one level up
-#define PITCH_DOWN -45 // below this: floors and ramps one level down, ramps in your own cell ("build under me")
+#define PITCH_DOWN -45 // below this: ramps one level down in your own cell ("build under me"), the rest too if their slot at your level is taken
 #define PITCH_OWN 50 // looking up past this: your own cell (cone or floor over your head)
 static int facing(void) { Vector3 f = forward_dir(yaw, 0); return fabsf(f.x) > fabsf(f.z) ? (f.x > 0 ? 0 : 2) : f.z > 0 ? 1 : 3; }
 static int turn_edit(int type, int e, int k) { // an edit turned k quarters (+x to +z); walls: mirrored when seen from the other side
@@ -2025,19 +2038,44 @@ static int turn_edit(int type, int e, int k) { // an edit turned k quarters (+x 
     return e;
 }
 static int ghost_turn(int type) { return type == P_WALL ? (facing() == 1 || facing() == 2) ^ (buildRot & 1) : (facing() + buildRot) % 4; } // the way a pre-edited shape comes out; R turns it, mirrors a wall
-static Piece pc_ghost(void) { // the slot under the crosshair, from your feet level and facing (snapped to N / E / S / W)
+int pc_find(const Piece *g);
+static Piece pc_ghost(void) { // the slot under the crosshair, facing snapped to N / E / S / W. Epic hasn't published theirs; this follows what guides describe
     Vector3 f = forward_dir(yaw, 0);
-    int ax = fabsf(f.x) > fabsf(f.z), sx = ax ? (f.x > 0 ? 1 : -1) : 0, sz = ax ? 0 : (f.z > 0 ? 1 : -1);
-    int base = (int)floorf((pos.y + UC(50)) / BH), down = pitch < PITCH_DOWN && (buildP == P_FLOOR || buildP == P_RAMP);
-    float gd = pitch < -1 ? EYE * (1 - 0.28f * duck) / tanf(-pitch * DEG2RAD) : 1e9f; // the crosshair's ground point (at your feet height), from your centre
-    int step = gd > UC(256) && pitch < PITCH_OWN && !(buildP == P_RAMP && down); // past half a tile: the next cell toward your facing
-    Piece g = {buildP, buildMat, 0, (int)floorf(pos.x / BW) + step * sx, (int)floorf(pos.z / BW) + step * sz, base + (pitch > PITCH_UP) - down, 0, 0, 0, 0};
-    if (buildP == P_WALL) { // your own cell's edge you face, never the next cell's. Only well above the horizon a level up, so walls in a ramp rush go under the next ramp's top, not across your path
-        g.cx = (int)floorf(pos.x / BW), g.cz = (int)floorf(pos.z / BW), g.lv = base + (pitch > 45), g.dir = !ax;
-        if (ax) g.cx += sx > 0; else g.cz += sz > 0;
-        g.lv = (int)Clamp(g.lv, 0, 60);
-        extern int pc_find(const Piece *);
-        if (pc_find(&g) >= 0 && airborne) g.lv++; // taken: in the air, the one above
+    int ax = fabsf(f.x) > fabsf(f.z), sx = ax ? (f.x > 0 ? 1 : -1) : 0, sz = ax ? 0 : (f.z > 0 ? 1 : -1), cx = (int)floorf(pos.x / BW), cz = (int)floorf(pos.z / BW);
+    int base = (int)floorf((pos.y + UC(50)) / BH), next = base, down = pitch < PITCH_DOWN;
+    float u = ax ? pos.x / BW - cx : pos.z / BW - cz, eh = EYE * (1 - 0.28f * duck), gd = pitch < -1 ? eh / tanf(-pitch * DEG2RAD) : 1e9f; // gd: how far ahead the crosshair meets the ground
+    if (sx + sz < 0) u = 1 - u; // 0..1: how far through your cell you are, the way you face
+    for (int k = 0; k < npc; k++) if (pcs[k].type == P_RAMP && !pcs[k].wait && pcs[k].cx == cx && pcs[k].cz == cz) { // on a ramp: the next cell's floor is where the ramp ends
+        float h = pc_height(&pcs[k], pos.x, pos.z), e = pc_height(&pcs[k], ax ? (cx + (sx > 0 ? 0.99f : 0.01f)) * BW : pos.x, ax ? pos.z : (cz + (sz > 0 ? 0.99f : 0.01f)) * BW);
+        if (h > pos.y - UC(250) && h < pos.y + UC(5) && e > -1e6f) next = (int)floorf((e + UC(50)) / BH);
+    }
+    Piece g = {buildP, buildMat, 0, cx, cz, base, 0, 0, 0, 0};
+    if (buildP == P_WALL) { // the edge you face; so close that it would cut through you: the far edge of the next cell. A level up when the crosshair passes over its top
+        int far = (1 - u) * BW < PR + WT / 2 - UC(2);
+        float d = fmaxf((1 - u + far) * BW, UC(200));
+        g.cx += sx * far + (sx > 0), g.cz += sz * far + (sz > 0), g.dir = !ax;
+        g.lv = (far ? next : base) + (eh + d * tanf(Clamp(pitch, -80, 80) * DEG2RAD) > BH);
+        if (pc_find(&g) >= 0) g.lv += down ? -1 : airborne; // taken: looking down the one below, in the air the one above
+    } else { // the cell the crosshair is over, one ahead at most: ramps from 0.6 of a cell away, floors 0.75, cones a whole one
+        static const float AHEAD[4] = {0, 0.75f, 0.6f, 1};
+        int step = u + fminf(gd / BW, AHEAD[buildP]) >= 1 && pitch < PITCH_OWN && !(buildP == P_RAMP && down);
+        if (step) { // a wall in the crosshair's way keeps it on your side; over the wall or through a hole in it reaches the next cell
+            Vector3 v = forward_dir(yaw, pitch);
+            float t = (1 - u) * BW / fabsf(ax ? v.x : v.z);
+            if ((int)floorf((ax ? pos.z + v.z * t : pos.x + v.x * t) / BW) != (ax ? cz : cx)) v = (Vector3){sx * cosf(pitch * DEG2RAD), v.y, sz * cosf(pitch * DEG2RAD)}; // it leaves your cell sideways: look straight ahead
+            RayCollision h = pc_ray((Ray){{pos.x, pos.y + eh, pos.z}, v}, 2 * BW);
+            if (h.hit && pcs[pcHit].type == P_WALL && (ax ? (h.point.x - pos.x) * sx : (h.point.z - pos.z) * sz) < (1 - u) * BW + WT) step = 0;
+        }
+        Piece ahead = g;
+        for (int st = step; st >= 0; st--) { // nothing holds the next cell's floor or cone: your own cell's, if that one holds
+            g.cx = cx + st * sx, g.cz = cz + st * sz, g.lv = base;
+            if (pitch > PITCH_UP) { g.lv++; if (buildP == P_RAMP && pitch < PITCH_OWN && !pc_supported(&g)) g.lv--; } // from the ground a ramp starts in front of you even when you look up
+            if (st && g.lv < next) g.lv = next;
+            if (down && (buildP == P_RAMP || pc_find(&g) >= 0)) g.lv--;
+            if (st == step) ahead = g;
+            if (buildP == P_RAMP || pc_supported(&g)) break;
+        }
+        if (!pc_supported(&g) || (g.cx + g.cz != ahead.cx + ahead.cz && pc_find(&g) >= 0)) g = ahead;
     }
     int turn = ghost_turn(buildP);
     if (buildP == P_RAMP) g.dir = (turn + preDir) % 4; // rising away from you
@@ -2086,6 +2124,7 @@ static void pc_collapse(Vector3 at, float now) { // flood from the ground throug
 static void pc_tick(float now) { // collapsing pieces go when their time comes
     int w = 0;
     for (int k = 0; k < npc; k++) {
+        if (pcs[k].wait) pcs[k].t = now, pcs[k].wait = pc_overlap(&pcs[k]); // starts to build once you are out of it
         if (!pcs[k].die || now < pcs[k].die) { if (editI == k) editI = w; pcs[w++] = pcs[k]; continue; }
         BoundingBox b = pc_box(&pcs[k]);
         burst(Vector3Scale(Vector3Add(b.min, b.max), 0.5f), PC_COL[pcs[k].mat], 10, 3), pc_gone(&pcs[k], now);
@@ -2395,7 +2434,7 @@ static void start_round(void) {
     score = hits = kills = shotsFired = streak = bestStreak = errN = missN = overN = missR = missLo = nfeed = 0, errSum = 0, inspT = -9, ttkSum = dispScore = 0, yaw = pitch = 0, t0 = now, skipDelta = 1;
     memset(nades, 0, sizeof nades), memset(areas, 0, sizeof areas), flashT = dmgT = -9, parmor = ARMOR0, recN = 0;
     memset(parts, 0, sizeof parts), memset(decals, 0, sizeof decals), memset(pops, 0, sizeof pops), memset(tracers, 0, sizeof tracers), memset(shells, 0, sizeof shells), punch = punchV = (Vector2){0, 0}, vmK = vmKV = 0;
-    pos = vel = (Vector3){0, 0, 0}, shotsMoving = 0, moveFrac = 0, jumpH = duck = stamina = deadUntil = 0, airborne = 0, vmTilt = 0, landT = jumpBuf = -9, deaths = heads = 0, msgT = deathT = -9;
+    pos = vel = (Vector3){0, 0, 0}, shotsMoving = 0, moveFrac = 0, jumpH = duck = stamina = deadUntil = hurdleT = sliding = 0, sprintSt = 100, airborne = 0, vmTilt = 0, landT = jumpBuf = splatT = -9, deaths = heads = 0, msgT = deathT = -9;
     wep = S.gun == 1 && !HOLDFIRE ? 3 : 0, lastWep = 1, drawT = now, swingT = -9, scope = sprayN = 0, boltT = reloadT = 0, rc = (Vector2){0, 0};
     for (int i = 0; i < 4; i++) ammo[i] = mag(i);
     if (S.mode == BOMB) money = 800, ownRifle = ownSniper = ownArmor = 0, memset(nadeCnt, 0, sizeof nadeCnt);
@@ -4179,7 +4218,7 @@ static int creative_test(void) {
     float r3 = 0.3f;
     S.mode = CREATIVE, npc = 0, editI = buildP = -1, buildRot = preDir = 0, memset(preEdit, 0, sizeof preEdit), memset(gone, 0, sizeof gone), duck = 0, stamina = 0, jumpBuf = -9, thirdP = 0;
 #define PUT(...) (npc = 1, pcs[0] = (Piece){__VA_ARGS__})
-#define STAND(x, y, z) (pos = (Vector3){x, y, z}, vel = (Vector3){0}, mantleT = 0, airborne = wasAir = 0)
+#define STAND(x, y, z) (pos = (Vector3){x, y, z}, vel = (Vector3){0}, hurdleT = 0, airborne = wasAir = 0)
     // walls: 18 shapes, 28 with their mirrors
     for (int m = 0; m < 512; m++) {
         int mir;
@@ -4325,8 +4364,30 @@ static int creative_test(void) {
         CK((g.edit & 3) == 2 && g.dir == f1), CK((g.edit >> 2 & 3) == (int[4]){0, 1, 3, 2}[f1] && (g.edit >> 4 & 3) == (int[4]){1, 3, 2, 0}[f1] && (g.edit >> 6 & 3) == (int[4]){3, 2, 0, 1}[f1]);
     }
     memset(preEdit, 0, sizeof preEdit), preDir = 0;
-    // a wall built through you leaves you on your own side
-    npc = 0, buildP = P_WALL, yaw = 90, pitch = -10, mats[0] = MAT_MAX, STAND(BW - 0.1f, 0, BW / 2), CK(pc_place(pc_ghost(), 0) && pos.x < BW - PR);
+    // walls: your cell's edge, or the next cell's far edge once you are up against yours; taken: looking down the one below
+    npc = 0, buildP = P_WALL, yaw = 90, pitch = -10, mats[0] = MAT_MAX, STAND(BW * 0.7f, 0, BW / 2);
+    Piece g = pc_ghost();
+    CK(g.cx == 1 && !g.lv), STAND(BW - PR, 0, BW / 2), g = pc_ghost(), CK(g.cx == 2 && pc_place(g, 0) && !pcs[0].wait);
+    PUT(P_FLOOR, 0, 0, 0, 0, 1, 0, 0, -99), pcs[npc++] = (Piece){P_WALL, 0, 0, 1, 0, 1, 0, 0, -99}, STAND(BW / 2, BH, BW / 2), pitch = -10, g = pc_ghost(), CK(g.lv == 1), pitch = -60, g = pc_ghost(), CK(g.lv == 0 && pc_valid(&g));
+    PUT(P_WALL, 0, 0, 1, 0, 0, 0, 0, -99), STAND(BW / 2, 0, BW / 2), pitch = -10, tstep(150, 5, 0), g = pc_ghost(), CK(g.cx == 1 && !g.lv); // pressed against your wall: that slot, so holding the button puts a broken wall back
+    // floors and ramps under or ahead of you by where the crosshair meets the ground
+    npc = 0, STAND(BW * 0.2f, 0, BW / 2), buildP = P_RAMP, pitch = -10, CK(pc_ghost().cx == 0), pos.x = BW * 0.6f, CK(pc_ghost().cx == 1), pitch = -40, CK(pc_ghost().cx == 0), pos.x = BW * 0.6f, pitch = 30, g = pc_ghost(), CK(g.cx == 1 && !g.lv && pc_valid(&g)), PUT(P_RAMP, 0, 3, 0, 0, 0, 0, 0, -99), pos.y = BH, pitch = -20, buildP = P_FLOOR, g = pc_ghost(), CK(!g.cx && g.lv == 1 && pc_place(g, 0)), g = pc_ghost(), CK(g.cx == 1 && g.lv == 1), buildP = P_RAMP, g = pc_ghost(), CK(g.cx == 1 && pc_valid(&g));
+    for (int i = 0; i < 3; i++) PUT(P_WALL, 0, 0, 1, 0, 0, i == 1 ? 0x10 : 0, 0, -99), pos.y = i == 2 ? BH * 0.7f : 0, pitch = -4, CK(pc_ghost().cx == (i > 0)); // a wall in the way, a window in it, over it
+    npc = 0, pos.y = 0, pitch = -5, buildP = P_CONE, pos.x = BW * 0.05f, pitch = -5, CK(pc_ghost().cx == 1);
+    // built into you: open and not growing until you are out of it, then it builds and holds
+    npc = 0, STAND(BW, 0, BW / 2), CK(pc_place((Piece){P_WALL, 0, 0, 1, 0, 0}, 0) && pcs[0].wait), pc_tick(5), CK(pcs[0].wait && pcs[0].t == 5 && !thits((Vector3){BW - 2, 3, 2}, (Vector3){1, 0, 0}, 4));
+    tstep(60, 5, 0), CK(pos.x > BW + PR), pc_tick(6), CK(!pcs[0].wait && pcs[0].t == 6), tstep(200, -5, 0), CK(pos.x > BW + PR * 0.9f && thits((Vector3){BW - 2, 3, 2}, (Vector3){1, 0, 0}, 4));
+    // hurdle: a low wall and a window in one hop, not a full or medium wall, not standing still
+    static const struct { int mask, over; } HU[4] = {{0x1F8, 1}, {0x10, 1}, {0, 0}, {0x1C0, 0}};
+    for (int i = 0; i < 5; i++) {
+        PUT(P_WALL, 0, 0, 1, 0, 0, HU[i % 4].mask, 0, -99), STAND(BW - PR - UC(60), 0, BW / 2), vel.x = i < 4 ? MB_WALK : 0;
+        CK(try_hurdle((Vector3){1, 0, 0}, (float)GetTime() - 2) == (i < 4 && HU[i].over)), tstep(1, 0, 0), CK((pos.x > BW + PR) == (i < 4 && HU[i].over) && tclear());
+    }
+    hurdleT = 0;
+    // falls, against the chart: walking off 4, 5, 6 walls 19, 49, 99; jumping off 4 and 5 walls 36 and 77; a deadly one leaves 1
+    CK(!fall_damage(3.6f) && (int)fall_damage(4) == 19 && (int)fall_damage(5) == 49 && (int)fall_damage(6) == 99), CK(fabsf(fall_damage(4 + MB_JUMP / BH) - 36) < 1 && fabsf(fall_damage(5 + MB_JUMP / BH) - 77) < 1);
+    for (int i = 3; i < 9; i += 2) npc = 0, php = 100, STAND(BW / 2, BH * i, BW / 2), tstep(600, 0, 0), CK(pos.y == 0 && php == (i == 3 ? 100 : i == 5 ? 51 : 1));
+    php = 100, splatT = -9, duck = 0;
     // support and collapse; a destroyed piece's slot stays shut for 0.15 s
     npc = 0, pcs[npc++] = (Piece){P_WALL, 0, 0, 1, 0, 0, 0, 0, -99}, pcs[npc++] = (Piece){P_WALL, 0, 0, 1, 0, 1, 0, 0, -99}, pcs[npc++] = (Piece){P_FLOOR, 0, 0, 0, 0, 2, 0, 0, -99}, pcs[npc++] = (Piece){P_FLOOR, 0, 0, -1, 0, 2, 0, 0, -99};
     Piece fl2 = {P_FLOOR, 0, 0, 3, 0, 1}, w0 = pcs[0];
@@ -4334,10 +4395,9 @@ static int creative_test(void) {
     pc_damage(0, 1e6f, (Vector3){0}, 5), CK(npc == 3 && pcs[0].die > 0); // the bottom wall goes: the tower above falls, one by one
     STAND(BW / 2, 0, BW / 2), CK(!pc_place(w0, 5.1f)), pc_tick(5.06f), CK(npc == 2), pc_tick(6), CK(npc == 0), CK(pc_place(w0, 6.2f));
     // ramp rush and box
-    memset(gone, 0, sizeof gone), npc = 0, buildP = P_RAMP, yaw = 90, pitch = 20, STAND(BW * 0.8f, BH * 0.8f, BW / 2);
-    Piece g = pc_ghost();
-    CK(g.cx == 1 && g.lv == 1 && g.dir == 0);
-    STAND(BW / 2, 0, BW / 2), pitch = 60;
+    memset(gone, 0, sizeof gone), PUT(P_RAMP, 0, 0, 0, 0, 0, 0, 0, -99), buildP = P_RAMP, yaw = 90, pitch = 20, STAND(BW * 0.8f, BH * 0.8f, BW / 2);
+    g = pc_ghost(), CK(g.cx == 1 && g.lv == 1 && g.dir == 0);
+    npc = 0, STAND(BW / 2, 0, BW / 2), pitch = 60;
     for (d = 0; d < 4; d++) yaw = 90.0f * d, buildP = P_WALL, g = pc_ghost(), CK(g.lv == 1 && !pc_valid(&g)); // looking up past 45: one level up, where nothing holds them
     for (d = 0; d < 4; d++) yaw = 90.0f * d, pitch = -40, g = pc_ghost(), CK(g.lv == 0 && (g.cx == 0 || g.cx == 1) && (g.cz == 0 || g.cz == 1) && pc_place(g, 0));
     buildP = P_CONE, pitch = 60, g = pc_ghost(), CK(g.cx == 0 && g.cz == 0 && g.lv == 1 && pc_place(g, 0) && npc == 5);
@@ -4349,11 +4409,11 @@ static int creative_test(void) {
         for (int i = 0; i < 25; i++) best = fmaxf(best, Vector3DotProduct(v, Vector3Normalize(Vector3Subtract(ty >= P_RAMP ? pc_pt(&g, i % 5 / 4.0f, i / 5 / 4.0f) : grid_pt(&g, i % 5 / 4.0f, i / 5 / 4.0f), eye))));
         CK(pc_reach(&g)), CK(best > cosf(50 * DEG2RAD) || pitch < -45 || (ty == P_RAMP && !g.cx && !g.cz)); // straight down: your own floor; a ramp in your own cell rises round you
     }
-    // ten 90s in a row, from every side, turning left and right, aim off by up to 15 degrees
-    for (int v = 0; v < 24; v++) {
+    // ten 90s in a row, from every side, turning left and right, aim off by up to 15 degrees, looking down 40 or 20
+    for (int v = 0; v < 48; v++) {
         int sgn = v % 2 ? 1 : -1, ord[3] = {P_FLOOR, P_WALL, P_RAMP}, lv; // floor first: the wall stands on it
-        float y0 = v / 2 % 4 * 90.0f, off = (v / 8 - 1) * 15.0f;
-        npc = 0, yaw = y0 + off, pitch = -40, STAND(BW / 2, 0, BW / 2), mats[0] = MAT_MAX;
+        float y0 = v / 2 % 4 * 90.0f, off = (v / 8 % 3 - 1) * 15.0f;
+        npc = 0, yaw = y0 + off, pitch = v < 24 ? -40 : -20, STAND(BW / 2, 0, BW / 2), mats[0] = MAT_MAX;
         for (lv = 0; lv < 10; lv++) {
             for (int j = 0; j < 3; j++) {
                 if (!lv && !j) continue; // ground level: no floor needed
@@ -4363,7 +4423,7 @@ static int creative_test(void) {
             Vector3 f = forward_dir(y0 + sgn * 90 * lv, 0);
             for (int i = 0; i < 400 && pos.y < (lv + 1) * BH - 0.1f; i++) tstep(1, f.x * 6.5f, f.z * 6.5f); // walk up to the top
             vel.x = vel.z = 0, CK(fabsf(pos.y - (lv + 1) * BH) < r3);
-            yaw += sgn * 90, jumpBuf = (float)GetTime();
+            yaw += sgn * 90, jumpBuf = (float)GetTime() + 1; // +1: a busy computer must not miss the 16 ms window
             for (int i = 0; i < 28; i++) move_player(1 / 128.0f); // up to near the apex
         }
         CK(lv == 10 && npc == 29 && mats[0] == MAT_MAX - 29 * MAT_COST);
