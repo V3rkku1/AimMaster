@@ -18,9 +18,26 @@ Detailed rifle viewmodel with hands, synthesized sounds, modern menu, pause menu
 
 Sniper (slot 4): an M700 bolt-action rifle (Stein Games, CC0) with a scope on its rail. Right click zooms (2 levels: 40 and 15 degrees), with a black scope overlay and scoped sensitivity matched to the zoom so the same mouse move covers the same distance on screen. No-scope shots spread 6 degrees. After a shot you unscope, work the bolt (1.5 s) and the scope comes back. One body shot kills in Site Clear.
 Recoil (Settings > Graphics > Recoil: AK pattern): the rifle goes full-auto at 600 rpm with a fixed spray pattern shaped like the AK one players learn in CS (first shots climb, then it swings left, right and left again). The view shows half the kick, bullets land at the full offset, and it recovers when you let go. The pattern is an approximation, not data from any game.
-Kills on the map modes show a Valorant-style banner: a diamond emblem pops in with a burst, one pip per kill in a chain (kills within 4 s, up to 5), the kill chime rises with the chain, gold for headshots, and the hit marker turns red. Guns sit closer and lower right so the barrel stays short of the crosshair.
-HUD on the map modes: health box bottom left, ammo bottom right (rifle 30, pistol 12, sniper 5) with auto reload and R to reload early, weapon slots above it. Muzzle flashes light up the room on High.
+Kills on the map modes show a banner (Valorant style; the CS2 style shows a card per kill): a diamond emblem pops in with a burst, one pip per kill in a chain (kills within 4 s, up to 5), the kill chime rises with the chain, gold for headshots, and the hit marker turns red. Guns sit closer and lower right so the barrel stays short of the crosshair.
+HUD on the map modes: health, ammo with auto reload and R to reload early, and silhouettes of what you carry (layout per game style, see v4.4). Muzzle flashes light up the room on High.
 Sounds: real CC0 gunshot recordings (AK-47, Walther PPQ, Mosin-Nagant from The Free Firearm Sound Library), CC0 reload and bolt sounds, concrete footsteps (CC-BY 3.0). The opponent's shots and steps in the 1v1 arena get louder as they get closer and pan to their side.
+
+New in v4.4: **two complete game styles**, switched on the home screen (CS2 | VALORANT) or in Settings > Gameplay > Game style. Switching also sets that game's sensitivity unit and FOV, and its default arena and gun finish unless you picked your own.
+
+| | CS2 | Valorant |
+|---|---|---|
+| Look | Realistic textures, warm sun, blood | Flat painted surfaces, teal shade, a red edge round every enemy, teal tracers, no blood |
+| HUD | Round turning radar, health and Kevlar bottom left, ammo bottom right, kill feed with a red frame, a card per kill | Fixed map of the whole level, health, shields, abilities and ammo along the bottom centre, teal and red kill feed, diamond kill banner |
+| Movement | Source: air strafes, bunny hops, stamina. Rifle 215 u/s, knife 250 | No speed gain in the air, quick start and stop. Rifle 5.4 m/s, pistol 5.73, sniper 5.13, knife 6.75 |
+| Rifle | AK-47 (or M4 pattern): 30 rounds, 600 rpm, fixed pattern to learn; bullets land above the crosshair, the view shows half | Vandal: 25 rounds, 9.75 shots/s, head 160, body 40, legs 34. Phantom: 30 rounds, 11 shots/s, head 156 (140 past 15 m). Climbs, then wanders left and right at random; the view follows every bullet |
+| Accuracy | Spread grows with speed, 34% of run speed is still accurate | Steps: walking 3 degrees, running 6, jumping 10. The first shot has 0.25 (Vandal) or 0.2 (Phantom), more in long sprays |
+| Pistol, sniper | 12 rounds; AWP zooms to 40 and 15 degrees | Ghost, 15 rounds, head 105, body 30; Operator zooms 2.5x and 5x, a leg shot does not kill |
+| Armor, money | Kevlar takes 22%. Kill 300, win 3500, cap 16000 | 50 shields soak up 66% until gone. Kill 200, win 3000, cap 9000 |
+| Smoke | Drifting cloud | Solid ball, nearly blind inside |
+
+- Public numbers were used where found (Vandal, Phantom and Ghost magazines, fire rates and damage, walking and running spread since patch 9.10, 5.4, 5.73 and 6.75 m/s, prices). Approximations: Valorant acceleration, jump, kick size, spray growth, pistol and sniper moving spread, reload times, sniper speed, zoom and leg damage. Bots have 100 health; Valorant damage is scaled from 150.
+- Settings > Training > Rifle picks Vandal or Phantom (CS2 style: AK or M4 pattern). Settings > Gameplay > Movement in aim drills turns walking off for the drills; maps always move.
+- Shortcuts: both styles share the same gun models, bots, maps and sounds; the four grenades stand in for abilities. Nothing is taken from either game. In the 1v1 arena each player keeps their own style.
 
 New in v4.3:
 - **Warm-up** (home screen, next to Play): six drills of 30 s in a row (Gridshot, Tracking, Microshot, Target Switch, Reflex, Spidershot). Ends with a level from 0 to 100 per drill, the weakest one in red, and a button that trains it. Warm-up rounds don't touch your best scores.
@@ -164,14 +181,14 @@ Check: `AimMaster.exe --selftest`.
 Font: Rajdhani (SIL Open Font License, see `assets/OFL-Rajdhani.txt`).
 
 ## Movement (CS2 / Valorant)
-Settings > Gameplay > Movement: Off, CS2 or Valorant. WASD move, Shift walk, Space jump.
+The game style (home screen or Settings > Gameplay) picks CS2 or Valorant movement; Settings > Gameplay > Movement in aim drills turns it off outside the maps. WASD move, Shift walk, Space jump.
 CS2 preset uses Source movement (215 u/s rifle speed, accelerate 5.5, friction 5.2, stopspeed 80, jump 302 u/s, gravity 800).
 Shots fired above 34% of max speed (or in the air) get random spread, so counter-strafe before shooting.
 Results show "Moving shots" (lower is better).
-The Valorant preset is tuned by feel, not from official numbers.
+The Valorant preset uses the known run speeds; acceleration, friction and jump are tuned by feel, not from official numbers.
 
 ## Site Clear
-Original attack-site map: spawn in the south, two doors (main lane and mid) into a site with crates, a pillar and corner pockets. Four bots hold random angles each round. Pre-aim at head height: a headshot kills instantly, a body takes 3 hits. A bot that sees you for its reaction time (about 0.45-0.75 s, slower at long range) kills you and you respawn. Its visor turns red while it aims. Clear all four for +500 and a new setup. Each kill shows your pre-aim error (degrees between your crosshair and the head when the bot first saw you) in the kill feed; the results show the average. Bots strafe side to side across your line of sight (side-stepping legs), breathe, hold their rifle low and raise it as they aim, flinch on body hits and topple when killed. Your gun bobs with your steps, leans into strafes and dips with the camera when you land. Movement uses the CS2 preset if movement is off.
+Original attack-site map: spawn in the south, two doors (main lane and mid) into a site with crates, a pillar and corner pockets. Four bots hold random angles each round. Pre-aim at head height: a headshot kills instantly, a body takes 3 hits. A bot that sees you for its reaction time (about 0.45-0.75 s, slower at long range) kills you and you respawn. Its visor turns red while it aims. Clear all four for +500 and a new setup. Each kill shows your pre-aim error (degrees between your crosshair and the head when the bot first saw you) in the kill feed; the results show the average. Bots strafe side to side across your line of sight (side-stepping legs), breathe, hold their rifle low and raise it as they aim, flinch on body hits and topple when killed. Your gun bobs with your steps, leans into strafes and dips with the camera when you land. Maps always use the movement of your game style.
 
 ### Custom map (e.g. your own CS2 install)
 1. Install [Source 2 Viewer](https://valveresourceformat.github.io), open `Counter-Strike Global Offensive/game/csgo/maps/<map>.vpk` and export the map as glTF (`.glb`).

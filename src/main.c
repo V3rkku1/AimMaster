@@ -92,10 +92,12 @@ EMBED(cat_txt, "assets/catalog.txt") // Downloads screen list
 #define VM_FOV 74.0f // horizontal view-model FOV
 #define CD (warm >= 0 ? 3.0f : (float)S.countdown)
 #define RLEN (warm >= 0 ? 30.0f : S.mode == DAILY ? 60.0f : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v4.3"
+#define VERSION "v4.4"
 
-static const Color C_ACCENT = {10, 132, 255, 255}, C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
-                   C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG = {10, 10, 12, 255};
+#define C_ACCENT (VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // teal for the Valorant style
+static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
+                   C_GOLD = {255, 204, 0, 255}, C_RED = {255, 69, 58, 255}, C_BG0 = {10, 10, 12, 255}, C_BGV = {13, 21, 30, 255};
+#define C_BG (VAL ? C_BGV : C_BG0) // near black, or navy for the Valorant style
 
 // ---------- playlist ----------
 #define NM 20
@@ -152,6 +154,7 @@ typedef struct {
     float musicVol, trained; // trained = seconds played in total
     int shuffle, plays[NM], env, movement, gunSkin, customMap, countdown, roundLen, botLevel, headLine, knife, pistolModel, hands, recoil, rifleModel, sniperModel; // rifleModel 0 classic, 1 AKM, 2 custom file; sniperModel 0 M700, 1 custom file; env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
     float cScale, cX, cY, cZ, cRot, mapScale; // custom gun model transform; mapScale multiplies the auto map size
+    int style; // the game this plays and looks like: 0 CS2, 1 Valorant
     int siteMap, dailyDay, dailyBest, recoilPat, recoilXh, bindVer, sensCs; // siteMap 0 Dust, 1 Night Yard, 2 Harbor, 3 Old Town; recoilPat 0 AK, 1 M4; recoilXh: crosshair follows the spray; bindVer: settings file already has the v3.9 keys; sensCs: show and edit sensitivity in CS2 units
     int bind[32]; // raylib key code, 400 + mouse button, 500 wheel up, 501 wheel down, 0 unbound
 } Settings;
@@ -162,6 +165,7 @@ static const char *BIND_NAMES[NB] = {"Forward", "Back", "Left", "Right", "Jump",
                   .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, 0, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B, KEY_F5, KEY_R, KEY_Q, KEY_E, KEY_C, KEY_V, KEY_G}}
 static const Settings DEF = DEFAULTS;
 static Settings S = DEFAULTS;
+#define VAL (S.style == 1)
 static const char *SETTINGS_FILE = "settings.txt";
 static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"valorant_sens", &S.sens, 0}, {"dpi", &S.dpi, 0}, {"fov", &S.fov, 0}, {"volume", &S.volume, 0},
@@ -176,7 +180,7 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"key_forward", 0, &S.bind[0]}, {"key_back", 0, &S.bind[1]}, {"key_left", 0, &S.bind[2]}, {"key_right", 0, &S.bind[3]}, {"key_jump", 0, &S.bind[4]}, {"key_jump2", 0, &S.bind[5]},
     {"key_crouch", 0, &S.bind[6]}, {"key_walk", 0, &S.bind[7]}, {"key_primary", 0, &S.bind[8]}, {"key_pistol", 0, &S.bind[9]}, {"key_knife", 0, &S.bind[10]}, {"key_sniper", 0, &S.bind[11]},
     {"key_last_weapon", 0, &S.bind[12]}, {"key_inspect", 0, &S.bind[13]}, {"key_restart", 0, &S.bind[14]}, {"key_scoreboard", 0, &S.bind[15]}, {"key_use", 0, &S.bind[16]}, {"key_grenade", 0, &S.bind[17]}, {"key_next_grenade", 0, &S.bind[18]}, {"key_buy", 0, &S.bind[19]}, {"key_third_person", 0, &S.bind[20]}, {"key_reload", 0, &S.bind[21]}, {"key_build_wall", 0, &S.bind[22]}, {"key_build_floor", 0, &S.bind[23]}, {"key_build_ramp", 0, &S.bind[24]}, {"key_build_cone", 0, &S.bind[25]}, {"key_edit", 0, &S.bind[26]},
-    {"site_map", 0, &S.siteMap}, {"daily_day", 0, &S.dailyDay}, {"daily_best", 0, &S.dailyBest}, {"recoil_pattern", 0, &S.recoilPat}, {"recoil_crosshair", 0, &S.recoilXh}, {"binds_version", 0, &S.bindVer}, {"sens_cs2", 0, &S.sensCs},
+    {"site_map", 0, &S.siteMap}, {"daily_day", 0, &S.dailyDay}, {"daily_best", 0, &S.dailyBest}, {"recoil_pattern", 0, &S.recoilPat}, {"recoil_crosshair", 0, &S.recoilXh}, {"binds_version", 0, &S.bindVer}, {"sens_cs2", 0, &S.sensCs}, {"style", 0, &S.style},
 };
 #define NKEYS (int)(sizeof(KEYS) / sizeof(KEYS[0]))
 
@@ -213,8 +217,10 @@ static void load_settings(void) {
     if (S.w < 640 || S.h < 480) S.w = S.h = 0; // 0: the monitor's own resolution, filled in once the window exists
     S.fov = Clamp(S.fov, 70, 130);
     S.dpi = Clamp(S.dpi, 100, 32000);
-    S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % 4, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 2, S.hands = abs(S.hands) % 3, S.recoil = abs(S.recoil) % 2, S.rifleModel = abs(S.rifleModel) % 3, S.sniperModel = abs(S.sniperModel) % 2;
+    S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % 5, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 2, S.hands = abs(S.hands) % 3, S.recoil = abs(S.recoil) % 2, S.rifleModel = abs(S.rifleModel) % 3, S.sniperModel = abs(S.sniperModel) % 2;
     S.mapScale = Clamp(S.mapScale, 0.25f, 4);
+    if (S.movement == 2) S.style = 1; // before v4.4 this was the Valorant movement preset
+    S.movement = !!S.movement, S.style = !!S.style;
     for (int i = 0; i < NB; i++) if (S.bind[i] < 0 || S.bind[i] > 501) S.bind[i] = DEF.bind[i];
     for (int i = B_USE; i < NB && S.bindVer < 39; i++) if (!S.bind[i]) S.bind[i] = DEF.bind[i]; // keys added in v3.9: older files have none; later a cleared key stays cleared
     if (S.bindVer < 40) { // v4.0: three slots (sniper key gone, "Pistol" start weapon became AWP); old default display (exclusive 1920x1440) becomes native borderless
@@ -359,7 +365,7 @@ static Sound ogg_sound(const unsigned char *b, const unsigned char *e, float sec
 }
 
 // ---------- rendering ----------
-static Model cube, sphere, sphereLo, cyl;
+static Model cube, sphere, sphereLo, cyl, smokeBall;
 static Shader sh;
 static int emLoc;
 // Arena themes: walls, sides, floor, ceiling, target board, neon, grid lines, sky (clear color), ceiling lights
@@ -379,16 +385,16 @@ static const Theme THEMES[NENV] = {
 };
 static const char *VS =
     "#version 330\nin vec3 vertexPosition; in vec3 vertexNormal; in vec2 vertexTexCoord; in vec4 vertexTangent;\n"
-    "uniform mat4 mvp; uniform mat4 matModel; uniform mat4 matNormal;\nout vec3 n; out vec3 wp; out vec2 uv; out vec4 tg;\n"
+    "uniform mat4 mvp; uniform mat4 matModel; uniform mat4 matNormal; uniform vec2 ol;\nout vec3 n; out vec3 wp; out vec2 uv; out vec4 tg;\n"
     "void main(){ uv=vertexTexCoord; wp=vec3(matModel*vec4(vertexPosition,1.0)); n=normalize(vec3(matNormal*vec4(vertexNormal,0.0))); tg=vec4(vec3(matModel*vec4(vertexTangent.xyz,0.0)),vertexTangent.w);"
-    " gl_Position=mvp*vec4(vertexPosition,1.0); }\n";
+    " gl_Position=mvp*vec4(vertexPosition,1.0); if(ol.x>0.0){ vec2 d=(mvp*vec4(vertexNormal,0.0)).xy; gl_Position.xy+=normalize(d+1e-6)*ol*gl_Position.w; } }\n"; // ol: outline pass, the shape swells by that many pixels (clip space)
 static const char *FS =
-    "#version 330\nin vec3 n; in vec3 wp; in vec2 uv; in vec4 tg; uniform sampler2D texture0; uniform sampler2D texture1; uniform sampler2D texture2; uniform float rough; uniform float nrm; uniform float grid; uniform vec4 colDiffuse; uniform vec3 camPos; uniform float emissive; uniform float fx; uniform float surf; uniform vec3 lineCol; uniform vec3 fogCol; uniform float site; uniform float headLine; uniform vec4 flash; uniform float alb; uniform mat4 lightVP; uniform sampler2D shadowMap; uniform float shOn; uniform float sky; uniform vec3 sunCol; uniform float hdr; uniform float time; uniform int nb; uniform vec3 bc[24]; uniform vec3 bs[24]; uniform vec4 tg3[6]; uniform vec3 tgCol; uniform vec3 neonCol; out vec4 o;\n"
+    "#version 330\nin vec3 n; in vec3 wp; in vec2 uv; in vec4 tg; uniform sampler2D texture0; uniform sampler2D texture1; uniform sampler2D texture2; uniform float rough; uniform float nrm; uniform float grid; uniform vec4 colDiffuse; uniform vec3 camPos; uniform float emissive; uniform float fx; uniform float surf; uniform vec3 lineCol; uniform vec3 fogCol; uniform float site; uniform float headLine; uniform vec4 flash; uniform float alb; uniform mat4 lightVP; uniform sampler2D shadowMap; uniform float shOn; uniform float val; uniform vec2 ol; uniform float sky; uniform vec3 sunCol; uniform float hdr; uniform float time; uniform int nb; uniform vec3 bc[24]; uniform vec3 bs[24]; uniform vec4 tg3[6]; uniform vec3 tgCol; uniform vec3 neonCol; out vec4 o;\n"
     "float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }"
     " float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }"
     " float fbm(vec2 p){ float s=0.0,a=0.5; for(int i=0;i<5;i++){ s+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=0.5; } return s; }"
     " float scene(vec3 p){ float d=p.y; for(int i=0;i<nb;i++){ vec3 q=abs(p-bc[i])-bs[i]; d=min(d,length(max(q,0.0))+min(max(q.x,max(q.y,q.z)),0.0)); } return max(d,0.0); }"  // distance from p to the nearest map block or the floor
-    "void main(){ vec3 L=normalize(vec3(0.55,0.8,0.3));"
+    "void main(){ if(ol.x!=0.0){ o=ol.x>0.0?vec4(1.25,0.16,0.2,1.0):vec4(1.0); return; } vec3 L=normalize(vec3(0.55,0.8,0.3));"
     " if(sky>0.5){ vec3 v=normalize(wp-camPos); float h=clamp(v.y,0.0,1.0); vec3 c=mix(fogCol,colDiffuse.rgb,pow(h,0.45)); float sd=max(dot(v,L),0.0);"  // sky dome: haze at the horizon, deeper overhead, sun disc and glow
     "  float cl=0.0; if(fx>1.5&&v.y>0.0){ float day=smoothstep(0.1,0.4,dot(fogCol,vec3(0.33))); vec2 p=v.xz/(v.y+0.12)*1.3+time*0.006; float n=fbm(p);"  // drifting clouds, lit from the sun side; stars at night
     "   cl=smoothstep(0.46,0.78,n)*smoothstep(0.02,0.3,v.y); float lit=clamp(0.9+(n-fbm(p+L.xz*0.18))*2.5,0.5,1.25);"
@@ -399,18 +405,20 @@ static const char *FS =
     " if(nrm>0.5&&fx>0.5){ vec3 T=normalize(tg.xyz-N*dot(N,tg.xyz)); vec3 B=cross(N,T)*(tg.w<0.0?-1.0:1.0); vec3 m=texture(texture2,uv).xyz*2.0-1.0; N=normalize(T*m.x+B*m.y+N*m.z); }"  // normal map (arms)
     " vec3 A=abs(N);"
     " if(surf>0.5&&alb>0.0){ vec3 w=A*A; w/=w.x+w.y+w.z; vec3 q=wp*alb;"  // map materials: photo texture laid in world space on every face, so it tiles at its real size
-    "  col.rgb=colDiffuse.rgb*1.3*(texture(texture0,q.zy).rgb*w.x+texture(texture0,q.xz).rgb*w.y+texture(texture0,q.xy).rgb*w.z); }"
+    "  col.rgb=colDiffuse.rgb*1.3*(texture(texture0,q.zy,val*2.5).rgb*w.x+texture(texture0,q.xz,val*2.5).rgb*w.y+texture(texture0,q.xy,val*2.5).rgb*w.z); }"  // val (Valorant style): blurrier mip = flat, painted surfaces
     " else if(surf>0.5&&fx>1.5){ vec3 w=A*A; w/=w.x+w.y+w.z; vec3 q=wp*0.3;"  // triplanar plaster on walls, worn concrete on floors (detail only, tinted by the arena colors)
     "  float tw=texture(texture1,q.zy).r*w.x+texture(texture1,q.xy).r*w.z; float tf=texture(texture2,q.xz).r;"
-    "  col.rgb*=1.0+0.42*(mix(tw/(w.x+w.z+1e-4),tf,step(0.5,A.y))-0.5); }"
+    "  col.rgb*=1.0+(0.42-0.3*val)*(mix(tw/(w.x+w.z+1e-4),tf,step(0.5,A.y))-0.5); }"
     " float wr=rough*0.45; float d=max((dot(N,L)+wr)/(1.0+wr),0.0); float sf=1.0;"  // wrapped diffuse: soft, skin-like on rough surfaces
     " if(shOn>0.5){ vec4 lp=lightVP*vec4(wp+N*0.04,1.0); vec3 q=lp.xyz/lp.w*0.5+0.5;"  // sun shadow map, 5x5 PCF, outer samples weighted by the texel fraction so edges are smooth, not stepped; normal offset stops acne
     "  if(q.x>0.0&&q.x<1.0&&q.y>0.0&&q.y<1.0&&q.z<1.0){ vec2 ts=1.0/vec2(textureSize(shadowMap,0)),tp=q.xy/ts-0.5,f=fract(tp),b=(floor(tp)+0.5)*ts; float sum=0.0;"
     "   for(int x=-2;x<=2;x++) for(int y=-2;y<=2;y++) sum+=(x==-2?1.0-f.x:x==2?f.x:1.0)*(y==-2?1.0-f.y:y==2?f.y:1.0)*step(q.z-0.0006,texture(shadowMap,b+vec2(x,y)*ts).r);"
     "   sf=mix(1.0,sum/16.0,smoothstep(0.0,0.15,dot(N,L)+0.1)); } d*=sf; }"
+    " if(val>0.5) d=mix(d,smoothstep(0.1,0.42,d)*0.92,0.75);"  // two clean tones, light and shade
     " float s=pow(max(dot(N,normalize(L+V)),0.0),mix(90.0,8.0,rough))*(1.0-rough)*(1.0-rough)*1.4*sf;"
     " float rim=pow(1.0-max(dot(N,V),0.0),2.5);"
     " vec3 amb=mix(vec3(0.46,0.40,0.34),vec3(0.52,0.58,0.68),N.y*0.5+0.5);"  // sky above, warm bounce below
+    " amb=mix(amb,mix(vec3(0.60,0.60,0.66),vec3(0.66,0.76,0.86),N.y*0.5+0.5),val);"
     " float ao=1.0; if(fx>2.5&&site>0.5&&surf>0.5&&nb>0) ao=1.0-0.4*(1.0-min(scene(wp+N*0.25)/0.25,1.0))-0.45*(1.0-min(scene(wp+N*1.1)/1.1,1.0));"  // High: ambient occlusion straight from the map's boxes, so corners and crate feet darken without noise
     " vec3 c=fx<0.5?col.rgb*(0.6+0.4*d):col.rgb*(amb*0.6*ao+mix(vec3(0.74,0.83,1.0),vec3(1.0,0.93,0.8),site>0.5?smoothstep(0.1,0.4,dot(fogCol,vec3(0.33))):1.0)*0.85*d*(0.5+0.5*ao));"  // fx = graphics quality
     " if(fx>1.5) c+=vec3(1.0,0.96,0.9)*s*(site>0.5?0.35:1.0)+col.rgb*rim*emissive;"  // big flat map floors would blow out
@@ -427,7 +435,8 @@ static const char *FS =
     "   c+=rf*(0.03+0.4*pow(1.0-max(dot(N,V),0.0),4.0))*step(R.z,-0.01); } }"
     " if(headLine>0.5&&abs(N.y)<0.5&&emissive<0.5){ float hd=abs(wp.y-camPos.y)/fwidth(wp.y); c=mix(c,vec3(1.0,0.85,0.2),(1.0-min(hd/1.5,1.0))*0.8); }"  // head-height line on walls
     " if(fx>1.5) c=mix(c,fogCol,site>0.5?clamp((length(camPos-wp)-14.0)/60.0,0.0,0.35):clamp((length(camPos-wp)-6.0)/28.0,0.0,0.7));"  // distance fog
-    " if(fx>1.5){ c*=1.1; c=c*(2.51*c+0.03)/(c*(2.43*c+0.59)+0.14); c=mix(vec3(dot(c,vec3(0.3,0.59,0.11))),c,1.15); }"  // filmic tone curve: deeper shadows, soft highlights
+    " if(fx>1.5){ c*=1.1; c=c*(2.51*c+0.03)/(c*(2.43*c+0.59)+0.14); c=mix(vec3(dot(c,vec3(0.3,0.59,0.11))),c,mix(1.08,1.24,val));"  // filmic tone curve: deeper shadows, soft highlights
+    "  if(val>0.5) c=mix(c*vec3(0.84,1.04,1.12)+vec3(0.02,0.035,0.045),c*vec3(1.03,1.01,0.97),smoothstep(0.1,0.65,dot(c,vec3(0.3,0.59,0.11)))); }"  // teal shade, warm light
     " c+=col.rgb*max(emissive-0.75,0.0)*6.0*hdr;"  // glowing parts go past 1.0 so the bloom pass picks them up
     " o=vec4(c,col.a); }\n";
 
@@ -544,6 +553,14 @@ static void streak3(Vector3 a, Vector3 b, float w, Color c) { // soft line of li
 
 static int shadowPass, skyLoc, sunLoc; // shadowPass: drawing the depth map from the sun, skip what casts nothing
 static int flashLoc, surfLoc, lineLoc, fogLoc, siteLoc, headLoc, roughLoc, nrmLoc, gridLoc;
+static int olLoc, valLoc;
+static void outline(int on, int W, int H) { // Valorant style: enemies get a red edge. Draw them once with this on: only the back faces, swollen by 2 px
+    Vector2 o = {on ? 4.0f / W : 0, on ? 4.0f / H : 0};
+    SetShaderValue(sh, olLoc, &o, SHADER_UNIFORM_VEC2);
+    rlDrawRenderBatchActive(), rlSetCullFace(on ? RL_CULL_FACE_FRONT : RL_CULL_FACE_BACK);
+    if (on) rlDisableDepthMask(); // so the body then covers every inner edge and only the outer one stays
+    else rlEnableDepthMask();
+}
 static void set_em(float e) { SetShaderValue(sh, emLoc, &e, SHADER_UNIFORM_FLOAT); }
 static int albLoc;
 enum { MT_SANDBLK, MT_SAND, MT_WOOD, MT_CONCRETE, MT_ASPHALT, MT_BRICK, MT_PAVE, MT_PLASTER, MT_CONT, NMT };
@@ -1085,8 +1102,14 @@ static int wep, lastWep = 1, swingHeavy, swingSide = 1; // weapon: 0 AK, 1 pisto
 static int scope, sprayN, ammo[4]; // scope: 0 off, 1 / 2 zoom levels
 static float boltT, reloadT, lastShotT = -9, fireT, zoomFov; // boltT: sniper ready again; reloadT: 0 = not reloading
 static Vector2 rc; // spray recoil in degrees (x right, y up): bullets go here, the view shows half
-static const int MAG[4] = {30, 12, 0, 5};
-static const float RELOAD[4] = {2.4f, 2.0f, 0, 3.6f};
+// Valorant rifle: Vandal, or Phantom when the second spray pattern is picked
+static int mag(int w) { return w == 3 ? 5 : w == 2 ? 0 : VAL ? w ? 15 : S.recoilPat ? 30 : 25 : w ? 12 : 30; }
+static const float RELOADS[2][4] = {{2.4f, 2.0f, 0, 3.6f}, {2.5f, 1.5f, 0, 3.7f}};
+#define RELOAD RELOADS[S.style]
+#define ARMOR0 (VAL ? 50 : 100) // heavy shields / Kevlar + helmet
+#define RVIEW (VAL ? 1.0f : 0.5f) // how much of the spray the view shows: Valorant bullets land on the crosshair, CS2 bullets land above it
+static const char *gun_name(int w) { return w == 3 ? VAL ? "OPERATOR" : "AWP" : w == 1 ? VAL ? "GHOST" : "PISTOL" : VAL ? S.recoilPat ? "PHANTOM" : "VANDAL" : "AK-47"; }
+static float scope_fov(void) { return VAL ? scope == 1 ? 53.4f : 28.2f : scope == 1 ? 40 : 15; } // Operator: 2.5x and 5x of 103
 // shortcut: approximation of the well-known AK spray shape (up 9, hard left, right, left again), not data from any game
 static const float AKP[30][2] = {{0, 0}, {0, 0.35f}, {0.05f, 0.9f}, {-0.1f, 1.6f}, {0.1f, 2.4f}, {0.3f, 3.2f}, {0.2f, 4}, {0.1f, 4.7f}, {0, 5.2f}, {-0.5f, 5.6f},
     {-1.3f, 5.8f}, {-2.1f, 5.9f}, {-2.6f, 6.1f}, {-3, 6}, {-2.4f, 6.1f}, {-1.4f, 6.3f}, {-0.4f, 6.3f}, {0.6f, 6.2f}, {1.6f, 6}, {2.4f, 6.2f},
@@ -1095,6 +1118,15 @@ static const float AKP[30][2] = {{0, 0}, {0, 0.35f}, {0.05f, 0.9f}, {-0.1f, 1.6f
 static const float M4P[30][2] = {{0, 0}, {0, 0.3f}, {0, 0.75f}, {0.05f, 1.3f}, {0.1f, 1.9f}, {0.15f, 2.5f}, {0.1f, 3.1f}, {0.2f, 3.6f}, {0.4f, 4}, {0.6f, 4.3f},
     {0.8f, 4.5f}, {0.9f, 4.6f}, {0.7f, 4.8f}, {0.3f, 4.9f}, {-0.2f, 5}, {-0.7f, 5}, {-1.1f, 5.1f}, {-1.3f, 5.2f}, {-1.1f, 5.3f}, {-0.6f, 5.3f},
     {-0.1f, 5.4f}, {0.4f, 5.4f}, {0.8f, 5.5f}, {1.0f, 5.5f}, {0.7f, 5.6f}, {0.2f, 5.6f}, {-0.3f, 5.7f}, {-0.6f, 5.7f}, {-0.3f, 5.8f}, {0.2f, 5.8f}};
+static void spray_kick(void) { // where the next bullet of a spray goes
+    static int side = 1;
+    sprayN += sprayN < 29;
+    if (!VAL) { rc = S.recoilPat ? (Vector2){M4P[sprayN][0], M4P[sprayN][1]} : (Vector2){AKP[sprayN][0], AKP[sprayN][1]}; return; }
+    // Valorant: climbs for six shots, then wanders left and right at random. Nothing to learn by heart: burst, or pull down and follow
+    float k = S.recoilPat ? 0.8f : 1; // the Phantom kicks less
+    if (frand() < (sprayN == 1 ? 0.5f : sprayN > 6 ? 0.2f : 0)) side = -side;
+    rc = (Vector2){sprayN < 4 ? 0 : Clamp(rc.x + side * 0.35f * k, -2 * k, 2 * k), k * (sprayN < 7 ? 0.55f * sprayN : 3.3f + 0.05f * (sprayN - 6))};
+}
 static float bloom; // pistol: spread grows with fast follow-up shots
 #define AMMO ONMAP
 #define SCOPED (wep == 3 && scope && GetTime() >= boltT)
@@ -1120,7 +1152,7 @@ static int tracerIdx;
 // ---------- movement: Source-style ground friction + acceleration, so counter-strafing works like in CS2 ----------
 // Meters (1 Source unit = 0.0254 m). CS2 rifle: 215 u/s, sv_accelerate 5.5, sv_friction 5.2, sv_stopspeed 80, jump 302 u/s, sv_gravity 800.
 // shortcut: Valorant's movement constants are not public; its preset is tuned by feel (snappier stop, lower jump).
-#define MV (S.mode == CREATIVE ? 3 : S.movement ? S.movement : ONMAP) // site clear always moves (CS2 preset when movement is off); Creative: builder preset
+#define MV (S.mode == CREATIVE ? 3 : S.movement || ONMAP ? 1 + S.style : 0) // maps always move; Creative: builder preset
 typedef struct { float maxSpeed, accel, friction, stopSpeed, jump, gravity, accurate; } Move; // accurate = fraction of max speed
 static const Move MOVES[4] = {{0}, {5.46f, 5.5f, 5.2f, 2.03f, 7.67f, 20.32f, 0.34f}, {5.4f, 12, 12, 3, 6.2f, 20, 0.3f},
                                {7.31f, 18, 12, 4.9f, 12.2f, 32.5f, 0.3f}}; // builder (Creative): only maxSpeed and accurate are read here, the rest is move_builder
@@ -1129,6 +1161,7 @@ static Vector3 pos, vel; // feet position (y = jump height) and velocity
 static float footT, moveFrac, jumpH, duck, walkPh, vmTilt, landT = -9, landV, stamina, jumpBuf = -9; // stamina: CS2 sv_stamina*, 0..80; jumpBuf: time of the last jump press
 // jumpH: feet above the floor; walkPh: step phase; vmTilt: strafe lean of the gun
 static int airborne;
+static int player_hurt(int dmg, Vector3 from, float now);
 static void site_reset(void), arena_reset(void), arena_start(const char *join), dm_respawn(void), bomb_plant(float now, Vector3 at), bots_tick(float now, float dt, Vector3 eye);
 static void land(float vy) {
     stamina = fminf(stamina + 0.05f * -vy / 0.0254f, 80); // sv_staminalandcost 0.05 x fall speed in u/s
@@ -1238,7 +1271,8 @@ static int shotsMoving;
 static Sound sStep[6];
 static void step_sound(void) { Sound s = sStep[GetRandomValue(0, 5)]; SetSoundPitch(s, 0.9f + frand() * 0.2f), PlaySound(s); }
 static float hspeed(void) { return sqrtf(vel.x * vel.x + vel.z * vel.z); }
-static float wep_speed(int scoped) { // CS2 run speeds over the AK's 215 u/s: knife 250, pistol 240, AWP 200 (100 scoped). Valorant preset: only the knife is faster
+static float wep_speed(int scoped) { // CS2 run speeds over the AK's 215 u/s: knife 250, pistol 240, AWP 200 (100 scoped)
+    if (MV == 2) return wep == 2 ? 1.25f : wep == 1 ? 1.061f : wep == 3 ? (scoped ? 0.72f : 0.95f) : 1; // Valorant over the rifle's 5.4 m/s: knife 6.75, pistol 5.73, Operator 5.13
     if (wep == 2) return 1.163f;
     if (MV != 1) return 1;
     return wep == 1 ? 1.116f : wep == 3 ? (scoped ? 0.465f : 0.93f) : 1;
@@ -1361,6 +1395,10 @@ static void move_player(float dt) {
     if (wl > 0 && add > 0) {
         float as = fminf((ground ? mv->accel : 12) * dt * wishSpeed, add); // sv_airaccelerate 12
         vel.x += as * wish.x, vel.z += as * wish.z;
+    }
+    if (MV == 2 && !ground) { // Valorant: strafing in the air steers, but never gains speed, so no bunny hopping
+        float k = mv->maxSpeed * wep_speed(0) / fmaxf(hspeed(), 0.01f);
+        if (k < 1) vel.x *= k, vel.z *= k;
     }
     if (!ground) {
         vel.y -= mv->gravity * dt, pos.y += vel.y * dt;
@@ -1502,6 +1540,10 @@ static void load_weapons(void) {
 }
 static float inaccuracy(void) { // degrees of random spread for the next shot
     if (!MV) return 0;
+    if (MV == 2) { // Valorant: steps instead of a slope. Rifles since patch 9.10: walking 3, running 6 degrees
+        float f = hspeed() / (MOVES[2].maxSpeed * wep_speed(0));
+        return airborne ? 10 : f < MOVES[2].accurate ? 0 : (f < 0.6f ? 3 : 6) * (wep == 1 ? 0.5f : wep == 3 ? 2 : 1);
+    }
     if (airborne) return wep == 3 ? 12 : 7; // jumping: CS2 air spread, worst with the sniper
     float f = fminf(hspeed() / (MOVES[MV].maxSpeed * wep_speed(0)), 1), a = MOVES[MV].accurate, lk = ((float)GetTime() - landT) / 0.3f;
     float run = wep == 3 ? 14 : wep == 1 ? 4.5f : 9; // degrees at full run speed: AWP worst, pistol forgiving
@@ -1756,21 +1798,23 @@ static Vector3 bombP;
 static int money = 800, ownRifle, ownSniper, ownArmor, nadeCnt[4], buyOpen;
 static float roundT; // when this bomb round started: buying is open for 20 s
 #define PRIM (S.mode == BOMB ? (ownSniper ? 3 : ownRifle ? 0 : -1) : S.gun == 1 && !HOLDFIRE ? 3 : 0) // primary weapon; Bomb Plant: what you bought, -1 none
-static const int PRICE[7] = {2700, 4750, 1000, 300, 200, 300, 400}; // rifle, sniper, kevlar + helmet, HE, flash, smoke, molotov
-static const char *BUY_NAMES[7] = {"AK-47", "AWP", "Kevlar + Helmet", "HE Grenade", "Flashbang", "Smoke", "Molotov"};
+static const int PRICES[2][7] = {{2700, 4750, 1000, 300, 200, 300, 400}, {2900, 4700, 1000, 300, 200, 300, 400}}; // rifle, sniper, kevlar + helmet, HE, flash, smoke, molotov
+#define PRICE PRICES[S.style]
+static const char *buy_name(int i) { return i == 0 ? gun_name(0) : i == 1 ? gun_name(3) : ((const char *[2][5]){{"Kevlar + Helmet", "HE Grenade", "Flashbang", "Smoke", "Molotov"}, {"Heavy Shields", "Frag", "Flash", "Smoke", "Incendiary"}})[S.style][i - 2]; }
+#define CASH (VAL ? "%d cr" : "$%d")
 static int buy_ok(int i) { // 0 can buy, 1 owned / at the limit, 2 too poor
     int have[7] = {ownRifle, ownSniper, ownArmor, nadeCnt[0], nadeCnt[1], nadeCnt[2], nadeCnt[3]};
     return have[i] >= (i == 4 ? 2 : 1) ? 1 : money < PRICE[i] ? 2 : 0; // CS limits: 2 flashes, 1 of the rest
 }
 static void bomb_round(int won) { // money for the round; a loss strips your gear
-    money = (int)fminf(16000, money + (won ? 3500 : 1900));
+    money = (int)fminf(VAL ? 9000 : 16000, money + (won ? VAL ? 3000 : 3500 : 1900));
     if (!won) ownRifle = ownSniper = ownArmor = 0, memset(nadeCnt, 0, sizeof nadeCnt);
 }
 static float bombT, plantP; // bomb mode: plant time (0 = not planted), plant progress 0..1
 static void site_reset(void) { // player back to spawn, bots on random distinct spots (count and behavior per mode)
-    clearAt = 0, php = 100, parmor = 100;
+    clearAt = 0, php = 100, parmor = ARMOR0;
     memset(nades, 0, sizeof nades), memset(areas, 0, sizeof areas);
-    if (S.mode == BOMB) roundT = (float)GetTime(), buyOpen = 0, parmor = ownArmor ? 100 : 0, wep = PRIM >= 0 ? PRIM : 1, lastWep = 2, drawT = roundT;
+    if (S.mode == BOMB) roundT = (float)GetTime(), buyOpen = 0, parmor = ownArmor ? ARMOR0 : 0, wep = PRIM >= 0 ? PRIM : 1, lastWep = 2, drawT = roundT;
     if (CUSTOM) { // random roomy spawn; bots 12-70 m away and out of its sight (relaxed if the map has no such spots)
         Vector3 sp = spots[GetRandomValue(0, nspots - 1)], c = {0};
         for (int i = 0; i < 50 && !roomy(sp); i++) sp = spots[GetRandomValue(0, nspots - 1)];
@@ -1802,7 +1846,7 @@ static void site_reset(void) { // player back to spawn, bots on random distinct 
     if (S.mode == DM) dm_respawn(); // the fixed spawn is in view of the roamers
 }
 static float ang_to(Vector3 from, Vector3 to) { return acosf(Clamp(Vector3DotProduct(forward_dir(yaw, pitch), Vector3Normalize(Vector3Subtract(to, from))), -1, 1)) * RAD2DEG; }
-typedef struct { float t, err; int head; } Feed;
+typedef struct { float t, err; int head, gun; } Feed;
 static Feed feed[4];
 static int nfeed;
 static float bot_react(const Bot *b, Vector3 h, Vector3 eye) { return b->react + Vector3Distance(h, eye) * 0.025f + (b->walk ? 0.2f : 0); } // slower at range: 17 m adds ~0.4 s
@@ -1858,11 +1902,11 @@ static void start_round(void) {
     if (S.mode == 5) alive[0] = 0, nextT = now + CD + 0.5f; // reflex: first target after the countdown
     save_settings();
     score = hits = kills = shotsFired = streak = bestStreak = errN = missN = overN = missR = missLo = nfeed = 0, errSum = 0, inspT = -9, ttkSum = dispScore = 0, yaw = pitch = 0, t0 = now, skipDelta = 1;
-    memset(nades, 0, sizeof nades), memset(areas, 0, sizeof areas), flashT = dmgT = -9, parmor = 100, recN = 0;
+    memset(nades, 0, sizeof nades), memset(areas, 0, sizeof areas), flashT = dmgT = -9, parmor = ARMOR0, recN = 0;
     memset(parts, 0, sizeof parts), memset(decals, 0, sizeof decals), memset(pops, 0, sizeof pops), memset(tracers, 0, sizeof tracers), memset(shells, 0, sizeof shells), punch = punchV = (Vector2){0, 0}, vmK = vmKV = 0;
     pos = vel = (Vector3){0, 0, 0}, shotsMoving = 0, moveFrac = 0, jumpH = duck = stamina = deadUntil = 0, airborne = 0, vmTilt = 0, landT = jumpBuf = -9, deaths = heads = 0, msgT = deathT = -9;
     wep = S.gun == 1 && !HOLDFIRE ? 3 : 0, lastWep = 1, drawT = now, swingT = -9, scope = sprayN = 0, boltT = reloadT = 0, rc = (Vector2){0, 0};
-    for (int i = 0; i < 4; i++) ammo[i] = MAG[i];
+    for (int i = 0; i < 4; i++) ammo[i] = mag(i);
     if (S.mode == BOMB) money = 800, ownRifle = ownSniper = ownArmor = 0, memset(nadeCnt, 0, sizeof nadeCnt);
     if (BOTS) site_reset();
     if (S.mode == ARENA) arena_reset();
@@ -2025,13 +2069,14 @@ static void load_custom_gun(void) { if (S.rifleModel == 2) load_custom(0); if (S
 
 // Gun skins: body, panels, metal, glow
 typedef struct { Color body, panel, metal, glow; } Skin;
-#define NSKIN 4
-static const char *SKIN_NAMES[NSKIN] = {"Carbon", "Ivory", "Neon", "Crimson"};
+#define NSKIN 5
+static const char *SKIN_NAMES[NSKIN] = {"Carbon", "Ivory", "Neon", "Crimson", "Graphite"};
 static const Skin SKINS[NSKIN] = {
     {{58, 62, 72, 255}, {34, 36, 44, 255}, {124, 130, 146, 255}, {0, 200, 255, 255}},
     {{226, 218, 204, 255}, {58, 50, 44, 255}, {200, 164, 92, 255}, {255, 196, 90, 255}},
     {{26, 26, 32, 255}, {44, 44, 58, 255}, {92, 96, 112, 255}, {255, 60, 200, 255}},
     {{128, 26, 34, 255}, {30, 28, 32, 255}, {150, 150, 160, 255}, {255, 90, 60, 255}},
+    {{54, 60, 72, 255}, {30, 33, 40, 255}, {130, 138, 150, 255}, {255, 70, 85, 255}},
 };
 static const Color GLOVE = {38, 40, 48, 255}, SLEEVE = {54, 60, 76, 255};
 static Texture skinTex[7][NSKIN]; // finish versions of a model's texture (pistol 0, AK 5, AWP 6); [0] stays empty = original
@@ -2175,6 +2220,7 @@ static void pose_hand(const float *c, float thumbIn) { // c: curl 0..1 for thumb
 }
 // Hand around a vertical grip: grip-local y runs down from 0 to -0.12, front = -z, index on top. left = mirrored.
 // The sleeve runs from the wrist toward elbow (grip-local, as for a right hand).
+static int iconPass; // drawing the HUD silhouettes: side view, muzzle right
 static int preview; // inventory preview: centered, turning, no hands
 static float vmSpin;
 static void draw_hand(float curl, float trig, float thumb, int left, Vector3 elbow, const Skin *k) {
@@ -2739,7 +2785,7 @@ static void head_fx(Vector3 at) { // CS2 headshot: dink plus a spray of sparks o
 }
 static void kill_fx(int head, float now) { // Valorant-style kill banner; kills within 4 s chain up to 5
     killN = now - killFxT < 4 ? (killN < 5 ? killN + 1 : 5) : 1, killFxT = now, killHead = head;
-    SetSoundPitch(sKill, 0.9f + 0.12f * killN), PlaySound(sKill);
+    SetSoundPitch(sKill, VAL ? 0.9f + 0.12f * killN : 1), PlaySound(sKill);
 }
 static void play_hit(int i) {
     Sound s = S.hitSound < 3 ? hitS[S.hitSound] : S.hitSound == 4 && killName ? killC[i % 4] : (Sound){0};
@@ -2922,6 +2968,14 @@ static float cs_fov(void) { // CS2: 90 deg across a 4:3 frame, so wider screens 
     float a = S.fullscreen == 2 && S.w && S.h ? (float)S.w / S.h : (float)GetScreenWidth() / GetScreenHeight();
     return 2 * atanf(0.75f * a) * RAD2DEG;
 }
+static void set_style(int st) { // look, HUD, movement and gunplay follow S.style; this also takes over that game's sensitivity unit and FOV
+    S.style = st, S.sensCs = !st, S.fov = st ? 103 : cs_fov();
+    if (!S.env || S.env == (st ? 6 : 4)) S.env = st ? 4 : 6; // each style's own arena and gun finish, unless you picked another
+    if (S.gunSkin == (st ? 0 : 4)) S.gunSkin = st ? 4 : 0;
+    for (int i = 0; i < 4; i++) ammo[i] = mag(i);
+    parmor = fminf(parmor, ARMOR0), scope = 0;
+    save_settings();
+}
 static void apply_vsync(void) { if (S.vsync) SetWindowState(FLAG_VSYNC_HINT); else ClearWindowState(FLAG_VSYNC_HINT); }
 static int prevW, prevH, prevFs, prevMap, prevSite;
 static void open_settings(int from) { settingsReturn = from, prevW = S.w, prevH = S.h, prevFs = S.fullscreen, prevMap = S.customMap, prevSite = S.siteMap, typeId = dragId = bindWait = -1, go(SETTINGS); }
@@ -2961,7 +3015,7 @@ static void settings_screen(int W, int H) {
     float ry = py + 66 * U, rh = 64 * U, rw = tab == 4 ? cw * 0.58f : cw;
 #define ROW(i) ((Rectangle){cx, ry + (i) * rh, rw, rh})
     if (tab == 0) {
-        group(cx, ry, rw, 5, rh);
+        group(cx, ry, rw, 6, rh);
         const char *sg[2] = {"Valorant", "CS2"};
         int was = S.sensCs;
         seg(16, ROW(0), "Sensitivity from", "Type the number from the game you play. Also sets that game's FOV", sg, &S.sensCs, 2);
@@ -2973,9 +3027,11 @@ static void settings_screen(int W, int H) {
         } else slider(0, ROW(1), "Valorant sensitivity", "Same number as in Valorant", &S.sens, 0.05f, 3, 0.01f, "%.3f");
         slider(1, ROW(2), "Mouse DPI", "Only used for the cm/360 readout", &S.dpi, 100, 6400, 50, "%.0f");
         slider(2, ROW(3), "Field of view", S.sensCs ? TextFormat("Horizontal. CS2 here: %.0f", cs_fov()) : "Horizontal. Valorant uses 103", &S.fov, 70, 130, 1, "%.0f");
-        const char *mv[3] = {"Off", "CS2", "Valorant"};
-        seg(14, ROW(4), "Movement", "WASD, Shift walk, Space jump. Shots while running are inaccurate", mv, &S.movement, 3);
-        Rectangle info = {cx, ry + 5 * rh + 24 * U, rw, 150 * U};
+        int st = S.style;
+        seg(14, ROW(4), "Game style", st ? "Look, HUD, movement and gunplay like Valorant" : "Look, HUD, movement and gunplay like CS2", (const char *[]){"CS2", "Valorant"}, &st, 2);
+        if (st != S.style) set_style(st);
+        toggle(159, ROW(5), "Movement in aim drills", "WASD, Shift walk, Space jump. Shots while running are inaccurate. Maps always move", &S.movement);
+        Rectangle info = {cx, ry + 6 * rh + 24 * U, rw, 150 * U};
         rrect(info, 14 * U, Fade(C_GLASS, 0.88f));
         const char *lab[3] = {"eDPI", "cm / 360", "inches / 360"};
         const char *val[3] = {TextFormat("%.0f", S.sens * S.dpi), TextFormat("%.1f", cm360(S.sens, S.dpi)), TextFormat("%.1f", cm360(S.sens, S.dpi) / 2.54f)};
@@ -3012,7 +3068,7 @@ static void settings_screen(int W, int H) {
         group(cx, ry, rw, 10, rh);
         toggle(66, ROW(9), "Confirm edit on release", "Creative: let go of the mouse button to confirm an edit", &S.editRelease);
         seg(63, ROW(6), "Map", "Site Clear, bot modes and 1v1 (both players pick the same)", (const char *[]){"Dust", "Night Yard", "Harbor", "Old Town"}, &S.siteMap, 4);
-        seg(64, ROW(7), "Spray pattern", "Rifle with Recoil on (Graphics tab)", (const char *[]){"AK", "M4"}, &S.recoilPat, 2);
+        seg(64, ROW(7), VAL ? "Rifle" : "Spray pattern", VAL ? "Vandal: one-tap at any range, 25 rounds. Phantom: faster, less kick, 30 rounds" : "Rifle with Recoil on (Graphics tab)", VAL ? (const char *[]){"Vandal", "Phantom"} : (const char *[]){"AK", "M4"}, &S.recoilPat, 2);
         toggle(65, ROW(8), "Recoil crosshair", "Crosshair follows where the spray lands", &S.recoilXh);
         const char *cd[4] = {"0", "1", "2", "3"}, *rl[3] = {"30 s", "60 s", "120 s"}, *bl[3] = {"Easy", "Normal", "Hard"};
         seg(54, ROW(0), "Countdown", "Seconds before a round starts", cd, &S.countdown, 4);
@@ -3461,10 +3517,10 @@ static const Item INV_PISTOL[2] = {{"Classic Pistol", "Built in, takes the Finis
 static const Item INV_KNIFE[5] = {{"Karambit", "CC-BY 3.0 model by JoshAS", 5}, {"Butterfly", "Built in, channel handles, real flips", 5}, {"Survival", "CC0 scan, Poly Haven", 5}, {"Dagger", "CC0 scan, Poly Haven", 5}, {"Machete", "CC0 scan, Poly Haven", 5}};
 static const Item INV_SNIPER[2] = {{"M700", "CC0 model by Stein Games", 4}, {"Custom Sniper", "From Downloads, or sniper.glb next to the exe", 3}};
 static const Item INV_GLOVES[3] = {{"Gloves", "Dark tactical gloves", 2}, {"Bare Hands", "Realistic arm, CC0 Quaternius", 1}, {"Tan Gloves", "Desert gloves", 2}};
-static const Item INV_FINISH[4] = {{"Carbon", "Factory look: the guns as they come", 0}, {"Ivory", "Cream paint on every gun", 1}, {"Neon", "Black with glowing pink highlights", 3}, {"Crimson", "Deep red paint on every gun", 2}};
+static const Item INV_FINISH[5] = {{"Carbon", "Factory look: the guns as they come", 0}, {"Ivory", "Cream paint on every gun", 1}, {"Neon", "Black with glowing pink highlights", 3}, {"Crimson", "Deep red paint on every gun", 2}, {"Graphite", "Dark grey paint, no wood. Default of the Valorant style", 1}};
 static const Item INV_PRIMARY[3] = {{"AK-47", "Slot 1: full auto, learn the spray", 4}, {"AWP", "Slot 1: one shot, bolt action", 5}, {"None", "No viewmodel, crosshair only", 0}};
 static const Item *INV[7] = {INV_RIFLE, INV_PISTOL, INV_KNIFE, INV_SNIPER, INV_GLOVES, INV_FINISH, INV_PRIMARY};
-static const int INV_N[7] = {3, 2, 5, 2, 3, 4, 3}, LOADOUT[7] = {6, 0, 3, 1, 2, 4, 5}; // loadout order, like CS2: what you carry, then the looks
+static const int INV_N[7] = {3, 2, 5, 2, 3, 5, 3}, LOADOUT[7] = {6, 0, 3, 1, 2, 4, 5}; // loadout order, like CS2: what you carry, then the looks
 static int invCat = -1, invHover = -1, invReturn = MENU; // invCat -1: loadout overview, else the item picker for that slot
 static RenderTexture prevRT, thumbRT[7];
 static int *inv_var(int c) { return c == 0 ? &S.rifleModel : c == 1 ? &S.pistolModel : c == 2 ? &S.knife : c == 3 ? &S.sniperModel : c == 4 ? &S.hands : c == 5 ? &S.gunSkin : &S.gun; }
@@ -3489,7 +3545,7 @@ static void render_preview(RenderTexture *rt, int cat, int item, int camLoc, flo
     *inv_var(cat) = item;
     wep = cat == 1 ? 1 : cat == 2 ? 2 : cat == 3 ? 3 : 0;
     yaw = pitch = kick = moveFrac = jumpH = vmTilt = boltT = 0, inspT = drawT = swingT = landT = -9, sway = (Vector2){0, 0};
-    preview = cat != 4, vmSpin = 90 + 35 * sinf(now * 0.7f); // gloves: first-person view so the hands show
+    preview = cat != 4, vmSpin = iconPass ? -90 : 90 + 35 * sinf(now * 0.7f); // gloves: first-person view so the hands show
     float zero = 0, f4[4] = {0};
     SetShaderValue(sh, siteLoc, &zero, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, headLoc, &zero, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, flashLoc, f4, SHADER_UNIFORM_VEC4);
     float half = cat == 3 ? 0.5f : cat == 0 || cat == 5 ? 0.45f : cat == 2 ? 0.13f : 0.2f, d = fmaxf(half / (tanf(18 * DEG2RAD) * pw / ph), half * 1.6f) / zoom; // back off until the whole length fits the panel width
@@ -3618,6 +3674,7 @@ static int menu_screen(int W, int H) { // returns 1 to quit
     DrawRectangleGradientH(0, 0, (int)(W * 0.65f), H, Fade(C_BG, 0.95f), Fade(C_BG, 0));
     DrawRectangleGradientV(0, (int)(H * 0.42f), W, (int)(H * 0.58f) + 1, Fade(C_BG, 0), C_BG);
     DrawRectangleGradientV(0, 0, W, (int)(150 * U), Fade(C_BG, 0.75f), Fade(C_BG, 0));
+    DrawRectangle(0, 0, W, H, Fade(C_BG, 0.5f * THEME->clear.g / 255)); // bright arenas: dim the room so the text stays readable
     // top bar: logo, nav pill, aim profile
     txt("AIM", x0, 36 * U, 40, C_TEXT), txt("MASTER", x0 + tw("AIM", 40) + 4 * U, 36 * U, 40, C_ACCENT);
     const char *nav[5] = {"Home", "Loadout", "Downloads", "Settings", "Quit"};
@@ -3639,6 +3696,20 @@ static int menu_screen(int W, int H) { // returns 1 to quit
     txt(prof, W - x0 - tw(prof, 22), 48 * U, 22, C_MUTED);
     float mw = fminf(440 * U, W * 0.36f);
     media_player(W - x0 - mw, 104 * U, mw);
+    { // the two games this can be
+        const char *g[2] = {"CS2", "VALORANT"};
+        float gx = x0 + 6 * U;
+        DrawRectangleRounded((Rectangle){x0, 116 * U, tw(g[0], 26) + tw(g[1], 26) + 100 * U, 58 * U}, 1, 16, Fade((Color){40, 44, 56, 255}, 0.7f));
+        for (int i = 0; i < 2; i++) {
+            Rectangle r = {gx, 122 * U, tw(g[i], 26) + 44 * U, 46 * U};
+            int over = hover_track(157 + i, r);
+            DrawRectangleRounded(r, 1, 16, S.style == i ? C_ACCENT : Fade(WHITE, 0.14f * hov[157 + i]));
+            ctxt(g[i], r.x + r.width / 2, r.y + 9 * U, 26, S.style == i && VAL ? (Color){10, 10, 14, 255} : C_TEXT);
+            if (over && LPRESS && S.style != i) ui(sTick), set_style(i);
+            gx += r.width;
+        }
+        if (hov[157] + hov[158] > 0.05f) txt("Look, HUD, movement and gunplay of", gx + 20 * U, 122 * U, 20, Fade(C_MUTED, fminf(1, hov[157] + hov[158]))), txt(g[hov[158] > hov[157]], gx + 20 * U, 144 * U, 20, Fade(C_TEXT, fminf(1, hov[157] + hov[158])));
+    }
     // hero
     float y = H * 0.2f, k = Clamp((GetTime() - modeT) / 0.35f, 0, 1), a = 1 - (1 - k) * (1 - k) * (1 - k); // hero slides + fades in on mode change
     float hx = x0 + (1 - a) * 40 * U;
@@ -3768,6 +3839,15 @@ static int selftest(void) {
     int ok = hit && !miss && (int)roundf(360 / (YAW_PER_COUNT * 0.4f)) == 12857 && // sens 0.4: 12857 counts per 360
              fabsf(cm360(0.4f, 800) - 40.8f) < 0.1f && font_ttf_end - font_ttf > 1000 && !memcmp(wp_pistol, "glTF", 4) && !memcmp(wp_survival, "glTF", 4) && !memcmp(wp_dagger, "glTF", 4) && !memcmp(wp_machete, "glTF", 4) && !memcmp(wp_hand, "glTF", 4) && !memcmp(wp_karambit, "glTF", 4) && !memcmp(wp_rifle, "glTF", 4) && !memcmp(wp_sniper, "glTF", 4) && !memcmp(md_bot, "glTF", 4) && !memcmp(md_arm, "glTF", 4) && tx_wall[0] == 0xFF && tx_floor[0] == 0xFF && mt_sandblk[0] == 0xFF && mt_cont[0] == 0xFF && !memcmp(md_barrel, "glTF", 4) && !memcmp(sf_slash1, "OggS", 4) && !memcmp(sf_hit, "OggS", 4) && !memcmp(sf_ak, "OggS", 4) && !memcmp(sf_sniper, "OggS", 4) && !memcmp(sf_step3, "OggS", 4) && !memcmp(sf_step5, "OggS", 4) && !memcmp(sf_akfar, "OggS", 4) && !memcmp(sf_impstone, "OggS", 4) && !memcmp(sf_impwood, "OggS", 4) && !memcmp(sf_impbody, "OggS", 4) && !memcmp(sf_akreload, "OggS", 4) &&
              kill_points(0.2f, 1) > kill_points(0.8f, 1) && kill_points(0.8f, 1) > kill_points(0.8f, 0.5f);
+    { // Valorant style: spread in steps, no speed from air strafes, shields, shots to kill
+        S.style = 1, S.movement = 1, wep = 0, vel = (Vector3){5.4f, 0, 0}, ok &= inaccuracy() == 6, vel.x = 2.8f, ok &= inaccuracy() == 3, vel.x = 1, ok &= inaccuracy() == 0;
+        vel = (Vector3){9, 3, 0}, pos = (Vector3){0, 1, 0}, move_player(1 / 128.0f), ok &= hspeed() < 5.41f;
+        php = 100, parmor = ARMOR0, player_hurt(40, pos, 0), ok &= php == 86 && parmor == 24, php = 100;
+        ok &= mag(0) == 25 && mag(1) == 15;
+        rc = (Vector2){0}, sprayN = 0;
+        for (int i = 0; i < 29; i++) spray_kick(), ok &= fabsf(rc.x) <= 2 && rc.y < 5;
+        ok &= rc.y > 3, rc = (Vector2){0}, sprayN = 0, vel = pos = (Vector3){0}, airborne = 0, dmgT = deathT = -9, landT = -9, stamina = 0, S.style = 0, ok &= mag(0) == 30 && ARMOR0 == 100;
+    }
     S.movement = 1, vel = (Vector3){MOVES[1].maxSpeed, 0, 0}; // CS2: releasing the key, still inaccurate after 0.1 s, stopped by 0.5 s
     for (int i = 0; i < 64; i++) {
         move_player(1 / 128.0f);
@@ -3962,20 +4042,20 @@ static int selftest(void) {
 static void bot_hit(Bot *b, int dmg, int kind, Vector3 at, Vector3 eye, float now) { // kind: 0 body, 1 head, 2 knife
     hitT = now;
     play_hit(hits);
-    if (S.quality >= 2) burst(at, kind == 1 ? WHITE : (Color){255, 90, 90, 255}, kind ? 14 : 6, 4);
+    if (S.quality >= 2) burst(at, kind == 1 ? WHITE : VAL ? (Color){120, 240, 220, 255} : (Color){255, 90, 90, 255}, kind ? 14 : 6, 4);
     b->hitT = now;
     if (kind == 1) head_fx(at);
     if ((b->hp -= dmg) > 0) return;
     b->p = Vector3Subtract(bot_head(b, now), (Vector3){0, EYE, 0}), b->deadT = now; // freeze where it died, then fall
     float ttk = b->seen ? now - b->seen : 0.3f; // time from first contact
     kill_fx(kind, now);
-    if (S.mode == BOMB) money = (int)fminf(16000, money + 300);
+    if (S.mode == BOMB) money = (int)fminf(VAL ? 9000 : 16000, money + (VAL ? 200 : 300));
     kills++, heads += kind == 1, streak++, bestStreak = streak > bestStreak ? streak : bestStreak, ttkSum += ttk;
     lastPts = kill_points(ttk, shotsFired ? (float)hits / shotsFired : 1) + 50 * kind, score += lastPts; // knife kill +100
     pops[popIdx++ % 8] = (Pop){bot_head(b, now), now, 0.3f};
     float e = b->seen ? b->err : ang_to(eye, at);
     errSum += e, errN++;
-    memmove(feed + 1, feed, 3 * sizeof(Feed)), feed[0] = (Feed){now, e, kind}, nfeed += nfeed < 4;
+    memmove(feed + 1, feed, 3 * sizeof(Feed)), feed[0] = (Feed){now, e, kind, wep}, nfeed += nfeed < 4;
 }
 
 // ---------- 1v1 arena ----------
@@ -4001,7 +4081,6 @@ static void build_sound(Vector3 p) { play_at(sImp[1][impN++ % 3], p); } // wood 
 static void build_tick(void) { PlaySound(sTick); }
 static void bot_shot(Vector3 p) { play_at(rBot[Vector3Distance(p, pos) > 12][rBotN++ % 6], p); }
 // ---------- grenades: thrown with gravity, bounce off the map. HE hurts in 5 m, flash blinds who looks, smoke blocks sight 15 s, molotov burns 7 s ----------
-static const char *NADE_NAMES[4] = {"HE", "FLASH", "SMOKE", "MOLOTOV"};
 static const float NADE_FUSE[4] = {1.6f, 1.6f, 1.4f, 3.0f};
 static int area_on(const Area *a, float now) { return a->t > 0 && now - a->t < (a->type == 2 ? 15 : 7); }
 static int smoke_blocks(Vector3 a, Vector3 b) { // the segment a-b passes through a smoke cloud
@@ -4018,7 +4097,8 @@ static int smoke_blocks(Vector3 a, Vector3 b) { // the segment a-b passes throug
 static int bot_sees(Vector3 a, Vector3 b) { return clear_line(a, b) && !smoke_blocks(a, b); }
 static int player_hurt(int dmg, Vector3 from, float now) { // returns 1 on death. Kevlar takes ~22% while it lasts
     if (php <= 0 || deadUntil) return 0;
-    if (parmor > 0) parmor = fmaxf(0, parmor - dmg * 0.5f), dmg = (int)(dmg * 0.775f);
+    if (VAL) { int a = (int)fminf(parmor, roundf(dmg * 0.66f)); parmor -= a, dmg -= a; } // Valorant shields soak up two thirds until they are gone
+    else if (parmor > 0) parmor = fmaxf(0, parmor - dmg * 0.5f), dmg = (int)(dmg * 0.775f);
     dmgFrom = from, dmgT = now;
     if ((php -= dmg) > 0) { deathT = now - 0.3f; return 0; } // hurt: half-strength red flash
     php = 0, deaths++, streak = 0, deathT = msgT = now, msg = S.mode == SITE ? "Killed. Pre-aim the angle at head height" : "Killed", deadUntil = now + 2.2f + KILLCAM, killerP = from, scope = 0;
@@ -4041,7 +4121,7 @@ static void dm_respawn(void) { // deathmatch: only you come back, somewhere no l
         for (int i = 0; i < NBOT; i++) ok &= bots[i].hp <= 0 || !clear_line(Vector3Add(bots[i].p, (Vector3){0, EYE, 0}), q);
         if (ok) { p = (Vector3){s[0], 0, s[1]}; break; }
     }
-    pos = p, vel = (Vector3){0, 0, 0}, php = 100, parmor = 100, protT = (float)GetTime() + 2;
+    pos = p, vel = (Vector3){0, 0, 0}, php = 100, parmor = ARMOR0, protT = (float)GetTime() + 2;
 }
 static void throw_nade(Vector3 eye, float now) {
     Vector3 f = forward_dir(yaw, pitch);
@@ -4197,7 +4277,7 @@ static void net_tick(float now, float dt) {
         }
         if (p.deaths > oppDeaths && p.deaths - oppDeaths < 100) {
             kill_fx(lastHead, now), kills += p.deaths - oppDeaths, heads += lastHead == 1, streak++, bestStreak = streak > bestStreak ? streak : bestStreak, score = kills;
-            memmove(feed + 1, feed, 3 * sizeof(Feed)), feed[0] = (Feed){now, 0, lastHead}, nfeed += nfeed < 4;
+            memmove(feed + 1, feed, 3 * sizeof(Feed)), feed[0] = (Feed){now, 0, lastHead, wep}, nfeed += nfeed < 4;
         }
         oppDeaths = p.deaths;
         if (p.nade != oppThrow) { // opponent threw a grenade: simulate it here for its flash, smoke and fire (they deal its damage)
@@ -4243,7 +4323,7 @@ static void buy_item(int i, float now) {
     else if (i > 2) nadeCnt[i - 3]++, nadeType = i - 3;
     if (i == 0) lastWep = wep, wep = 0, drawT = now;
     if (i == 1) lastWep = wep, wep = 3, drawT = now;
-    if (i == 2) parmor = 100;
+    if (i == 2) parmor = ARMOR0;
 }
 static RenderTexture buyRT[2]; // turning AK / AWP for the primary cards, drawn before the frame
 static void buy_icon(int i, Vector2 c, float s) { // flat 2D icons for gear and grenades
@@ -4279,7 +4359,7 @@ static void buy_menu(int W, int H, float now) {
     txt(TextFormat("Buy time  %.0f s", left), x0 + 150 * U, y0 + 26 * U, 24, C_MUTED);
     rrect((Rectangle){x0, y0 + 80 * U, W - 2 * x0, 4 * U}, 2 * U, Fade(WHITE, 0.08f));
     rrect((Rectangle){x0, y0 + 80 * U, (W - 2 * x0) * left / 20, 4 * U}, 2 * U, left < 5 ? C_RED : C_ACCENT);
-    const char *mt = TextFormat("$ %d", money);
+    const char *mt = TextFormat(CASH, money);
     txt(mt, W - x0 - tw(mt, 64), y0, 64, C_MONEY);
     for (int c = 0; c < 3; c++) {
         float cx = x0 + c * (cw + gap), rows = c == 2 ? 4 : 2, rh = (ht - (rows - 1) * gap) / rows;
@@ -4297,14 +4377,181 @@ static void buy_menu(int W, int H, float now) {
                 float sc = fminf(art.width / buyRT[i].texture.width, art.height / buyRT[i].texture.height);
                 DrawTexturePro(buyRT[i].texture, (Rectangle){0, 0, (float)buyRT[i].texture.width, (float)-buyRT[i].texture.height}, (Rectangle){art.x + (art.width - buyRT[i].texture.width * sc) / 2, art.y + (art.height - buyRT[i].texture.height * sc) / 2, buyRT[i].texture.width * sc, buyRT[i].texture.height * sc}, (Vector2){0, 0}, 0, Fade(WHITE, a));
             } else if (i >= 2) buy_icon(i, (Vector2){art.x + art.width / 2, art.y + art.height / 2}, fminf(1.6f, art.height / (95 * U)) * U);
-            txt(BUY_NAMES[i], r.x + 16 * U, r.y + r.height - 40 * U, 26, Fade(C_TEXT, a));
-            const char *pc = st == 1 ? (lim > 1 ? TextFormat("%d / %d", have, lim) : "OWNED") : TextFormat("$%d", PRICE[i]);
+            txt(buy_name(i), r.x + 16 * U, r.y + r.height - 40 * U, 26, Fade(C_TEXT, a));
+            const char *pc = st == 1 ? (lim > 1 ? TextFormat("%d / %d", have, lim) : "OWNED") : TextFormat(CASH, PRICE[i]);
             txt(pc, r.x + r.width - 16 * U - tw(pc, 26), r.y + r.height - 40 * U, 26, st == 1 ? C_ACCENT : st == 2 ? C_RED : C_MONEY);
             if (i > 2 && have && st != 1) txt(TextFormat("%d / %d", have, lim), r.x + r.width - 16 * U - tw(TextFormat("%d / %d", have, lim), 20), r.y + 16 * U, 20, C_ACCENT);
             if (over && LPRESS) buy_item(i, now);
         }
     }
     ctxt(TextFormat("Click or 1 - 7 to buy      %s / ESC close", key_name(S.bind[B_BUY])), W / 2.0f, H - 70 * U, 22, C_MUTED);
+}
+
+// ---------- in-game HUD, one layout per game style ----------
+static RenderTexture iconT[4]; // white side silhouettes of what you carry, by weapon number
+static Shader clipSh; // draws only inside a circle: the round radar
+static int clipLoc;
+static const Color V_NAVY = {15, 25, 35, 255}, V_CREAM = {236, 232, 225, 255}, CS_HUD = {236, 224, 190, 255};
+static void hbox(Rectangle r, float a) { // HUD backing: Valorant sharp navy, CS2 soft black
+    if (VAL) DrawRectangleRec(r, Fade(V_NAVY, a)), DrawRectangleRec((Rectangle){r.x, r.y, 3 * U, r.height}, Fade(V_CREAM, a));
+    else rrect(r, 6 * U, Fade(BLACK, a));
+}
+static void quad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color col) { DrawTriangle(a, d, c, col), DrawTriangle(a, c, b, col); } // clockwise from top left
+static float gun_icon(int w, float x, float y, float h, Color c) { // silhouette with its right edge at x, returns the width
+    float f = w == 1 || w == 2 ? 0.5f : 1, tw4 = (float)iconT[w].texture.width; // pistol and knife fill half the picture
+    DrawTexturePro(iconT[w].texture, (Rectangle){tw4 * (1 - f) / 2, 0, tw4 * f, -(float)iconT[w].texture.height}, (Rectangle){x - h * 4 * f, y, h * 4 * f, h}, (Vector2){0, 0}, 0, c);
+    return h * 4 * f;
+}
+static void shield_icon(float x, float y, float r, Color c) { DrawRectangleRec((Rectangle){x - r, y - r, 2 * r, r}, c), DrawTriangle((Vector2){x - r, y}, (Vector2){x, y + r * 1.2f}, (Vector2){x + r, y}, c); }
+static void head_icon(float x, float y, Color c) { // head shot: a head with the bullet going through
+    DrawCircleV((Vector2){x, y - 2 * U}, 7 * U, c), DrawRectangleRec((Rectangle){x - 4 * U, y + 3 * U, 8 * U, 7 * U}, c);
+    DrawLineEx((Vector2){x - 14 * U, y - 2 * U}, (Vector2){x + 14 * U, y - 2 * U}, 2.5f * U, C_RED);
+}
+static void hud_feed(int W, float now) {
+    for (int i = 0; i < nfeed; i++) {
+        float a = Clamp(5 - (now - feed[i].t), 0, 1), h = 34 * U, y = 24 * U + i * 40 * U;
+        if (a <= 0) continue;
+        const char *them = S.mode == ARENA ? "Enemy" : "Bot", *deg = S.mode == ARENA ? "" : TextFormat("%.1f deg", feed[i].err); // deg: how far off you aimed when it came into view
+        int g = feed[i].head == 2 ? 2 : feed[i].gun, hs = feed[i].head == 1;
+        float ih = 26 * U, iw = ih * 4 * (g == 1 || g == 2 ? 0.5f : 1), mid = iw + (hs ? 40 : 0) * U + 24 * U, l = tw("You", 22) + 28 * U, r = tw(them, 22) + tw(deg, 18) + (*deg ? 40 : 28) * U, x = W - 24 * U - l - mid - r;
+        if (VAL) { // teal you, red them, slanted seam
+            quad((Vector2){x, y}, (Vector2){x + l + 8 * U, y}, (Vector2){x + l - 4 * U, y + h}, (Vector2){x, y + h}, Fade((Color){70, 160, 140, 255}, 0.85f * a));
+            quad((Vector2){x + l + 8 * U, y}, (Vector2){x + l + mid + 4 * U, y}, (Vector2){x + l + mid - 8 * U, y + h}, (Vector2){x + l - 4 * U, y + h}, Fade(V_NAVY, 0.8f * a));
+            quad((Vector2){x + l + mid + 4 * U, y}, (Vector2){x + l + mid + r, y}, (Vector2){x + l + mid + r, y + h}, (Vector2){x + l + mid - 8 * U, y + h}, Fade((Color){200, 70, 78, 255}, 0.85f * a));
+        } else rrect((Rectangle){x, y, l + mid + r, h}, 5 * U, Fade(BLACK, 0.7f * a)), rline((Rectangle){x, y, l + mid + r, h}, 5 * U, 2 * U, Fade((Color){215, 40, 40, 255}, a)); // red frame: your own kill
+        txt("You", x + 14 * U, y + 5 * U, 22, Fade(VAL ? V_CREAM : (Color){150, 195, 245, 255}, a));
+        gun_icon(g, x + l + 12 * U + iw, y + 4 * U, ih, Fade(WHITE, a));
+        if (hs) head_icon(x + l + iw + 34 * U, y + h / 2, Fade(WHITE, a));
+        txt(them, x + l + mid + 14 * U, y + 5 * U, 22, Fade(VAL ? V_CREAM : (Color){232, 200, 110, 255}, a));
+        if (*deg) txt(deg, x + l + mid + 26 * U + tw(them, 22), y + 8 * U, 18, Fade(WHITE, 0.7f * a));
+    }
+}
+static void hud_top(int W, const char *ll, const char *lv, const char *mid, const char *rl, const char *rv, float u, int hurry) { // score, clock (u: share of the time left, below 0 = untimed), score
+    float x = W / 2.0f, y = VAL ? 0 : 14 * U, h = VAL ? 70 * U : 54 * U;
+    if (VAL) { // one plate hanging from the top edge, teal and red wings
+        quad((Vector2){x - 230 * U, 0}, (Vector2){x - 84 * U, 0}, (Vector2){x - 70 * U, h - 14 * U}, (Vector2){x - 212 * U, h - 14 * U}, Fade((Color){52, 128, 116, 255}, 0.8f));
+        quad((Vector2){x + 84 * U, 0}, (Vector2){x + 230 * U, 0}, (Vector2){x + 212 * U, h - 14 * U}, (Vector2){x + 70 * U, h - 14 * U}, Fade((Color){160, 58, 66, 255}, 0.8f));
+        quad((Vector2){x - 90 * U, 0}, (Vector2){x + 90 * U, 0}, (Vector2){x + 72 * U, h}, (Vector2){x - 72 * U, h}, Fade(V_NAVY, 0.85f));
+        ctxt(mid, x, 6 * U, 48, hurry ? C_RED : V_CREAM);
+    } else { // three flat boxes: blue side, clock, gold side
+        rrect((Rectangle){x - 74 * U, y, 148 * U, h}, 5 * U, Fade(BLACK, 0.6f));
+        rrect((Rectangle){x - 186 * U, y, 108 * U, h}, 5 * U, Fade((Color){40, 72, 112, 255}, 0.75f)), rrect((Rectangle){x + 78 * U, y, 108 * U, h}, 5 * U, Fade((Color){122, 94, 34, 255}, 0.75f));
+        ctxt(mid, x, y + 6 * U, 40, hurry ? C_RED : WHITE);
+    }
+    float cx = VAL ? 148 * U : 132 * U, ty = VAL ? 2 * U : y + 3 * U;
+    ctxt(ll, x - cx, ty, 15, Fade(WHITE, 0.65f)), ctxt(lv, x - cx, ty + 14 * U, 34, WHITE);
+    ctxt(rl, x + cx, ty, 15, Fade(WHITE, 0.65f)), ctxt(rv, x + cx, ty + 14 * U, 34, WHITE);
+    if (u < 0) return;
+    float bw = (VAL ? 144 : 148) * U;
+    DrawRectangleRec((Rectangle){x - bw / 2, y + h - 3 * U, bw, 3 * U}, Fade(WHITE, 0.12f)), DrawRectangleRec((Rectangle){x - bw / 2, y + h - 3 * U, bw * u, 3 * U}, hurry ? C_RED : VAL ? C_ACCENT : CS_HUD);
+}
+static void hud_weapons(int W, int H, float now) { // what you carry, bottom right: silhouettes, bright for a moment after a switch
+    int pw = PRIM, v = VAL && S.mode != CREATIVE, n = 0, row[3];
+    float wa = 0.5f + 0.5f * Clamp(2 - (now - drawT), 0, 1), x = W - 58 * U, rh = 54 * U, y = H - (v ? 60 : ONMAP ? 158 : 40) * U;
+    for (int i = 0; i < 3; i++) if (i || pw >= 0) row[n++] = i; // Bomb Plant: no primary bought
+    for (int j = 0; j < n; j++) {
+        int i = row[j], w = i ? i : pw, on = i ? wep == i : wep == 0 || wep == 3;
+        float ry = y - (n - j) * rh, a = on ? 1 : 0.55f * wa, ih = (on ? 52 : 40) * U;
+        const char *nm = i == 2 ? TextToUpper(KNIFE_NAMES[S.knife]) : w == 3 && S.sniperModel && snName ? "CUSTOM SNIPER" : w == 0 && S.rifleModel == 2 && customName ? "CUSTOM" : gun_name(w);
+        float iw = gun_icon(w, x + U, ry + (rh - ih) / 2 + U, ih, Fade(BLACK, 0.5f * a)); // drop shadow: readable on any wall
+        gun_icon(w, x, ry + (rh - ih) / 2, ih, Fade(on ? v ? V_CREAM : CS_HUD : WHITE, a));
+        ctxt(TextFormat("%d", i + 1), W - 34 * U, ry + 15 * U, 20, Fade(WHITE, on ? 0.95f : 0.6f * wa));
+        if (on) DrawRectangleRec((Rectangle){W - 18 * U, ry + 6 * U, 4 * U, rh - 12 * U}, v ? C_ACCENT : CS_HUD);
+        if (on && now - drawT < 2) txt(nm, x - iw - 12 * U - tw(nm, 22), ry + 14 * U, 22, Fade(WHITE, wa));
+    }
+}
+static void hud_vitals(int W, int H, float now) { // health, armor, ammo, grenades, money
+    int v = VAL && S.mode != CREATIVE, gun = S.gun != 2 && AMMO && wep != 2; // Creative keeps the corner layout: its build bar sits in the middle
+    float low = php <= 34, y = H - 92 * U;
+    Color tc = v ? V_CREAM : CS_HUD, hc = low ? C_RED : tc, lc = gun && ammo[wep] * 4 <= mag(wep) ? C_RED : tc;
+    const char *hp = TextFormat("%d", php), *ar = TextFormat("%d", (int)parmor);
+    float ru = reloadT ? 1 - (reloadT - now) / RELOAD[wep] : -1;
+    if (v) { // Valorant: everything along the bottom centre: health | abilities | ammo
+        float hx = W / 2.0f - 172 * U, ax = W / 2.0f + 172 * U;
+        DrawRectangleGradientH((int)(hx - 240 * U), (int)(y - 2 * U), (int)(240 * U), (int)(76 * U), Fade(V_NAVY, 0), Fade(V_NAVY, 0.6f)), DrawRectangleGradientH((int)ax, (int)(y - 2 * U), (int)(240 * U), (int)(76 * U), Fade(V_NAVY, 0.6f), Fade(V_NAVY, 0));
+        txt(hp, hx - 14 * U - tw(hp, 60), y + U, 60, hc);
+        DrawRectangleRec((Rectangle){hx - 134 * U, y + 64 * U, 120 * U, 5 * U}, Fade(WHITE, 0.2f)), DrawRectangleRec((Rectangle){hx - 134 * U, y + 64 * U, 120 * U * fminf(php, 100) / 100, 5 * U}, hc);
+        if (BOTS) shield_icon(hx - 164 * U, y + 34 * U, 22 * U, Fade(parmor > 0 ? C_ACCENT : C_MUTED, 0.35f)), ctxt(ar, hx - 164 * U, y + 18 * U, 28, parmor > 0 ? WHITE : C_MUTED);
+        for (int i = 0; i < 4; i++) { // grenades as ability slots
+            Rectangle r = {W / 2.0f + (i - 2) * 80 * U + 6 * U, y, 68 * U, 68 * U};
+            int on = nadeType == i, has = S.mode != BOMB || nadeCnt[i];
+            DrawRectangleRec(r, Fade(V_NAVY, on ? 0.8f : 0.5f));
+            buy_icon(3 + i, (Vector2){r.x + r.width / 2, r.y + 34 * U}, 0.55f * U);
+            if (!has || !on) DrawRectangleRec(r, Fade(V_NAVY, has ? 0.35f : 0.75f));
+            DrawRectangleRec((Rectangle){r.x, r.y + r.height + 4 * U, r.width, 4 * U}, has ? C_ACCENT : Fade(WHITE, 0.2f)); // charge
+            if (on) DrawRectangleLinesEx(r, 2 * U, V_CREAM), ctxt(key_name(S.bind[B_NADE]), r.x + r.width / 2, r.y - 26 * U, 20, V_CREAM);
+            else if (i == (nadeType + 1) % 4) ctxt(key_name(S.bind[B_NEXTNADE]), r.x + r.width / 2, r.y - 26 * U, 20, Fade(V_CREAM, 0.7f));
+        }
+        if (gun) {
+            const char *am = TextFormat("%d", ammo[wep]);
+            txt(am, ax + 14 * U, y + U, 60, ru >= 0 ? Fade(tc, 0.4f) : lc), txt(TextFormat("%d", mag(wep)), ax + 26 * U + tw(am, 60), y + 26 * U, 28, Fade(tc, 0.8f));
+            DrawRectangleRec((Rectangle){ax + 14 * U, y + 64 * U, 120 * U, 5 * U}, Fade(WHITE, 0.2f)), DrawRectangleRec((Rectangle){ax + 14 * U, y + 64 * U, 120 * U * (ru >= 0 ? ru : (float)ammo[wep] / mag(wep)), 5 * U}, ru >= 0 ? C_GOLD : lc);
+        }
+    } else { // CS2: health and armor bottom left, ammo bottom right, on dark fades
+        DrawRectangleGradientH(0, (int)y, (int)(520 * U), (int)(64 * U), Fade(BLACK, 0.65f), Fade(BLACK, 0));
+        DrawRectangleRec((Rectangle){28 * U, y + 28 * U, 24 * U, 8 * U}, hc), DrawRectangleRec((Rectangle){36 * U, y + 20 * U, 8 * U, 24 * U}, hc);
+        txt(hp, 64 * U, y + 4 * U, 48, hc);
+        float bx = 64 * U + fmaxf(tw("100", 48), tw(hp, 48)) + 14 * U;
+        DrawRectangleRec((Rectangle){bx, y + 27 * U, 90 * U, 10 * U}, Fade(WHITE, 0.18f)), DrawRectangleRec((Rectangle){bx, y + 27 * U, 90 * U * fminf(php, 100) / 100, 10 * U}, hc);
+        if (BOTS) {
+            float sx = bx + 124 * U;
+            shield_icon(sx, y + 32 * U, 12 * U, Fade(tc, parmor > 0 ? 1 : 0.4f)), txt(ar, sx + 24 * U, y + 4 * U, 48, Fade(tc, parmor > 0 ? 1 : 0.4f));
+            DrawRectangleRec((Rectangle){sx + 24 * U + tw("100", 48) + 14 * U, y + 27 * U, 60 * U, 10 * U}, Fade(WHITE, 0.18f)), DrawRectangleRec((Rectangle){sx + 24 * U + tw("100", 48) + 14 * U, y + 27 * U, 60 * U * parmor / 100, 10 * U}, tc);
+        }
+        if (gun) {
+            const char *am = TextFormat("%d", ammo[wep]), *of = TextFormat("/ %d", mag(wep));
+            float ox = W - 32 * U - tw(of, 30), n = mag(wep), bw = fminf(7, 160 / n) * U;
+            DrawRectangleGradientH((int)(W - 420 * U), (int)y, (int)(420 * U), (int)(64 * U), Fade(BLACK, 0), Fade(BLACK, 0.65f));
+            txt(of, ox, y + 20 * U, 30, Fade(tc, 0.65f)), txt(am, ox - 12 * U - tw(am, 52), y + U, 52, ru >= 0 ? Fade(tc, 0.4f) : lc);
+            for (int i = 0; i < mag(wep); i++) DrawRectangleRec((Rectangle){ox - 100 * U - (n - i) * bw, y + 22 * U, fmaxf(1, bw - 2 * U), 20 * U}, ru >= 0 ? Fade(C_GOLD, i < ru * n ? 0.9f : 0.2f) : i < ammo[wep] ? lc : Fade(WHITE, 0.15f)); // a bar per round
+        }
+        if (ONMAP && S.mode != CREATIVE) for (int i = 0; i < 4; i++) { // grenades under the weapons
+            int on = nadeType == i, has = S.mode != BOMB || nadeCnt[i];
+            float gx = W - 40 * U - (3 - i) * 46 * U, gy = H - 128 * U;
+            if (on) DrawRectangleRec((Rectangle){gx - 20 * U, gy + 24 * U, 40 * U, 3 * U}, tc), txt(key_name(S.bind[B_NADE]), gx - 5 * U, gy - 44 * U + 4 * U, 18, Fade(tc, 0.8f));
+            buy_icon(3 + i, (Vector2){gx, gy}, 0.42f * U);
+            if (!has || !on) DrawRectangleRec((Rectangle){gx - 20 * U, gy - 20 * U, 40 * U, 42 * U}, Fade(BLACK, has ? 0.25f : 0.6f));
+        }
+    }
+    if (gun && ru < 0 && ammo[wep] * 4 <= mag(wep)) ctxt(TextFormat("%s RELOAD", key_name(S.bind[B_RELOAD])), W / 2.0f, H * 0.6f, 22, C_RED);
+    if (S.mode == BOMB) {
+        const char *mt = TextFormat(CASH, money), *bh = TextFormat("%s  BUY  %.0fs", key_name(S.bind[B_BUY]), 20 - (now - roundT));
+        float mx = v ? W - 18 * U - tw(mt, 32) : 28 * U, my = H - (v ? 50 : 138) * U;
+        if (!v) DrawRectangleGradientH(0, (int)(my - 2 * U), (int)(360 * U), (int)(42 * U), Fade(BLACK, 0.65f), Fade(BLACK, 0));
+        txt(mt, mx, my, 32, v ? C_ACCENT : (Color){130, 220, 120, 255});
+        if (!buyOpen && now - roundT < 20 && !bombT) txt(bh, v ? mx - 20 * U - tw(bh, 20) : mx + tw(mt, 32) + 20 * U, my + 9 * U, 20, WHITE);
+    }
+}
+static void hud_kill(int W, int H, float now) {
+    float kt = now - killFxT;
+    if (kt < 0 || kt >= 2) return;
+    float in = Clamp(kt / 0.16f, 0, 1), al = Clamp((2 - kt) / 0.4f, 0, 1) * in;
+    if (!VAL) { // CS2: a small card per kill in the chain
+        for (int i = 0; i < killN; i++) {
+            int last = i == killN - 1;
+            Rectangle r = {W / 2.0f + (i - killN / 2.0f) * 44 * U + 2 * U, H - 176 * U + (last ? 18 * U * (1 - in) : 0), 40 * U, 54 * U};
+            float x = r.x + r.width / 2, y = r.y + 23 * U, a = last ? al : Clamp((2 - kt) / 0.4f, 0, 1);
+            rrect(r, 5 * U, Fade(last && killHead == 1 ? (Color){196, 150, 40, 255} : (Color){150, 34, 34, 255}, 0.85f * a)), rline(r, 5 * U, 1.5f * U, Fade(CS_HUD, 0.7f * a));
+            DrawCircleV((Vector2){x, y}, 11 * U, Fade(CS_HUD, a)), DrawRectangleRec((Rectangle){x - 6 * U, y + 7 * U, 12 * U, 9 * U}, Fade(CS_HUD, a)); // skull
+            for (int e = -1; e <= 1; e += 2) DrawCircleV((Vector2){x + e * 4.5f * U, y + U}, 3 * U, Fade(BLACK, 0.8f * a));
+        }
+        return;
+    }
+    // Valorant: diamond emblem pops in, rays burst out, one pip per kill in the chain
+    float sc = 1 + 0.6f * (1 - in) * (1 - in), R = 46 * U * sc;
+    Vector2 c = {W / 2.0f, H * 0.72f};
+    Color ec = killHead == 1 ? C_GOLD : (Color){255, 70, 85, 255};
+    for (int i = 0; i < 12 && kt < 0.5f; i++) {
+        Vector2 d = {cosf(i * PI / 6 + 0.26f), sinf(i * PI / 6 + 0.26f)};
+        float r0 = R * (1.15f + kt * 3), r1 = r0 + 26 * U * (1 - kt * 2);
+        DrawLineEx(Vector2Add(c, Vector2Scale(d, r0)), Vector2Add(c, Vector2Scale(d, r1)), 3 * U, Fade(ec, al * (1 - kt * 2)));
+    }
+    DrawPoly(c, 4, R, 0, Fade(BLACK, 0.5f * al));
+    DrawPolyLinesEx(c, 4, R, 0, 4 * U, Fade(ec, al)), DrawPolyLinesEx(c, 4, R * 0.76f, 0, 1.5f * U, Fade(WHITE, 0.5f * al));
+    DrawPoly(c, 4, R * 0.4f, 0, Fade(ec, al));
+    if (kt < 0.12f) DrawPoly(c, 4, R * 1.1f, 0, Fade(WHITE, 0.7f * (1 - kt / 0.12f)));
+    for (int i = 0; i < killN; i++) DrawPoly((Vector2){c.x + (i - (killN - 1) / 2.0f) * 22 * U, c.y + R + 18 * U}, 4, 7 * U, 0, Fade(ec, al));
+    ctxt(killHead == 1 ? "HEADSHOT" : killHead == 2 ? "KNIFE KILL" : killN > 1 ? TextFormat("%d KILLS", killN) : "ELIMINATED", c.x, c.y + R + 32 * U, 24, Fade(WHITE, al));
 }
 
 int main(int argc, char **argv) {
@@ -4345,7 +4592,10 @@ int main(int argc, char **argv) {
     SetTextureFilter(F.texture, TEXTURE_FILTER_TRILINEAR);
 
     sh = LoadShaderFromMemory(VS, FS);
+    clipSh = LoadShaderFromMemory(NULL, "#version 330\nin vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec3 clip; out vec4 o; void main(){ o=texture(texture0,fragTexCoord)*fragColor; o.a*=clamp(clip.z-distance(gl_FragCoord.xy,clip.xy),0.0,1.0); }");
+    clipLoc = GetShaderLocation(clipSh, "clip");
     int camLoc = GetShaderLocation(sh, "camPos");
+    olLoc = GetShaderLocation(sh, "ol"), valLoc = GetShaderLocation(sh, "val");
     emLoc = GetShaderLocation(sh, "emissive"), albLoc = GetShaderLocation(sh, "alb"), skyLoc = GetShaderLocation(sh, "sky"), sunLoc = GetShaderLocation(sh, "sunCol");
     int lvpLoc = GetShaderLocation(sh, "lightVP"), smLoc = GetShaderLocation(sh, "shadowMap"), shOnLoc = GetShaderLocation(sh, "shOn");
     RenderTexture2D smRT = {0}; // sun shadow map: depth only, 2048 px over the 31 x 41 m map (about 2.5 cm a texel)
@@ -4385,6 +4635,7 @@ int main(int argc, char **argv) {
     }
     sphere = LoadModelFromMesh(GenMeshSphere(1, 32, 32));
     sphereLo = LoadModelFromMesh(GenMeshSphere(1, 14, 14));
+    smokeBall = LoadModelFromMesh(GenMeshSphere(1, 90, 90)), smokeBall.materials[0].shader = sh; // seen from up close: finer than the target sphere
     cyl = LoadModelFromMesh(GenMeshCylinder(1, 1, 20));
     coneM = LoadModelFromMesh(GenMeshCone(1, 1, 4)), coneM.materials[0].shader = sh;
     cube.materials[0].shader = sphere.materials[0].shader = sphereLo.materials[0].shader = cyl.materials[0].shader = sh;
@@ -4422,7 +4673,7 @@ int main(int argc, char **argv) {
             Vector2 rm;
             if (raw_mouse_take(&rm.x, &rm.y)) md = rm; // Windows: counts read from WM_INPUT ourselves
             if (skipDelta) skipDelta = 0, md = (Vector2){0, 0}; // first delta after grabbing the cursor is a jump
-            float deg = YAW_PER_COUNT * S.sens * (SCOPED ? tanf((scope == 1 ? 40 : 15) * DEG2RAD / 2) / tanf(S.fov * DEG2RAD / 2) : 1); // scoped: same distance on screen per count
+            float deg = YAW_PER_COUNT * S.sens * (SCOPED ? tanf(scope_fov() * DEG2RAD / 2) / tanf(S.fov * DEG2RAD / 2) : 1); // scoped: same distance on screen per count
             yaw += md.x * deg;
             pitch = Clamp(pitch - md.y * deg, -89, 89);
             if (buyOpen) md = (Vector2){0, 0};
@@ -4531,27 +4782,28 @@ int main(int argc, char **argv) {
                 else if (npc) { RayCollision pr = pc_ray((Ray){eye, forward_dir(yaw, pitch)}, 2.6f); if (pr.hit) build_sound(pr.point), pc_damage(pcHit, kn == 2 ? 100 : 50, pr.point, now); } // knife breaks pieces
             }
             if (wep == 3 && !building && now - drawT > 0.25f && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) scope = (scope + 1) % 3, PlaySound(sTick); // zoom 1, zoom 2, off
-            if (AMMO && wep != 2 && (!ammo[wep] || (BPRESS(B_RELOAD) && !building && ammo[wep] < MAG[wep] && !scope)) && !reloadT && now >= boltT) reloadT = now + RELOAD[wep], PlaySound(wep ? sReload : sAkReload);
+            if (AMMO && wep != 2 && (!ammo[wep] || (BPRESS(B_RELOAD) && !building && ammo[wep] < mag(wep) && !scope)) && !reloadT && now >= boltT) reloadT = now + RELOAD[wep], PlaySound(wep ? sReload : sAkReload);
             if (wep == 3 && boltT - now < 1.05f && boltT - now > 1.05f - dt) PlaySound(sBolt); // bolt pulled 0.45 s after the shot
-            if (reloadT && now >= reloadT) ammo[wep] = MAG[wep], reloadT = 0;
+            if (reloadT && now >= reloadT) ammo[wep] = mag(wep), reloadT = 0;
             int autoF = HOLDFIRE || wep == 0; // the AK is always full-auto
             if (now - lastShotT > 0.12f) rc = Vector2Scale(rc, expf(-dt * 7)); // recovers once you let go
             if (now - lastShotT > 0.35f) sprayN = 0;
             int fire = wep != 2 && !building && !deadUntil && !buyOpen && !clickHold && now - drawT > 0.25f && now >= boltT && !(AMMO && (!ammo[wep] || reloadT)) && (autoF ? IsMouseButtonDown(MOUSE_BUTTON_LEFT) && now >= fireT : IsMouseButtonPressed(MOUSE_BUTTON_LEFT)); // short deploy delay after a switch
             if (fire) {
                 inspT = -9;
-                if (autoF) fireT = now + (S.recoilPat ? 0.09f : 0.1f); // AK 600 rpm, M4 666 rpm while held
+                if (autoF) fireT = now + (VAL ? S.recoilPat ? 1 / 11.0f : 1 / 9.75f : S.recoilPat ? 0.09f : 0.1f); // AK 600 rpm, M4 666 rpm, Vandal 9.75 and Phantom 11 a second
                 shotsFired++;
                 kick = 1, kickSide = frand() * 2 - 1;
-                punchV.y += wep == 3 ? 80 : wep == 1 ? 30 : 18, punchV.x += (frand() * 2 - 1) * (wep == 3 ? 16 : 8); // deg/s kicks; small, as bullets still go where the crosshair was
+                punchV.y += wep == 3 ? 80 : wep == 1 ? 30 : VAL ? 8 : 18, punchV.x += (frand() * 2 - 1) * (wep == 3 ? 16 : 8); // deg/s kicks; small, as bullets still go where the crosshair was
                 vmKV += wep == 3 ? 14 : wep == 1 ? 11 : 9;
                 play_gun(shotsFired);
                 bloom = wep == 1 ? HOLDFIRE ? 1.1f : fminf(4, bloom * expf(-(now - lastShotT) * 4) + 1.1f) : 0; // pistol spam spreads out
                 float sp = inaccuracy() + (wep == 3 && !SCOPED ? 6 : 0) + (wep == 1 ? bloom - 1.1f : 0); // sniper: no-scope is a gamble; first pistol shot is exact
-                shotsMoving += sp > 0;
+                shotsMoving += inaccuracy() > 0;
+                if (VAL && ONMAP && wep == 0) sp += (S.recoilPat ? 0.2f : 0.25f) + 0.08f * fminf(sprayN, 10); // Valorant: even the first shot has some spread, long sprays more
                 int kicks = wep == 0 && (ONMAP || (S.recoil && !HOLDFIRE)); // map modes always have the spray pattern; Recoil off: laser drills only
                 Vector2 rk = kicks ? rc : (Vector2){0, 0};
-                if (kicks) sprayN += sprayN < 29, rc = S.recoilPat ? (Vector2){M4P[sprayN][0], M4P[sprayN][1]} : (Vector2){AKP[sprayN][0], AKP[sprayN][1]};
+                if (kicks) spray_kick();
                 if (wep == 3) boltT = now + 1.5f;
                 if (AMMO) ammo[wep]--;
                 shotCnt++;
@@ -4593,11 +4845,16 @@ int main(int argc, char **argv) {
                     end = Vector3Add(eye, Vector3Scale(ray.direction, fminf(best, 200)));
                     if (bi >= 0) {
                         hitAny = 1, hits++;
-                        int dmg = (head ? wep == 1 ? 90 : 150 : wep == 3 ? 150 : 34) / (best > pen ? 2 : 1); // helmets: a pistol head shot leaves 10 hp; wallbangs do half
+                        int dmg = (head ? wep == 1 ? 90 : 150 : wep == 3 ? 150 : 34) / (best > pen ? 2 : 1); // CS2 helmets: a pistol head shot leaves 10 hp; wallbangs do half
+                        if (VAL) { // Vandal / Phantom, Ghost, Operator against 150 (100 health + 50 shield), scaled to the bots' 100 hp and rounded up
+                            int lng = best > 15, leg = !head && end.y < bots[bi].p.y + EYE * 0.42f, rf = wep == 0, ph = rf && S.recoilPat;
+                            int raw = head ? wep == 3 ? 255 : wep == 1 ? 105 : ph ? lng ? 140 : 156 : 160 : leg ? wep == 3 ? 120 : wep == 1 ? 26 : ph ? lng ? 30 : 33 : 34 : wep == 3 ? 150 : wep == 1 ? 30 : ph ? lng ? 35 : 39 : 40;
+                            dmg = (raw * 2 + 2) / 3 / (best > pen ? 2 : 1);
+                        }
                         if (S.mode == ARENA) arena_hit(dmg, head, end, now);
                         else bot_hit(&bots[bi], dmg, head, end, eye, now); // head = one tap, body = 3 hits, sniper one-shots
                         RayCollision bl = map_ray((Ray){end, ray.direction}); // blood on the surface behind
-                        if (S.quality >= 2 && bl.hit && bl.distance < 2.5f) decals[decalIdx++ % 64] = (Decal){bl.point, bl.normal, now, 1};
+                        if (!VAL && S.quality >= 2 && bl.hit && bl.distance < 2.5f) decals[decalIdx++ % 64] = (Decal){bl.point, bl.normal, now, 1};
                         if (best > pen) msg = "WALLBANG", msgT = now;
                         if (!head) play_at(sImp[2][impN++ % 3], end); // thud into the body (heads get the helmet dink)
                     } else if (best < 200) play_at(sImp[(mapBlk >= 0 && MAP[mapBlk].s.y < 4) || pcHit >= 0][impN++ % 3], end); // bullet on wall or crate
@@ -4713,6 +4970,15 @@ int main(int argc, char **argv) {
 
         if (state == INVENTORY && invCat < 0) for (int i = 0; i < 7; i++) render_preview(&thumbRT[i], LOADOUT[i], *inv_var(LOADOUT[i]), camLoc, now, (int)fminf(invTh.x * 1.5f, 1024), (int)fminf(invTh.y * 1.5f, 1024), 1.35f); // 1.5x: smoother edges once scaled down
         else if (state == INVENTORY) render_preview(&prevRT, invCat, invHover >= 0 ? invHover : *inv_var(invCat), camLoc, now, (int)fminf(invPv.x * 2, 2048), (int)fminf(invPv.y * 2, 2048), 1);
+        static int iconKey;
+        int ik = 1 + S.rifleModel + 4 * S.pistolModel + 8 * S.knife + 64 * S.sniperModel;
+        if (ik != iconKey && (state == PLAY || state == COUNTDOWN)) { // the loadout changed: redraw the HUD's weapon silhouettes
+            Vector2 wh = {-1, 0}, no = {0, 0};
+            SetShaderValue(sh, olLoc, &wh, SHADER_UNIFORM_VEC2);
+            iconKey = ik, iconPass = 1;
+            for (int k = 0; k < 4; k++) render_preview(&iconT[k], k, *inv_var(k), camLoc, now, 1024, 256, k == 1 || k == 2 ? 1.15f : 1.65f), GenTextureMipmaps(&iconT[k].texture), SetTextureFilter(iconT[k].texture, TEXTURE_FILTER_TRILINEAR);
+            iconPass = 0, SetShaderValue(sh, olLoc, &no, SHADER_UNIFORM_VEC2);
+        }
         if (state == PLAY && buyOpen) { // buy menu cards: the AK and the AWP turning
             float zero = 0;
             SetShaderValue(sh, shOnLoc, &zero, SHADER_UNIFORM_FLOAT);
@@ -4721,7 +4987,7 @@ int main(int argc, char **argv) {
         // ---------- 3D ----------
         int inMenu = state == MENU || (state == SETTINGS && settingsReturn == MENU);
         int showGun = state == PLAY || state == COUNTDOWN || state == PAUSE || (state == SETTINGS && settingsReturn == PAUSE);
-        Camera3D cam = {eye, Vector3Add(eye, forward_dir(yaw + rc.x * 0.5f + punch.x, pitch + rc.y * 0.5f + punch.y)), {0, 1, 0}, 0, CAMERA_PERSPECTIVE}; // view shows half the spray, plus the shot jolt
+        Camera3D cam = {eye, Vector3Add(eye, forward_dir(yaw + rc.x * RVIEW + punch.x, pitch + rc.y * RVIEW + punch.y)), {0, 1, 0}, 0, CAMERA_PERSPECTIVE}; // the view follows the spray, plus the shot jolt
         if (inMenu) cam.target = Vector3Add(eye, forward_dir(sinf(now * 0.12f) * 6 - 16, sinf(now * 0.2f) * 3 + 2));
         float dead = deadUntil && ONMAP && !inMenu ? 1 - powf(1 - Clamp((now - deathT) / 0.7f, 0, 1), 2) : 0;
         float kc = dead > 0 ? now - deathT - 1.6f : -1; // killcam: 1.6 s after the death, replay your last 3 s from the killer's head
@@ -4743,11 +5009,13 @@ int main(int argc, char **argv) {
             cam.position = tp_cam(eye), cam.target = Vector3Add(cam.position, vd);
         }
         if (kcam) cam.position = killerP, cam.target = Vector3Add(recB[kr].p, (Vector3){0, EYE * 0.7f * (1 - 0.28f * recB[kr].duck), 0}), cam.up = (Vector3){0, 1, 0};
-        zoomFov = SCOPED && showGun ? Lerp(zoomFov ? zoomFov : S.fov, scope == 1 ? 40 : 15, Clamp(dt * 25, 0, 1)) : S.fov; // quick ease into the zoom
+        zoomFov = SCOPED && showGun ? Lerp(zoomFov ? zoomFov : S.fov, scope_fov(), Clamp(dt * 25, 0, 1)) : S.fov; // quick ease into the zoom
         cam.fovy = 2 * atanf(tanf(zoomFov * DEG2RAD / 2) / ((float)W / H)) * RAD2DEG; // fixed horizontal FOV like Valorant
         SetShaderValue(sh, camLoc, &eye, SHADER_UNIFORM_VEC3);
         float qf = (float)S.quality;
         SetShaderValue(sh, fxLoc, &qf, SHADER_UNIFORM_FLOAT), set_rough(0.6f), set_nrm(0);
+        float vf = VAL;
+        SetShaderValue(sh, valLoc, &vf, SHADER_UNIFORM_FLOAT);
         Vector3 fp = Vector3Add(eye, forward_dir(yaw, pitch));
         float fl4[4] = {fp.x, fp.y, fp.z, showGun && wep != 2 ? fmaxf(0, kick - 0.5f) * 5 : 0};
         SetShaderValue(sh, flashLoc, fl4, SHADER_UNIFORM_VEC4);
@@ -4870,6 +5138,7 @@ int main(int argc, char **argv) {
             if (S.mode == ARENA && i == 0 && b->hp > 0 && botAN && botM.meshCount) { // 1v1 opponent: same body as yours, their crouch, jump, legs and weapon
                 rlPopMatrix();
                 Body ob = {b->p, oppVel, h, oppYaw, oppPitch, oppDuck, oppPh, oppWep, b->p.y > 0.05f, -1, ColorLerp((Color){150, 46, 52, 255}, WHITE, fl * 0.6f), tc};
+                if (VAL) outline(1, W, H), draw_body(&ob, now, 2), outline(0, W, H);
                 draw_body(&ob, now, 2);
                 continue;
             }
@@ -4900,6 +5169,8 @@ int main(int argc, char **argv) {
                 Transform *bp = botPose;
                 UpdateModelAnimation(botM, (ModelAnimation){botM.boneCount, 1, botM.bones, &bp}, 0);
                 rlScalef(sc, sc, sc);
+                for (int edge = VAL && b->hp > 0; edge >= 0; edge--) {
+                if (edge) outline(1, W, H);
                 for (int m = 0; m < botM.meshCount; m++) { // material 2 = gloves: glow in the target color, red as it aims at you
                     Material mt = botM.materials[botM.meshMaterial[m]];
                     int jn = botM.meshMaterial[m] == 2;
@@ -4908,7 +5179,9 @@ int main(int argc, char **argv) {
                     DrawMesh(botM.meshes[m], mt, botM.transform);
                 }
                 draw_gear(ColorLerp((Color){62, 66, 58, 255}, (Color){96, 44, 44, 255}, aim), fl * 0.35f);
-                if (rifle) rlMultMatrixf(MatrixToFloat(rm)), set_rough(0.5f), DrawModel(wpModel[5], (Vector3){0, 0, 0}, 1, WHITE), set_rough(0.6f); // dead bots drop it
+                if (rifle) rlPushMatrix(), rlMultMatrixf(MatrixToFloat(rm)), set_rough(0.5f), DrawModel(wpModel[5], (Vector3){0, 0, 0}, 1, WHITE), set_rough(0.6f), rlPopMatrix(); // dead bots drop it
+                if (edge) outline(0, W, H);
+                }
                 rlPopMatrix();
                 continue;
             }
@@ -4950,6 +5223,7 @@ int main(int argc, char **argv) {
             for (int k = 0; k < np; k++) { // fixed puffs per cloud, gently drifting; sizes and heights vary so it reads as one cloud
                 float an = k * 2.39996f, fr = fmodf(k * 0.618f, 1), rr = a->r * 0.85f * sqrtf((k + 0.5f) / np), hy = a->type == 2 ? 0.5f + fmodf(k * 0.37f, 1) * 2.4f : 0.15f;
                 Vector3 p = {a->p.x + cosf(an + age * 0.05f) * rr, hy + sinf(age * 0.7f + k) * 0.08f, a->p.z + sinf(an + age * 0.05f) * rr};
+                if (a->type == 2 && VAL) continue;
                 if (a->type == 2) glow(p, (1.15f + 0.9f * fr) * g, ColorBrightness(ColorLerp((Color){200, 200, 200, 255}, T->clear, 0.25f), -0.4f * fmodf(k * 0.77f, 1) - 0.2f * (1 - hy / 2.9f))); // uneven shades, darker near the ground: reads as volume
                 else { // tongues of flame: each rises, thins out and starts over
                     float u = fmodf(now * (1.3f + fr) + fr * 5, 1), w = (0.42f - 0.3f * u) * g;
@@ -4959,6 +5233,7 @@ int main(int argc, char **argv) {
                 }
             }
             sprites(0, a->type == 3);
+            if (a->type == 2 && VAL) set_em(0.8f), DrawModel(smokeBall, a->p, a->r * g, (Color){88, 104, 146, 255}), set_em(0); // Valorant style: one solid ball (dark when you stand in it, see the HUD)
         }
         if (S.mode == BOMB && bombT && !inMenu) { // planted bomb, light blinks faster near the end
             box(Vector3Add(bombP, (Vector3){0, 0.08f, 0}), (Vector3){0.42f, 0.16f, 0.3f}, (Color){60, 58, 50, 255});
@@ -4980,7 +5255,7 @@ int main(int argc, char **argv) {
                 float k = (now - tracers[i].t) / 0.08f;
                 if (tracers[i].t <= 0 || k >= 1) continue;
                 Vector3 a = Vector3Lerp(tracers[i].a, tracers[i].b, Clamp(k * 1.3f - 0.3f, 0, 1)), b = Vector3Lerp(tracers[i].a, tracers[i].b, Clamp(k * 1.3f + 0.15f, 0, 1));
-                streak3(a, b, 0.03f, (Color){255, 190, 100, 200}), streak3(a, b, 0.012f, (Color){255, 240, 200, 255});
+                streak3(a, b, 0.03f, VAL ? (Color){90, 235, 215, 200} : (Color){255, 190, 100, 200}), streak3(a, b, 0.012f, VAL ? (Color){230, 255, 250, 255} : (Color){255, 240, 200, 255});
             }
             float bk = (now - boomT) / 0.35f;
             if (add && bk >= 0 && bk < 1 && !inMenu) glow(boomP, 1 + 3.5f * sqrtf(bk), Fade((Color){255, 150, 60, 255}, 1 - bk)), glow(boomP, 1.6f * sqrtf(bk) + 0.4f, Fade((Color){255, 235, 190, 255}, (1 - bk) * (1 - bk)));
@@ -5004,6 +5279,7 @@ int main(int argc, char **argv) {
             Camera3D vm = cam;
             vm.fovy = 2 * atanf(tanf(VM_FOV * DEG2RAD / 2) / ((float)W / H)) * RAD2DEG;
             BeginMode3D(vm);
+            if (VAL) { float no = 0; SetShaderValue(sh, shOnLoc, &no, SHADER_UNIFORM_FLOAT); } // the gun in your hands stays clear in the shade
             draw_gun(eye, now, kick > 0.6f);
             EndMode3D();
         }
@@ -5018,15 +5294,19 @@ int main(int argc, char **argv) {
         // ---------- HUD ----------
         if (showGun) {
             int cx = W / 2, cy = H / 2;
+            for (int i = 0; VAL && i < 8; i++) { // inside a Valorant smoke: nearly blind
+                float in = areas[i].type == 2 && area_on(&areas[i], now) ? Clamp((areas[i].r - Vector3Distance(eye, areas[i].p)) / 0.3f, 0, 1) * Clamp((areas[i].t + 15 - now) / 1.5f, 0, 1) : 0;
+                if (in > 0) DrawRectangle(0, 0, W, H, Fade((Color){34, 40, 58, 255}, 0.94f * in));
+            }
             if (SCOPED && state == PLAY) { // scope: black outside the lens, fine cross with thick outer posts
                 float R = H * 0.47f, t = fmaxf(1, 1.5f * U);
                 DrawRing((Vector2){(float)cx, (float)cy}, R, (float)(W + H), 0, 360, 128, BLACK);
                 DrawRing((Vector2){(float)cx, (float)cy}, R * 0.92f, R, 0, 360, 128, Fade(BLACK, 0.5f));
                 DrawRectangleRec((Rectangle){0, cy - t / 2, (float)W, t}, BLACK), DrawRectangleRec((Rectangle){cx - t / 2, 0, t, (float)H}, BLACK);
-                DrawRectangleRec((Rectangle){cx - R, cy - 2.5f * t, R * 0.55f, 5 * t}, BLACK), DrawRectangleRec((Rectangle){cx + R * 0.45f, cy - 2.5f * t, R * 0.55f, 5 * t}, BLACK);
-                DrawRectangleRec((Rectangle){cx - 2.5f * t, cy + R * 0.45f, 5 * t, R * 0.55f}, BLACK);
+                if (VAL) DrawRing((Vector2){(float)cx, (float)cy}, R * 0.985f, R, 0, 360, 128, Fade(C_ACCENT, 0.5f)), DrawCircleV((Vector2){(float)cx, (float)cy}, 3 * U, C_RED); // fine lines and a red dot
+                else DrawRectangleRec((Rectangle){cx - R, cy - 2.5f * t, R * 0.55f, 5 * t}, BLACK), DrawRectangleRec((Rectangle){cx + R * 0.45f, cy - 2.5f * t, R * 0.55f, 5 * t}, BLACK), DrawRectangleRec((Rectangle){cx - 2.5f * t, cy + R * 0.45f, 5 * t, R * 0.55f}, BLACK);
             } else if (!dead) { // recoil crosshair: sits where the spray lands (the view already shows half of it)
-                float fo = (W / 2.0f) / tanf(zoomFov * DEG2RAD / 2), ox = S.recoilXh ? tanf(rc.x * 0.5f * DEG2RAD) * fo : 0, oy = S.recoilXh ? -tanf(rc.y * 0.5f * DEG2RAD) * fo : 0;
+                float fo = (W / 2.0f) / tanf(zoomFov * DEG2RAD / 2), ox = S.recoilXh ? tanf(rc.x * (1 - RVIEW) * DEG2RAD) * fo : 0, oy = S.recoilXh ? -tanf(rc.y * (1 - RVIEW) * DEG2RAD) * fo : 0;
                 crosshair(cx + ox, cy + oy, 1);
             }
             float ha = 1 - (now - hitT) / 0.18f;
@@ -5053,27 +5333,11 @@ int main(int argc, char **argv) {
                 if (ma > 0) ctxt(msg, W / 2.0f, H * 0.3f, 34, Fade(WHITE, ma));
                 int left = 0;
                 for (int i = 0; i < NBOT; i++) left += bots[i].hp > 0;
-                float kt = now - killFxT;
-                if (kt >= 0 && kt < 2) { // kill banner: diamond emblem pops in, rays burst out, one pip per kill in the chain
-                    float in = Clamp(kt / 0.16f, 0, 1), sc = 1 + 0.6f * (1 - in) * (1 - in), al = Clamp((2 - kt) / 0.4f, 0, 1) * in, R = 46 * U * sc;
-                    Vector2 c = {W / 2.0f, H * 0.74f};
-                    Color ec = killHead == 1 ? C_GOLD : (Color){255, 70, 85, 255};
-                    for (int i = 0; i < 12 && kt < 0.5f; i++) {
-                        Vector2 d = {cosf(i * PI / 6 + 0.26f), sinf(i * PI / 6 + 0.26f)};
-                        float r0 = R * (1.15f + kt * 3), r1 = r0 + 26 * U * (1 - kt * 2);
-                        DrawLineEx(Vector2Add(c, Vector2Scale(d, r0)), Vector2Add(c, Vector2Scale(d, r1)), 3 * U, Fade(ec, al * (1 - kt * 2)));
-                    }
-                    DrawPoly(c, 4, R, 0, Fade(BLACK, 0.5f * al));
-                    DrawPolyLinesEx(c, 4, R, 0, 4 * U, Fade(ec, al)), DrawPolyLinesEx(c, 4, R * 0.76f, 0, 1.5f * U, Fade(WHITE, 0.5f * al));
-                    DrawPoly(c, 4, R * 0.4f, 0, Fade(ec, al));
-                    if (kt < 0.12f) DrawPoly(c, 4, R * 1.1f, 0, Fade(WHITE, 0.7f * (1 - kt / 0.12f)));
-                    for (int i = 0; i < killN; i++) DrawPoly((Vector2){c.x + (i - (killN - 1) / 2.0f) * 22 * U, c.y + R + 18 * U}, 4, 7 * U, 0, Fade(ec, al));
-                    ctxt(killHead == 1 ? "HEADSHOT" : killHead == 2 ? "KNIFE KILL" : killN > 1 ? TextFormat("%d KILLS", killN) : "ELIMINATED", c.x, c.y + R + 32 * U, 24, Fade(WHITE, al));
-                }
+                hud_kill(W, H, now);
                 if ((S.mode == SITE || S.mode == PEEK || S.mode == SOUND || S.mode == PREFIRE) && !kcam) { // alive count under the top strip
                     const char *bl = TextFormat("%d LEFT", left);
                     float bx = W / 2.0f - (tw(bl, 22) + 22 * U) / 2;
-                    DrawPoly((Vector2){bx + 7 * U, 124 * U}, 4, 7 * U, 0, left ? C_RED : C_MUTED), txt(bl, bx + 22 * U, 112 * U, 22, C_TEXT);
+                    DrawPoly((Vector2){bx + 7 * U, 96 * U}, 4, 7 * U, 0, left ? C_RED : C_MUTED), txt(bl, bx + 22 * U, 84 * U, 22, C_TEXT);
                 }
                 else if (S.mode == BOMB) { // plant prompt and progress, then the bomb timer and any defuse
                     float df = 0;
@@ -5082,78 +5346,15 @@ int main(int argc, char **argv) {
                     else ctxt(TextFormat("BOMB  %.1f", fmaxf(0, 40 - (now - bombT))), W / 2.0f, 108 * U, 30, C_RED);
                     float pr = bombT ? df : plantP;
                     if (pr > 0) rrect((Rectangle){W / 2 - 150 * U, 156 * U, 300 * U * pr, 8 * U}, 4 * U, bombT ? C_ACCENT : C_GOLD), ctxt(bombT ? "BOT DEFUSING" : "PLANTING", W / 2.0f, 170 * U, 20, C_TEXT);
-                    Rectangle mb = {24 * U, H - 148 * U, 300 * U, 40 * U}; // money strip over the health box
-                    panel(mb, 0.55f), txt(TextFormat("$%d", money), mb.x + 18 * U, mb.y + 5 * U, 30, (Color){120, 220, 120, 255});
-                    if (!buyOpen && now - roundT < 20 && !bombT) { const char *bh = TextFormat("%s  BUY  %.0fs", key_name(S.bind[B_BUY]), 20 - (now - roundT)); txt(bh, mb.x + mb.width - 18 * U - tw(bh, 20), mb.y + 10 * U, 20, C_MUTED); }
                 } else if (S.mode == ARENA) { // arena: link state; host sees what to give the friend
                     const char *um = upnp_msg();
                     if (!netLink) ctxt(netHost ? TextFormat("Waiting for opponent.  LAN: %s:%d", net_lan_ip(), NET_PORT) : TextFormat("Connecting to %s ...", joinIp), W / 2.0f, 112 * U, 22, C_TEXT);
                     if (netHost && *um) ctxt(um, W / 2.0f, 140 * U, 20, C_MUTED);
                     if (deadUntil) ctxt(TextFormat("Respawn in %.1f", deadUntil - now), W / 2.0f, H * 0.36f, 26, C_TEXT);
                 }
-                Rectangle hb = {24 * U, H - 100 * U, 300 * U, 76 * U}; // CS-style health + armor, bottom left
-                Color hc = php > 34 ? C_TEXT : C_RED;
-                panel(hb, 0.55f);
-                DrawRectangleRec((Rectangle){hb.x + 16 * U, hb.y + 26 * U, 24 * U, 8 * U}, hc), DrawRectangleRec((Rectangle){hb.x + 24 * U, hb.y + 18 * U, 8 * U, 24 * U}, hc);
-                txt(TextFormat("%d", php), hb.x + 52 * U, hb.y + 2 * U, 52, hc);
-                rrect((Rectangle){hb.x + 16 * U, hb.y + 60 * U, 150 * U, 6 * U}, 3 * U, Fade(WHITE, 0.15f)), rrect((Rectangle){hb.x + 16 * U, hb.y + 60 * U, 150 * U * php / 100, 6 * U}, 3 * U, hc);
-                if (BOTS) { // armor: shield + number
-                    Color ac = parmor > 0 ? C_TEXT : C_MUTED;
-                    Vector2 sc = {hb.x + 200 * U, hb.y + 36 * U};
-                    DrawRectangleRec((Rectangle){sc.x - 10 * U, sc.y - 12 * U, 20 * U, 12 * U}, ac), DrawTriangle((Vector2){sc.x - 10 * U, sc.y}, (Vector2){sc.x, sc.y + 14 * U}, (Vector2){sc.x + 10 * U, sc.y}, ac);
-                    txt(TextFormat("%d", (int)parmor), sc.x + 18 * U, hb.y + 16 * U, 38, ac);
-                }
-                for (int i = 0; i < nfeed; i++) { // kill feed
-                    float fa = Clamp(5 - (now - feed[i].t), 0, 1);
-                    if (fa <= 0) continue;
-                    const char *s = S.mode == ARENA ? TextFormat("You killed the enemy   %s", feed[i].head == 2 ? "KNIFE" : feed[i].head ? "HEADSHOT" : "") : TextFormat("Bot   %s   %.1f deg", feed[i].head == 2 ? "KNIFE" : feed[i].head ? "HEADSHOT" : "body", feed[i].err);
-                    Rectangle r = {W - 44 * U - tw(s, 20), 24 * U + i * 36 * U, tw(s, 20) + 20 * U, 30 * U};
-                    rrect(r, 8 * U, Fade(BLACK, 0.45f * fa));
-                    txt(s, r.x + 10 * U, r.y + 4 * U, 20, Fade(feed[i].head ? C_ACCENT : C_TEXT, fa));
-                }
+                hud_vitals(W, H, now), hud_feed(W, now);
             }
-
-            if (S.gun != 2) { // weapon slots panel (plus grenade row on maps), bright for a moment after a switch; ammo box under it
-                int pw = PRIM, n = 0, row[4];
-                const char *wn[3] = {pw == 3 ? (S.sniperModel && snName ? "CUSTOM SNIPER" : "AWP") : S.rifleModel == 2 && customName ? "CUSTOM" : "AK-47", "PISTOL", TextToUpper(KNIFE_NAMES[S.knife])};
-                float wa = 0.45f + 0.55f * Clamp(2 - (now - drawT), 0, 1);
-                for (int i = 0; i < 3; i++)
-                    if (i || pw >= 0) row[n++] = i; // Bomb Plant: no primary bought
-                if (ONMAP) row[n++] = 3;
-                Rectangle sp = {W - 324 * U, H - 112 * U - n * 34 * U - 12 * U, 300 * U, n * 34 * U + 12 * U};
-                panel(sp, 0.45f * wa);
-                for (int j = 0; j < n; j++) {
-                    int i = row[j], on = i == 3 ? 0 : i ? wep == i : wep == 0 || wep == 3;
-                    float y = sp.y + 6 * U + j * 34 * U;
-                    Color c = Fade(on ? C_ACCENT : C_TEXT, wa * (on ? 1 : 0.6f));
-                    if (on) rrect((Rectangle){sp.x + 8 * U, y + 6 * U, 4 * U, 22 * U}, 2 * U, c);
-                    if (i == 3) {
-                        const char *g = TextFormat("%s  %s%s", key_name(S.bind[B_NADE]), NADE_NAMES[nadeType], S.mode == BOMB ? TextFormat("  x%d", nadeCnt[nadeType]) : ""), *nx = TextFormat("%s next", key_name(S.bind[B_NEXTNADE]));
-                        txt(g, sp.x + 22 * U, y + 4 * U, 24, Fade(C_GOLD, wa * (S.mode == BOMB && !nadeCnt[nadeType] ? 0.4f : 0.9f)));
-                        txt(nx, sp.x + sp.width - 18 * U - tw(nx, 20), y + 7 * U, 20, Fade(C_MUTED, wa));
-                    } else {
-                        txt(TextFormat("%d", i + 1), sp.x + 22 * U, y + 4 * U, 24, Fade(C_MUTED, wa));
-                        txt(wn[i], sp.x + sp.width - 18 * U - tw(wn[i], 24), y + 4 * U, 24, c);
-                    }
-                }
-                if (AMMO && wep != 2) {
-                    Rectangle ab = {W - 324 * U, H - 100 * U, 300 * U, 76 * U};
-                    panel(ab, 0.55f);
-                    if (reloadT) {
-                        float u = 1 - (reloadT - now) / RELOAD[wep];
-                        txt("RELOADING", ab.x + 18 * U, ab.y + 12 * U, 34, C_GOLD);
-                        rrect((Rectangle){ab.x + 18 * U, ab.y + 60 * U, ab.width - 36 * U, 6 * U}, 3 * U, Fade(WHITE, 0.15f)), rrect((Rectangle){ab.x + 18 * U, ab.y + 60 * U, (ab.width - 36 * U) * u, 6 * U}, 3 * U, C_GOLD);
-                    } else {
-                        const char *a = TextFormat("%d", ammo[wep]);
-                        Color lc = ammo[wep] * 4 <= MAG[wep] ? C_RED : C_TEXT;
-                        txt(a, ab.x + 18 * U, ab.y + 2 * U, 52, lc);
-                        txt(TextFormat("/ %d", MAG[wep]), ab.x + 28 * U + tw(a, 52), ab.y + 22 * U, 28, C_MUTED);
-                        if (ammo[wep] * 4 <= MAG[wep]) { const char *rh = TextFormat("%s RELOAD", key_name(S.bind[B_RELOAD])); txt(rh, ab.x + ab.width - 18 * U - tw(rh, 20), ab.y + 20 * U, 20, C_RED); }
-                        float bw = (ab.width - 36 * U) / MAG[wep]; // one tick per round
-                        for (int i = 0; i < MAG[wep]; i++) DrawRectangleRec((Rectangle){ab.x + 18 * U + i * bw, ab.y + 60 * U, fmaxf(1, bw - fmaxf(1, 2 * U)), 6 * U}, i < ammo[wep] ? lc : Fade(WHITE, 0.15f));
-                    }
-                }
-            }
+            if (S.gun != 2) hud_weapons(W, H, now);
             if (S.mode == CREATIVE) { // build bar, bottom centre: a slot per piece with its key, material, edit help; HP of the piece you aim at
                 float bw = 110 * U, bx = W / 2 - 2 * bw - 15 * U, by = H - 120 * U;
                 for (int i = 0; i < 4; i++) {
@@ -5175,35 +5376,35 @@ int main(int argc, char **argv) {
             int frozen = state == PAUSE || state == SETTINGS, running = state == PLAY || (frozen && pausedFrom == PLAY);
             float left = running ? fmaxf(0, RLEN - ((frozen ? pausedAt : now) - t0)) : RLEN;
             float acc = shotsFired ? 100.0f * hits / shotsFired : 0; // same as the results screen
-            Rectangle tp = {W / 2 - 230 * U, 16 * U, 460 * U, 80 * U}; // top strip: kills | time | accuracy
-            panel(tp, 0.55f);
-            for (int sd = -1; sd <= 1; sd += 2) DrawRectangleRec((Rectangle){W / 2 + sd * 90 * U, tp.y + 14 * U, fmaxf(1, U), tp.height - 28 * U}, Fade(WHITE, 0.12f));
-            ctxt(S.mode == ARENA ? "YOU" : "KILLS", tp.x + 70 * U, tp.y + 10 * U, 18, C_MUTED), ctxt(TextFormat("%d", kills), tp.x + 70 * U, tp.y + 28 * U, 42, C_TEXT);
-            ctxt(S.mode == ARENA ? "ENEMY" : "ACCURACY", tp.x + tp.width - 70 * U, tp.y + 10 * U, 18, C_MUTED);
-            if (S.mode == ARENA) ctxt(TextFormat("%d", deaths), tp.x + tp.width - 70 * U, tp.y + 28 * U, 42, C_TEXT), ctxt("1V1", W / 2.0f, tp.y + 18 * U, 42, C_MUTED); // untimed: kills either side
-            else if (S.mode == CREATIVE) ctxt(TextFormat("%.1f%%", acc), tp.x + tp.width - 70 * U, tp.y + 28 * U, 42, C_TEXT), ctxt("BUILD", W / 2.0f, tp.y + 6 * U, 42, C_MUTED), ctxt(TextFormat("WOOD %d   BRICK %d   METAL %d", mats[0], mats[1], mats[2]), W / 2.0f, tp.y + 50 * U, 18, C_MUTED); // untimed
-            else {
-                ctxt(TextFormat("%.1f%%", acc), tp.x + tp.width - 70 * U, tp.y + 28 * U, 42, acc >= 90 ? C_ACCENT : C_TEXT);
-                ctxt(TextFormat("%d:%04.1f", (int)left / 60, fmodf(left, 60)), W / 2.0f, tp.y + 6 * U, 52, left < 10 ? C_RED : C_TEXT);
-                DrawRectangleRounded((Rectangle){W / 2 - 70 * U, tp.y + tp.height - 14 * U, 140 * U, 4 * U}, 1, 4, Fade(WHITE, 0.1f));
-                DrawRectangleRounded((Rectangle){W / 2 - 70 * U, tp.y + tp.height - 14 * U, 140 * U * left / RLEN, 4 * U}, 1, 4, left < 10 ? C_RED : C_ACCENT);
-            }
+            char ls[16], rs[16]; // own buffers: TextFormat only rotates 4
+            snprintf(ls, sizeof ls, "%d", kills);
+            if (S.mode == ARENA) snprintf(rs, sizeof rs, "%d", deaths);
+            else snprintf(rs, sizeof rs, "%.1f%%", acc);
+            int untimed = S.mode == ARENA || S.mode == CREATIVE;
+            hud_top(W, S.mode == ARENA ? "YOU" : "KILLS", ls, S.mode == ARENA ? "1V1" : S.mode == CREATIVE ? "BUILD" : TextFormat("%d:%04.1f", (int)left / 60, fmodf(left, 60)), S.mode == ARENA ? "ENEMY" : "ACCURACY", rs, untimed ? -1 : left / RLEN, !untimed && left < 10);
+            if (S.mode == CREATIVE) ctxt(TextFormat("WOOD %d   BRICK %d   METAL %d", mats[0], mats[1], mats[2]), W / 2.0f, 78 * U, 18, C_TEXT);
             float sy = 0; // score box moves under the radar
-            if (ONMAP && !CUSTOM && S.mode != SOUND && S.mode != CREATIVE) { // CS2-style radar, top left: turns with you, 36 m across; enemies show while in sight or just after they fire
-                float R0 = 240 * U, k = R0 / 36, yr = yaw * DEG2RAD;
-                Rectangle rr = {24 * U, 16 * U, R0, R0};
-                Vector2 c = {rr.x + R0 / 2, rr.y + R0 / 2}, fw = {sinf(yr), -cosf(yr)}, rg = {cosf(yr), sinf(yr)};
-#define RP(PX, PZ) ((Vector2){c.x + (((PX) - pos.x) * rg.x + ((PZ) - pos.z) * rg.y) * k, c.y - (((PX) - pos.x) * fw.x + ((PZ) - pos.z) * fw.y) * k})
-                panel(rr, 0.6f);
-                BeginScissorMode((int)rr.x, (int)rr.y, (int)rr.width, (int)rr.height);
+            if (ONMAP && !CUSTOM && S.mode != SOUND && S.mode != CREATIVE) { // top left. CS2: round, turns with you, 36 m across. Valorant: the whole map, fixed. Enemies show while in sight or just after they fire
+                float R0 = (VAL ? 270 : 240) * U, k = R0 / (VAL ? 42 : 36), ang = VAL ? 0 : yaw, yr = ang * DEG2RAD;
+                Vector2 c = {24 * U + R0 / 2, 16 * U + R0 / 2}, fw = {sinf(yr), -cosf(yr)}, rg = {cosf(yr), sinf(yr)}, at = VAL ? (Vector2){0, -2} : (Vector2){pos.x, pos.z}; // at: the spot in the middle
+#define RP(PX, PZ) ((Vector2){c.x + (((PX) - at.x) * rg.x + ((PZ) - at.y) * rg.y) * k, c.y - (((PX) - at.x) * fw.x + ((PZ) - at.y) * fw.y) * k})
+                if (!VAL) {
+                    float cl[3] = {c.x, H - c.y, R0 / 2};
+                    DrawCircleV(c, R0 / 2, Fade(BLACK, 0.55f));
+                    SetShaderValue(clipSh, clipLoc, cl, SHADER_UNIFORM_VEC3), BeginShaderMode(clipSh);
+                }
+                Color wall = VAL ? Fade(V_CREAM, 0.85f) : (Color){225, 215, 195, 235}, crate = VAL ? Fade(V_CREAM, 0.4f) : (Color){150, 112, 70, 230};
                 Vector2 fq = RP(0, -2);
-                DrawRectanglePro((Rectangle){fq.x, fq.y, 31 * k, 41 * k}, (Vector2){15.5f * k, 20.5f * k}, -yaw, Fade((Color){196, 176, 140, 255}, 0.18f));
+                DrawRectanglePro((Rectangle){fq.x, fq.y, 31 * k, 41 * k}, (Vector2){15.5f * k, 20.5f * k}, -ang, VAL ? Fade(V_NAVY, 0.55f) : Fade((Color){196, 176, 140, 255}, 0.18f));
                 for (int i = 0; i < NMAP; i++) {
                     Vector2 q = RP(MAP[i].c.x, MAP[i].c.z);
-                    DrawRectanglePro((Rectangle){q.x, q.y, MAP[i].s.x * k, MAP[i].s.z * k}, (Vector2){MAP[i].s.x * k / 2, MAP[i].s.z * k / 2}, -yaw, MAP[i].s.y < 4 ? (Color){150, 112, 70, 230} : (Color){225, 215, 195, 235});
+                    DrawRectanglePro((Rectangle){q.x, q.y, MAP[i].s.x * k, MAP[i].s.z * k}, (Vector2){MAP[i].s.x * k / 2, MAP[i].s.z * k / 2}, -ang, MAP[i].s.y < 4 ? crate : wall);
                 }
                 float hf = atanf(tanf(S.fov * DEG2RAD / 2)); // view cone
-                for (int sd = -1; sd <= 1; sd += 2) DrawLineEx(c, (Vector2){c.x + sd * sinf(hf) * R0, c.y - cosf(hf) * R0}, 1.5f * U, Fade(WHITE, 0.25f));
+                Vector2 me = RP(pos.x, pos.z), ce[2]; // you: the middle of the CS2 radar
+                float my = VAL ? yaw * DEG2RAD : 0;
+                for (int e = 0; e < 2; e++) { float t = my + (e ? hf : -hf), l = VAL ? 70 * U : R0; ce[e] = (Vector2){me.x + sinf(t) * l, me.y - cosf(t) * l}; if (!VAL) DrawLineEx(me, ce[e], 1.5f * U, Fade(WHITE, 0.25f)); }
+                if (VAL) DrawTriangle(me, ce[0], ce[1], Fade(V_CREAM, 0.22f)), DrawTriangle(me, ce[1], ce[0], Fade(V_CREAM, 0.22f)); // either winding
                 for (int i = 0; i < NBOT; i++) {
                     Bot *b = &bots[i];
                     if (b->hp <= 0 || (S.mode == ARENA && !netLink)) continue;
@@ -5211,17 +5412,17 @@ int main(int argc, char **argv) {
                     if (now - b->shotT < 1.5f || clear_line(eye, h)) DrawCircleV(RP(h.x, h.z), 6 * U, C_RED), DrawCircleLinesV(RP(h.x, h.z), 6 * U, BLACK);
                 }
                 Vector2 sq = RP(MD->site.x, MD->site.y);
-                DrawRectanglePro((Rectangle){sq.x, sq.y, 6 * k, 6 * k}, (Vector2){3 * k, 3 * k}, -yaw, Fade(C_RED, 0.25f)); // bomb site
+                DrawRectanglePro((Rectangle){sq.x, sq.y, 6 * k, 6 * k}, (Vector2){3 * k, 3 * k}, -ang, Fade(C_RED, 0.25f)); // bomb site
                 if (S.mode == BOMB && bombT) DrawCircleV(RP(bombP.x, bombP.z), 5 * U, fmodf(now * 2, 1) < 0.5f ? C_RED : C_GOLD);
-                DrawTriangle((Vector2){c.x, c.y - 10 * U}, (Vector2){c.x - 7 * U, c.y + 7 * U}, (Vector2){c.x + 7 * U, c.y + 7 * U}, WHITE); // you
-                EndScissorMode();
+                if (VAL) DrawCircleV(me, 8 * U, V_NAVY), DrawCircleV(me, 6 * U, C_ACCENT);
+                else DrawTriangle((Vector2){c.x, c.y - 10 * U}, (Vector2){c.x - 7 * U, c.y + 7 * U}, (Vector2){c.x + 7 * U, c.y + 7 * U}, WHITE), EndShaderMode(), DrawRing(c, R0 / 2 - 2 * U, R0 / 2, 0, 360, 64, Fade(CS_HUD, 0.5f));
 #undef RP
                 sy = R0 + 12 * U;
             }
             if (S.scoreHud) {
-                panel((Rectangle){24 * U, 16 * U + sy, 240 * U, 80 * U}, 0.55f);
-                txt("SCORE", 42 * U, 26 * U + sy, 18, C_MUTED);
-                txt(TextFormat("%d", (int)roundf(dispScore)), 42 * U, 42 * U + sy, 42, C_TEXT);
+                hbox((Rectangle){24 * U, 16 * U + sy, 150 * U, 62 * U}, 0.55f);
+                txt("SCORE", 38 * U, 22 * U + sy, 16, Fade(WHITE, 0.65f));
+                txt(TextFormat("%d", (int)roundf(dispScore)), 38 * U, 36 * U + sy, 36, WHITE);
             }
             if (state == COUNTDOWN) {
                 float f = now - t0 - floorf(now - t0);

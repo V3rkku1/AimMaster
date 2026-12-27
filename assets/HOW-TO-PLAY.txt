@@ -19,6 +19,11 @@ Rebind everything in Settings > Keys. Tip: put Jump (second key) on WHEEL DOWN f
 Menu: WASD, arrow keys or the mouse wheel to pick a mode, Enter or click to play
 Loadout (main menu): pick primary, knife, gloves, models and finish. Maps: Settings > Training > Map
 
+GAME STYLE
+Main menu, top left: CS2 or VALORANT. Changes the look, HUD, movement and gunplay, and sets that game's sensitivity unit and FOV.
+CS2: learn the fixed AK pattern, counter-strafe, bunny hop. Valorant: stop before you shoot, tap or short bursts, no bunny hops.
+Valorant rifle: Settings > Training > Rifle, Vandal or Phantom.
+
 TRAINING
 Warm-up (main menu, next to Play): six drills of 30 s, then a level for each and a button to train the weakest one.
 Skill profile (main menu, right): your level per skill from all rounds. Click a skill to train it.
