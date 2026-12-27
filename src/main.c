@@ -94,7 +94,7 @@ EMBED(cat_txt, "assets/catalog.txt") // Downloads screen list
 #define VM_FOV 74.0f // horizontal view-model FOV
 #define CD (warm >= 0 ? 3.0f : (float)S.countdown)
 #define RLEN (warm >= 0 ? 30.0f : S.mode == DAILY ? 60.0f : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v4.5"
+#define VERSION "v4.6"
 
 #define C_ACCENT (VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -448,7 +448,7 @@ static const char *FS =
     "   for(int i=0;i<6;i++){ float k=dot(tg3[i].xyz-wp,R); rf+=tgCol*(1.0-smoothstep(tg3[i].w*0.7,tg3[i].w*1.3,length(wp+R*k-tg3[i].xyz)))*step(0.01,tg3[i].w); }"
     "   c+=rf*(0.03+0.4*pow(1.0-max(dot(N,V),0.0),4.0))*step(R.z,-0.01); } }"
     " if(headLine>0.5&&abs(N.y)<0.5&&emissive<0.5){ float hd=abs(wp.y-camPos.y)/fwidth(wp.y); c=mix(c,vec3(1.0,0.85,0.2),(1.0-min(hd/1.5,1.0))*0.8); }"  // head-height line on walls
-    " if(fx>1.5) c=mix(c,fogCol,site>0.5?clamp((length(camPos-wp)-14.0)/60.0,0.0,0.35):clamp((length(camPos-wp)-6.0)/28.0,0.0,0.7));"  // distance fog
+    " if(fx>1.5) c=mix(c,fogCol,site>0.5?clamp((length(camPos-wp)-14.0)/60.0,0.0,0.35)*(site>1.5?0.35:1.0):clamp((length(camPos-wp)-6.0)/28.0,0.0,0.7));"  // distance fog
     " if(fx>1.5){ c*=1.1; c=c*(2.51*c+0.03)/(c*(2.43*c+0.59)+0.14); c=mix(vec3(dot(c,vec3(0.3,0.59,0.11))),c,mix(1.08,1.24,val));"  // filmic tone curve: deeper shadows, soft highlights
     "  if(val>0.5) c=mix(c*vec3(0.84,1.04,1.12)+vec3(0.02,0.035,0.045),c*vec3(1.03,1.01,0.97),smoothstep(0.1,0.65,dot(c,vec3(0.3,0.59,0.11)))); }"  // teal shade, warm light
     " c+=col.rgb*max(emissive-0.75,0.0)*6.0*hdr;"  // glowing parts go past 1.0 so the bloom pass picks them up
@@ -755,42 +755,172 @@ static int roomy(Vector3 p) { // no wall within 0.5 m at chest height
     for (int i = 0; i < 4; i++) if (grid_ray((Ray){{p.x, p.y + 1.5f, p.z}, {(float)(i == 0) - (i == 1), 0, (float)(i == 2) - (i == 3)}}, 0.5f).hit) return 0;
     return 1;
 }
-// ---------- Creative: grid building. Tuning in cm (1 u = 1 cm) times UC(): this world is 1.625x real (eye height 2.6). Tile 512, level 384, walls 24 thick ----------
+// ---------- Creative: grid building. Tuning in cm (1 u = 1 cm) times UC(): this world is 1.625x real (eye height 2.6). Tile 512, level 384 ----------
 #define GS (EYE / 1.6f)
 #define UC(cm) ((cm) * 0.01f * GS)
 #define BW UC(512) // tile width
 #define BH UC(384) // level height
-#define BT UC(24) // wall / floor thickness
+#define BT UC(24) // ramp / cone thickness
+#define WT UC(16) // walls and rails
+#define FT UC(32) // floors
 #define PR UC(35) // capsule radius
 #define PH UC(180) // capsule height
 #define NPC 2048
 #define MAT_MAX 500
 #define MAT_COST 10
+#define RAIL (BH / 4) // rails on edited floors: as high as a low wall
 #define REACH 1.5f // tiles from the player's centre to the slot
 enum { P_WALL, P_FLOOR, P_RAMP, P_CONE };
-typedef struct { int type, mat, dir, cx, cz, lv, edit; float dmg, t, die; } Piece; // wall dir 0: on x = cx*BW, 1: on z = cz*BW; ramp rises toward dir 0 +x, 1 +z, 2 -x, 3 -z
-// edit: wall 9 bits (j*3+i, j up) and floor 4 bits (j*2+i, i along x, j along z) = holes; cone 4 bits = high corners; ramp: bits 0-1 kind (0 full, 1 half, 2 turning stairs), half: bits 2-5 tiles kept, stairs: tiles A, B, C at bits 2, 4, 6. die: time a collapsing piece goes
-static Piece pcs[NPC];
+typedef struct { int type, mat, dir, cx, cz, lv, edit; float dmg, t, die; int open; float openT; } Piece; // wall dir 0: on x = cx*BW, 1: on z = cz*BW; ramp rises toward dir 0 +x, 1 +z, 2 -x, 3 -z
+// edit: wall 9 bits (j*3+i, j up) and floor 4 bits (j*2+i, i along x, j along z) = tiles out; cone 4 bits = raised corners; ramp: bits 0-1 kind (0 full, 1 half, 2 quarter turn, 3 half turn), half: bits 2-5 tiles kept, turns: tiles A, B, C at bits 2, 4, 6 (half turn: D is the one left). die: time a collapsing piece goes. open: its door, 1 = open, 2 = which way it swings
+static Piece pcs[NPC + 1]; // the last one: the blueprint while you edit it before placing
 static int npc, pcHit = -1, mats[3]; // pcHit: piece the last map_ray / pc_ray hit; mats: wood, brick, metal on hand
 static const float PC_HP0[2][3] = {{90, 99, 110}, {84, 93, 103}}, PC_HP1[2][3] = {{150, 300, 500}, {140, 280, 467}}, PC_BUILDT[2][3] = {{4, 11.5f, 24.5f}, {3.5f, 12, 23}}; // [wall, other][wood, brick, metal]: start HP, max HP, seconds to grow
 static float pc_built(const Piece *p, float now) { return Clamp((now - p->t) / PC_BUILDT[p->type != P_WALL][p->mat], 0, 1); }
 static float pc_max(const Piece *p, float now) { int o = p->type != P_WALL; return Lerp(PC_HP0[o][p->mat], PC_HP1[o][p->mat], pc_built(p, now)); }
 static float pc_hp(const Piece *p, float now) { return pc_max(p, now) - p->dmg; } // damage while building comes off; growth goes on
-static int pc_n(const Piece *p) { return p->type == P_WALL ? 3 : 2; } // edit grid side
-static BoundingBox pc_tile(const Piece *p, int i, int j) { // wall: i along it, j up (3x3); floor: i along x, j along z (2x2)
+static int pc_n(const Piece *p) { return p->type == P_WALL || p->type == P_RAMP ? 3 : 2; } // edit grid side
+static BoundingBox pc_box(const Piece *p) { // whole piece, rails included
     float x0 = p->cx * BW, z0 = p->cz * BW, y0 = p->lv * BH;
-    if (p->type == P_FLOOR) return (BoundingBox){{x0 + i * BW / 2, y0 - BT, z0 + j * BW / 2}, {x0 + (i + 1) * BW / 2, y0, z0 + (j + 1) * BW / 2}};
-    float a = i * BW / 3, b = y0 + j * BH / 3;
-    if (p->dir == 0) return (BoundingBox){{x0 - BT / 2, b, z0 + a}, {x0 + BT / 2, b + BH / 3, z0 + a + BW / 3}};
-    return (BoundingBox){{x0 + a, b, z0 - BT / 2}, {x0 + a + BW / 3, b + BH / 3, z0 + BT / 2}};
+    if (p->type == P_WALL) return p->dir == 0 ? (BoundingBox){{x0 - WT / 2, y0, z0}, {x0 + WT / 2, y0 + BH, z0 + BW}} : (BoundingBox){{x0, y0, z0 - WT / 2}, {x0 + BW, y0 + BH, z0 + WT / 2}};
+    float e = p->edit ? RAIL : 0;
+    return (BoundingBox){{x0, y0 - (p->type == P_FLOOR ? FT : 0), z0}, {x0 + BW, y0 + (p->type == P_FLOOR ? e : p->type == P_RAMP ? BH + e : BH / 2), z0 + BW}};
 }
-static BoundingBox pc_box(const Piece *p) { // whole piece
-    float x0 = p->cx * BW, z0 = p->cz * BW, y0 = p->lv * BH;
-    if (p->type == P_WALL) return p->dir == 0 ? (BoundingBox){{x0 - BT / 2, y0, z0}, {x0 + BT / 2, y0 + BH, z0 + BW}} : (BoundingBox){{x0, y0, z0 - BT / 2}, {x0 + BW, y0 + BH, z0 + BT / 2}};
-    return (BoundingBox){{x0, y0 - (p->type == P_FLOOR ? BT : 0), z0}, {x0 + BW, y0 + (p->type == P_FLOOR ? 0 : p->type == P_RAMP ? BH : BH / 2), z0 + BW}};
+// Edited shapes, sizes measured from pictures of Fortnite's (wall = 1 x 1). q: convex pieces of the wall that stay; door: left side of the door hole
+#define RC(a, b, c, d) {4, {{a, b}, {c, b}, {c, d}, {a, d}}}
+#define DOORW 0.28f // door hole width
+#define WINB 0.29f // window bottom and top
+#define WINT 0.65f
+#define DOORH 0.55f // door top
+typedef struct { int mask, n; float door; struct { int n; Vector2 p[5]; } q[7]; } WShape;
+static const WShape WSH[18] = {
+    {0, 1, -1, {RC(0, 0, 1, 1)}},
+    {0x1C0, 1, -1, {RC(0, 0, 1, 0.5f)}}, {0x1F8, 1, -1, {RC(0, 0, 1, 0.25f)}}, // medium, low
+    {0x1B6, 1, -1, {RC(0, 0, 0.25f, 1)}}, {0x1F6, 1, -1, {RC(0, 0, 0.5f, 0.5f)}}, {0x1FC, 1, -1, {RC(0, 0, 0.5f, 0.25f)}}, // column, medium half, low half
+    {0x008, 4, -1, {RC(0, 0, 1, WINB), RC(0, WINT, 1, 1), RC(0, WINB, 0.14f, WINT), RC(0.36f, WINB, 1, WINT)}}, // side window
+    {0x010, 4, -1, {RC(0, 0, 1, WINB), RC(0, WINT, 1, 1), RC(0, WINB, 0.33f, WINT), RC(0.67f, WINB, 1, WINT)}}, // middle window
+    {0x028, 5, -1, {RC(0, 0, 1, WINB), RC(0, WINT, 1, 1), RC(0, WINB, 0.14f, WINT), RC(0.36f, WINB, 0.64f, WINT), RC(0.86f, WINB, 1, WINT)}}, // two windows
+    {0x009, 3, 0.11f, {RC(0, 0, 0.11f, DOORH), RC(0.39f, 0, 1, DOORH), RC(0, DOORH, 1, 1)}}, {0x012, 3, 0.36f, {RC(0, 0, 0.36f, DOORH), RC(0.64f, 0, 1, DOORH), RC(0, DOORH, 1, 1)}}, // side door, middle door
+    {0x029, 6, 0.11f, {RC(0, 0, 0.11f, DOORH), RC(0, DOORH, 0.39f, 1), RC(0.39f, 0, 1, WINB), RC(0.39f, WINB, 0.64f, WINT), RC(0.86f, WINB, 1, WINT), RC(0.39f, WINT, 1, 1)}}, // door and window
+    {0x1C9, 3, 0.11f, {RC(0, 0, 0.11f, 0.5f), RC(0.39f, 0, 1, 0.5f), RC(0.11f, 0.5f, 0.39f, DOORH)}}, {0x1D2, 3, 0.36f, {RC(0, 0, 0.36f, 0.5f), RC(0.64f, 0, 1, 0.5f), RC(0.36f, 0.5f, 0.64f, DOORH)}}, // medium with a door
+    {0x017, 7, -1, {RC(0, 0, 0.09f, 0.55f), {5, {{0, 0.55f}, {0.09f, 0.55f}, {0.25f, 0.75f}, {0.25f, 1}, {0, 1}}}, {4, {{0.25f, 0.75f}, {0.4f, 0.85f}, {0.4f, 1}, {0.25f, 1}}}, RC(0.4f, 0.85f, 0.6f, 1),
+                    {4, {{0.6f, 0.85f}, {0.75f, 0.75f}, {0.75f, 1}, {0.6f, 1}}}, {5, {{0.75f, 0.75f}, {0.91f, 0.55f}, {1, 0.55f}, {1, 1}, {0.75f, 1}}}, RC(0.91f, 0, 1, 0.55f)}}, // arch
+    {0x036, 4, -1, {RC(0, 0, 0.25f, 0.35f), {5, {{0, 0.35f}, {0.25f, 0.35f}, {0.36f, 0.55f}, {0.36f, 1}, {0, 1}}}, {4, {{0.36f, 0.55f}, {0.62f, 0.72f}, {0.62f, 1}, {0.36f, 1}}}, {4, {{0.62f, 0.72f}, {1, 0.85f}, {1, 1}, {0.62f, 1}}}}}, // half arch
+    {0x00B, 1, -1, {{3, {{0, 1}, {1, 0}, {1, 1}}}}}, {0x0C8, 1, -1, {{3, {{0, 0}, {1, 0}, {1, 1}}}}}}; // top diagonal, bottom diagonal
+static int wall_mirror(int m) { return (m & 0x49) << 2 | (m & 0x124) >> 2 | (m & 0x92); }
+static const WShape *wall_shape(int m, int *mir) { // NULL: Fortnite has no such wall
+    for (int k = 0; k < 36; k++) if ((k & 1 ? wall_mirror(WSH[k / 2].mask) : WSH[k / 2].mask) == m) { *mir = k & 1; return &WSH[k / 2]; }
+    return NULL;
+}
+static int tile_dir(int a, int b) { int di = b % 2 - a % 2, dj = b / 2 - a / 2; return abs(di) >= abs(dj) ? (di > 0 ? 0 : 2) : (dj > 0 ? 1 : 3); } // 2x2 tile a to tile b as a direction
+// A piece is a few convex plates (walls, floors, rails, doors); meshes, bullets and walking all use them. Ramp and cone surfaces are height fields (pc_height)
+typedef struct { Vector3 o, u, v; float t; int n, kind; Vector2 p[6]; } Part; // outline p along unit axes u, v from o; t thick about its plane. kind 0 upright, 1 floor, 2 closed door
+#define NPART 9
+static Vector3 part_pt(const Part *q, float x, float y, float z) { Vector3 n = Vector3CrossProduct(q->u, q->v); return Vector3Add(Vector3Add(q->o, Vector3Scale(q->u, x)), Vector3Add(Vector3Scale(q->v, y), Vector3Scale(n, z))); }
+static void part_rail(Part *q, Vector3 a, Vector3 b, float h) { // rail h high from a to b, sloping with them
+    Vector3 d = {b.x - a.x, 0, b.z - a.z};
+    float l = Vector3Length(d), k = b.y - a.y;
+    *q = (Part){a, Vector3Scale(d, 1 / l), {0, 1, 0}, WT, 4, 0, {{0, 0}, {l, k}, {l, k + h}, {0, h}}};
+}
+static int pc_parts(const Piece *p, Part *q) {
+    Vector3 o = {p->cx * BW, p->lv * BH, p->cz * BW};
+    int n = 0, m = p->edit;
+    if (p->type == P_WALL) {
+        int mir = 0;
+        const WShape *w = wall_shape(m, &mir);
+        if (!w) w = WSH;
+        Part f = {o, p->dir ? (Vector3){1, 0, 0} : (Vector3){0, 0, 1}, {0, 1, 0}, WT};
+        for (; n < w->n; n++) {
+            q[n] = f, q[n].n = w->q[n].n;
+            for (int k = 0; k < q[n].n; k++) { Vector2 a = w->q[n].p[mir ? q[n].n - 1 - k : k]; q[n].p[k] = (Vector2){(mir ? 1 - a.x : a.x) * BW, a.y * BH}; }
+        }
+        if (w->door >= 0 && !(p->open & 1)) {
+            float x = (mir ? 1 - w->door - DOORW : w->door) * BW, h = (m & 0x1C0 ? 0.5f : DOORH) * BH;
+            q[n] = f, q[n].n = 4, q[n].kind = 2, q[n].p[0] = (Vector2){x, 0}, q[n].p[1] = (Vector2){x + DOORW * BW, 0}, q[n].p[2] = (Vector2){x + DOORW * BW, h}, q[n++].p[3] = (Vector2){x, h};
+        }
+        return n;
+    }
+#define XZ(a, b, h) (Vector3){o.x + (a) * BW, o.y + (h), o.z + (b) * BW}
+    if (p->type == P_FLOOR) {
+        Part f = {{o.x, o.y - FT / 2, o.z}, {1, 0, 0}, {0, 0, 1}, FT, 0, 1};
+        int c = (m & 1) + (m >> 1 & 1) + (m >> 2 & 1) + (m >> 3 & 1), t = 0;
+        static const struct { int n[2]; Vector2 p[2][6]; int rails; Vector2 r[4]; } FSH[5] = { // for tile 0 out, 0 and 1 out, 0 and 3 out, all but 3 out; the others are these mirrored
+            {{4}, {{{0, 0}, {1, 0}, {1, 1}, {0, 1}}}, 0, {{0}}},
+            {{4, 4}, {{{0, 0.5f}, {1, 0.5f}, {1, 1}, {0, 1}}, {{0.5f, 0}, {1, 0}, {1, 0.5f}, {0.5f, 0.5f}}}, 2, {{0, 0.5f}, {0.5f, 0.5f}, {0.5f, 0}}},
+            {{4}, {{{0, 0.5f}, {1, 0.5f}, {1, 1}, {0, 1}}}, 1, {{0, 0.5f}, {1, 0.5f}}},
+            {{6}, {{{0.5f, 0}, {1, 0}, {1, 0.5f}, {0.5f, 1}, {0, 1}, {0, 0.5f}}}, 1, {{0, 0.5f}, {0.5f, 0}}},
+            {{5}, {{{0.65f, 0.5f}, {1, 0.5f}, {1, 1}, {0.5f, 1}, {0.5f, 0.65f}}}, 3, {{0.5f, 1}, {0.5f, 0.65f}, {0.65f, 0.5f}, {1, 0.5f}}}};
+        int sh = c == 0 ? 0 : c == 1 ? 1 : c == 3 ? 4 : m == 6 || m == 9 ? 3 : 2, fx, fz, sw = sh == 2 && (m == 5 || m == 10); // sw: halves along z
+        if (c == 1) while (!(m >> t & 1)) t++;
+        if (c == 3) { while (m >> t & 1) t++; t = 3 - t; }
+        fx = c == 2 ? m == 6 || m == 10 : t % 2, fz = c == 2 ? m == 12 : t / 2;
+#define FP(a) (Vector2){(fx ? 1 - (sw ? (a).y : (a).x) : (sw ? (a).y : (a).x)), (fz ? 1 - (sw ? (a).x : (a).y) : (sw ? (a).x : (a).y))}
+        for (int i = 0; i < 2 && FSH[sh].n[i]; i++, n++) {
+            q[n] = f, q[n].n = FSH[sh].n[i];
+            for (int k = 0; k < q[n].n; k++) { Vector2 a = FP(FSH[sh].p[i][(fx + fz + sw) % 2 ? q[n].n - 1 - k : k]); q[n].p[k] = (Vector2){a.x * BW, a.y * BW}; }
+        }
+        for (int i = 0; i < FSH[sh].rails; i++) { Vector2 a = FP(FSH[sh].r[i]), b = FP(FSH[sh].r[i + 1]); part_rail(&q[n++], XZ(a.x, a.y, 0), XZ(b.x, b.y, 0), RAIL); }
+        if (sh == 3) { Vector2 a = FP(((Vector2){0.5f, 1})), b = FP(((Vector2){1, 0.5f})); part_rail(&q[n++], XZ(a.x, a.y, 0), XZ(b.x, b.y, 0), RAIL); }
+#undef FP
+        return n;
+    }
+    if (p->type == P_RAMP && m) { // rails: along the open side of each flight, behind the landing of a half turn
+        int k = m & 3, t0 = 0, t1 = 3;
+        float r = RAIL * 0.8f;
+#define CORN(t, d, e) XZ(0.25f + (t) % 2 * 0.5f + ((d) == 0 ? 0.25f : (d) == 2 ? -0.25f : 0) + ((e) == 0 ? 0.25f : (e) == 2 ? -0.25f : 0), 0.25f + (t) / 2 * 0.5f + ((d) == 1 ? 0.25f : (d) == 3 ? -0.25f : 0) + ((e) == 1 ? 0.25f : (e) == 3 ? -0.25f : 0), 0) // corner of tile t toward sides d and e
+#define UP(a, h) ((Vector3){(a).x, (a).y + (h), (a).z})
+        if (k == 1) {
+            for (int t = 3; t >= 0; t--) if (m >> 2 >> t & 1) t0 = t;
+            for (int t = 0; t < 4; t++) if (m >> 2 >> t & 1) t1 = t;
+            int in = p->dir % 2 ? (t0 % 2 ? 2 : 0) : (t0 / 2 ? 3 : 1), lo = tile_dir(t0, t1) == p->dir ? t0 : t1, hi = t0 + t1 - lo; // in: the open side
+            part_rail(&q[n++], CORN(lo, (p->dir + 2) % 4, in), UP(CORN(hi, p->dir, in), BH), r);
+        } else {
+            int a = m >> 2 & 3, b = m >> 4 & 3, c = m >> 6 & 3, d = 6 - a - b - c, u = tile_dir(a, b), w = tile_dir(b, c);
+            part_rail(&q[n++], CORN(a, (u + 2) % 4, w), UP(CORN(a, u, w), BH / 2), r); // first flight, inner side
+            if (k == 2) part_rail(&q[n++], UP(CORN(c, (w + 2) % 4, (u + 2) % 4), BH / 2), UP(CORN(c, w, (u + 2) % 4), BH), r);
+            else {
+                int x = tile_dir(c, d);
+                part_rail(&q[n++], UP(CORN(d, (x + 2) % 4, (w + 2) % 4), BH / 2), UP(CORN(d, x, (w + 2) % 4), BH), r);
+                part_rail(&q[n++], UP(CORN(b, u, (w + 2) % 4), BH / 2), UP(CORN(c, u, w), BH / 2), r);
+            }
+        }
+#undef CORN
+#undef UP
+    }
+#undef XZ
+    return n;
+}
+static int poly_clip(const Vector2 *p, int n, float nx, float ny, float c, Vector2 *o) { // the part of convex p with nx*x + ny*y <= c; at most one corner more
+    int m = 0;
+    for (int i = 0; i < n; i++) {
+        Vector2 a = p[i], b = p[(i + 1) % n];
+        float da = nx * a.x + ny * a.y - c, db = nx * b.x + ny * b.y - c;
+        if (da <= 0) o[m++] = a;
+        if ((da < 0 && db > 0) || (da > 0 && db < 0)) o[m++] = Vector2Lerp(a, b, da / (da - db));
+    }
+    return m;
+}
+static RayCollision part_ray(const Part *q, Ray r) { // clip the ray to the plate
+    Vector3 n = Vector3CrossProduct(q->u, q->v), l = Vector3Subtract(r.position, q->o), hn = n;
+    float px = Vector3DotProduct(l, q->u), py = Vector3DotProduct(l, q->v), pz = Vector3DotProduct(l, n), dx = Vector3DotProduct(r.direction, q->u), dy = Vector3DotProduct(r.direction, q->v), dz = Vector3DotProduct(r.direction, n), t0 = -1e9f, t1 = 1e9f;
+    for (int e = -2; e < q->n; e++) {
+        float a, b; // inside where a + b*t <= 0
+        Vector3 m;
+        if (e < 0) { float s = e == -1 ? 1 : -1; a = s * pz - q->t / 2, b = s * dz, m = Vector3Scale(n, s); }
+        else {
+            Vector2 A = q->p[e], B = q->p[(e + 1) % q->n], w = Vector2Normalize((Vector2){B.y - A.y, A.x - B.x});
+            a = w.x * (px - A.x) + w.y * (py - A.y), b = w.x * dx + w.y * dy, m = Vector3Add(Vector3Scale(q->u, w.x), Vector3Scale(q->v, w.y));
+        }
+        if (fabsf(b) < 1e-9f) { if (a > 0) return (RayCollision){0}; continue; }
+        float t = -a / b;
+        if (b < 0) { if (t > t0) t0 = t, hn = m; } else if (t < t1) t1 = t;
+        if (t0 > t1) return (RayCollision){0};
+    }
+    if (t1 < 0) return (RayCollision){0};
+    if (t0 < 0) t0 = t1; // starts inside: where it leaves
+    return (RayCollision){1, t0, Vector3Add(r.position, Vector3Scale(r.direction, t0)), hn};
 }
 static float sd(int d, float u, float v) { return d == 0 ? u : d == 1 ? v : d == 2 ? 1 - u : 1 - v; } // 0..1 across a tile toward direction d
-static int tile_dir(int a, int b) { int di = b % 2 - a % 2, dj = b / 2 - a / 2; return abs(di) >= abs(dj) ? (di > 0 ? 0 : 2) : (dj > 0 ? 1 : 3); } // 2x2 tile a to tile b as a direction
 static float pc_height(const Piece *p, float x, float z) { // ramp / cone surface over (x, z); -1e9 outside it
     float u = x / BW - p->cx, v = z / BW - p->cz;
     if (u < -1e-4f || u > 1.0001f || v < -1e-4f || v > 1.0001f) return -1e9f;
@@ -807,9 +937,9 @@ static float pc_height(const Piece *p, float x, float z) { // ramp / cone surfac
         return y0 + H * (m == 3 ? 1 - v : m == 12 ? v : m == 5 ? 1 - u : u); // two on one side: sloped roof
     }
     if ((m & 3) == 1 && !(m >> 2 >> t & 1)) return -1e9f; // half-width ramp: the other side is open
-    if ((m & 3) == 2) { // turning stairs: A rises to the middle, B is a landing, C rises from it to the top
-        int a = m >> 2 & 3, b = m >> 4 & 3, c = m >> 6 & 3;
-        return t == a ? y0 + BH * sd(tile_dir(a, b), u, v) : t == b ? y0 + BH / 2 : t == c ? y0 + BH * sd(tile_dir(b, c), u, v) : -1e9f;
+    if (m & 2) { // turning stairs: A rises to the middle, B is a landing (half turn: and C), the last one rises from it to the top
+        int a = m >> 2 & 3, b = m >> 4 & 3, c = m >> 6 & 3, d = 6 - a - b - c, k = m & 1;
+        return t == a ? y0 + BH * sd(tile_dir(a, b), u, v) : t == b || (k && t == c) ? y0 + BH / 2 : t == c ? y0 + BH * sd(tile_dir(b, c), u, v) : k ? y0 + BH * sd(tile_dir(c, d), u, v) : -1e9f;
     }
     return y0 + BH * sd(p->dir, u, v);
 }
@@ -828,17 +958,18 @@ static void pc_take(RayCollision rc, Ray r, RayCollision *best, int k) {
     *best = rc, pcHit = k;
 }
 static void pc_hit(const Piece *p, Ray r, RayCollision *best, int k) { // the piece's own surface, holes left out
-    if (p->type <= P_FLOOR) {
-        int n = pc_n(p);
-        for (int t = 0; t < n * n; t++) if (!(p->edit >> t & 1)) pc_take(GetRayCollisionBox(r, pc_tile(p, t % n, t / n)), r, best, k);
-    } else if (p->type == P_RAMP && !p->edit) {
+    Part q[NPART];
+    int n = pc_parts(p, q);
+    for (int i = 0; i < n; i++) pc_take(part_ray(&q[i], r), r, best, k);
+    if (p->type <= P_FLOOR) return;
+    if (p->type == P_RAMP && !p->edit) {
         Vector3 c[4] = {pc_pt(p, 0, 0), pc_pt(p, 1, 0), pc_pt(p, 1, 1), pc_pt(p, 0, 1)};
         for (int t = 0; t < 2; t++) pc_take(GetRayCollisionTriangle(r, c[0], c[1 + t], c[2 + t]), r, best, k);
     } else
         for (int i = 0; i < HF; i++)
             for (int j = 0; j < HF; j++) {
-                Vector3 q[4];
-                if (hf_quad(p, i, j, q)) pc_take(GetRayCollisionTriangle(r, q[0], q[1], q[2]), r, best, k), pc_take(GetRayCollisionTriangle(r, q[0], q[2], q[3]), r, best, k);
+                Vector3 c[4];
+                if (hf_quad(p, i, j, c)) pc_take(GetRayCollisionTriangle(r, c[0], c[1], c[2]), r, best, k), pc_take(GetRayCollisionTriangle(r, c[0], c[2], c[3]), r, best, k);
             }
 }
 static RayCollision pc_ray(Ray r, float maxd) { // nearest piece along the ray (holes let it through), sets pcHit (-1 none)
@@ -867,7 +998,7 @@ static int pc_edges(const Piece *p, EK *e) {
     }
     if (p->type == P_RAMP) {
         int m = p->edit, lo = p->dir, hi = p->dir;
-        if ((m & 3) == 2) lo = tile_dir(m >> 2 & 3, m >> 4 & 3), hi = tile_dir(m >> 4 & 3, m >> 6 & 3);
+        if (m & 2) lo = tile_dir(m >> 2 & 3, m >> 4 & 3), hi = m & 1 ? (lo + 2) % 4 : tile_dir(m >> 4 & 3, m >> 6 & 3); // a half turn ends over the side it starts from
         e[0] = edge_side((lo + 2) % 4, x, z, l), e[1] = edge_side(hi, x, z, l + 1);
         return 2;
     }
@@ -998,51 +1129,97 @@ static void pm_box(Vector3 c, const Vector3 *h, Color col, float d, int board) {
     }
 }
 static Color shade(Color c, float k) { return (Color){(unsigned char)Clamp(c.r * k, 0, 255), (unsigned char)Clamp(c.g * k, 0, 255), (unsigned char)Clamp(c.b * k, 0, 255), c.a}; }
-static const Color PM_FILL[3] = {{250, 230, 200, 255}, {236, 228, 220, 255}, {186, 198, 212, 60}}, PM_FRAME[3] = {{186, 150, 110, 255}, {214, 208, 198, 0}, {108, 120, 136, 30}};
+static const Color PM_FILL[3] = {{250, 230, 200, 255}, {214, 160, 132, 255}, {186, 198, 212, 60}}, PM_FRAME[3] = {{186, 150, 110, 255}, {214, 208, 198, 0}, {108, 120, 136, 30}};
 static void pm_beam(Vector3 a, Vector3 b, Vector3 up, float w, float t, int mat, float d) { // square bar from a to b, w wide, t thick along up
     Vector3 l = Vector3Subtract(b, a), sd = Vector3Normalize(Vector3CrossProduct(l, up)), n = Vector3Normalize(Vector3CrossProduct(sd, l));
     pm_box(Vector3Scale(Vector3Add(a, b), 0.5f), (Vector3[3]){Vector3Scale(l, 0.5f), Vector3Scale(sd, w / 2), Vector3Scale(n, t / 2)}, shade(PM_FRAME[mat], 0.92f + 0.12f * pm_rnd()), d, mat == 0);
 }
-static void pm_panel(Vector3 o, Vector3 a, Vector3 b, int N, int holes, int mat) { // N x N cells spanned by a (planks run along it) and b, BT thick about the plane; a frame round it and round every hole
-    Vector3 n = Vector3Normalize(Vector3CrossProduct(a, b)), ua = Vector3Normalize(a), ub = Vector3Normalize(b);
-    float la = Vector3Length(a), lb = Vector3Length(b), W = 0.3f;
-#define SOLID(i, j) ((i) >= 0 && (i) < N && (j) >= 0 && (j) < N && !(holes >> ((j) * N + (i)) & 1))
-#define AT(x, y) Vector3Add(o, Vector3Add(Vector3Scale(ua, x), Vector3Scale(ub, y)))
-    for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) { // backing: a cell each, held back from the frame's outer faces so they don't flicker
-        if (!SOLID(i, j)) continue;
-        float cw = la / N, ch = lb / N, x0 = i * cw + 0.05f * !SOLID(i - 1, j), x1 = (i + 1) * cw - 0.05f * !SOLID(i + 1, j), y0 = j * ch + 0.05f * !SOLID(i, j - 1), y1 = (j + 1) * ch - 0.05f * !SOLID(i, j + 1);
-        pm_box(AT((x0 + x1) / 2, (y0 + y1) / 2), (Vector3[3]){Vector3Scale(ua, (x1 - x0) / 2), Vector3Scale(ub, (y1 - y0) / 2), Vector3Scale(n, BT * (mat == 1 ? 0.4f : 0.17f))}, mat ? PM_FILL[mat] : (Color){90, 62, 40, 0}, mat ? 0.6f * j / N + 0.4f * pm_rnd() : 1, 0);
-        int R = mat == 2 ? (int)roundf(cw / 0.5f) : 0;
-        for (int p = 0; p < R; p++) pm_box(AT((i + (p + 0.5f) / R) * cw, (y0 + y1) / 2), (Vector3[3]){Vector3Scale(ua, cw / R * 0.26f), Vector3Scale(ub, (y1 - y0) / 2), Vector3Scale(n, BT * 0.34f)}, shade(PM_FILL[2], 1.12f + 0.08f * pm_rnd()), 0.6f * j / N + 0.4f * p / R, 0); // corrugation
+static void pm_strip(const Part *q, const Vector2 *p, int n, float t, Color col, float d, int ax, float lo, float hi, int b) { // a board or panel: outline p on both faces, t to each side of the plane; closed along the band edges lo and hi of axis ax. b >= 0: board b of the wood photo
+    Vector3 c = {0}, nn = Vector3CrossProduct(q->u, q->v);
+    Vector2 uv[12];
+    float off = pm_rnd();
+    for (int i = 0; i < n; i++) {
+        float al = ax ? p[i].x : p[i].y, ac = ax ? p[i].y : p[i].x;
+        c = Vector3Add(c, Vector3Scale(part_pt(q, p[i].x, p[i].y, 0), 1.0f / n));
+        uv[i] = b >= 0 ? (Vector2){off + al / 4.8f, board_v(b, 1, (ac - lo) / (hi - lo))} : (Vector2){p[i].x / 3, -p[i].y / 3};
     }
-    for (int j = 0; mat == 0 && j < N; j++) for (int i = 0; i < N; i++) { // planks across each run of solid cells
-        if (!SOLID(i, j)) continue;
-        int e = i, P = (int)roundf(lb / N / 0.52f);
-        while (SOLID(e, j)) e++;
-        float ph = lb / N / P;
-        for (int p = 0; p < P; p++) pm_box(AT((i + e) * 0.5f * la / N, j * lb / N + (p + 0.5f) * ph), (Vector3[3]){Vector3Scale(ua, (e - i) * 0.5f * la / N - W / 2), Vector3Scale(ub, ph / 2 - 0.014f), Vector3Scale(n, BT * (0.32f + 0.08f * pm_rnd()))}, shade(PM_FILL[0], 0.78f + 0.24f * pm_rnd()), 0.6f * j / N + 0.4f * pm_rnd(), 1);
-        i = e;
+    for (int s = -1; s <= 1; s += 2) for (int k = 1; k + 1 < n; k += 2) {
+        int ix[4] = {0, k, k + 1, k + 2 < n ? k + 2 : k + 1};
+        Vector3 v[4];
+        Vector2 w[4];
+        for (int e = 0; e < 4; e++) v[e] = part_pt(q, p[ix[e]].x, p[ix[e]].y, s * t), w[e] = uv[ix[e]];
+        pm_quad(v, w, Vector3Scale(nn, (float)s), col, c, d);
     }
-    for (int o2 = 0; o2 < 2; o2++) for (int k = 0; k <= N; k++) for (int s = -1; s <= 0; s++) for (int i = 0; i < N; i++) { // frame: bars on the solid side of every edge to a hole or the outside. o2 0: along a, 1: along b
-#define EDGE(i) (o2 ? SOLID(k + s, i) && !SOLID(k - 1 - s, i) : SOLID(i, k + s) && !SOLID(i, k - 1 - s))
-        if (!EDGE(i)) continue;
-        int e = i;
-        while (e < N && EDGE(e)) e++;
-        float at = k * (o2 ? la : lb) / N + (s ? -W / 2 : W / 2), l = (o2 ? lb : la) / N;
-        Vector3 p0 = o2 ? AT(at, i * l + 0.02f) : AT(i * l + 0.02f, at), p1 = o2 ? AT(at, e * l - 0.02f) : AT(e * l - 0.02f, at);
-        pm_beam(p0, p1, n, W, BT * (o2 ? 0.97f : 1), mat, 0.5f + 0.5f * pm_rnd()); // 0.97: crossing bars don't flicker
-        i = e;
+    for (int i = 0; ax >= 0 && i < n; i++) {
+        Vector2 a = p[i], e = p[(i + 1) % n];
+        float x = ax ? a.y : a.x, y = ax ? e.y : e.x;
+        if (fabsf(x - y) > 1e-4f || (x > lo + 1e-3f && x < hi - 1e-3f)) continue;
+        pm_quad((Vector3[4]){part_pt(q, a.x, a.y, -t), part_pt(q, e.x, e.y, -t), part_pt(q, e.x, e.y, t), part_pt(q, a.x, a.y, t)}, (Vector2[4]){uv[i], uv[(i + 1) % n], uv[(i + 1) % n], uv[i]}, Vector3Scale(ax ? q->v : q->u, x < (lo + hi) / 2 ? -1.0f : 1.0f), col, c, d);
     }
-#undef SOLID
-#undef AT
-#undef EDGE
+}
+static int poly_in(const Part *q, Vector2 c) { for (int e = 0; e < q->n; e++) { Vector2 a = q->p[e], b = q->p[(e + 1) % q->n]; if ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) < 0) return 0; } return 1; }
+static void pm_parts(const Part *q, int n, int mat) { // plates as planks, bricks or corrugated sheet, with a bar along every edge that doesn't join another plate of the same plane
+    for (int k = 0; k < n; k++) {
+        const Part *a = &q[k];
+        if (a->kind == 2) continue;
+        float x1 = 0, y1 = 0, row = BW / 16 * (mat ? 2 : 1), rib = BW / 18, W = 0.3f;
+        for (int i = 0; i < a->n; i++) x1 = fmaxf(x1, a->p[i].x), y1 = fmaxf(y1, a->p[i].y);
+        Vector2 c[12], d[12];
+        if (mat != 1) pmSeed = 5, pm_strip(a, a->p, a->n, a->t * 0.17f, mat ? PM_FILL[2] : (Color){90, 62, 40, 0}, mat ? 0.3f : 1, -1, 0, 1, -1); // backing
+        for (int i = 0; mat < 2 && i * row < y1 - 1e-3f; i++) { // planks, brick courses: the same in every plate, so a row runs on past the joints
+            float gap = mat ? 0 : 0.014f, lo = i * row + gap, hi = (i + 1) * row - gap;
+            int m = poly_clip(a->p, a->n, 0, 1, hi, c);
+            m = poly_clip(c, m, 0, -1, -lo, d);
+            pmSeed = i * 7919u + 13;
+            float r1 = pm_rnd(), r2 = pm_rnd(), r3 = pm_rnd();
+            if (m > 2) pm_strip(a, d, m, a->t * (mat ? 0.4f : 0.32f + 0.08f * r1), mat ? PM_FILL[1] : shade(PM_FILL[0], 0.78f + 0.24f * r2), Clamp(0.6f * lo / BH, 0, 0.6f) + 0.4f * r3, 1, lo, hi, mat ? -1 : (int)(r3 * 8.99f));
+        }
+        for (int i = 0; mat == 2 && i * rib < x1 - 1e-3f; i++) { // corrugation
+            float lo = (i + 0.24f) * rib, hi = (i + 0.76f) * rib;
+            int m = poly_clip(a->p, a->n, 1, 0, hi, c);
+            m = poly_clip(c, m, -1, 0, -lo, d);
+            pmSeed = i * 7919u + 13;
+            if (m > 2) pm_strip(a, d, m, a->t * 0.34f, shade(PM_FILL[2], 1.12f + 0.08f * pm_rnd()), 0.2f + 0.7f * lo / BW, 0, lo, hi, -1);
+        }
+        Vector3 nn = Vector3CrossProduct(a->u, a->v);
+        for (int e = 0; e < a->n; e++) {
+            Vector2 A = a->p[e], B = a->p[(e + 1) % a->n], w = Vector2Normalize(Vector2Subtract(B, A)), in = {-w.y, w.x};
+            float l = Vector2Distance(A, B), at[40];
+            int m = 0;
+            at[m++] = 0;
+            for (int j = 0; j < n; j++) for (int i = 0; i < q[j].n && j != k && m < 38; i++) { // corners of its neighbours along this edge
+                Vector2 h = Vector2Subtract(q[j].p[i], A);
+                float g = Vector2DotProduct(h, w);
+                if (fabsf(Vector2DotProduct(h, in)) < 1e-3f && g > 1e-3f && g < l - 1e-3f) { int z = m++; while (at[z - 1] > g) at[z] = at[z - 1], z--; at[z] = g; }
+            }
+            at[m] = l;
+            for (int i = 0; i < m; i++) {
+                float g = (at[i] + at[i + 1]) / 2;
+                Vector2 out = {A.x + w.x * g - in.x * 0.01f, A.y + w.y * g - in.y * 0.01f};
+                int join = at[i + 1] - at[i] < 1e-3f;
+                for (int j = 0; j < n; j++) join |= j != k && Vector3Equals(q[j].o, a->o) && Vector3Equals(q[j].v, a->v) && q[j].kind != 2 && poly_in(&q[j], out);
+                if (join) continue;
+                Vector2 s0 = {A.x + w.x * at[i] + in.x * W / 2, A.y + w.y * at[i] + in.y * W / 2}, s1 = {A.x + w.x * at[i + 1] + in.x * W / 2, A.y + w.y * at[i + 1] + in.y * W / 2};
+                for (int z = 0; z < 2; z++) { // round a hole the bars run on to close its corners
+                    Vector2 *c = z ? &s1 : &s0, f = {c->x + w.x * (z ? W : -W) / 2, c->y + w.y * (z ? W : -W) / 2};
+                    int in2 = poly_in(a, f);
+                    for (int j = 0; j < n; j++) in2 |= Vector3Equals(q[j].o, a->o) && Vector3Equals(q[j].v, a->v) && q[j].kind != 2 && poly_in(&q[j], f);
+                    if (in2) *c = (Vector2){c->x + w.x * (z ? W : -W), c->y + w.y * (z ? W : -W)};
+                }
+                pmSeed = 77 + e * 31 + i;
+                pm_beam(part_pt(a, s0.x, s0.y, 0), part_pt(a, s1.x, s1.y, 0), nn, W, a->t * (1 - 0.03f * (e % 3)), mat, 0.5f + 0.5f * pm_rnd()); // crossing bars differ a little in thickness: no flicker
+            }
+        }
+    }
 }
 static void pm_slab(int t0, int t1, int d, float h0, float h1, int mat) { // the part of a ramp over 2x2 tiles t0..t1 (corners), rising toward d from h0 to h1
     float h = BW / 2, x0 = t0 % 2 * h, z0 = t0 / 2 * h, x1 = t1 % 2 * h + h, z1 = t1 / 2 * h + h;
     Vector3 a = d % 2 ? (Vector3){x1 - x0, 0, 0} : (Vector3){0, 0, z1 - z0}, b = d == 0 ? (Vector3){x1 - x0, h1 - h0, 0} : d == 1 ? (Vector3){0, h1 - h0, z1 - z0} : d == 2 ? (Vector3){x0 - x1, h1 - h0, 0} : (Vector3){0, h1 - h0, z0 - z1};
     Vector3 o = {d == 2 ? x1 : x0, h0, d == 3 ? z1 : z0}, n = Vector3Normalize(Vector3CrossProduct(a, b));
     if (n.y < 0) n = Vector3Negate(n);
-    pm_panel(Vector3Subtract(o, Vector3Scale(n, BT / 2)), a, b, 1, 0, mat);
+    float la = Vector3Length(a), lb = Vector3Length(b);
+    Part q = {Vector3Subtract(o, Vector3Scale(n, BT / 2)), Vector3Scale(a, 1 / la), Vector3Scale(b, 1 / lb), BT, 4, 0, {{0, 0}, {la, 0}, {la, lb}, {0, lb}}};
+    pm_parts(&q, 1, mat);
 }
 static void pm_roof(const Piece *p) { // cone, any edit: its height grid with courses of boards along the slope, bars on the rim and the ridges
     int m = p->edit, mat = p->mat;
@@ -1083,6 +1260,26 @@ static void pm_roof(const Piece *p) { // cone, any edit: its height grid with co
     in.y = 0.05f - T / 2;
     for (int e = 0; e < 4; e++) if (e % 2 ? d2 : d1) pm_beam(Vector3Add(k[e], in), Vector3Add(mid, in), up, 0.26f, T, mat, 0.6f + 0.1f * e);
 }
+static void pm_upload(Mesh *m) {
+    m->vertexCount = pmn, m->triangleCount = pmn / 3, m->vertices = pmP, m->normals = pmN, m->texcoords = pmT, m->tangents = pmG, m->colors = (unsigned char *)pmC;
+    UploadMesh(m, 0);
+    m->vertices = m->normals = m->texcoords = m->tangents = NULL, m->colors = NULL; // on the GPU now; the buffers are shared
+}
+static Mesh *door_mesh(void) { // hinge at the origin, DOORH high; whitewashed boards, three bars, a ring
+    static Mesh m;
+    if (m.vaoId) return &m;
+    float w = DOORW * BW, h = DOORH * BH, t = WT * 0.8f;
+    Part q = {{0}, {1, 0, 0}, {0, 1, 0}, t, 4, 0, {{0, 0}, {w, 0}, {w, h}, {0, h}}};
+    pmn = 0;
+    for (int i = 0; i < 6; i++) {
+        float a = i * w / 6 + 0.015f, b = (i + 1) * w / 6 - 0.015f, top = h - (i == 2 || i == 4 ? h * 0.3f : 0); // two short boards: you can see through at the top
+        pmSeed = i * 31 + 7, pm_strip(&q, (Vector2[4]){{a, 0}, {b, 0}, {b, top}, {a, top}}, 4, t * (0.36f + 0.05f * pm_rnd()), i && i < 5 ? (Color){255, 250, 240, 40} : (Color){210, 160, 115, 255}, 0, 0, a, b, i);
+    }
+    for (int i = 0; i < 3; i++) { float y = 0.17f + i * (h - 0.34f) / 2; pm_beam((Vector3){0, y, 0}, (Vector3){w, y, 0}, (Vector3){0, 0, 1}, 0.32f, t, 0, 0); }
+    for (int i = 0; i < 8; i++) { float a = i * PI / 4, b = a + PI / 4; for (int s = -1; s <= 1; s += 2) pm_beam((Vector3){w - 0.3f + 0.13f * cosf(a), h * 0.44f + 0.13f * sinf(a), s * t * 0.7f}, (Vector3){w - 0.3f + 0.13f * cosf(b), h * 0.44f + 0.13f * sinf(b), s * t * 0.7f}, (Vector3){0, 0, 1}, 0.045f, 0.045f, 2, 0); }
+    pm_upload(&m);
+    return &m;
+}
 static Mesh *pc_mesh(const Piece *g) {
     static Mesh ms[3][4][1 << 11]; // shape = edit bits plus direction
     Mesh *m = &ms[g->mat][g->type][g->edit | g->dir << 9];
@@ -1090,14 +1287,15 @@ static Mesh *pc_mesh(const Piece *g) {
     Piece p = *g;
     p.cx = p.cz = p.lv = 0, pmn = 0, pmSeed = 77u + g->type * 31 + g->edit * 7 + g->dir;
     int e = p.edit, a = e >> 2 & 3, b = e >> 4 & 3, c = e >> 6 & 3;
-    if (p.type == P_WALL) pm_panel((Vector3){0}, p.dir ? (Vector3){BW, 0, 0} : (Vector3){0, 0, BW}, (Vector3){0, BH, 0}, 3, e, p.mat);
-    else if (p.type == P_FLOOR) pm_panel((Vector3){0, -BT / 2, 0}, (Vector3){BW, 0, 0}, (Vector3){0, 0, BW}, 2, e, p.mat);
-    else if (p.type == P_CONE) pm_roof(&p);
+    Part q[NPART];
+    int n = pc_parts(&p, q);
+    pm_parts(q, n, p.mat);
+    if (p.type == P_CONE) pm_roof(&p);
+    else if (p.type != P_RAMP) ;
+    else if ((e & 3) == 3) pm_slab(a, a, tile_dir(a, b), 0, BH / 2, p.mat), pm_slab(b < c ? b : c, b < c ? c : b, tile_dir(a, b), BH / 2, BH / 2, p.mat), pm_slab(6 - a - b - c, 6 - a - b - c, (tile_dir(a, b) + 2) % 4, BH / 2, BH, p.mat);
     else if ((e & 3) == 2) pm_slab(a, a, tile_dir(a, b), 0, BH / 2, p.mat), pm_slab(b, b, 0, BH / 2, BH / 2, p.mat), pm_slab(c, c, tile_dir(b, c), BH / 2, BH, p.mat);
     else { int t0 = 0, t1 = 3; if (e & 3) { t0 = 3, t1 = 0; for (int t = 0; t < 4; t++) if (e >> 2 >> t & 1) t0 = t < t0 ? t : t0, t1 = t > t1 ? t : t1; } pm_slab(t0, t1, p.dir, 0, BH, p.mat); }
-    m->vertexCount = pmn, m->triangleCount = pmn / 3, m->vertices = pmP, m->normals = pmN, m->texcoords = pmT, m->tangents = pmG, m->colors = (unsigned char *)pmC;
-    UploadMesh(m, 0);
-    m->vertices = m->normals = m->texcoords = m->tangents = NULL, m->colors = NULL; // on the GPU now; the buffers are shared
+    pm_upload(m);
     return m;
 }
 static void draw_piece(const Piece *p, Color c, float grow, int ghost) { // grow 0..1: snapping together
@@ -1109,34 +1307,60 @@ static void draw_piece(const Piece *p, Color c, float grow, int ghost) { // grow
     Material *m = &mt[ghost ? 3 : p->mat];
     m->maps[MATERIAL_MAP_ALBEDO].color = c;
     float a = ghost ? -2 : -1, z = 0, one = 1;
+    mt[0].maps[MATERIAL_MAP_ALBEDO].color = c; // the door is always wood
     if (!ghost) set_rough(p->mat == 2 ? 0.45f : 0.9f);
     SetShaderValue(sh, growLoc, grow < 1 ? &grow : &one, SHADER_UNIFORM_FLOAT);
     SetShaderValue(sh, albLoc, &a, SHADER_UNIFORM_FLOAT);
     Mesh *ms = pc_mesh(p);
-    Matrix at = MatrixTranslate(p->cx * BW, p->lv * BH + (p->type == P_FLOOR && !p->lv ? 0.04f : 0), p->cz * BW); // a floor on the ground lies just on top of it
+    Matrix at = MatrixTranslate(p->cx * BW, p->lv * BH + (p->type == P_FLOOR && !p->lv ? 0.11f : 0), p->cz * BW); // a floor on the ground lies just on top of it
     rlDrawRenderBatchActive();
     if (ghost) rlColorMask(0, 0, 0, 0), DrawMesh(*ms, *m, at), rlColorMask(1, 1, 1, 1), set_em(0.7f); // depth first, so only the front of the blueprint shows
     DrawMesh(*ms, *m, at);
+    int mir = 0;
+    const WShape *w = p->type == P_WALL && !ghost ? wall_shape(p->edit, &mir) : NULL;
+    if (w && w->door >= 0) { // the door swings about its left side
+        float k = Clamp(((float)GetTime() - p->openT) / 0.25f, 0, 1), an = (p->open & 1 ? k : 1 - k) * (p->open & 2 ? -1.8f : 1.8f), x = (mir ? 1 - w->door - DOORW : w->door) * BW, hs = (p->edit & 0x1C0 ? 0.5f : DOORH) / DOORH;
+        Vector3 u = p->dir ? (Vector3){1, 0, 0} : (Vector3){0, 0, 1}, n = Vector3CrossProduct(u, (Vector3){0, 1, 0}), a = Vector3Add(Vector3Scale(u, cosf(an)), Vector3Scale(n, sinf(an))), b = Vector3CrossProduct(a, (Vector3){0, 1, 0}), o = {p->cx * BW + u.x * x, p->lv * BH, p->cz * BW + u.z * x};
+        DrawMesh(*door_mesh(), mt[0], (Matrix){a.x, 0, b.x, o.x, a.y, hs, b.y, o.y, a.z, 0, b.z, o.z, 0, 0, 0, 1});
+    }
     if (ghost) set_em(0);
     SetShaderValue(sh, albLoc, &z, SHADER_UNIFORM_FLOAT);
 }
-static void draw_tile(const Piece *p, int t, Color c) { // one tile of the edit grid, just proud of the piece, seen from both sides
-    if (p->type <= P_FLOOR) {
-        int n = pc_n(p);
-        BoundingBox b = pc_tile(p, t % n, t / n);
-        Vector3 sz = Vector3Subtract(b.max, b.min), g = {0.1f, 0.1f, 0.1f};
-        if (p->type == P_FLOOR) g.y = -0.06f; else if (p->dir) g.z = -0.06f; else g.x = -0.06f;
-        box(Vector3Scale(Vector3Add(b.min, b.max), 0.5f), Vector3Subtract(sz, g), c);
-        return;
+static float grid_line(const Piece *p, int k) { return p->type == P_RAMP ? (float[4]){0, 0.4f, 0.6f, 1}[k] : (float)k / pc_n(p); } // ramps: big corners, narrow middle
+static Vector3 grid_pt(const Piece *p, float a, float b) { // edit grid 0..1: on the wall itself; floors, ramps and cones lie flat at the bottom of the cell
+    Vector3 o = {p->cx * BW, p->lv * BH, p->cz * BW};
+    return p->type != P_WALL ? (Vector3){o.x + a * BW, o.y, o.z + b * BW} : p->dir ? (Vector3){o.x + a * BW, o.y + b * BH, o.z} : (Vector3){o.x, o.y + b * BH, o.z + a * BW};
+}
+static void strip3(Vector3 a, Vector3 b, Vector3 n, float w, Color c) { // flat line from a to b in the plane with normal n, seen from both sides
+    Vector3 s = Vector3Scale(Vector3Normalize(Vector3CrossProduct(Vector3Subtract(b, a), n)), w / 2), q[4] = {Vector3Subtract(a, s), Vector3Subtract(b, s), Vector3Add(b, s), Vector3Add(a, s)};
+    DrawTriangle3D(q[0], q[1], q[2], c), DrawTriangle3D(q[0], q[2], q[3], c), DrawTriangle3D(q[0], q[2], q[1], c), DrawTriangle3D(q[0], q[3], q[2], c);
+}
+static void draw_grid(const Piece *p, int mask, int hot, int bad, const int *path, int pn) { // the piece as Fortnite's edit blueprint: blue tiles stay, crossed ones are out; bad: red, not a shape. Ramps: arrows, path = tiles dragged over
+    int N = pc_n(p), ramp = p->type == P_RAMP;
+    Vector3 n = p->type != P_WALL ? (Vector3){0, 1, 0} : p->dir ? (Vector3){0, 0, 1} : (Vector3){1, 0, 0};
+    rlDrawRenderBatchActive(), rlDisableDepthMask();
+    set_em(0.75f);
+    for (int t = 0; t < N * N; t++) {
+        if (ramp && t == 4) continue; // blank centre
+        int at = -1, out = !ramp && p->type != P_CONE && mask >> t & 1, up = p->type == P_CONE && mask >> t & 1;
+        for (int i = 0; i < pn; i++) if (path[i] == t) at = i;
+        if (ramp && pn && at < 0) out = 1;
+        float a0 = grid_line(p, t % N) + 0.006f, a1 = grid_line(p, t % N + 1) - 0.006f, b0 = grid_line(p, t / N) + 0.006f, b1 = grid_line(p, t / N + 1) - 0.006f;
+        Vector3 q[4] = {grid_pt(p, a0, b0), grid_pt(p, a1, b0), grid_pt(p, a1, b1), grid_pt(p, a0, b1)};
+        for (int k = 0; k < 4; k++) q[k].y += p->type == P_WALL ? 0 : up ? 0.45f : 0.07f; // raised corner of a cone
+        int hi = t == hot || up || at >= 0;
+        Color f = bad && (out || hi) ? Fade(C_RED, 0.55f) : out ? Fade((Color){190, 200, 210, 255}, t == hot ? 0.3f : 0.1f) : hi ? (Color){95, 185, 255, 190} : (Color){36, 110, 215, 150}, ln = Fade(WHITE, out && t != hot ? 0.55f : 0.9f);
+        for (int k = 0; k < 2; k++) DrawTriangle3D(q[0], q[1 + k], q[2 + k], f), DrawTriangle3D(q[0], q[2 + k], q[1 + k], f);
+        for (int k = 0; k < 4; k++) strip3(q[k], q[(k + 1) % 4], n, t == hot ? 0.09f : 0.05f, ln);
+        if (out && !ramp) strip3(q[0], q[2], n, 0.04f, ln), strip3(q[1], q[3], n, 0.04f, ln);
+        if (up) for (int k = 0; k < 4; k++) strip3(q[k], (Vector3){q[k].x, q[k].y - 0.4f, q[k].z}, (Vector3){0, 0, 1}, 0.05f, ln);
+        if (ramp && t % 2 && !out) { // arrow on the edge tiles
+            int d = at > 0 ? (t - path[at - 1] == 1 ? 0 : t - path[at - 1] == 3 ? 1 : t - path[at - 1] == -1 ? 2 : 3) : at == 0 && pn > 1 ? (path[1] - t == 1 ? 0 : path[1] - t == 3 ? 1 : path[1] - t == -1 ? 2 : 3) : p->dir;
+            Vector3 c = Vector3Scale(Vector3Add(q[0], q[2]), 0.5f), f3 = Vector3Scale((Vector3[4]){{1, 0, 0}, {0, 0, 1}, {-1, 0, 0}, {0, 0, -1}}[d], 0.62f), r3 = {-f3.z, 0, f3.x}, v[3] = {Vector3Add(c, f3), Vector3Subtract(Vector3Subtract(c, f3), r3), Vector3Add(Vector3Subtract(c, f3), r3)};
+            for (int k = 0; k < 3; k++) strip3(v[k], v[(k + 1) % 3], n, 0.1f, Fade(WHITE, 0.75f));
+        }
     }
-    Piece f = *p;
-    f.edit = 0;
-    for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) for (int s = 0; s < 2; s++) {
-        float u = t % 2 * 0.5f + 0.0125f, v = t / 2 * 0.5f + 0.0125f, k = 0.475f / 4;
-        Vector3 q[4] = {pc_pt(&f, u + i * k, v + j * k), pc_pt(&f, u + (i + 1) * k, v + j * k), pc_pt(&f, u + (i + 1) * k, v + (j + 1) * k), pc_pt(&f, u + i * k, v + (j + 1) * k)};
-        for (int e = 0; e < 4; e++) q[e].y += s ? -BT * 1.3f - 0.05f : 0.06f;
-        if (s) DrawTriangle3D(q[0], q[1], q[2], c), DrawTriangle3D(q[0], q[2], q[3], c); else DrawTriangle3D(q[0], q[2], q[1], c), DrawTriangle3D(q[0], q[3], q[2], c);
-    }
+    rlDrawRenderBatchActive(), rlEnableDepthMask(), set_em(0);
 }
 static void draw_map(const Theme *T) {
     set_em(0), set_surf(1);
@@ -1158,7 +1382,9 @@ static void draw_map(const Theme *T) {
                 mbox((Vector3){0, -0.05f, 0}, (Vector3){300, 0.1f, 300}, MD->tint, MD->mFloor);
                 for (int i = -19; i <= 19; i++) box((Vector3){i * BW, 0.006f, 0}, (Vector3){0.05f, 0.01f, 38 * BW}, Fade(BLACK, 0.18f)), box((Vector3){0, 0.006f, i * BW}, (Vector3){38 * BW, 0.01f, 0.05f}, Fade(BLACK, 0.18f));
             }
+            extern int editing(void);
             for (int k = 0; k < npc; k++) { // fresh pieces are bluish, shot ones darken
+                if (k == editing()) continue; // shown as its edit grid
                 float hp = Clamp(pc_hp(&pcs[k], now) / pc_max(&pcs[k], now), 0, 1);
                 draw_piece(&pcs[k], ColorBrightness(ColorLerp((Color){150, 205, 255, 255}, (Color){255, 250, 240, 255}, Clamp((now - pcs[k].t) / 1.2f, 0, 1)), -0.5f * (1 - hp)), (now - pcs[k].t) / 0.3f, 0);
             }
@@ -1338,114 +1564,6 @@ static void land(float vy) {
     if (vy < -3) landV = Clamp(-vy / 12, 0, 1), landT = (float)GetTime();
 }
 static float land_dip(void) { float k = ((float)GetTime() - landT) / 0.28f; return k < 1 ? landV * sinf(k * PI) : 0; } // 0..1, down and back up
-#define PC_STEP UC(100) // hurdle: ledges up to 1 m are stepped over at full speed
-static float stepLag; // eyes trail a step-up and catch up, so hurdles don't jolt the view
-static float pc_top(void) { return pos.y + PH * (1 - 0.28f * duck); } // top of the head
-static int disc_at(BoundingBox b, float x, float z, float r) { float qx = Clamp(x, b.min.x, b.max.x), qz = Clamp(z, b.min.z, b.max.z); return (x - qx) * (x - qx) + (z - qz) * (z - qz) < r * r; }
-static int pc_disc(BoundingBox b, float r) { return disc_at(b, pos.x, pos.z, r); }
-static float pc_floor_at(float x, float z, float lim) { // highest piece top (or the ground) under (x, z) that is no higher than lim
-    float best = 0;
-    for (int k = 0; k < npc; k++) {
-        const Piece *p = &pcs[k];
-        if (p->type >= P_RAMP) { float h = pc_height(p, x, z); if (h <= lim) best = fmaxf(best, h); continue; }
-        int n = pc_n(p);
-        for (int t = 0; t < n * n; t++) {
-            BoundingBox b = pc_tile(p, t % n, t / n);
-            if (!(p->edit >> t & 1) && b.max.y <= lim && b.max.y > best && disc_at(b, x, z, PR * 0.75f)) best = b.max.y;
-        }
-    }
-    return best;
-}
-static float pc_floor(void) { return pc_floor_at(pos.x, pos.z, pos.y + PC_STEP); }
-static int pc_room(float x, float z, float y0, float y1) { // nothing solid between heights y0 and y1 for a capsule at (x, z)
-    for (int k = 0; k < npc; k++) {
-        const Piece *p = &pcs[k];
-        if (p->type >= P_RAMP) { float h = pc_height(p, x, z); if (h > y0 + 0.05f && h - BT < y1) return 0; continue; }
-        int n = pc_n(p);
-        for (int t = 0; t < n * n; t++) {
-            BoundingBox b = pc_tile(p, t % n, t / n);
-            if (!(p->edit >> t & 1) && b.max.y > y0 + 0.05f && b.min.y < y1 && disc_at(b, x, z, PR)) return 0;
-        }
-    }
-    return 1;
-}
-static int pc_blocked(float x, float z) { // a ramp or cone surface cuts through the body at (x, z)
-    for (int k = 0; k < npc; k++) {
-        if (pcs[k].type < P_RAMP) continue;
-        float h = pc_height(&pcs[k], x, z);
-        if (h > pos.y + PC_STEP && h - BT < pc_top()) return 1;
-    }
-    return 0;
-}
-static void pc_collide(float ox, float oz) { // ox, oz: position before this step's horizontal move. Never leaves you inside a piece
-    for (int k = 0; k < npc; k++) { // head into a piece while rising: stop under it
-        const Piece *p = &pcs[k];
-        if (vel.y <= 0) break;
-        if (p->type >= P_RAMP) { float h = pc_height(p, pos.x, pos.z) - BT; if (h > pos.y + PC_STEP && h < pc_top()) pos.y -= pc_top() - h, vel.y = 0; continue; }
-        int n = pc_n(p);
-        for (int t = 0; t < n * n; t++) {
-            BoundingBox b = pc_tile(p, t % n, t / n);
-            if (!(p->edit >> t & 1) && b.min.y > pos.y + PC_STEP && b.min.y < pc_top() && pc_disc(b, PR)) pos.y -= pc_top() - b.min.y, vel.y = 0;
-        }
-    }
-    for (int k = 0; k < npc; k++) { // walls and floor edges: circle-vs-box push for tiles level with the body; holes are open
-        const Piece *p = &pcs[k];
-        if (p->type >= P_RAMP) continue;
-        int n = pc_n(p);
-        for (int t = 0; t < n * n; t++) {
-            BoundingBox b = pc_tile(p, t % n, t / n);
-            if (p->edit >> t & 1 || b.max.y <= pos.y + PC_STEP || b.min.y >= pc_top()) continue;
-            float qx = Clamp(pos.x, b.min.x, b.max.x), qz = Clamp(pos.z, b.min.z, b.max.z), dx = pos.x - qx, dz = pos.z - qz, d = sqrtf(dx * dx + dz * dz), nx, nz, push;
-            if (d >= PR) continue;
-            if (d > 1e-5f) nx = dx / d, nz = dz / d, push = PR - d;
-            else { float px = fminf(pos.x - b.min.x, b.max.x - pos.x) + PR, pz = fminf(pos.z - b.min.z, b.max.z - pos.z) + PR; nx = px < pz ? (ox < (b.min.x + b.max.x) / 2 ? -1 : 1) : 0, nz = px < pz ? 0 : (oz < (b.min.z + b.max.z) / 2 ? -1 : 1), push = fminf(px, pz); } // inside: back out the side you came from
-            float vn = vel.x * nx + vel.z * nz;
-            pos.x += nx * push, pos.z += nz * push;
-            if (vn < 0) vel.x -= nx * vn, vel.z -= nz * vn;
-        }
-    }
-    if (pc_blocked(pos.x, pos.z) && !pc_blocked(ox, oz)) { // ramp sides and undersides: undo the move on the blocked axis, slide along the other (already inside: let you walk out)
-        if (!pc_blocked(ox, pos.z)) pos.x = ox, vel.x = 0;
-        else if (!pc_blocked(pos.x, oz)) pos.z = oz, vel.z = 0;
-        else pos.x = ox, pos.z = oz, vel.x = vel.z = 0;
-    }
-    pos.x = Clamp(pos.x, -140, 140), pos.z = Clamp(pos.z, -140, 140);
-    float fl = pc_floor();
-    if (vel.y <= 0 && pos.y - fl < UC(30)) { // snap to slopes and small drops: full speed up and down ramps, no bump at seams
-        if (fl - pos.y > UC(15)) stepLag += fl - pos.y;
-        if (pos.y > fl) land(vel.y);
-        pos.y = fl;
-    }
-}
-static void pc_new_push(const Piece *g) { // a floor, ramp or cone built through you lifts you onto it (+1 cm); a wall pushes you back to your own side
-    if (g->type == P_WALL) {
-        BoundingBox b = pc_box(g);
-        if (!pc_disc(b, PR) || b.max.y <= pos.y + PC_STEP || b.min.y >= pc_top()) return;
-        float pl = (g->dir == 0 ? g->cx : g->cz) * BW, s = (g->dir == 0 ? pos.x : pos.z) >= pl ? 1 : -1, w = pl + s * (BT / 2 + PR + UC(1));
-        if (g->dir == 0) pos.x = w; else pos.z = w;
-        return;
-    }
-    float h = -1e9f;
-    if (g->type == P_FLOOR) h = pc_disc(pc_box(g), PR) ? g->lv * BH : -1e9f;
-    else h = pc_height(g, pos.x, pos.z);
-    if (h > pos.y && h < pc_top() + UC(40)) stepLag += h + UC(1) - pos.y, pos.y = h + UC(1), vel.y = fmaxf(vel.y, 0);
-}
-static float floor_at(void) { // floor height under the player: 0 on built-in maps; steps up to 0.75 m count as floor
-    if (S.mode == CREATIVE) return pc_floor();
-    if (!CUSTOM) return 0;
-    RayCollision rc = grid_ray((Ray){{pos.x, pos.y + 0.75f, pos.z}, {0, -1, 0}}, 80);
-    return rc.hit ? rc.point.y : -1e9f;
-}
-static int shotsMoving;
-static Sound sStep[6];
-static void step_sound(void) { Sound s = sStep[GetRandomValue(0, 5)]; SetSoundPitch(s, 0.9f + frand() * 0.2f), PlaySound(s); }
-static float hspeed(void) { return sqrtf(vel.x * vel.x + vel.z * vel.z); }
-static float wep_speed(int scoped) { // CS2 run speeds over the AK's 215 u/s: knife 250, pistol 240, AWP 200 (100 scoped)
-    if (MV == 2) return wep == 2 ? 1.25f : wep == 1 ? 1.061f : wep == 3 ? (scoped ? 0.72f : 0.95f) : 1; // Valorant over the rifle's 5.4 m/s: knife 6.75, pistol 5.73, Operator 5.13
-    if (wep == 2) return 1.163f;
-    if (MV != 1) return 1;
-    return wep == 1 ? 1.116f : wep == 3 ? (scoped ? 0.465f : 0.93f) : 1;
-}
 // Builder movement (Creative). Tuning in cm and seconds
 #define MB_WALK UC(450) // run speed
 #define MB_BACK 0.85f // backwards
@@ -1466,6 +1584,145 @@ static float wep_speed(int scoped) { // CS2 run speeds over the AK's 215 u/s: kn
 #define MB_MANTLE_T 0.4f // ...are climbed in this long
 #define MB_FALL_SAFE 3 // levels you fall without damage
 #define MB_FALL_LETHAL 8 // levels that kill
+#define PC_STEP UC(45) // walked over without jumping
+#define PC_HURDLE UC(110) // hopped over while sprinting
+static float stepLag; // eyes trail a step-up and catch up, so hurdles don't jolt the view
+static float pc_top(void) { return pos.y + PH * (1 - 0.28f * duck); } // top of the head
+static int pc_far(const Piece *p, float x, float z) { return fabsf(x - (p->cx + 0.5f) * BW) > 1.1f * BW || fabsf(z - (p->cz + 0.5f) * BW) > 1.1f * BW; }
+static float part_out(const Part *q, float x, float z, float y0, float y1, float side, Vector2 *n) { // distance from (x, z) to what the plate fills between heights y0 and y1, seen from above; 1e9 none, below 0 inside. n: the way out; side: the side of a wall to leave it on, 0 = the nearest
+    if (q->kind == 1) { // slab
+        if (q->o.y + q->t / 2 <= y0 || q->o.y - q->t / 2 >= y1) return 1e9f;
+        float px = x - q->o.x, pz = z - q->o.z, in = -1e9f, best = 1e9f;
+        Vector2 bn = {0}, on = {0};
+        for (int e = 0; e < q->n; e++) {
+            Vector2 a = q->p[e], b = q->p[(e + 1) % q->n], w = Vector2Subtract(b, a), o = Vector2Normalize((Vector2){w.y, -w.x});
+            float s = (px - a.x) * o.x + (pz - a.y) * o.y, k = Clamp(((px - a.x) * w.x + (pz - a.y) * w.y) / (w.x * w.x + w.y * w.y), 0, 1), dx = px - a.x - w.x * k, dz = pz - a.y - w.y * k, d = sqrtf(dx * dx + dz * dz);
+            if (s > in) in = s, bn = o;
+            if (d < best) best = d, on = d > 1e-5f ? (Vector2){dx / d, dz / d} : o;
+        }
+        *n = in > 0 ? on : bn;
+        return in > 0 ? best : in;
+    }
+    Vector2 c[8], d[8];
+    int m = poly_clip(q->p, q->n, 0, 1, y1 - q->o.y, c);
+    m = poly_clip(c, m, 0, -1, q->o.y - y0, d);
+    if (m < 3) return 1e9f;
+    float a = 1e9f, b = -1e9f, ux = q->u.x, uz = q->u.z, px = (x - q->o.x) * ux + (z - q->o.z) * uz, pn = (z - q->o.z) * ux - (x - q->o.x) * uz; // along it, across it
+    for (int i = 0; i < m; i++) a = fminf(a, d[i].x), b = fmaxf(b, d[i].x);
+    if (b - a < 1e-4f) return 1e9f;
+    float dx = px - Clamp(px, a, b), dn = pn - Clamp(pn, -q->t / 2, q->t / 2), l = sqrtf(dx * dx + dn * dn);
+    if (l < 1e-5f || (side && dx == 0 && dn * side < 0)) { float s = side ? side : pn < 0 ? -1 : 1; *n = (Vector2){-uz * s, ux * s}; return s * pn - q->t / 2; }
+    *n = (Vector2){(dx * ux - dn * uz) / l, (dx * uz + dn * ux) / l};
+    return l;
+}
+static float part_top(const Part *q, float x, float z) { // height of its top next to (x, z)
+    if (q->kind == 1) return q->o.y + q->t / 2;
+    float a = 1e9f, b = -1e9f, top = -1e9f;
+    for (int i = 0; i < q->n; i++) a = fminf(a, q->p[i].x), b = fmaxf(b, q->p[i].x);
+    float u = Clamp((x - q->o.x) * q->u.x + (z - q->o.z) * q->u.z, a, b);
+    for (int i = 0; i < q->n; i++) {
+        Vector2 c = q->p[i], d = q->p[(i + 1) % q->n];
+        if (fminf(c.x, d.x) <= u + 1e-4f && fmaxf(c.x, d.x) >= u - 1e-4f) top = fmaxf(top, fabsf(d.x - c.x) < 1e-4f ? fmaxf(c.y, d.y) : Lerp(c.y, d.y, Clamp((u - c.x) / (d.x - c.x), 0, 1)));
+    }
+    return q->o.y + top;
+}
+static float pc_top_at(float x, float z, float lim, float r, int plates) { // highest piece top (or the ground) within r of (x, z) that is no higher than lim; plates: walls, floors and rails only
+    float best = 0;
+    for (int k = 0; k < npc; k++) {
+        if (pc_far(&pcs[k], x, z)) continue;
+        if (pcs[k].type >= P_RAMP && !plates) { float h = pc_height(&pcs[k], x, z); if (h <= lim) best = fmaxf(best, h); }
+        Part q[NPART];
+        Vector2 nn;
+        for (int i = pc_parts(&pcs[k], q) - 1; i >= 0; i--) { float t = part_top(&q[i], x, z); if (t <= lim && t > best && part_out(&q[i], x, z, -1e6f, 1e6f, 0, &nn) < r) best = t; }
+    }
+    return best;
+}
+static float pc_floor_at(float x, float z, float lim) { return pc_top_at(x, z, lim, PR * 0.75f, 0); }
+static float pc_floor(void) { return pc_floor_at(pos.x, pos.z, pos.y + PC_STEP); }
+static int pc_room(float x, float z, float y0, float y1) { // nothing solid between heights y0 and y1 for a capsule at (x, z)
+    for (int k = 0; k < npc; k++) {
+        if (pc_far(&pcs[k], x, z)) continue;
+        if (pcs[k].type >= P_RAMP) { float h = pc_height(&pcs[k], x, z); if (h > y0 + 0.05f && h - BT < y1) return 0; }
+        Part q[NPART];
+        Vector2 nn;
+        for (int i = pc_parts(&pcs[k], q) - 1; i >= 0; i--) if (part_out(&q[i], x, z, y0 + 0.05f, y1, 0, &nn) < PR) return 0;
+    }
+    return 1;
+}
+static int pc_blocked(float x, float z) { // a ramp or cone surface cuts through the body at (x, z)
+    for (int k = 0; k < npc; k++) {
+        if (pcs[k].type < P_RAMP) continue;
+        float h = pc_height(&pcs[k], x, z);
+        if (h > pos.y + PC_STEP && h - BT < pc_top()) return 1;
+    }
+    return 0;
+}
+static void door_turn(Piece *p, float x, float z) { p->open = p->open & 1 ? p->open & 2 : 1 | (p->dir ? z > p->cz * BW : x < p->cx * BW) << 1, p->openT = (float)GetTime(); } // opens away from (x, z), or shuts
+static void pc_push(Piece *p, float ox, float oz) { // out of the piece's plates level with the body, back to the side you came from; holes are open
+    Part q[NPART];
+    for (int i = 0, n = pc_parts(p, q); i < n; i++) {
+        float side = q[i].kind == 1 ? 0 : (oz - q[i].o.z) * q[i].u.x - (ox - q[i].o.x) * q[i].u.z < 0 ? -1 : 1;
+        Vector2 o;
+        float d = part_out(&q[i], pos.x, pos.z, pos.y + PC_STEP, pc_top(), side, &o), vn = vel.x * o.x + vel.z * o.y;
+        if (d >= PR) continue;
+        if (q[i].kind == 2 && BDOWN(B_WALK) && vn < -MB_WALK) { door_turn(p, ox, oz); continue; } // sprint into a door: it bursts open
+        pos.x += o.x * (PR - d), pos.z += o.y * (PR - d);
+        if (vn < 0) vel.x -= o.x * vn, vel.z -= o.y * vn;
+    }
+}
+static void pc_collide(float ox, float oz) { // ox, oz: position before this step's horizontal move. Never leaves you inside a piece
+    for (int k = 0; k < npc && vel.y > 0; k++) { // head into a piece while rising: stop under it
+        if (pc_far(&pcs[k], pos.x, pos.z)) continue;
+        if (pcs[k].type >= P_RAMP) { float h = pc_height(&pcs[k], pos.x, pos.z) - BT; if (h > pos.y + PC_STEP && h < pc_top()) pos.y -= pc_top() - h, vel.y = 0; }
+        Part q[NPART];
+        Vector2 o;
+        for (int i = pc_parts(&pcs[k], q) - 1; i >= 0; i--) { // free up to the middle of the body, blocked at the head: it is above you
+            float mid = (pos.y + pc_top()) / 2, bot = q[i].kind == 1 ? q[i].o.y - q[i].t / 2 : mid;
+            if (part_out(&q[i], pos.x, pos.z, mid, pc_top(), 0, &o) >= PR * 0.9f || part_out(&q[i], pos.x, pos.z, pos.y + PC_STEP, mid, 0, &o) < PR) continue;
+            for (int b = 0; b < 6 && q[i].kind != 1; b++) if (part_out(&q[i], pos.x, pos.z, mid, Lerp(mid, pc_top(), (b + 1) / 6.0f), 0, &o) >= PR * 0.9f) bot = Lerp(mid, pc_top(), (b + 1) / 6.0f);
+            pos.y -= pc_top() - bot, vel.y = 0;
+        }
+    }
+    for (int k = 0; k < npc; k++) if (!pc_far(&pcs[k], pos.x, pos.z)) pc_push(&pcs[k], ox, oz);
+    if (pc_blocked(pos.x, pos.z) && !pc_blocked(ox, oz)) { // ramp sides and undersides: undo the move on the blocked axis, slide along the other (already inside: let you walk out)
+        if (!pc_blocked(ox, pos.z)) pos.x = ox, vel.x = 0;
+        else if (!pc_blocked(pos.x, oz)) pos.z = oz, vel.z = 0;
+        else pos.x = ox, pos.z = oz, vel.x = vel.z = 0;
+    }
+    pos.x = Clamp(pos.x, -140, 140), pos.z = Clamp(pos.z, -140, 140);
+    float fl = pc_floor();
+    if (vel.y <= 0 && pos.y - fl < UC(30)) { // snap to slopes and small drops: full speed up and down ramps, no bump at seams
+        if (fl - pos.y > UC(15)) stepLag += fl - pos.y;
+        if (pos.y > fl) land(vel.y);
+        pos.y = fl;
+    }
+}
+static void pc_new_push(Piece *g) { // a floor, ramp or cone built through you lifts you onto it (+1 cm); a wall pushes you back to your own side
+    if (g->type == P_WALL) { pc_push(g, pos.x, pos.z); return; }
+    float h = -1e9f;
+    if (g->type == P_FLOOR) {
+        Part q[NPART];
+        Vector2 o;
+        for (int i = pc_parts(g, q) - 1; i >= 0; i--) if (q[i].kind == 1 && part_out(&q[i], pos.x, pos.z, -1e6f, 1e6f, 0, &o) < PR) h = g->lv * BH;
+    } else h = pc_height(g, pos.x, pos.z);
+    if (h > pos.y && h < pc_top() + UC(40)) stepLag += h + UC(1) - pos.y, pos.y = h + UC(1), vel.y = fmaxf(vel.y, 0);
+}
+static float floor_at(void) { // floor height under the player: 0 on built-in maps; steps up to 0.75 m count as floor
+    if (S.mode == CREATIVE) return pc_floor();
+    if (!CUSTOM) return 0;
+    RayCollision rc = grid_ray((Ray){{pos.x, pos.y + 0.75f, pos.z}, {0, -1, 0}}, 80);
+    return rc.hit ? rc.point.y : -1e9f;
+}
+static int shotsMoving;
+static Sound sStep[6];
+static void step_sound(void) { Sound s = sStep[GetRandomValue(0, 5)]; SetSoundPitch(s, 0.9f + frand() * 0.2f), PlaySound(s); }
+static float hspeed(void) { return sqrtf(vel.x * vel.x + vel.z * vel.z); }
+static float wep_speed(int scoped) { // CS2 run speeds over the AK's 215 u/s: knife 250, pistol 240, AWP 200 (100 scoped)
+    if (MV == 2) return wep == 2 ? 1.25f : wep == 1 ? 1.061f : wep == 3 ? (scoped ? 0.72f : 0.95f) : 1; // Valorant over the rifle's 5.4 m/s: knife 6.75, pistol 5.73, Operator 5.13
+    if (wep == 2) return 1.163f;
+    if (MV != 1) return 1;
+    return wep == 1 ? 1.116f : wep == 3 ? (scoped ? 0.465f : 0.93f) : 1;
+}
 static float sprintSt = 100, sprintT, mantleT, fallTop;
 static int sliding, wasAir;
 static Vector3 mantleA, mantleB;
@@ -1524,6 +1781,12 @@ static void move_builder(float dt) {
             mantleT = now, mantleA = pos, mantleB = (Vector3){lx, fmaxf(top, pc_floor_at(lx, lz, top + 0.05f)), lz}, vel = (Vector3){0};
             return;
         }
+    if (pos.y <= fl + 0.01f && BDOWN(B_WALK) && fw > 0 && !crouch && hspeed() > MB_WALK) { // hurdle: sprinting at a low wall or rail hops over it, speed kept
+        for (float d = PR; d < UC(110); d += UC(12)) {
+            float x = pos.x + f.x * d, z = pos.z + f.z * d, top = pc_top_at(x, z, pos.y + PC_HURDLE, UC(10), 1);
+            if (top > pos.y + PC_STEP && pc_room(x, z, top + UC(12), top + UC(120))) { vel.y = sqrtf(2 * MB_GRAV * (top - pos.y + UC(12))); break; }
+        }
+    }
     float hs = hspeed();
     jumpH = pos.y - fl, airborne = jumpH > 0.001f;
     if (airborne) fallTop = wasAir ? fmaxf(fallTop, pos.y) : pos.y;
@@ -1737,13 +2000,31 @@ static int cr_key(int a) { // Creative: this action's key is also a build or edi
     for (int i = B_WALL; i < NB && S.mode == CREATIVE; i++) if (S.bind[a] && S.bind[a] == S.bind[i]) return 1;
     return 0;
 }
-static int buildP = -1, buildMat, buildRot, editI = -1, editMask, editPaint = -1, editPath[4], editPathN; // buildP: piece in hand (-1 = weapon); editPaint: what a held click paints, -1 none; editPath: a ramp edit's drag, in order
+static int buildP = -1, buildMat, buildRot, editI = -1, editMask, editPaint = -1, editPath[8], editPathN, editFace, preEdit[4], preDir; // buildP: piece in hand (-1 = weapon); editI NPC: the blueprint; editPaint: what a held click paints, -1 none; editPath: a ramp edit's drag over its 3x3 grid; preEdit: blueprints edited before placing, as if you faced +x
 #define BUILDING (S.mode == CREATIVE && (buildP >= 0 || editI >= 0))
-static float buildT;
+static float turboT; // next try while the button is held
+static Vector2 editAt; // last grid point dragged over
+static struct { Piece p; float t; } gone[8]; // slots of pieces just destroyed
+static int goneN;
+int editing(void) { return editI; }
 static const char *PIECE_NAMES[4] = {"WALL", "FLOOR", "RAMP", "CONE"}, *MAT_NAMES[3] = {"WOOD", "BRICK", "METAL"};
 #define PITCH_UP 15 // looking above this: one level up
 #define PITCH_DOWN -45 // below this: floors and ramps one level down, ramps in your own cell ("build under me")
 #define PITCH_OWN 50 // looking up past this: your own cell (cone or floor over your head)
+static int facing(void) { Vector3 f = forward_dir(yaw, 0); return fabsf(f.x) > fabsf(f.z) ? (f.x > 0 ? 0 : 2) : f.z > 0 ? 1 : 3; }
+static int turn_edit(int type, int e, int k) { // an edit turned k quarters (+x to +z); walls: mirrored when seen from the other side
+    if (type == P_WALL) return k % 4 == 1 || k % 4 == 2 ? wall_mirror(e) : e;
+    for (k %= 4; k > 0; k--) {
+        int o = 0;
+#define TURN(t) ((t) % 2 * 2 + 1 - (t) / 2)
+        if (type == P_RAMP && e & 2) o = (e & 3) | TURN(e >> 2 & 3) << 2 | TURN(e >> 4 & 3) << 4 | TURN(e >> 6 & 3) << 6;
+        else { int sh = type == P_RAMP ? 2 : 0; for (int t = 0; t < 4; t++) if (e >> sh >> t & 1) o |= 1 << TURN(t); o = o << sh | (sh ? e & 3 : 0); }
+#undef TURN
+        e = o;
+    }
+    return e;
+}
+static int ghost_turn(int type) { return type == P_WALL ? (facing() == 1 || facing() == 2) ^ (buildRot & 1) : (facing() + buildRot) % 4; } // the way a pre-edited shape comes out; R turns it, mirrors a wall
 static Piece pc_ghost(void) { // the slot under the crosshair, from your feet level and facing (snapped to N / E / S / W)
     Vector3 f = forward_dir(yaw, 0);
     int ax = fabsf(f.x) > fabsf(f.z), sx = ax ? (f.x > 0 ? 1 : -1) : 0, sz = ax ? 0 : (f.z > 0 ? 1 : -1);
@@ -1757,7 +2038,10 @@ static Piece pc_ghost(void) { // the slot under the crosshair, from your feet le
         g.lv = (int)Clamp(g.lv, 0, 60);
         extern int pc_find(const Piece *);
         if (pc_find(&g) >= 0 && airborne) g.lv++; // taken: in the air, the one above
-    } else if (buildP == P_RAMP) g.dir = ((ax ? (sx > 0 ? 0 : 2) : (sz > 0 ? 1 : 3)) + buildRot) % 4; // rising away from you
+    }
+    int turn = ghost_turn(buildP);
+    if (buildP == P_RAMP) g.dir = (turn + preDir) % 4; // rising away from you
+    g.edit = turn_edit(buildP, preEdit[buildP], turn);
     g.lv = (int)Clamp(g.lv, 0, 60);
     return g;
 }
@@ -1768,10 +2052,12 @@ int pc_find(const Piece *g) { // a piece already in that slot: a cell holds one 
 }
 static int pc_reach(const Piece *g) { Vector3 c = Vector3Scale(Vector3Add(pc_box(g).min, pc_box(g).max), 0.5f); return hypotf(c.x - pos.x, c.z - pos.z) <= REACH * BW; }
 static int pc_valid(const Piece *g) { return mats[g->mat] >= MAT_COST && pc_reach(g) && pc_find(g) < 0 && pc_supported(g); }
+static void pc_gone(const Piece *p, float now) { gone[goneN].p = *p, gone[goneN].t = now, goneN = (goneN + 1) % 8; }
 static int pc_place(Piece g, float now) { // spends the material, adds the piece, moves you out of it; 0 if the slot can't take it (no sound, no cost)
     if (!pc_valid(&g) || npc == NPC) return 0;
+    for (int i = 0; i < 8; i++) if (gone[i].t && now - gone[i].t < 0.15f && gone[i].p.type == g.type && gone[i].p.cx == g.cx && gone[i].p.cz == g.cz && gone[i].p.lv == g.lv && gone[i].p.dir == g.dir) return 0; // a destroyed piece's slot stays shut for 0.15 s
     mats[g.mat] -= MAT_COST, g.t = now, g.dmg = g.die = 0, pcs[npc++] = g;
-    pc_new_push(&g);
+    pc_new_push(&pcs[npc - 1]);
     return 1;
 }
 static void pc_collapse(Vector3 at, float now) { // flood from the ground through shared edges; everything not reached falls, nearest first, 0.05 s apart
@@ -1802,7 +2088,7 @@ static void pc_tick(float now) { // collapsing pieces go when their time comes
     for (int k = 0; k < npc; k++) {
         if (!pcs[k].die || now < pcs[k].die) { if (editI == k) editI = w; pcs[w++] = pcs[k]; continue; }
         BoundingBox b = pc_box(&pcs[k]);
-        burst(Vector3Scale(Vector3Add(b.min, b.max), 0.5f), PC_COL[pcs[k].mat], 10, 3);
+        burst(Vector3Scale(Vector3Add(b.min, b.max), 0.5f), PC_COL[pcs[k].mat], 10, 3), pc_gone(&pcs[k], now);
         if (editI == k) editI = -1;
     }
     npc = w;
@@ -1812,53 +2098,80 @@ static void pc_damage(int k, float dmg, Vector3 at, float now) {
     burst(at, PC_COL[pcs[k].mat], 4, 2);
     if (pc_hp(&pcs[k], now) > 0 || pcs[k].die) return;
     burst(at, PC_COL[pcs[k].mat], 18, 4);
-    editI = editI == k ? -1 : editI - (editI > k);
+    pc_gone(&pcs[k], now), editI = editI == k ? -1 : editI == NPC ? NPC : editI - (editI > k);
     memmove(pcs + k, pcs + k + 1, (--npc - k) * sizeof *pcs), pc_collapse(at, now);
 }
-static int pc_edit_tile(Vector3 eye, Vector3 dir) { // tile of the edited piece under the crosshair, -1 off it
+static int pc_edit_at(Vector3 eye, Vector3 dir, Vector2 *at) { // where the crosshair meets the edit grid's plane, 0..1 inside it
     const Piece *p = &pcs[editI];
-    if (p->type >= P_RAMP) { // on the full ramp or cone itself, so you can aim at every tile from any height
-        Piece q = *p;
-        RayCollision h = {0};
-        q.edit = 0, h.distance = 30, pc_hit(&q, (Ray){eye, dir}, &h, editI);
-        return h.hit ? (h.point.z / BW - p->cz >= 0.5f) * 2 + (h.point.x / BW - p->cx >= 0.5f) : -1;
-    }
-    float x0 = p->cx * BW, z0 = p->cz * BW, y0 = p->lv * BH, *e = &eye.x, *d = &dir.x;
-    int ax = p->type != P_WALL ? 1 : p->dir == 0 ? 0 : 2, n = pc_n(p); // plane normal axis
-    float pl = ax == 1 ? y0 : ax == 0 ? x0 : z0;
-    if (fabsf(d[ax]) < 1e-4f) return -1;
+    int ax = p->type != P_WALL ? 1 : p->dir ? 2 : 0;
+    const float *e = &eye.x, *d = &dir.x, pl = ax == 1 ? p->lv * BH : ax ? p->cz * BW : p->cx * BW;
+    if (fabsf(d[ax]) < 1e-4f) return 0;
     float t = (pl - e[ax]) / d[ax];
-    if (t < 0 || t > 30) return -1;
+    if (t < 0 || t > 40) return 0;
     Vector3 h = Vector3Add(eye, Vector3Scale(dir, t));
-    float a = ax == 1 || ax == 2 ? (h.x - x0) / BW : (h.z - z0) / BW, b = ax == 1 ? (h.z - z0) / BW : (h.y - y0) / BH;
-    if (a < 0 || a >= 1 || b < 0 || b >= 1) return -1;
-    return (int)(b * n) * n + (int)(a * n);
+    *at = (Vector2){ax ? h.x / BW - p->cx : h.z / BW - p->cz, ax == 1 ? h.z / BW - p->cz : h.y / BH - p->lv};
+    return 1;
 }
-static int wall_shape_ok(int m) { // holes a wall edit may have
-    if (m && !(m & (m - 1))) return 1; // one tile: window
-    static const int OK[] = {0x007, 0x1C0, 0x092, 0x017}; // bottom row (raised wall), top row (half wall), centre column (tall doorway), bottom row + centre (arch)
-    for (int i = 0; i < 4; i++) if (m == OK[i]) return 1;
-    for (int i = 0; i < 3; i++) if (m == (1 << i | 1 << (i + 3))) return 1; // door: two tiles up from the bottom row
-    for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) if (m == (0x1B << (j * 3 + i))) return 1; // 2x2 corner hole
-    return 0;
+static int grid_tile(const Piece *p, Vector2 a) { // edit tile at a, -1 off the grid
+    if (a.x < 0 || a.x >= 1 || a.y < 0 || a.y >= 1) return -1;
+    int n = pc_n(p), i = n - 1, j = n - 1;
+    while (a.x < grid_line(p, i)) i--;
+    while (a.y < grid_line(p, j)) j--;
+    return j * n + i;
 }
-static int pc_apply_edit(void) { // takes effect at once, HP and growth kept. 0 = not an allowed shape: the edit is cancelled
-    Piece *p = &pcs[editI];
-    int m = editMask, ok = 1;
-    editI = -1;
-    if (p->type == P_WALL) ok = wall_shape_ok(m) || !m, m = ok ? m : p->edit;
-    else if (p->type == P_FLOOR) ok = m != 15 && m != 6 && m != 9, m = ok ? m : p->edit; // 1, 2 side by side or 3 tiles out; not all, not two diagonal
-    else if (p->type == P_CONE) ok = m != 15, m = ok ? m : p->edit; // picked tiles are the high corners
-    else { // ramp: the drag decides the shape
-        int *t = editPath, n = editPathN;
-        if (n == 2 && t[0] + t[1] != 3) { // two side by side: rotate to rise that way, or, dragged the way it already rises, half width on that side
-            int d = tile_dir(t[0], t[1]);
-            if (d == p->dir && !p->edit) m = 1 | (1 << t[0] | 1 << t[1]) << 2; else p->dir = d, m = 0;
-        } else if (n == 3 && t[0] + t[1] != 3 && t[1] + t[2] != 3 && t[0] + t[2] == 3) m = 2 | t[0] << 2 | t[1] << 4 | t[2] << 6, p->dir = tile_dir(t[0], t[1]); // an L: turning stairs
-        else ok = 0, m = p->edit;
+static int pc_edit_tile(Vector3 eye, Vector3 dir) { Vector2 a; return pc_edit_at(eye, dir, &a) ? grid_tile(&pcs[editI], a) : -1; }
+static void ramp_drag(int t, Vector2 a) { // one more tile under a ramp drag. Through the blank centre: turns the whole ramp. Round the rim: the flights
+    int n = editPathN, *q = editPath, last = n ? q[n - 1] : -1, di = abs(t % 3 - last % 3), dj = abs(t / 3 - last / 3);
+    if (n && t == last) return;
+    if (n && q[0] == 4) { // from the centre: the side you leave it by, corners count as the nearer side
+        if (t != 4) q[1] = fabsf(a.x - 0.5f) > fabsf(a.y - 0.5f) ? (a.x > 0.5f ? 5 : 3) : a.y > 0.5f ? 7 : 1, editPathN = 2;
+        return;
     }
-    p->edit = m;
-    return ok;
+    if (t == 4) { if (!n) q[0] = 4, editPathN = 1; else if (n == 1 && last % 2) q[0] = 4, q[1] = 8 - last, editPathN = 2; return; } // in from one side: on to the other
+    if (n == 1 && last % 2 && t % 2 == 0) { q[0] = t; return; } // clipped a side tile first: starts at the corner
+    for (int i = 0; i < n; i++) if (q[i] == t) return;
+    if (n && di + dj == 2 && last != 4 && n < 7) { // cut a corner or skipped a side tile: the tile between them comes first
+        int w = di == 1 ? (last % 2 ? (last / 3 == 1 ? t / 3 * 3 + last % 3 : last / 3 * 3 + t % 3) : -1) : (last + t) / 2;
+        if (w < 0 || w == 4) return;
+        for (int i = 0; i < n; i++) if (q[i] == w) return;
+        q[editPathN++] = w;
+    } else if (n && di + dj != 1) return;
+    if (editPathN < 7) q[editPathN++] = t;
+}
+static int edit_shape(int *edit, int *dir) { // what the selection gives: 1 and its edit bits / ramp direction, or 0: Fortnite has no such shape
+    const Piece *p = &pcs[editI];
+    int mir, m = editMask, *q = editPath, c[4], n = 0;
+    *edit = m, *dir = p->dir;
+    if (p->type == P_WALL) return wall_shape(m, &mir) != NULL;
+    if (p->type != P_RAMP) return m != 15; // floors, cones: anything but all four
+    if (!editPathN) { *edit = editMask ? p->edit : 0; return 1; } // editMask 0 after a reset: the full ramp
+    if (q[0] == 4) { *edit = 0, *dir = editPathN < 2 ? 0 : q[1] == 5 ? 0 : q[1] == 7 ? 1 : q[1] == 3 ? 2 : 3; return editPathN == 2; }
+    for (int i = 0; i < editPathN && n < 4; i++) if (q[i] % 2 == 0) c[n++] = q[i] / 6 * 2 + q[i] % 3 / 2;
+    if (n < 2) return 0;
+    *dir = tile_dir(c[0], c[1]), *edit = n == 2 ? 1 | (1 << c[0] | 1 << c[1]) << 2 : (n == 3 ? 2 : 3) | c[0] << 2 | c[1] << 4 | c[2] << 6;
+    return 1;
+}
+static int pc_apply_edit(void) { // takes effect at once, HP and growth kept. 0 = not a shape: nothing changes, the edit stays open
+    int e, d;
+    Piece *p = &pcs[editI];
+    if (!edit_shape(&e, &d)) return 0;
+    if (p->edit != e || p->dir != d) p->edit = e, p->dir = d, p->open = 0;
+    if (editI == NPC) preEdit[p->type] = turn_edit(p->type, e, p->type == P_WALL ? editFace : 4 - editFace), preDir = p->type == P_RAMP ? (d + 4 - editFace) % 4 : preDir; // the next ones come out like this until you reset it
+    editI = -1;
+    return 1;
+}
+static void edit_open(int k) { editI = k, editMask = pcs[k].edit, editPaint = -1, editPathN = 0; }
+static void edit_drag(Vector2 a) { // the selection button is held, the crosshair moved from editAt to a: takes every tile on the way, so fast flicks skip none
+    const Piece *p = &pcs[editI];
+    int n = editPaint < 0 ? 1 : (int)(Vector2Distance(a, editAt) / 0.04f) + 1;
+    for (int i = 1; i <= n; i++) {
+        Vector2 b = n > 1 ? Vector2Lerp(editAt, a, (float)i / n) : a;
+        int t = grid_tile(p, b);
+        if (t < 0) continue;
+        if (p->type == P_RAMP) { if (editPaint < 0) editPaint = 1, editPathN = 0; ramp_drag(t, b); }
+        else { if (editPaint < 0) editPaint = !(editMask >> t & 1); editMask = editPaint ? editMask | 1 << t : editMask & ~(1 << t); }
+    }
+    editAt = a;
 }
 static int thirdP; // third-person camera (Creative starts in it)
 static float camD = 4.2f; // third-person camera distance: snaps in at walls, eases back out
@@ -1880,40 +2193,58 @@ static void aim_angles(Vector3 eye, float *ay, float *ap) { // third person: sho
     Vector3 d = Vector3Normalize(Vector3Subtract(Vector3Add(v.position, Vector3Scale(v.direction, fminf(map_hit(v), 200))), eye));
     *ay = atan2f(d.x, -d.z) * RAD2DEG, *ap = asinf(Clamp(d.y, -1, 1)) * RAD2DEG;
 }
-static void creative_tick(Vector3 eye, float now) { // build keys pick a piece, LMB places (held: every 0.05 s into any new valid slot), RMB material, reload key turns the ramp; G edits
+static int door_near(Vector3 eye) { // the door in front of you, -1 none
+    Vector3 f = forward_dir(yaw, pitch);
+    float best = UC(260);
+    int at = -1, mir;
+    for (int k = 0; k < npc; k++) {
+        const WShape *w = pcs[k].type == P_WALL ? wall_shape(pcs[k].edit, &mir) : NULL;
+        if (!w || w->door < 0) continue;
+        float u = mir ? 1 - w->door - DOORW / 2 : w->door + DOORW / 2;
+        Vector3 d = Vector3Subtract(grid_pt(&pcs[k], u, 0.3f), eye);
+        float l = Vector3Length(d);
+        if (l < best && Vector3DotProduct(d, f) > 0.4f * l) best = l, at = k;
+    }
+    return at;
+}
+static void creative_tick(Vector3 eye, float now) { // build keys pick a piece, LMB places (turbo while held), RMB material, reload key turns it; G edits
     Ray vr = view_ray(eye);
+    Vector2 a;
     pc_tick(now);
     for (int i = 0; i < 4; i++)
-        if (BPRESS(B_WALL + i)) buildP = i, editI = -1, build_tick();
+        if (BPRESS(B_WALL + i)) buildP = i, editI = -1, turboT = now, build_tick();
     if (editI >= 0) {
-        int t = pc_edit_tile(vr.position, vr.direction), ramp = pcs[editI].type == P_RAMP;
-        if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) { pcs[editI].edit = 0, editI = -1, build_tick(); return; } // reset to the full piece and leave
-        int down = IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !clickHold, released = editPaint >= 0 && !down;
-        if (down && t >= 0) {
-            if (editPaint < 0) editPaint = !(editMask >> t & 1), editPathN = 0;
-            if (ramp) { if (editPathN < 4 && (!editPathN || editPath[editPathN - 1] != t)) { int seen = 0; for (int i = 0; i < editPathN; i++) seen |= editPath[i] == t; if (!seen) editPath[editPathN++] = t, editMask |= 1 << t; } }
-            else editMask = editPaint ? editMask | 1 << t : editMask & ~(1 << t);
-        }
-        if (released) editPaint = -1;
-        if ((released && S.editRelease) || BPRESS(B_EDIT)) {
-            if (!pc_apply_edit()) msg = "Not an edit shape", msgT = now;
-            build_tick();
+        int down = IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !clickHold, on = pc_edit_at(vr.position, vr.direction, &a), done = 0;
+        if (down && on) edit_drag(a);
+        else if (!down && editPaint >= 0) editPaint = -1, done = S.editRelease; // let go: confirm
+        if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) editMask = 0, editPathN = 0, editPaint = -1, build_tick(); // back to the full piece
+        if (IsMouseButtonReleased(MOUSE_BUTTON_RIGHT)) done = S.editRelease;
+        if (done || BPRESS(B_EDIT)) {
+            if (pc_apply_edit()) build_tick();
+            else if (done) { if (pcs[editI].type == P_RAMP) editPathN = 0; } // red: not a shape, keep selecting
+            else editI = -1, build_tick(); // the edit key leaves without a change
             return;
         }
-        if (Vector3Distance(eye, pc_pt(&(Piece){P_FLOOR, 0, 0, pcs[editI].cx, pcs[editI].cz, pcs[editI].lv}, 0.5f, 0.5f)) > 3 * BW) editI = -1; // walked away
+        if (Vector3Distance(eye, grid_pt(&pcs[editI], 0.5f, 0.5f)) > 3 * BW) editI = -1; // walked away
         return;
     }
-    if (BPRESS(B_EDIT)) { // your own pieces only (single player: all of them), within reach
+    if (BPRESS(B_EDIT)) { // the piece you aim at, within reach; else the blueprint in your hand, before you place it
         RayCollision rc = pc_ray(vr, REACH * BW + Vector3Distance(vr.position, eye) + BW / 2);
-        if (rc.hit && !pcs[pcHit].die) editI = pcHit, editMask = pcs[pcHit].type == P_RAMP ? 0 : pcs[pcHit].edit, editPaint = -1, editPathN = 0, build_tick();
+        if (rc.hit && !pcs[pcHit].die) edit_open(pcHit), build_tick();
+        else if (buildP >= 0) pcs[NPC] = pc_ghost(), editFace = ghost_turn(buildP), edit_open(NPC), build_tick();
         return;
     }
+    int d = (BPRESS(B_INSPECT) && !cr_key(B_INSPECT)) || (BPRESS(B_USE) && !cr_key(B_USE)) ? door_near(eye) : -1;
+    if (d >= 0) door_turn(&pcs[d], pos.x, pos.z), inspT = -9, build_sound(grid_pt(&pcs[d], 0.5f, 0.3f));
     if (buildP < 0) return;
     if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) buildMat = (buildMat + 1) % 3, build_tick();
+    for (int i = 0; i < 2 && mats[buildMat] < MAT_COST; i++) buildMat = (buildMat + 1) % 3; // out of it: the next material
     if (BPRESS(B_RELOAD)) buildRot = (buildRot + 1) % 4, build_tick();
-    if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !clickHold && now - buildT > 0.05f) { // turbo: tried every 0.05 s while held
+    int press = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !clickHold && (press || now >= turboT)) { // turbo building: the first repeat after 0.15 s, then every 0.05 s, into any new valid slot
         Piece g = pc_ghost();
-        if (pc_place(g, now)) buildT = now, build_sound(pc_pt(&(Piece){P_FLOOR, 0, 0, g.cx, g.cz, g.lv}, 0.5f, 0.5f));
+        if (pc_place(g, now)) turboT = now + (press ? 0.15f : 0.05f), build_sound(grid_pt(&g, 0.5f, 0.5f));
+        else if (press) turboT = now;
     }
 }
 static float trad(void) { return S.mode == 9 ? fmaxf(0.14f, 0.42f * powf(0.92f, (float)streak)) : MODES[S.mode].r; } // precision: shrinks with the streak
@@ -2070,7 +2401,7 @@ static void start_round(void) {
     if (S.mode == BOMB) money = 800, ownRifle = ownSniper = ownArmor = 0, memset(nadeCnt, 0, sizeof nadeCnt);
     if (BOTS) site_reset();
     if (S.mode == ARENA) arena_reset();
-    npc = 0, buildP = editI = -1, buildRot = 0, mats[0] = mats[1] = mats[2] = MAT_MAX;
+    npc = 0, buildP = editI = -1, buildRot = preDir = 0, memset(preEdit, 0, sizeof preEdit), memset(gone, 0, sizeof gone), mats[0] = mats[1] = mats[2] = MAT_MAX;
     if (S.mode == CREATIVE) thirdP = 1, pos = (Vector3){BW / 2, 0, BW / 2}; // middle of a tile, not on a corner of the grid
     grab_mouse(), clickHold = 1;
     go(COUNTDOWN);
@@ -3833,6 +4164,237 @@ static int menu_screen(int W, int H) { // returns 1 to quit
     return quit;
 }
 
+// Creative tests: every edit shape with bullets and on foot, drags, blueprints, 90s, random building and breaking
+#define CK(...) ((__VA_ARGS__) ? 1 : (printf("creative test failed, line %d: %s\n", __LINE__, #__VA_ARGS__), ok = 0))
+static void tstep(int n, float vx, float vz) { for (int i = 0; i < n; i++) vel.x = vx, vel.z = vz, move_player(1 / 128.0f); }
+static int thits(Vector3 a, Vector3 d, float l) { return map_hit((Ray){a, d}) < l; }
+static int tclear(void) { // nothing solid cuts through the body
+    Part q[NPART];
+    Vector2 o;
+    for (int k = 0; k < npc; k++) for (int i = pc_parts(&pcs[k], q) - 1; i >= 0; i--) if (part_out(&q[i], pos.x, pos.z, pos.y + PC_STEP, pc_top(), 0, &o) < PR - 0.02f) return 0;
+    return !pc_blocked(pos.x, pos.z);
+}
+static int creative_test(void) {
+    int ok = 1, e, d, n = 0;
+    float r3 = 0.3f;
+    S.mode = CREATIVE, npc = 0, editI = buildP = -1, buildRot = preDir = 0, memset(preEdit, 0, sizeof preEdit), memset(gone, 0, sizeof gone), duck = 0, stamina = 0, jumpBuf = -9, thirdP = 0;
+#define PUT(...) (npc = 1, pcs[0] = (Piece){__VA_ARGS__})
+#define STAND(x, y, z) (pos = (Vector3){x, y, z}, vel = (Vector3){0}, mantleT = 0, airborne = wasAir = 0)
+    // walls: 18 shapes, 28 with their mirrors
+    for (int m = 0; m < 512; m++) {
+        int mir;
+        if (!wall_shape(m, &mir)) continue;
+        n++;
+        for (int dir = 0; dir < 2; dir++) {
+            PUT(P_WALL, 0, dir, 1, 1, 0, m, 0, -99), pcs[0].open = 1;
+            Vector3 w = dir ? (Vector3){0, 0, 1} : (Vector3){1, 0, 0};
+            Part q[NPART];
+            int nq = pc_parts(pcs, q);
+            for (int a = 0; a < 20; a++) for (int b = 0; b < 20; b++) { // bullets from both sides: stopped exactly where the wall is drawn
+                Vector2 c = {(a + 0.52f) * BW / 20, (b + 0.47f) * BH / 20};
+                Vector3 at = Vector3Add(grid_pt(pcs, c.x / BW, c.y / BH), (Vector3){0});
+                int in = 0;
+                for (int i = 0; i < nq; i++) in |= poly_in(&q[i], c);
+                CK(thits(Vector3Add(at, Vector3Scale(w, 2)), Vector3Scale(w, -1), 2.5f) == in), CK(thits(Vector3Subtract(at, Vector3Scale(w, 2)), w, 2.5f) == in);
+            }
+            for (int t = 0; t < 9; t++) if (m >> t & 1) { // every tile taken out is open round its middle
+                int open = 0;
+                for (int k = -1; k <= 1; k++) open |= !thits(Vector3Add(grid_pt(pcs, (t % 3 + 0.5f) / 3 + k * 0.05f, (t / 3 + 0.5f) / 3 + k * 0.05f), Vector3Scale(w, 2)), Vector3Scale(w, -1), 2.5f);
+                CK(open);
+            }
+            for (int a = 1; a < 20; a++) { // on foot: both sides agree on where you fit through, and you never end up inside
+                int through[2];
+                for (int sd = 0; sd < 2; sd++) {
+                    float f = sd ? 4.5f : -4.5f;
+                    Vector3 at = Vector3Add(grid_pt(pcs, a / 20.0f, 0), Vector3Scale(w, sd ? -2.5f : 2.5f));
+                    STAND(at.x, 0, at.z), tstep(140, w.x * f, w.z * f);
+                    float x = Vector3DotProduct(Vector3Subtract(pos, grid_pt(pcs, 0.5f, 0)), w);
+                    through[sd] = sd ? x > 0 : x < 0;
+                    CK(tclear()), CK(pos.y < 0.01f);
+                }
+                CK(through[0] == through[1]);
+                if (!m || m == 0x1C0 || m == 0x1F8 || m == 0x10 || m == 0x28) CK(!through[0]); // full, medium, low, windows: walking doesn't get you past
+                if (m == 0x17 && a > 4 && a < 16) CK(through[0]); // arch
+            }
+            if (wall_shape(m, &mir)->door < 0) continue;
+            float x = mir ? 1 - wall_shape(m, &mir)->door - DOORW / 2 : wall_shape(m, &mir)->door + DOORW / 2; // doors: shut they stop you and bullets, open they don't
+            for (int o = 0; o < 2; o++) {
+                Vector3 at = Vector3Add(grid_pt(pcs, x, 0), Vector3Scale(w, 2.5f));
+                pcs[0].open = o, STAND(at.x, 0, at.z), tstep(140, w.x * -4.5f, w.z * -4.5f);
+                CK((Vector3DotProduct(Vector3Subtract(pos, grid_pt(pcs, x, 0)), w) < 0) == o), CK(thits(Vector3Add(grid_pt(pcs, x, 0.2f), w), Vector3Scale(w, -1), 1.5f) == !o);
+                yaw = dir ? 0 : -90, pitch = 0, STAND(at.x, 0, at.z), CK(door_near((Vector3){at.x, EYE, at.z}) == 0);
+            }
+        }
+    }
+    CK(n == 28);
+    // low wall and rails: a jump clears them
+    PUT(P_WALL, 0, 0, 1, 0, 0, 0x1F8, 0, -99), STAND(BW - 2, 0, BW / 2), vel.y = sqrtf(2 * MB_GRAV * MB_JUMP), tstep(100, 5, 0), CK(pos.x > BW + 1);
+    // floors: you stand and bullets stop where there is floor, you fall and they pass where a tile is out
+    for (int m = 0; m < 15; m++) {
+        Part q[NPART];
+        PUT(P_FLOOR, 0, 0, 0, 0, 1, m, 0, -99);
+        int nq = pc_parts(pcs, q);
+        for (int a = 0; a < 18; a++) for (int b = 0; b < 18; b++) {
+            float x = (a + 0.5f) * BW / 18, z = (b + 0.5f) * BW / 18, near = 1e9f;
+            int in = 0;
+            Vector2 o;
+            for (int i = 0; i < nq; i++) if (q[i].kind == 1) in |= poly_in(&q[i], (Vector2){x, z}), near = fminf(near, part_out(&q[i], x, z, -1e6f, 1e6f, 0, &o));
+            CK((in == 0 && near < PR) || thits((Vector3){x, BH + 3, z}, (Vector3){0, -1, 0}, 4) == in), CK(!in || thits((Vector3){x, BH - 3, z}, (Vector3){0, 1, 0}, 3));
+            int t = (b >= 9) * 2 + (a >= 9);
+            if (fabsf(a - 8.5f) > 4 && fabsf(b - 8.5f) > 4 && m != 6 && m != 9) CK(in == !(m >> t & 1));
+            if (near > -PR && near < PR) continue; // on the rim
+            STAND(x, BH, z), tstep(100, 0, 0), CK(in ? pos.y == BH : pos.y < BH - 2);
+        }
+        for (int a = 0; a < 16; a++) { // walk at every rail from the middle of each kept tile: never inside anything
+            for (int t = 0; t < 4; t++) if (!(m >> t & 1)) STAND((t % 2 + 0.55f) * BW / 2.1f, BH, (t / 2 + 0.55f) * BW / 2.1f), tstep(150, 5 * cosf(a * PI / 8), 5 * sinf(a * PI / 8)), CK(tclear());
+        }
+    }
+    PUT(P_FLOOR, 0, 0, 0, 0, 1, 1, 0, -99), STAND(BW * 0.75f, BH, BW * 0.25f), tstep(90, -4, 0), CK(pos.x > BW / 2 + PR * 0.9f && pos.y == BH); // the rail stops you
+    vel.y = sqrtf(2 * MB_GRAV * MB_JUMP), tstep(60, -4, 0), CK(pos.x < BW / 2 - 0.3f); // a jump clears it
+    PUT(P_FLOOR, 0, 0, 0, 0, 1, 0, 0, -99), STAND(BW / 2, 0, BW / 2), vel.y = 18;
+    float top = 0;
+    for (int i = 0; i < 256; i++) tstep(1, 0, 0), top = fmaxf(top, pc_top());
+    CK(top <= BH - FT + 0.01f && pos.y == 0); // ceiling
+    // stairs: every shape, walked from the bottom to the top along its flights
+    PUT(P_RAMP, 0, 0, 0, 0, 0, 0, 0, -99), STAND(-1, 0, BW / 2), tstep(100, 6.5f, 0), CK(pos.x > 3 && fabsf(pos.y - pc_height(pcs, pos.x, pos.z)) < 0.05f && vel.y == 0);
+    static const int RING[4] = {0, 1, 3, 2}, RIM[8] = {0, 1, 2, 5, 8, 7, 6, 3}; // 2x2 tiles and 3x3 tiles in a ring
+    for (int a = 0; a < 4; a++) for (int s0 = -1; s0 <= 1; s0 += 2) for (int len = 2; len <= 4; len++) for (int fast = 0; fast < 3; fast++) {
+        PUT(P_RAMP, 0, 0, 0, 0, 0, 0, 0, -99), edit_open(0);
+        for (int i = 0; i <= (len - 1) * 2; i += fast == 1 ? 2 : 1) { // drag over the grid tile by tile; from corner to corner in one frame; or wobbling
+            int t = RIM[((a * 2 + s0 * i) % 8 + 8) % 8];
+            Vector2 c = {(grid_line(pcs, t % 3) + grid_line(pcs, t % 3 + 1)) / 2, (grid_line(pcs, t / 3) + grid_line(pcs, t / 3 + 1)) / 2};
+            if (fast == 2) c.x += 0.04f * (i % 3 - 1), c.y -= 0.04f * (i % 3 - 1);
+            edit_drag(c);
+        }
+        int c[4];
+        for (int i = 0; i < 4; i++) c[i] = RING[((a + s0 * i) % 4 + 4) % 4];
+        CK(pc_apply_edit()), CK((pcs[0].edit & 3) == len - 1 && editI == -1), CK(pcs[0].dir == tile_dir(c[0], c[1]));
+        if (fast) continue;
+        Vector3 f = {(float[4]){1, 0, -1, 0}[pcs[0].dir], 0, (float[4]){0, 1, 0, -1}[pcs[0].dir]};
+#define TC(t) (Vector3){((t) % 2 + 0.5f) * BW / 2, 0, ((t) / 2 + 0.5f) * BW / 2}
+        Vector3 st = Vector3Subtract(TC(c[0]), Vector3Scale(f, BW * 0.4f)), way[5];
+        int nw = 0;
+        for (int i = 0; i < len; i++) way[nw++] = TC(c[i]);
+        Vector3 g = Vector3Subtract(way[len - 1], way[len - 2]);
+        way[nw++] = Vector3Add(way[len - 1], Vector3Scale(g, 0.44f));
+        STAND(st.x, 0, st.z);
+        for (int i = 0, k = 0; i < 1500 && k < nw; i++) {
+            Vector3 to = {way[k].x - pos.x, 0, way[k].z - pos.z};
+            float l = Vector3Length(to);
+            if (l < 0.25f) k++; else tstep(1, to.x / l * 4.5f, to.z / l * 4.5f);
+            CK(tclear());
+        }
+        CK(fabsf(pos.y - BH * 0.94f) < 0.35f), CK(fabsf(pos.y - pc_height(pcs, pos.x, pos.z)) < 0.05f);
+        EK ks[4];
+        pc_edges(pcs, ks), CK(ks[0] == edge_side((pcs[0].dir + 2) % 4, 0, 0, 0)), CK(ks[1] == edge_side(tile_dir(c[len - 2], c[len - 1]), 0, 0, 1)); // it hangs on the edges it starts and ends at
+    }
+    for (int k = 0; k < 4; k++) for (int slow = 0; slow < 2; slow++) { // from the blank centre to a side: turns the whole ramp; the same from the opposite side through the centre
+        Vector2 to = {0.5f + 0.35f * (k == 0) - 0.35f * (k == 2), 0.5f + 0.35f * (k == 1) - 0.35f * (k == 3)}, from = slow ? (Vector2){1 - to.x, 1 - to.y} : (Vector2){0.52f, 0.47f};
+        PUT(P_RAMP, 0, 2, 0, 0, 0, 1 | 5 << 2, 0, -99), edit_open(0), edit_drag(from), edit_drag(to), CK(pc_apply_edit() && pcs[0].dir == k && !pcs[0].edit);
+    }
+    PUT(P_RAMP, 0, 1, 0, 0, 0, 1 | 5 << 2, 0, -99), edit_open(0), edit_drag((Vector2){0.2f, 0.2f}), CK(!pc_apply_edit() && editI == 0 && pcs[0].edit == (1 | 5 << 2)); // one tile is no shape: red, still editing
+    editPathN = 0, editPaint = -1, CK(pc_apply_edit() && pcs[0].edit == (1 | 5 << 2)); // nothing picked: nothing changes
+    edit_open(0), editMask = 0, CK(pc_apply_edit() && !pcs[0].edit && pcs[0].dir == 1); // reset
+    // walls: click, toggle, drag; not a shape: stays open and unchanged
+    PUT(P_WALL, 0, 0, 1, 0, 0, 0, 0, -99), edit_open(0), edit_drag((Vector2){0.5f, 0.1f}), edit_drag((Vector2){0.5f, 0.5f}), CK(editMask == 0x12 && pc_apply_edit() && pcs[0].edit == 0x12);
+    edit_open(0), edit_drag((Vector2){0.5f, 0.1f}), CK(editMask == 0x10); // the same tile again: back in
+    editPaint = -1, edit_drag((Vector2){0.9f, 0.9f}), CK(!pc_apply_edit() && editI == 0 && pcs[0].edit == 0x12), editI = -1;
+    PUT(P_FLOOR, 0, 0, 0, 0, 0, 0, 0, -99), edit_open(0), editMask = 15, CK(!edit_shape(&e, &d)), editMask = 9, CK(edit_shape(&e, &d)), editI = -1;
+    for (int ty = P_WALL; ty <= P_CONE; ty++) for (int t = 0; t < (ty % 2 ? 4 : 9); t++) { // every tile can be aimed at from a normal spot
+        if (ty == P_RAMP && t == 4) continue;
+        PUT(ty, 0, 0, 1, 0, 0, 0, 0, -99), edit_open(0);
+        Vector3 eye = {BW / 2, EYE, BW / 2};
+        CK(pc_edit_tile(eye, Vector3Normalize(Vector3Subtract(grid_pt(pcs, (grid_line(pcs, t % pc_n(pcs)) + grid_line(pcs, t % pc_n(pcs) + 1)) / 2, (grid_line(pcs, t / pc_n(pcs)) + grid_line(pcs, t / pc_n(pcs) + 1)) / 2), eye))) == t), editI = -1;
+    }
+    // blueprints edited before placing: keep their shape as you see it, whichever way you face
+    for (int f0 = 0; f0 < 4; f0++) for (int f1 = 0; f1 < 4; f1++) {
+        static const float YAW[4] = {90, 180, -90, 0};
+        npc = 0, memset(preEdit, 0, sizeof preEdit), preDir = buildRot = 0, pitch = -10, mats[0] = MAT_MAX, STAND(BW / 2, 0, BW / 2);
+        buildP = P_WALL, yaw = YAW[f0], pcs[NPC] = pc_ghost(), editFace = ghost_turn(P_WALL), edit_open(NPC);
+        Vector3 rt = {-forward_dir(yaw, 0).z, 0, forward_dir(yaw, 0).x}, gc = grid_pt(&pcs[NPC], 1, 0.5f), g0 = grid_pt(&pcs[NPC], 0, 0.5f);
+        editMask = Vector3DotProduct(Vector3Subtract(gc, g0), rt) > 0 ? 0x08 : 0x20, CK(pc_apply_edit()); // window on your left
+        yaw = YAW[f1], CK(pc_place(pc_ghost(), 0));
+        Vector3 f = forward_dir(yaw, 0), eye = {pos.x, BH * 0.47f, pos.z};
+        rt = (Vector3){-f.z, 0, f.x};
+        CK(!thits(Vector3Subtract(eye, Vector3Scale(rt, BW * 0.25f)), f, BW)), CK(thits(Vector3Add(eye, Vector3Scale(rt, BW * 0.25f)), f, BW));
+        npc = 0, buildP = P_RAMP, yaw = YAW[f0], pitch = -60, pcs[NPC] = pc_ghost(), editFace = ghost_turn(P_RAMP), edit_open(NPC);
+        int a = (int[4]){0, 1, 3, 2}[f0], b = (int[4]){1, 3, 2, 0}[f0], c = (int[4]){3, 2, 0, 1}[f0]; // up on your left, then to the right
+        editPath[0] = a % 2 * 2 + a / 2 * 6, editPath[2] = b % 2 * 2 + b / 2 * 6, editPath[1] = (editPath[0] + editPath[2]) / 2, editPath[4] = c % 2 * 2 + c / 2 * 6, editPath[3] = (editPath[2] + editPath[4]) / 2, editPathN = 5, CK(pc_apply_edit());
+        yaw = YAW[f1];
+        Piece g = pc_ghost();
+        CK((g.edit & 3) == 2 && g.dir == f1), CK((g.edit >> 2 & 3) == (int[4]){0, 1, 3, 2}[f1] && (g.edit >> 4 & 3) == (int[4]){1, 3, 2, 0}[f1] && (g.edit >> 6 & 3) == (int[4]){3, 2, 0, 1}[f1]);
+    }
+    memset(preEdit, 0, sizeof preEdit), preDir = 0;
+    // a wall built through you leaves you on your own side
+    npc = 0, buildP = P_WALL, yaw = 90, pitch = -10, mats[0] = MAT_MAX, STAND(BW - 0.1f, 0, BW / 2), CK(pc_place(pc_ghost(), 0) && pos.x < BW - PR);
+    // support and collapse; a destroyed piece's slot stays shut for 0.15 s
+    npc = 0, pcs[npc++] = (Piece){P_WALL, 0, 0, 1, 0, 0, 0, 0, -99}, pcs[npc++] = (Piece){P_WALL, 0, 0, 1, 0, 1, 0, 0, -99}, pcs[npc++] = (Piece){P_FLOOR, 0, 0, 0, 0, 2, 0, 0, -99}, pcs[npc++] = (Piece){P_FLOOR, 0, 0, -1, 0, 2, 0, 0, -99};
+    Piece fl2 = {P_FLOOR, 0, 0, 3, 0, 1}, w0 = pcs[0];
+    CK(!pc_supported(&fl2)); // nothing holds it up: red ghost
+    pc_damage(0, 1e6f, (Vector3){0}, 5), CK(npc == 3 && pcs[0].die > 0); // the bottom wall goes: the tower above falls, one by one
+    STAND(BW / 2, 0, BW / 2), CK(!pc_place(w0, 5.1f)), pc_tick(5.06f), CK(npc == 2), pc_tick(6), CK(npc == 0), CK(pc_place(w0, 6.2f));
+    // ramp rush and box
+    memset(gone, 0, sizeof gone), npc = 0, buildP = P_RAMP, yaw = 90, pitch = 20, STAND(BW * 0.8f, BH * 0.8f, BW / 2);
+    Piece g = pc_ghost();
+    CK(g.cx == 1 && g.lv == 1 && g.dir == 0);
+    STAND(BW / 2, 0, BW / 2), pitch = 60;
+    for (d = 0; d < 4; d++) yaw = 90.0f * d, buildP = P_WALL, g = pc_ghost(), CK(g.lv == 1 && !pc_valid(&g)); // looking up past 45: one level up, where nothing holds them
+    for (d = 0; d < 4; d++) yaw = 90.0f * d, pitch = -40, g = pc_ghost(), CK(g.lv == 0 && (g.cx == 0 || g.cx == 1) && (g.cz == 0 || g.cz == 1) && pc_place(g, 0));
+    buildP = P_CONE, pitch = 60, g = pc_ghost(), CK(g.cx == 0 && g.cz == 0 && g.lv == 1 && pc_place(g, 0) && npc == 5);
+    // the blueprint is always near you and on your screen
+    for (int ty = 0; ty < 4; ty++) for (int a = 0; a < 72; a++) for (int b = -8; b <= 8; b++) for (int c = 0; c < 9; c++) {
+        npc = 0, buildP = ty, yaw = a * 5.0f, pitch = b * 10.0f, STAND((c % 3 * 0.35f + 0.15f) * BW, 0, (c / 3 * 0.35f + 0.15f) * BW), g = pc_ghost();
+        Vector3 v = forward_dir(yaw, pitch), eye = {pos.x, EYE, pos.z};
+        float best = -1;
+        for (int i = 0; i < 25; i++) best = fmaxf(best, Vector3DotProduct(v, Vector3Normalize(Vector3Subtract(ty >= P_RAMP ? pc_pt(&g, i % 5 / 4.0f, i / 5 / 4.0f) : grid_pt(&g, i % 5 / 4.0f, i / 5 / 4.0f), eye))));
+        CK(pc_reach(&g)), CK(best > cosf(50 * DEG2RAD) || pitch < -45 || (ty == P_RAMP && !g.cx && !g.cz)); // straight down: your own floor; a ramp in your own cell rises round you
+    }
+    // ten 90s in a row, from every side, turning left and right, aim off by up to 15 degrees
+    for (int v = 0; v < 24; v++) {
+        int sgn = v % 2 ? 1 : -1, ord[3] = {P_FLOOR, P_WALL, P_RAMP}, lv; // floor first: the wall stands on it
+        float y0 = v / 2 % 4 * 90.0f, off = (v / 8 - 1) * 15.0f;
+        npc = 0, yaw = y0 + off, pitch = -40, STAND(BW / 2, 0, BW / 2), mats[0] = MAT_MAX;
+        for (lv = 0; lv < 10; lv++) {
+            for (int j = 0; j < 3; j++) {
+                if (!lv && !j) continue; // ground level: no floor needed
+                buildP = ord[j], g = pc_ghost(), CK(g.lv == lv && pc_place(g, (float)GetTime()));
+                for (int i = 0; i < 6; i++) move_player(1 / 128.0f); // 0.05 s apart
+            }
+            Vector3 f = forward_dir(y0 + sgn * 90 * lv, 0);
+            for (int i = 0; i < 400 && pos.y < (lv + 1) * BH - 0.1f; i++) tstep(1, f.x * 6.5f, f.z * 6.5f); // walk up to the top
+            vel.x = vel.z = 0, CK(fabsf(pos.y - (lv + 1) * BH) < r3);
+            yaw += sgn * 90, jumpBuf = (float)GetTime();
+            for (int i = 0; i < 28; i++) move_player(1 / 128.0f); // up to near the apex
+        }
+        CK(lv == 10 && npc == 29 && mats[0] == MAT_MAX - 29 * MAT_COST);
+    }
+    // random building, editing, breaking and running about: never inside a piece, nothing left floating
+    unsigned rs = 7;
+#define RN(k) ((int)((rs = rs * 1103515245u + 12345u) >> 16) % (k))
+    npc = 0, STAND(BW / 2, 0, BW / 2);
+    for (int it = 0; it < 4000 && ok; it++) {
+        float now = 100 + it * 0.1f;
+        yaw = (float)RN(360), pitch = (float)(RN(150) - 75), buildP = RN(4), buildRot = RN(4), mats[0] = mats[1] = mats[2] = MAT_MAX, php = 100;
+        if (npc > 60 || RN(6) == 0) { if (npc) pc_damage(RN(npc), 1e6f, pos, now); }
+        else pc_place(pc_ghost(), now);
+        if (npc && RN(3) == 0) { int k = RN(npc), x, y; edit_open(k), editMask = pcs[k].type == P_WALL ? WSH[RN(18)].mask : RN(15); if (pcs[k].type != P_RAMP && edit_shape(&x, &y)) pc_apply_edit(); editI = -1; }
+        pc_tick(now + 50);
+        if (RN(2)) jumpBuf = (float)GetTime(); // hop
+        Vector3 f = forward_dir(yaw, 0);
+        tstep(12, f.x * 6.5f, f.z * 6.5f);
+        CK(pos.y >= 0 && isfinite(pos.x + pos.y + pos.z));
+        for (int k = 0; k < npc; k++) CK(!pcs[k].die);
+        static unsigned char ug[NPC];
+        for (int k = 0; k < npc; k++) ug[k] = pcs[k].lv == 0;
+        for (int ch = 1; ch;) { // spread from the ground through shared edges
+            ch = 0;
+            for (int k = 0; k < npc; k++) for (int h = 0; h < npc && !ug[k]; h++) if (ug[h]) { EK x[4], y[4]; int nx = pc_edges(&pcs[k], x), ny = pc_edges(&pcs[h], y); for (int i = 0; i < nx * ny; i++) if (x[i / ny] == y[i % ny]) ug[k] = 1, ch = 1; }
+        }
+        for (int k = 0; k < npc; k++) CK(ug[k]);
+    }
+    npc = 0, buildP = -1, buildRot = 0, buildMat = 0, yaw = pitch = 0, pos = vel = (Vector3){0}, S.mode = 0, sprintSt = 100, php = 100, memset(gone, 0, sizeof gone);
+    return ok;
+}
 static int selftest(void) {
     Vector3 eye = {0, EYE, 0}, t = grid_pos(2); // top right target
     float y = atan2f(t.x, -t.z) * RAD2DEG, p = atan2f(t.y - EYE, sqrtf(t.x * t.x + t.z * t.z)) * RAD2DEG;
@@ -3893,83 +4455,7 @@ static int selftest(void) {
     S.mode = SITE, S.siteMap = 0, pos = (Vector3){0, 0, 1.15f}, vel = (Vector3){3, 0, 3}, move_player(1 / 128.0f); // diagonal into the Dust divider (z 1.5..2.5): stopped at it, still sliding along it
     ok &= fabsf(pos.z - 1.1f) < 0.01f && vel.z == 0 && vel.x > 2.5f;
     wep = 3, ok &= wep_speed(1) < 0.5f && wep_speed(0) > 0.9f, wep = 1, ok &= wep_speed(0) > 1.1f, wep = 0, pos = vel = (Vector3){0};
-    { // Creative: ramp climb, wall stop, door, floor hole, ceiling, ramp edit, collapse, and ten 90s
-        S.mode = CREATIVE, npc = 0, duck = 0, stamina = 0, jumpBuf = -9;
-        pcs[npc++] = (Piece){P_RAMP, 0, 0, 0, 0, 0, 0, 0, -99}; // rises toward +x over tile (0, 0)
-        pos = (Vector3){-1, 0, BW / 2}, vel = (Vector3){0};
-        for (int i = 0; i < 100; i++) vel.x = 6.5f, move_player(1 / 128.0f);
-        ok &= pos.x > 3 && fabsf(pos.y - pc_height(&pcs[0], pos.x, pos.z)) < 0.05f && vel.x > 5.5f && vel.y == 0; // up the slope at speed, snapped to it (no hop off the surface)
-        npc = 0, pcs[npc++] = (Piece){P_WALL, 0, 0, 1, 0, 0, 0, 0, -99}; // across x = BW
-        pos = (Vector3){BW - 1.5f, 0, BW / 2}, vel = (Vector3){0};
-        for (int i = 0; i < 128; i++) vel.x = 5, move_player(1 / 128.0f);
-        ok &= fabsf(pos.x - (BW - BT / 2 - PR)) < 0.05f;
-        pcs[0].edit = 1 << 1 | 1 << 4; // door: middle column, bottom two tiles
-        for (int i = 0; i < 128; i++) vel.x = 5, move_player(1 / 128.0f);
-        ok &= pos.x > BW + 1;
-        ok &= map_hit((Ray){{BW - 2, BH / 6, BW / 2}, {1, 0, 0}}) > 5 && map_hit((Ray){{BW - 2, BH / 6, BW / 6}, {1, 0, 0}}) < 3; // shots go through the door, not the wall beside it
-        npc = 0, pcs[npc++] = (Piece){P_FLOOR, 0, 0, 0, 0, 1, 1, 0, -99}; // floor one level up, tile (0, 0) of its 2x2 cut out
-        pos = (Vector3){BW * 0.75f, BH, BW * 0.75f}, vel = (Vector3){0};
-        for (int i = 0; i < 64; i++) move_player(1 / 128.0f);
-        ok &= fabsf(pos.y - BH) < 0.01f; // stands on a kept tile
-        pos = (Vector3){BW * 0.25f, BH, BW * 0.25f};
-        for (int i = 0; i < 128; i++) move_player(1 / 128.0f);
-        ok &= pos.y < 0.01f; // falls through the hole
-        pcs[0].edit = 0, pos = (Vector3){BW / 2, 0, BW / 2}, vel = (Vector3){0, 14, 0};
-        float top = 0;
-        for (int i = 0; i < 256; i++) move_player(1 / 128.0f), top = fmaxf(top, pc_top());
-        ok &= top <= BH - BT + 0.01f && pos.y == 0; // the floor overhead stops a jump
-        npc = 0, pcs[npc++] = (Piece){P_RAMP, 0, 0, 0, 0, 0, 0, 0, -99}, editI = 0, editPath[0] = 1, editPath[1] = 3, editPathN = 2; // drag +z: rises toward +z
-        ok &= pc_apply_edit() && pcs[0].dir == 1 && !pcs[0].edit && editI < 0;
-        editI = 0, editPath[0] = 0, editPath[1] = 2, ok &= pc_apply_edit() && pcs[0].edit == (1 | 5 << 2); // dragged the way it rises: half width
-        pcs[0].edit = 0, editI = 0, editPath[0] = 0, editPath[1] = 1, editPath[2] = 3, editPathN = 3, ok &= pc_apply_edit() && (pcs[0].edit & 3) == 2; // an L: turning stairs
-        editI = 0, editPath[0] = 0, editPath[1] = 3, editPathN = 2, ok &= !pc_apply_edit() && (pcs[0].edit & 3) == 2; // diagonal: not a shape, kept
-        npc = 0, pcs[npc++] = (Piece){P_WALL, 0, 0, 1, 0, 0, 0, 0, -99}, editI = 0, editMask = 1 << 1 | 1 << 4, ok &= pc_apply_edit() && pcs[0].edit == 0x12; // door edit
-        editI = 0, editMask = 1 | 1 << 8, ok &= !pc_apply_edit() && pcs[0].edit == 0x12; // two corners: cancelled
-        mats[0] = MAT_MAX;
-        for (int ty = P_RAMP; ty <= P_CONE; ty++) for (int t = 0; t < 4; t++) { // edit grid: every ramp tile, and the cone tiles on your side, can be aimed at from the ground
-            if (ty == P_CONE && t % 2) continue;
-            npc = 1, pcs[0] = (Piece){ty, 0, 0, 1, 0, 0, 0, 0, -99}, editI = 0;
-            Vector3 e = {BW / 2, EYE, BW / 2};
-            ok &= pc_edit_tile(e, Vector3Normalize(Vector3Subtract(pc_pt(&pcs[0], t % 2 * 0.5f + 0.2f, t / 2 * 0.5f + 0.25f), e))) == t;
-        }
-        npc = 0, editI = -1, buildP = P_WALL, yaw = 90, pitch = -10, pos = (Vector3){BW - 0.1f, 0, BW / 2}; // a wall built through you leaves you on your own side
-        ok &= pc_place(pc_ghost(), 0) && pos.x < BW - PR;
-        mats[0] = MAT_MAX;
-        npc = 0, pcs[npc++] = (Piece){P_WALL, 0, 0, 1, 0, 0, 0, 0, -99}, pcs[npc++] = (Piece){P_WALL, 0, 0, 1, 0, 1, 0, 0, -99}, pcs[npc++] = (Piece){P_FLOOR, 0, 0, 0, 0, 2, 0, 0, -99}, pcs[npc++] = (Piece){P_FLOOR, 0, 0, -1, 0, 2, 0, 0, -99};
-        Piece fl2 = {P_FLOOR, 0, 0, 3, 0, 1};
-        ok &= !pc_supported(&fl2); // nothing holds it up: red ghost
-        pc_damage(0, 1e6f, (Vector3){0}, 0); // the bottom wall goes: the tower above falls, one by one
-        ok &= npc == 3 && pcs[0].die > 0;
-        pc_tick(0.06f), ok &= npc == 2, pc_tick(1), ok &= npc == 0;
-        buildP = P_RAMP, buildRot = 0, yaw = 90, pitch = 20, pos = (Vector3){BW * 0.8f, BH * 0.8f, BW / 2}; // ramp rush: near the top of a ramp in tile 0, looking a little up: next ramp in tile 1, one level up
-        Piece g = pc_ghost();
-        ok &= g.cx == 1 && g.lv == 1 && g.dir == 0;
-        pos = (Vector3){BW / 2, 0, BW / 2}, pitch = 60, airborne = 0; // box up: four walls, a cone overhead
-        for (int d = 0; d < 4; d++) { yaw = 90.0f * d, buildP = P_WALL, g = pc_ghost(); ok &= g.lv == 1 && !pc_valid(&g); } // looking up past 45: one level up, where nothing holds them
-        npc = 0, pitch = 0;
-        for (int d = 0; d < 4; d++) { yaw = 90.0f * d, pitch = -40, buildP = P_WALL, g = pc_ghost(); ok &= g.lv == 0 && (g.cx == 0 || g.cx == 1) && (g.cz == 0 || g.cz == 1) && pc_place(g, 0); }
-        buildP = P_CONE, pitch = 60, g = pc_ghost(), ok &= g.cx == 0 && g.cz == 0 && g.lv == 1 && pc_place(g, 0) && npc == 5;
-        { // ten 90s: wall + ramp, walk up, at the top turn right, jump, near the top of the jump build floor, wall, ramp; land and repeat
-            npc = 0, yaw = 90, pitch = -40, pos = (Vector3){BW / 2, 0, BW / 2}, vel = (Vector3){0}, mats[0] = MAT_MAX;
-            int ord[3] = {P_FLOOR, P_WALL, P_RAMP}, lv; // floor first: the wall stands on it
-            for (lv = 0; lv < 10 && ok; lv++) {
-                for (int j = 0; j < 3; j++) {
-                    if (!lv && !j) continue; // ground level: no floor needed
-                    buildP = ord[j];
-                    Piece g = pc_ghost();
-                    ok &= g.lv == lv && pc_place(g, (float)GetTime());
-                    for (int i = 0; i < 6; i++) move_player(1 / 128.0f); // 0.05 s apart
-                }
-                for (int i = 0; i < 400 && pos.y < (lv + 1) * BH - 0.1f; i++) { Vector3 f = forward_dir(yaw, 0); vel.x = f.x * 6.5f, vel.z = f.z * 6.5f; move_player(1 / 128.0f); } // walk up to the top
-                vel.x = vel.z = 0;
-                ok &= fabsf(pos.y - (lv + 1) * BH) < 0.3f;
-                yaw += 90, jumpBuf = (float)GetTime();
-                for (int i = 0; i < 28; i++) move_player(1 / 128.0f); // up to near the apex
-            }
-            ok &= lv == 10 && npc == 29 && mats[0] == MAT_MAX - 29 * MAT_COST;
-        }
-        npc = 0, buildP = -1, yaw = pitch = 0, pos = vel = (Vector3){0}, S.mode = 0;
-    }
+    ok &= creative_test();
     int fs0 = S.fullscreen, w0 = S.w, h0 = S.h; // CS2 FOV: 90 across 4:3, 106.26 across 16:9
     S.fullscreen = 2, S.w = 1440, S.h = 1080, ok &= fabsf(cs_fov() - 90) < 0.01f, S.w = 1920, ok &= fabsf(cs_fov() - 106.26f) < 0.01f;
     S.fullscreen = fs0, S.w = w0, S.h = h0, S.mode = 0;
@@ -4554,11 +5040,20 @@ static void hud_build(int W, int H, float now, const Vector3 *eye) { // Creative
         piece_icon(i, r.x + bw / 2, r.y + 44 * U, 28 * U, on ? 1 : 0.65f);
         ctxt(key_name(S.bind[B_WALL + i]), r.x + bw / 2, r.y + bh - 30 * U, 22, on ? WHITE : Fade(WHITE, 0.75f));
     }
-    const char *hint = editI >= 0 ? (pcs[editI].type == P_RAMP ? "EDIT   drag from tile to tile: it rises that way   Right click resets" : TextFormat("EDIT   click or drag tiles   %s   Right click resets", S.editRelease ? "let go to confirm" : TextFormat("%s confirms", key_name(S.bind[B_EDIT]))))
+    const char *hint = editI >= 0 ? (pcs[editI].type == P_RAMP ? "Drag through the middle to turn it, round the edge for half, L or U stairs" : editI == NPC ? "Editing the blueprint: the next ones come out like this" : pcs[editI].type == P_CONE ? "Picked tiles become raised corners" : "Click or drag over tiles")
                      : buildP >= 0 ? TextFormat("%s   Right click material   %s turn   %s edit", PIECE_NAMES[buildP], key_name(S.bind[B_RELOAD]), key_name(S.bind[B_EDIT]))
                      : TextFormat("Build keys pick a piece   %s edit   %s camera", key_name(S.bind[B_EDIT]), key_name(S.bind[B_THIRD]));
     float hw = tw(hint, 20) + 28 * U;
     rrect((Rectangle){W / 2.0f - hw / 2, by - 46 * U, hw, 30 * U}, 6 * U, Fade(BLACK, 0.45f)), ctxt(hint, W / 2.0f, by - 42 * U, 20, editI >= 0 ? C_GOLD : WHITE);
+    int dn = eye && editI < 0 ? door_near(*eye) : -1;
+    if (editI >= 0 || dn >= 0) { // key prompts beside the crosshair
+        const char *k[2] = {dn >= 0 ? key_name(S.bind[B_INSPECT]) : S.editRelease ? "LET GO" : key_name(S.bind[B_EDIT]), "RIGHT CLICK"}, *w[2] = {dn < 0 ? "CONFIRM" : pcs[dn].open & 1 ? "CLOSE" : "OPEN", "RESET"};
+        for (int i = 0; i < 1 + (dn < 0); i++) {
+            Rectangle r = {W / 2.0f + 70 * U, H / 2.0f + (i * 38 - 16) * U, tw(k[i], 20) + 18 * U, 30 * U};
+            rrect(r, 5 * U, Fade(WHITE, 0.92f)), ctxt(k[i], r.x + r.width / 2, r.y + 5 * U, 20, (Color){20, 30, 45, 255});
+            rrect((Rectangle){r.x + r.width + 4 * U, r.y, tw(w[i], 22) + 14 * U, 30 * U}, 5 * U, Fade(BLACK, 0.55f)), txt(w[i], r.x + r.width + 11 * U, r.y + 4 * U, 22, WHITE);
+        }
+    }
     if (sprintSt < 100) DrawRectangle(W / 2 - 100 * U, by - 58 * U, 200 * U * sprintSt / 100, 4 * U, Fade(C_GOLD, 0.8f)); // sprint stamina
     if (BUILDING) for (int i = 0; i < 3; i++) { // materials
         Rectangle r = {W - 28 * U - (3 - i) * 112 * U + 8 * U, H - 132 * U, 104 * U, 108 * U};
@@ -4569,7 +5064,7 @@ static void hud_build(int W, int H, float now, const Vector3 *eye) { // Creative
         if (on) rline(r, 8 * U, 3 * U, (Color){140, 205, 255, 255});
         ctxt(TextFormat("%d", mats[i]), r.x + r.width / 2, r.y + 54 * U, 28, mats[i] < MAT_COST ? C_RED : WHITE), ctxt(MAT_NAMES[i], r.x + r.width / 2, r.y + 84 * U, 16, Fade(WHITE, 0.7f));
     }
-    if (!eye || !npc) return;
+    if (!eye || !npc || editI >= 0) return;
     RayCollision pr = pc_ray(view_ray(*eye), 60);
     if (!pr.hit) return;
     const Piece *p = &pcs[pcHit];
@@ -5081,7 +5576,7 @@ int main(int argc, char **argv) {
         Vector3 lc = {T->line.r / 255.0f, T->line.g / 255.0f, T->line.b / 255.0f}, fc = {T->clear.r / 255.0f, T->clear.g / 255.0f, T->clear.b / 255.0f};
         float gr = T->line.a / 255.0f;
         SetShaderValue(sh, lineLoc, &lc, SHADER_UNIFORM_VEC3), SetShaderValue(sh, fogLoc, &fc, SHADER_UNIFORM_VEC3), SetShaderValue(sh, gridLoc, &gr, SHADER_UNIFORM_FLOAT);
-        float siteF = ONMAP;
+        float siteF = S.mode == CREATIVE ? 2 : ONMAP; // 2: thinner haze, builds stay vivid from afar
         SetShaderValue(sh, siteLoc, &siteF, SHADER_UNIFORM_FLOAT);
         camF = Vector3Normalize(Vector3Subtract(cam.target, cam.position)), camR = Vector3Normalize(Vector3CrossProduct(camF, cam.up)), camU = Vector3CrossProduct(camR, camF);
         if (S.quality == 3) { // what the shader needs for occlusion (map boxes) and floor reflections (targets, neon)
@@ -5136,8 +5631,8 @@ int main(int argc, char **argv) {
         if (S.mode == CREATIVE && !inMenu && !deadUntil && showGun) { // piece in hand as a see-through ghost; an edit shows its tiles (red = removed)
             if (editI >= 0) {
                 Ray vr = view_ray(eye);
-                int ht = pc_edit_tile(vr.position, vr.direction), n = pc_n(&pcs[editI]);
-                for (int t = 0; t < n * n; t++) draw_tile(&pcs[editI], t, editMask >> t & 1 ? Fade(C_RED, t == ht ? 0.6f : 0.4f) : Fade((Color){70, 170, 255, 255}, t == ht ? 0.8f : 0.45f));
+                int e, d;
+                draw_grid(&pcs[editI], editMask, pc_edit_tile(vr.position, vr.direction), !edit_shape(&e, &d) && (pcs[editI].type != P_RAMP || editPaint < 0), editPath, editPathN);
             } else if (buildP >= 0) {
                 Piece g = pc_ghost();
                 int own = g.cx == (int)floorf(pos.x / BW) && g.cz == (int)floorf(pos.z / BW);
