@@ -4,7 +4,7 @@
 Gridshot (3 targets, 3x3 grid), Spidershot (center / out), Microshot (3 small), Sixshot (6 at once),
 Tracking (moving target, hold fire), Reflex (0.9 s targets, scored by reaction time), Site Clear (bots, below),
 Strafe Track (ADAD target: bursts, stops, switches), Headshot Only (heads on bodies, a body hit is a miss),
-Precision (Spidershot, target shrinks with the streak), Timed Grid (targets expire, faster as the streak grows), 1v1 Arena (online, below).
+Precision (Spidershot, target shrinks with the streak), Timed Grid (targets expire, faster as the streak grows), Target Switch (4 moving targets, 5 hits each), 1v1 Arena (online, below).
 
 Weapons like CS2 / Valorant: 1 rifle (or your custom gun), 2 pistol, 3 knife, 4 sniper; mouse wheel cycles, Q switches to the last one. Each switch plays a deploy animation, and you can fire after 0.25 s. Knife out = faster running (250 vs 215 u/s). Knives: Karambit (scanned model, held CS-style: index finger through the ring, blade out under the pinky curving forward; spins round the finger on draw and F inspect), Butterfly (flip open, flip inspect), plus scanned Survival, Dagger and Machete. Left click slashes (55 damage, alternating sides), right click stabs (200 = kill). Reach is 2.2 m, a knife kill gives +100 bonus and shows KNIFE in the kill feed. Pick models in the Inventory (below).
 Arms are a realistic rigged arm and hand (Quaternius Universal Base Characters, CC0). Its fingers copy the poses of the WebXR generic hand (MIT) rig, and the forearm swings to meet each weapon: fist on the grip, support hand on the handguard or cupping the pistol, and the fingers loosen while a knife twirls or flips. Hand color: Gloves, Skin or Tan gloves (Settings > GRAPHICS). Slashes leave a fading trail.
@@ -21,6 +21,17 @@ Recoil (Settings > Graphics > Recoil: AK pattern): the rifle goes full-auto at 6
 Kills on the map modes show a Valorant-style banner: a diamond emblem pops in with a burst, one pip per kill in a chain (kills within 4 s, up to 5), the kill chime rises with the chain, gold for headshots, and the hit marker turns red. Guns sit closer and lower right so the barrel stays short of the crosshair.
 HUD on the map modes: health box bottom left, ammo bottom right (rifle 30, pistol 12, sniper 5) with auto reload and R to reload early, weapon slots above it. Muzzle flashes light up the room on High.
 Sounds: real CC0 gunshot recordings (AK-47, Walther PPQ, Mosin-Nagant from The Free Firearm Sound Library), CC0 reload and bolt sounds, concrete footsteps (CC-BY 3.0). The opponent's shots and steps in the 1v1 arena get louder as they get closer and pan to their side.
+
+New in v4.3:
+- **Warm-up** (home screen, next to Play): six drills of 30 s in a row (Gridshot, Tracking, Microshot, Target Switch, Reflex, Spidershot). Ends with a level from 0 to 100 per drill, the weakest one in red, and a button that trains it. Warm-up rounds don't touch your best scores.
+- **Skill profile** (home screen, right): Flicking, Precision, Tracking, Switching, Reaction and Combat, each 0 to 100, from every round in `history.csv` (recent rounds count more). Click a skill to train it. The levels use the same estimated thresholds as the ranks.
+- **Target Switch**: four moving targets, five hits each. Hold fire, stay on one until it pops, then switch.
+- **Hold-fire drills** (Tracking, Strafe Track, Target Switch) have no spray kick and no pistol bloom: before, the spray pushed bullets off a target you were on. They start with the AK, also when your primary is the AWP.
+- **Light** (Medium and High): the scene is drawn in high dynamic range with glow around everything that gives light, and smooth edges also in Borderless. High adds floor reflections in the aim rooms and darker corners on the maps. Moving clouds, stars on Night Yard. If the graphics card can't do it, the game draws the old way.
+- **Effects**: star-shaped muzzle flash, spark streaks that bounce, dust off walls, tracers that travel, an HE fireball, volumetric-looking smoke, real flames for the molotov.
+- **Bots and the 1v1 opponent** wear a helmet, headset, plate carrier, pouches and knee pads. The killcam shows your real body instead of a doll.
+- **Fixes**: "Custom" gun sound never played, "Off" still played a thump. Shadow edges on walls were jagged. Pausing no longer uses up the time of targets that expire. The round length on the home screen was always 60 SEC. The results graph no longer mixes 30, 60 and 120 s rounds.
+- Shortcut: reflections show the targets and the neon lines, not the gun or effects.
 
 New in v4.2:
 - **Creative** (map modes): open ground, no bots, no timer, third person over the right shoulder (F5 toggles), crosshair in the centre. Sizes are cm times 1.625, the scale of this game's player: a cell is 512 x 384 cm, walls 24 cm thick, player capsule 35 cm radius, 180 cm tall. Tuning values are `#define`s in `src/main.c`.
@@ -129,7 +140,7 @@ Command line: `AimMaster.exe --host` or `AimMaster.exe --join 192.168.1.20`.
 There is no cheat protection: play with people you trust.
 
 ## Play (Windows)
-Download [AimMaster.exe](https://github.com/V3rkku1/AimMaster/raw/claude/inspiring-lovelace-2b2lyh/AimMaster.exe) and run it. Settings are saved to `settings.txt` next to the exe (even when started from a shortcut). Alt-tab pauses a round.
+Download the zip from the [latest build](https://github.com/V3rkku1/AimMaster/releases/tag/latest), unzip it and run AimMaster.exe. Settings are saved to `settings.txt` next to the exe (even when started from a shortcut). Alt-tab pauses a round.
 
 ## Share with a friend
 `./build.sh` also writes `dist/AimMaster-vX.Y-windows.zip`: the exe plus `HOW-TO-PLAY.txt` (unzip, run, SmartScreen "More info > Run anyway", controls, 1v1 setup). Send that zip (Discord, Drive, USB). The repo is private, so the download link above only works for you.
