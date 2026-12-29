@@ -214,19 +214,24 @@ def rifle(w, grip, rake, trig, fore, mag, ms, extra):
     z, b = right(rake, 14)
     out['R_GRIP'] = solve(fr, z, b, grip, curl=GRIP, wrap=(0, 2, 3, 4), aim={7: trig}, **extra.get('r', {}))
     m = mir(G)
+    if w in ('hush', 'heron'):  # their vents, filled: fingers rest on the shroud
+        c = np.array([[P(f, u, s) for f in (11, 32)] for u in (.4, 4.2) for s in (-1.6, 1.6)]).reshape(-1, 3)
+        q = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+        m = m + [(c, np.array([t for a, b, d, e in q for t in ((a, b, d), (a, d, e))]))]
     fl = Field(m, *box(fore, np.array([12, 13, 16])))
     out['L_FORE'] = solve(fl, (.80, -.40, .46), (.42, -.90, 0), fore, on=(-.004, .038, .088), curl=[0, 5, 10, 5] + [50, 55, 30, 0] * 4, wrap=(1, 2, 3, 4), aim={4: (fore[0] + 4.5, fore[1] + 1.6, 1.9)}, **extra.get('f', {}))
     fm = Field(m, *box(mag, np.array([12, 13, 16])))
     out['L_MAG'] = solve(fm, (.42, -.42, .80), (.88, -.12, -.46), mag, curl=[15, 20, 20, 0] + [50, 55, 25, 0] * 4, wrap=(0, 1, 2, 3, 4), **extra.get('m', {}))
-    return out, m, box
+    return out, mir(G), box
 
 
 def build(w):
     G = glb(f'{GUNS}/{w}.glb')
     ms = [(v, f) for v, f, *_ in G]
-    if w in ('ak47', 'm4', 'vandal', 'awp'):
+    if w in ('ak47', 'm4', 'vandal', 'awp', 'hush', 'heron', 'breaker'):
         arg = {'ak47': ((-9.6, -6.6, 0), 25, (-3.5, -2.0, 0), (20.5, 1.2, 0), (8.6, -9.0, 0)), 'm4': ((-12.3, -8.0, 0), 17, (-4.5, -2.6, 0), (20, 1.6, 0), (3.5, -11.0, 0)),
-               'vandal': ((-12.4, -6.8, 0), 18, (-4.8, -2.4, 0), (19, 1.2, 0), (8.4, -10.4, 0)), 'awp': ((-12.3, -8.6, 0), 24, (-5.0, -3.3, 0), (20, .2, 0), (3.0, -6.4, 0))}[w]
+               'vandal': ((-12.4, -6.8, 0), 18, (-4.8, -2.4, 0), (19, 1.2, 0), (8.4, -10.4, 0)), 'awp': ((-12.3, -8.6, 0), 24, (-5.0, -3.3, 0), (20, .2, 0), (3.0, -6.4, 0)),
+               'hush': ((-11.9, -7.6, 0), 14, (-4.6, -2.6, 0), (20, 1.4, 0), (5.0, -11.0, 0)), 'heron': ((-12.0, -8.0, 0), 14, (-5.0, -3.3, 0), (20, .4, 0), (3.0, -6.4, 0)), 'breaker': ((-12.4, -7.2, 0), 14, (-4.8, -2.8, 0), (21, -.7, 0), (3.4, -2.6, 0))}[w]
         out, m, box = rifle(w, *arg, ms, {})
         if w == 'ak47':
             v = ms[2][0] / K
@@ -235,14 +240,17 @@ def build(w):
             print('   handle', np.round(h, 1))
             fb = Field(m, *box((h[0], h[1], 0), np.array([15, 12, 15])))
             out['L_BOLT'] = solve(fb, (.82, .02, .57), (.16, .92, -.26), (h[0], h[1], -h[2]), on=(-.012, .046, .118), curl=[-5, 5, 5, 0] + [58, 60, 35, 0] * 2 + [66, 66, 35, 0] * 2, wrap=(1, 2), aim={6: (h[0] + .55, h[1], -h[2] + .3), 9: (h[0] + .55, h[1] - .5, -h[2] + .3)}, pal=0)
-        elif w == 'awp':
+        elif w in ('awp', 'heron'):
             fb = Field(ms, *box((-13, .2, 4), np.array([14, 14, 15])))
             out['R_BOLT'] = solve(fb, (.30, -.80, .52), (.86, -.05, -.50), (-13.0, .2, 4.4), on=(-.022, .030, .092), curl=[10, 15, 25, 5] + [55, 60, 30, 0] * 2 + [60, 70, 35, 0] * 2, wrap=(0, 1, 2), aim={6: (-12.2, .6, 5.0)}, pal=0)
-        if w in ('m4', 'vandal'):
-            c = (-3.0, .8, 1.7) if w == 'm4' else (-1.5, 1.6, 2.9)
+        if w == 'breaker':  # a shell pinched between thumb and two fingers, pushed up from below
+            fb = Field(mir([ms[1]]), *box((3.4, -4, 0), np.array([14, 14, 14])))
+            out['L_MAG'] = solve(fb, (.50, -.72, .48), (.62, -.10, -.78), (3.2, -2.6, 0), on=(-.022, .034, .108), curl=[20, 20, 25, 10] + [48, 45, 25, 0] * 2 + [60, 60, 35, 0] * 2, wrap=(1, 2), aim={4: (3.0, -2.0, .95), 7: (3.6, -2.4, -.95)}, pal=0)
+        if w in ('m4', 'vandal', 'hush'):
+            c = (-1.5, 1.6, 2.9) if w == 'vandal' else (-3.0, .8, 1.7)
             fb = Field(m, *box(c, np.array([14, 14, 16])))
             out['L_SLAP'] = solve(fb, (.16, -.55, .80), (1, .10, -.12), c, on=(-.004, .026, .080), curl=[0, 0, 5, 10] + [4, 8, 5, 0] * 4, wrap=(), pal=1.5, free=.08)
-    elif w == 'pistol':
+    elif w in ('pistol', 'moth'):
         gun = [ms[0], ms[1], ms[3]]
         box = lambda c, r: (P(*c) - np.array(r) * K, P(*c) + np.array(r) * K)
         fr = Field(gun, *box((-3, -5, 0), (8, 13, 15)))
@@ -290,7 +298,7 @@ def preview(w, ms, out, path):
             me.materials.append(m)
             o = bpy.data.objects.new('m', me)
             sc.collection.objects.link(o)
-        for v, f in ([ms[1]] if w == 'pistol' and n == 'L_MAG' else [m for i, m in enumerate(ms) if not (w == 'pistol' and i == 2)]): add(v, f, (.10, .10, .11))
+        for v, f in ([ms[1]] if w in ('pistol', 'moth', 'breaker') and n == 'L_MAG' else [m for i, m in enumerate(ms) if not (w in ('pistol', 'moth') and i == 2)]): add(v, f, (.10, .10, .11))
         left = n[0] == 'L'
         if left and n != 'L_MAG' and 'R_GRIP' in out: add(*posed(out['R_GRIP']), (.45, .20, .12))
         add(*posed(out[n], left), (.12, .32, .55))
@@ -322,7 +330,7 @@ def preview(w, ms, out, path):
     s.save(path)
 
 
-ORDER = ['pistol', 'ak47', 'm4', 'awp', 'vandal', 'karambit', 'butterfly', 'bayonet', 'dagger', 'kukri']  # WP_ order in main.c
+ORDER = ['pistol', 'ak47', 'm4', 'awp', 'vandal', 'hush', 'moth', 'heron', 'breaker', 'karambit', 'butterfly', 'bayonet', 'dagger', 'kukri']  # WP_ order in main.c
 GUNS = os.environ.get('GUNS', HERE + '/../guns')
 if __name__ == '__main__':  # grips.py fit <name> <cache dir> [preview] | grips.py write <cache dir> <out.h>
     if sys.argv[1] == 'fit':
