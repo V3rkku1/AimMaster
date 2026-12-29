@@ -13,16 +13,16 @@ CONTROLS
 Mouse aim, left click shoot, right click scope / stab
 1 primary (AK-47 or AWP: main menu > Loadout > Primary), 2 pistol, 3 knife, Q last weapon, mouse wheel cycle
 WASD move, Space jump, Ctrl crouch, Shift walk, F inspect, R reload on the maps (restart round in the other modes), hold TAB scoreboard
-ESC pause (Alt-Tab also pauses), F11 windowed / borderless, F5 third person (map modes, for testing)
+ESC pause (Alt-Tab also pauses), F11 windowed / borderless, F5 third person (map modes)
 G throw grenade, X next grenade, E plant (Bomb Plant), B buy menu (Bomb Plant, number keys buy)
-Rebind everything in Settings > Keys. Tip: put Jump (second key) on WHEEL DOWN for bunny hops.
-Menu: WASD, arrow keys or the mouse wheel to pick a mode, Enter or click to play
+Rebind everything in Settings > Keys (build keys: Settings > Fortnite). Tip: put Jump (second key) on WHEEL DOWN for bunny hops.
+Menu: TAB switches between Aim Drills, Combat and Fortnite; click a card to play it, or arrow keys and Enter
 Loadout (main menu): pick primary, knife, gloves, models and finish. Maps: home screen, under Play
 
 GAME STYLE
 Main menu, top left: CS2 or VALORANT. Changes the look, HUD, movement and gunplay, and sets that game's sensitivity unit and FOV.
 CS2: learn the fixed AK pattern, counter-strafe, bunny hop. Valorant: stop before you shoot, tap or short bursts, no bunny hops.
-Valorant maps: Split, Corrode and Haven. Valorant rifle: Settings > Training > Rifle, Vandal or Phantom.
+Valorant maps: Split, Corrode and Haven. Valorant rifle: Settings > Weapons > Rifle, Vandal or Phantom.
 
 TRAINING
 Warm-up (main menu, next to Play): six drills of 30 s, then a level for each and a button to train the weakest one.
@@ -30,7 +30,11 @@ Skill profile (main menu, right): your level per skill from all rounds. Click a 
 Low frame rate? Settings > Graphics > Quality: Medium or Low.
 
 SENSITIVITY
-Settings > Gameplay > Sensitivity from: Valorant or CS2, then type the number you use there (same mouse DPI = same feel).
+Settings > Aim > Sensitivity from: Valorant, CS2 or Fortnite, then type the number you use there (same mouse DPI = same feel).
+
+FORTNITE BUILDING
+Main menu > Fortnite tab > Play. Q wall, E floor, C ramp, V cone, G edit, R turns the piece, left click builds.
+Keys, and sensitivity while building and editing: Settings > Fortnite.
 
 PLAY 1V1 ONLINE
 Pick "1v1 Arena". One player clicks Host, the other types the host's address and clicks Join.

@@ -7,20 +7,30 @@ Strafe Track (ADAD target: bursts, stops, switches), Headshot Only (heads on bod
 Precision (Spidershot, target shrinks with the streak), Timed Grid (targets expire, faster as the streak grows), Target Switch (4 moving targets, 5 hits each), 1v1 Arena (online, below).
 
 Weapons like CS2 / Valorant: 1 rifle (or your custom gun), 2 pistol, 3 knife, 4 sniper; mouse wheel cycles, Q switches to the last one. Each switch plays a deploy animation, and you can fire after 0.25 s. Knife out = faster running (250 vs 215 u/s). Knives: Karambit (index finger through the ring, blade out past the pinky; spins round the finger on draw and F inspect), Butterfly (flip open, flip inspect), M9 Bayonet, Dagger and Kukri. Left click slashes (55 damage, alternating sides), right click stabs (200 = kill). Reach is 2.2 m, a knife kill gives +100 bonus and shows KNIFE in the kill feed. Pick models in the Inventory (below).
-Hands are a rigged human hand and forearm (MakeHuman base mesh, CC0) with a sewn tactical glove, bare skin or tan glove, and a jacket sleeve. `assets/weapons/grips.py` fits every grip to the surface of the weapon, so the fingers close on it instead of passing through. Hand color: Gloves, Skin or Tan gloves (Settings > GRAPHICS). Slashes sweep across the view and leave a ribbon behind the blade.
+Hands are a rigged human hand and forearm (MakeHuman base mesh, CC0) with a sewn tactical glove, bare skin or tan glove, and a jacket sleeve. `assets/weapons/grips.py` fits every grip to the surface of the weapon, so the fingers close on it instead of passing through. Hand color: Gloves, Skin or Tan gloves (Loadout > Gloves). Slashes sweep across the view and leave a ribbon behind the blade.
 Weapon models are made by the script `assets/weapons/make.py` (Blender as a Python module): shapes, bevels, edge wear, a colour texture and a paint / roughness / metal mask. Only the shape of the AK-47 comes from outside (CC0, OpenGameArt). Knife sounds (slash, stab, draw, hit) are CC0 recordings from OpenGameArt. All embedded in the exe, credits in `assets/weapons/CREDITS.txt`.
 Graphics (High): sun and sky lighting with a filmic tone curve, matte normal-mapped skin, plaster and concrete detail on walls and floors. Arena "Dust" is a sunlit sand-plaster room with a sky, closest to CS maps.
 Site Clear plays on a CS-style Dust map: open sky, sandstone walls with a plinth and cap, framed wooden crates, a painted bomb site and soft shadows at the foot of walls. Bots are animated mannequins (Quaternius Universal Animation Library, CC0) carrying the AKM: they hold it at low ready, shoulder it and aim at you when they see you (arms placed by two-bone IK), walk the way they strafe, flinch on a hit and drop it when killed. Their joints glow in your target color and turn red as they aim at you. You have 100 HP, a bot hit takes 34, and bots miss sometimes (more often while you move; harder bots hit more). Ctrl crouches: lower eyes to hide behind cover, slower and silent walking.
 F inspects the gun. The hit sound rises in pitch with your streak. Results show a miss analysis (overflick % and left/right, high/low bias) and confetti on a new best. Every round is appended to `history.csv` next to the exe.
-Settings > TRAINING: countdown 0-3 s, round length, bot difficulty, head-height line, custom map and its scale. Settings > GAMEPLAY shows the same feel in CS2 / Apex and Overwatch 2.
-Home screen: pick a card with the mouse or arrow keys, Enter to play.
+Settings > Training: countdown 0-3 s, round length, bot difficulty, map, custom map and its scale. Settings > Aim shows the same feel in CS2 / Apex, Fortnite and Overwatch 2.
+Home screen: three tabs, Aim Drills, Combat and Fortnite (TAB switches). Click a card to play it, or pick one with the arrow keys and press Enter.
 Detailed rifle viewmodel with hands, synthesized sounds, modern menu, pause menu, hit markers/particles, tabbed settings (sens + cm/360, video, graphics quality MINIMAL/LOW/MEDIUM/HIGH, gun model RIFLE/PISTOL/NONE, target color, gun/hit sounds, crosshair editor).
 
 Sniper (slot 4): a green-stocked bolt-action AWP with scope and folded bipod. Right click zooms (2 levels: 40 and 15 degrees), with a black scope overlay and scoped sensitivity matched to the zoom so the same mouse move covers the same distance on screen. No-scope shots spread 6 degrees. After a shot you unscope, work the bolt (1.5 s) and the scope comes back. One body shot kills in Site Clear.
-Recoil (Settings > Graphics > Recoil: AK pattern): the rifle goes full-auto at 600 rpm with a fixed spray pattern shaped like the AK one players learn in CS (first shots climb, then it swings left, right and left again). The view shows half the kick, bullets land at the full offset, and it recovers when you let go. The pattern is an approximation, not data from any game.
+Recoil (Settings > Weapons > Recoil): the rifle goes full-auto at 600 rpm with a fixed spray pattern shaped like the AK one players learn in CS (first shots climb, then it swings left, right and left again). The view shows half the kick, bullets land at the full offset, and it recovers when you let go. The pattern is an approximation, not data from any game.
 Kills on the map modes show a banner (Valorant style; the CS2 style shows a card per kill): a diamond emblem pops in with a burst, one pip per kill in a chain (kills within 4 s, up to 5), the kill chime rises with the chain, gold for headshots, and the hit marker turns red. Guns sit closer and lower right so the barrel stays short of the crosshair.
 HUD on the map modes: health, ammo with auto reload and R to reload early, and silhouettes of what you carry (layout per game style, see v4.4). Muzzle flashes light up the room on High.
 Sounds: real CC0 gunshot recordings (AK-47, Walther PPQ, Mosin-Nagant from The Free Firearm Sound Library), CC0 reload and bolt sounds, concrete footsteps (CC-BY 3.0). The opponent's shots and steps in the 1v1 arena get louder as they get closer and pan to their side.
+
+New in v5.1: **new home screen, new settings, a Fortnite tab, and a fixed Creative camera**.
+- **Home screen**: tabs for Aim Drills, Combat and Fortnite, every mode on screen at once without scrolling. Point at a card to read about it, click to play. Combat cards show the soldiers, maps are picked right above them.
+- **Fortnite tab**: Creative has moved here from Combat, with your build keys, sensitivity and a build in the background. A click on a piece or on your setup opens its settings.
+- **Settings**: nine tabs (Aim, Fortnite, Weapons, Crosshair, Keys, Display, Graphics, Audio, Training). Gun models, knife, gloves and finish are only in the Loadout now. Reset Defaults asks for a second click. Your saved settings stay.
+- **Settings > Fortnite**: sensitivity in Fortnite's percent, separate sensitivity while building and while editing, confirm edit on release, build keys. Settings > Aim > Sensitivity from has Fortnite as a third game.
+- **Third-person camera** (Creative, and F5 on the maps): sits behind the right shoulder with your body left of the crosshair, uses Fortnite's 80 degree view, and a wall beside you no longer pushes it into your head. Epic publishes no camera distances, so those are set by eye.
+- **Placing**: pieces follow the crosshair, not the direction from your eyes. Before, the two were apart in third person. Point clearly at the tile beside yours and the piece goes there. Shots in third person hit what the crosshair is on.
+- **Creative HUD**: pieces, materials and ammo are at the bottom right, so they no longer cover your character.
+- Tests: ten 90s in a row, boxing in and the blueprint staying on screen, in first and third person; camera beside and in front of walls; third-person shots.
 
 New in v5.0: **new hands and viewmodel animations**.
 - **Hands**: new models for the glove, the bare hand and the sleeve, with stitching, knuckle guards, skin detail and proper joints. Each weapon and knife has its own fitted grip.
@@ -229,7 +239,7 @@ Check: `AimMaster.exe --selftest`.
 Font: Rajdhani (SIL Open Font License, see `assets/OFL-Rajdhani.txt`).
 
 ## Movement (CS2 / Valorant)
-The game style (home screen or Settings > Gameplay) picks CS2 or Valorant movement; Settings > Gameplay > Movement in aim drills turns it off outside the maps. WASD move, Shift walk, Space jump.
+The game style (home screen or Settings > Aim) picks CS2 or Valorant movement; Settings > Aim > Movement in aim drills turns it off outside the maps. WASD move, Shift walk, Space jump.
 CS2 preset uses Source movement (215 u/s rifle speed, accelerate 5.5, friction 5.2, stopspeed 80, jump 302 u/s, gravity 800).
 Shots fired above 34% of max speed (or in the air) get random spread, so counter-strafe before shooting.
 Results show "Moving shots" (lower is better).
@@ -258,7 +268,7 @@ Put `shoot.wav` (or `.ogg` / `.mp3` / `.flac`) and/or `kill.wav` next to `AimMas
 then Settings > AUDIO > GUN SOUND / KILL SOUND > CUSTOM. Short clips (under 1 s) feel best.
 
 ## Viewmodel
-Guns and knives are drawn at their own 74° view-model FOV so they keep their shape at any game FOV. Settings > GRAPHICS > GUN SKIN, or Loadout > Finish: Factory, Ivory, Fade, Crimson, Graphite. The finish covers every gun and knife and wears off at the edges.
+Guns and knives are drawn at their own 74° view-model FOV so they keep their shape at any game FOV. Loadout > Finish: Factory, Ivory, Fade, Crimson, Graphite. The finish covers every gun and knife and wears off at the edges.
 
 ## Loadout
 Main menu > Loadout, or ESC > Loadout in a game. Like CS2: one card per slot (Primary, Rifle, Sniper, Pistol, Knife, Gloves, Finish), each turning the equipped item. Click a card, then click an item to equip it; the right panel turns a 3D preview of the hovered item. ESC goes back. Choices save at once.
