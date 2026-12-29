@@ -12,9 +12,8 @@ What is where:
   textures/wall.jpg, floor.jpg   grayscale detail for the target-practice rooms
   sfx/*.ogg            sounds: ak / pistol / sniper shots, reloads, bolt, knife, footsteps (Ogg Vorbis)
   guns/*.glb           gun and knife models (glTF binary): ak47, m4, vandal, awp, pistol, karambit, butterfly, bayonet, dagger, kukri
-  weapons/hand.glb     hand rig
   models/bot.glb       the bots / player body: must keep the same skeleton and animation names
-  models/arm.glb       your first-person arm
+  models/hands.glb     your first-person hands: sleeve, glove, bare hand (in that order). Keep the 17 bones and their order
   models/barrel.glb    barrels on the maps
   Rajdhani-Bold.ttf    the UI font
 
@@ -22,7 +21,7 @@ Tips for models:
   - Guns point down -Z (muzzle away from you), Y up, sized in meters. Look at the file you replace
     and keep its size and where the grip is: the hands are placed by position, not by name.
   - Knives: guard at the origin, blade to -Z, edge down. The karambit has its ring at the origin, blade to +Z.
-  - Parts by order: guns 1 body, 2 magazine (comes out on reload), pistol 3 silencer; butterfly 1 handle, 2 blade, 3 latch.
+  - Parts by order: guns 1 body, 2 magazine (comes out on reload), AK and AWP 3 bolt, pistol 3 silencer and 4 slide; butterfly 1 handle, 2 blade, 3 latch.
   - The occlusion texture is a mask: red = how much finish paint, green = roughness, blue = metal. Without one: plain plastic.
   - Keep the textures inside the .glb (Blender: File > Export > glTF Binary).
 

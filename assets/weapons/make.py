@@ -439,8 +439,8 @@ def awp():
     solid([(-3.2, -2.4), (-3.3, -4.6), (-4.4, -5.6), (-8.0, -5.8), (-8.9, -5.0), (-8.9, -4.4), (-8.3, -4.4), (-7.8, -5.1), (-4.8, -4.9), (-4.0, -4.2), (-3.9, -2.4)], 1.4, 'dark', .10)
     solid(curve([(-5.4, -2.0), (-5.7, -3.2), (-5.1, -4.5)], 7) + curve([(-5.7, -4.6), (-6.6, -3.2), (-6.4, -2.0)], 7), .8, 'steel', .08)
     # bolt: shroud, handle, knob
-    lathe([(-19.0, 0), (-18.8, .9), (-17.2, 1.35), (-14.4, 1.45)], B, 'steel')
-    rod((-12.4, 2.4, 1.6), (-13.0, .7, 3.9), .42, 'steel'), lathe([(-14.2, .0), (-14.05, .7), (-13.4, 1.02), (-12.6, 1.02), (-12.0, .7), (-11.85, 0)], .2, 'dark', s=4.4, n=24, bevel=0)
+    lathe([(-19.0, 0), (-18.8, .9), (-17.2, 1.35), (-14.4, 1.45)], B, 'steel', part=2), lathe([(-14.5, 1.0), (-3.0, 1.0)], B, 'steel', part=2)   # turns and slides
+    rod((-12.4, 2.4, 1.6), (-13.0, .7, 3.9), .42, 'steel', part=2), lathe([(-14.2, .0), (-14.05, .7), (-13.4, 1.02), (-12.6, 1.02), (-12.0, .7), (-11.85, 0)], .2, 'dark', s=4.4, n=24, bevel=0, part=2)
     box(-3.8, 4.6, 2.3, 4.0, 1.0, 'steel', .10, 1.55)
     # scope on its mount
     S = 7.9
@@ -464,17 +464,17 @@ def awp():
 
 
 def pistol():
-    sl = xsec([(-1.3, 1.45), (1.3, 1.45), (1.3, 3.7), (.95, 4.35), (-.95, 4.35), (-1.3, 3.7)], -6.8, 15.4, 'black', .10)
+    sl = xsec([(-1.3, 1.45), (1.3, 1.45), (1.3, 3.7), (.95, 4.35), (-.95, 4.35), (-1.3, 3.7)], -6.8, 15.4, 'black', .10, part=3)                       # the slide moves: part 3
     cut(sl, *[solid([(f, 1.2), (f + .32, 1.2), (f + .72, 4.9), (f + .40, 4.9)], .5, 'dark', 0, s * 1.42) for f in (-6.0, -5.3, -4.6, -3.9, -3.2, 11.4, 12.1, 12.8, 13.5) for s in (-1, 1)])
     cut(sl, solid([(1.0, 3.0), (6.6, 3.0), (6.6, 5), (1.0, 5)], 2.0, 'dark', 0, .75))
     cut(sl, lathe([(14, .82), (17, .82)], B := 2.75, 'dark'))
     xsec([(-.85, 2.0), (1.12, 2.0), (1.12, 3.6), (.8, 4.15), (-.6, 4.15), (-.85, 3.6)], .9, 6.7, 'steel', .06)  # barrel hood in the port
     ba = lathe([(6, .72), (15.7, .72)], B, 'steel')
     cut(ba, lathe([(14.6, .48), (17, .48)], B, 'dark')), lathe([(14.5, .47), (14.7, .47)], B, 'rubber')
-    solid([(13.6, 4.3), (14.7, 4.3), (14.5, 4.95), (13.8, 4.95)], .45, 'dark', .04), pin(13.72, 4.66, .13, .1, 'white', n=12, bevel=0)
-    rs = solid([(-6.4, 4.3), (-4.9, 4.3), (-5.2, 5.05), (-6.4, 5.05)], 2.0, 'dark', .06)
+    solid([(13.6, 4.3), (14.7, 4.3), (14.5, 4.95), (13.8, 4.95)], .45, 'dark', .04, part=3), pin(13.72, 4.66, .13, .1, 'white', n=12, bevel=0, part=3)
+    rs = solid([(-6.4, 4.3), (-4.9, 4.3), (-5.2, 5.05), (-6.4, 5.05)], 2.0, 'dark', .06, part=3)
     cut(rs, box(-8, -3, 4.62, 6, .5, 'dark', 0))
-    for s in (-.62, .62): rod((-6.45, 4.72, s), (-6.38, 4.72, s), .14, 'white', 12, 0)
+    for s in (-.62, .62): rod((-6.45, 4.72, s), (-6.38, 4.72, s), .14, 'white', 12, 0, part=3)
     fr = solid([(14.6, 1.45), (14.6, .35), (14.2, -.05), (7.6, -.35), (7.0, -.9), (6.9, -3.4), (6.0, -4.4), (1.6, -4.6), (.3, -4.2), (-.4, -4.6), (-2.6, -11.6), (-3.0, -12.2), (-7.4, -11.8), (-7.6, -11.1), (-6.1, -5.0), (-5.6, -2.6), (-6.3, -.6), (-8.2, .6), (-8.3, 1.1), (-7.0, 1.45)], 2.35, 'polymer', .35, seg=3)
     cut(fr, solid([(6.1, -1.0), (5.9, -3.2), (5.4, -3.7), (1.8, -3.9), (.6, -3.3), (.3, -1.6), (1.0, -.8)], 6, 'dark', 0))
     cut(fr, *[box(f, f + .55, -1.2, .35, 6, 'dark', 0) for f in (9.0, 11.2)])
@@ -511,6 +511,18 @@ def ak():  # "High poly AK-47" (CC0, OpenGameArt): its shape, our surfaces
             try: bm.faces.new([vs[i] for i in t])
             except ValueError: pass
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+        if nd['name'] == 'metal':                                                                    # the bolt carrier with its handle moves: part 2
+            seed = min(bm.verts, key=lambda v: (v.co - Vector((4.2 * K, 0, 0))).length if v.co.x > 3.5 * K else 9)
+            c, todo = {seed}, [seed]
+            while todo:
+                for e in todo.pop().link_edges:
+                    for v in e.verts:
+                        if v not in c: c.add(v), todo.append(v)
+            b2 = bmesh.new()
+            m = {v: b2.verts.new(v.co) for v in c}
+            for q in {q for v in c for q in v.link_faces}: b2.faces.new([m[v] for v in q.verts])
+            bmesh.ops.delete(bm, geom=list(c), context='VERTS')
+            add(b2, 'steel', 2)['angle'] = 32
         o = add(bm, {'wood': 'wood', 'metal': 'black', 'mag': 'dark'}[nd['name']], int(nd['name'] == 'mag'))
         o['angle'] = 32
 

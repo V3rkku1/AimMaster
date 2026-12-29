@@ -5,7 +5,9 @@ ak47.glb      shape from "High poly AK-47" by Kimmo Pihlajamaki (OpenGameArt use
 
 pack.py packs a Poly Haven 1k glTF download into one small GLB (used for models/barrel.glb).
 
-hand.glb      "generic-hand" right.glb from @webxr-input-profiles/assets 1.0.20 (npm), MIT License, see LICENSE-hand.md
+models/hands.glb  built by hands.py from hand_src.npz: right hand and forearm of the MakeHuman base mesh hm08 (base.obj, default rig weights, average young male)
+                  https://github.com/makehumancommunity/makehuman  License CC0. Copyright holders named in base.obj: Data Collection AB, Joel Palmius, Jonas Hauquier
+                  The glove, sleeve, all textures and the poses (grips.py, written to src/grips.h) are made here.
 
 Knife sounds in assets/sfx (CC0 / public domain, from OpenGameArt), converted to mono Ogg:
 slash1.ogg, slash2.ogg  "Swishes Sound Pack" by artisticdude  https://opengameart.org/content/swishes-sound-pack
@@ -19,13 +21,10 @@ models/bot.glb  6 clips (pistol idle, aim, shoot, walk, hit, death) and the rig 
                 Body: Superhero_Male, eyes, eyebrows and Hair_Buzzed from "Universal Base Characters"
                 https://quaternius.itch.io/universal-base-characters  bound to that rig (weights from the mannequin),
                 painted as a soldier: uniform in Poly Haven "Denim Fabric" (CC0, grayscale), dark gloves and boots.
-models/arm.glb  Right arm and hand of Superhero_Male from "Universal Base Characters"
-                https://quaternius.itch.io/universal-base-characters  (arm verts only, light skin texture at 1024 px, hand split as its own material)
 
 Textures from Poly Haven (https://polyhaven.com), license CC0, converted to 512 px grayscale detail maps:
 textures/wall.jpg   "Clay Plaster" by Amal Kumar  https://polyhaven.com/a/clay_plaster
 textures/floor.jpg  "Concrete Floor Worn 001" by Dimitrios Savva, Rico Cilliers  https://polyhaven.com/a/concrete_floor_worn_001
-arm.glb also carries the character's normal map (Unity/Godot convention) at 1024 px.
 
 Sounds in assets/sfx, 44.1 kHz Ogg Vorbis:
 ak.ogg, pistol.ogg, sniper.ogg  "The Free Firearm Sound Library" by Ben Jaszczak et al.  https://opengameart.org/content/the-free-firearm-sound-library  License CC0
