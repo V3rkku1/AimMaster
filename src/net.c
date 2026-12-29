@@ -31,6 +31,13 @@ static void nap(int ms) { usleep(ms * 1000); }
 #include <string.h>
 #include <strings.h>
 
+int file_swap(const char *from, const char *to) { // `from` takes the place of `to` in one step: there is never a moment without the file
+#ifdef _WIN32
+    return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING);
+#else
+    return !rename(from, to);
+#endif
+}
 static int us = -1, havePeer, started;
 static struct sockaddr_in peer;
 
@@ -318,8 +325,7 @@ static int fetch(const char *url, const char *path) {
     pid_t pid;
     int st = 1, ok = !posix_spawnp(&pid, "curl", NULL, NULL, av, environ) && waitpid(pid, &st, 0) > 0 && WIFEXITED(st) && !WEXITSTATUS(st);
 #endif
-    remove(path);
-    if (ok && !rename(tmp, path)) return 1;
+    if (ok && file_swap(tmp, path)) return 1;
     remove(tmp);
     return 0;
 }

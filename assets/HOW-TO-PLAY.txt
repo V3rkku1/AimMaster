@@ -6,8 +6,9 @@ START
 3. Windows may say "Windows protected your PC": click "More info", then "Run anyway".
    The game is not code-signed, so Windows shows this for every new download.
 
-Settings and scores are saved in settings.txt and history.csv in this folder.
-To keep them, keep the folder. To reset, delete settings.txt.
+Settings and scores are saved in %APPDATA%\AimMaster (settings.txt and history.csv), so new versions keep them.
+Open it: Settings > Open the settings folder. To reset, close the game and delete settings.txt there.
+Coming from v5.1 or older: copy settings.txt and history.csv from the old folder next to the new AimMaster.exe before the first start.
 
 CONTROLS
 Mouse aim, left click shoot, right click scope / stab
@@ -29,11 +30,14 @@ Warm-up (main menu, next to Play): six drills of 30 s, then a level for each and
 Skill profile (main menu, right): your level per skill from all rounds. Click a skill to train it.
 Low frame rate? Settings > Graphics > Quality: Medium or Low.
 
+CROSSHAIR
+Settings > Crosshair > Paste code takes the crosshair code you copy in Valorant or CS2.
+
 SENSITIVITY
 Settings > Aim > Sensitivity from: Valorant, CS2 or Fortnite, then type the number you use there (same mouse DPI = same feel).
 
 FORTNITE BUILDING
-Main menu > Fortnite tab > Play. Q wall, E floor, C ramp, V cone, G edit, R turns the piece, left click builds.
+Main menu > Fortnite tab: Creative (free building), Edit Course (edit walls, run through) or 90s Climb (height). Q wall, E floor, C ramp, V cone, G edit, R turns the piece, left click builds.
 Keys, and sensitivity while building and editing: Settings > Fortnite.
 
 PLAY 1V1 ONLINE
