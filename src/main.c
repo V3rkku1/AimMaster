@@ -319,6 +319,11 @@ static Vector3 grid_pos(int i) { return (Vector3){(i % 3 - 1) * SPACING, EYE + (
 static float frand(void) { return GetRandomValue(0, 10000) / 10000.0f; }
 static unsigned drng; // Daily: own generator, so other random calls (particles, sounds) can't change today's targets
 static int drand9(void) { drng = drng * 1103515245u + 12345u; return (int)((drng >> 16) % 9); }
+static int in_view(Vector3 c, float r, Vector3 p, Vector3 f, float tanX, float tanY, Vector3 right, Vector3 up) { // could a ball at c with radius r be on screen? tan of half the view angle, sideways and up
+    Vector3 d = Vector3Subtract(c, p);
+    float z = Vector3DotProduct(d, f);
+    return z > -r && fabsf(Vector3DotProduct(d, right)) < fmaxf(z, 0) * tanX + r * sqrtf(1 + tanX * tanX) && fabsf(Vector3DotProduct(d, up)) < fmaxf(z, 0) * tanY + r * sqrtf(1 + tanY * tanY);
+}
 static int today(void) { time_t t = time(0); struct tm *l = localtime(&t); return (l->tm_year + 1900) * 10000 + (l->tm_mon + 1) * 100 + l->tm_mday; }
 static int bind_on(int a, int pressed) { // the wheel has no "held": a notch counts as both
     int k = S.bind[a];
@@ -446,14 +451,14 @@ static const Theme THEMES[NENV] = {
 };
 static const char *VS =
     "#version 330\nin vec3 vertexPosition; in vec3 vertexNormal; in vec2 vertexTexCoord; in vec4 vertexTangent; in vec4 vertexColor; in vec4 vertexBoneIds; in vec4 vertexBoneWeights;\n"
-    "uniform mat4 mvp; uniform mat4 matModel; uniform mat4 matNormal; uniform vec2 ol; uniform float alb; uniform float grow; uniform float bones; uniform mat4 boneMatrices[17];\nout vec3 op; out vec3 n; out vec3 wp; out vec2 uv; out vec4 tg; out vec4 vc;\n"
+    "uniform mat4 mvp; uniform mat4 matModel; uniform mat4 matNormal; uniform vec2 ol; uniform float alb; uniform float grow; uniform float bones; uniform mat4 boneMatrices[53];\nout vec3 op; out vec3 n; out vec3 wp; out vec2 uv; out vec4 tg; out vec4 vc;\n"
     "void main(){ op=vertexPosition; uv=vertexTexCoord; vc=vertexColor; vec3 vp=vertexPosition;"
     " if(alb<0.0&&grow<1.0){ float g=1.0-clamp(grow*1.8-vertexTangent.w*0.8,0.0,1.0); g*=g; vp=mix(vp,vertexTangent.xyz+vec3(0.0,g*1.5,0.0),g); }"  // Creative pieces: each plank flies to its place while the piece snaps together
     " vec3 vn=vertexNormal; vec4 vt=vertexTangent;"
-    " if(bones>0.5){ ivec4 b=ivec4(vertexBoneIds); mat4 m=boneMatrices[b.x]*vertexBoneWeights.x+boneMatrices[b.y]*vertexBoneWeights.y+boneMatrices[b.z]*vertexBoneWeights.z+boneMatrices[b.w]*vertexBoneWeights.w;"  // the hands
+    " if(bones>0.5){ ivec4 b=ivec4(vertexBoneIds); mat4 m=boneMatrices[b.x]*vertexBoneWeights.x+boneMatrices[b.y]*vertexBoneWeights.y+boneMatrices[b.z]*vertexBoneWeights.z+boneMatrices[b.w]*vertexBoneWeights.w;"  // the hands, the soldiers
     "  vp=vec3(m*vec4(vp,1.0)); vn=mat3(m)*vn; vt=vec4(mat3(m)*vt.xyz,vt.w*sign(determinant(mat3(matModel)))); }"  // a mirrored (left) hand turns its normal map round
     " wp=vec3(matModel*vec4(vp,1.0)); n=normalize(vec3(matNormal*vec4(vn,0.0))); tg=vec4(vec3(matModel*vec4(vt.xyz,0.0)),vt.w);"
-    " gl_Position=mvp*vec4(vp,1.0); if(ol.x>0.0){ vec2 d=(mvp*vec4(vertexNormal,0.0)).xy; gl_Position.xy+=normalize(d+1e-6)*ol*gl_Position.w; } }\n"; // ol: outline pass, the shape swells by that many pixels (clip space)
+    " gl_Position=mvp*vec4(vp,1.0); if(ol.x>0.0){ vec2 d=(mvp*vec4(vn,0.0)).xy; gl_Position.xy+=normalize(d+1e-6)*ol*gl_Position.w; } }\n"; // ol: outline pass, the shape swells by that many pixels (clip space)
 static const char *FS =
     "#version 330\nin vec3 op; in vec3 n; in vec3 wp; in vec2 uv; in vec4 tg; in vec4 vc; uniform sampler2D texture0; uniform sampler2D texture1; uniform sampler2D texture2; uniform float rough; uniform float wpn; uniform vec4 paint; uniform vec3 paint2; uniform float nrm; uniform float grid; uniform vec4 colDiffuse; uniform vec3 camPos; uniform float emissive; uniform float fx; uniform float surf; uniform vec3 lineCol; uniform vec3 fogCol; uniform float site; uniform float headLine; uniform vec4 flash; uniform float alb; uniform mat4 lightVP; uniform sampler2D shadowMap; uniform float shOn; uniform float val; uniform vec2 ol; uniform float sky; uniform vec3 sunCol; uniform float hdr; uniform float time; uniform int nb; uniform vec3 bc[24]; uniform vec3 bs[24]; uniform vec4 tg3[6]; uniform vec3 tgCol; uniform vec3 neonCol; out vec4 o;\n"
     "float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }"
@@ -644,6 +649,12 @@ static Model matCube[NMT]; // unit cube per map material (albedo in texture0)
 static const float MT_TILE[NMT] = {1 / 3.0f, 1 / 4.0f, 1 / 1.6f, 1 / 3.0f, 1 / 4.0f, 1 / 1.8f, 1 / 3.0f, 1 / 2.5f, 1 / 2.4f}; // 1 / meters one texture covers
 static void set_rough(float f) { SetShaderValue(sh, roughLoc, &f, SHADER_UNIFORM_FLOAT); } // 0 glossy .. 1 matte
 static void set_surf(float f) { SetShaderValue(sh, surfLoc, &f, SHADER_UNIFORM_FLOAT), set_rough(f > 0.5f ? 0.92f : 0.6f); } // room surfaces are matte
+static void set_bones(int on) { // meshes drawn next bend with their boneMatrices, on the graphics card
+    static int loc = -2;
+    if (loc == -2) loc = GetShaderLocation(sh, "bones");
+    float f = (float)on;
+    SetShaderValue(sh, loc, &f, SHADER_UNIFORM_FLOAT);
+}
 static void set_nrm(float f) { // 1: normal map, 2: hands (normal map, plus a mask in texture1: how much of the colour setting it takes, roughness)
     SetShaderValue(sh, nrmLoc, &f, SHADER_UNIFORM_FLOAT); }
 static void box(Vector3 p, Vector3 size, Color c) { DrawModelEx(cube, p, (Vector3){0, 1, 0}, 0, size, c); }
@@ -2304,6 +2315,7 @@ static void bot_ik(int side, Vector3 target, Vector3 pole) { // two-bone IK: wri
     B = botPose[b[1]].translation, C = botPose[b[2]].translation;
     bot_turn(b[1], B, QuaternionFromVector3ToVector3(Vector3Normalize(Vector3Subtract(C, B)), Vector3Normalize(Vector3Subtract(target, B))));
 }
+static void bot_bones(void) { Transform *p = botPose; UpdateModelAnimationBones(botM, (ModelAnimation){botM.boneCount, 1, botM.bones, &p}, 0); } // botPose to the shader
 static ModelAnimation *bot_anim(const char *n) { // by name, first one if missing
     for (int i = 0; i < botAN; i++) if (strstr(botA[i].name, n)) return &botA[i];
     return botA;
@@ -2330,7 +2342,7 @@ static void load_weapons(void) {
         for (int s = 0; s < 2; s++)
             for (int k = 0; k < 3; k++) if (!strcmp(botM.bones[i].name, TextFormat("%s.%c", an[k], s ? 'L' : 'R'))) bArm[s][k] = i;
     }
-    if (botM.boneCount > 128) botAN = 0; // pose buffer too small: fall back to the capsule bots
+    if (botM.boneCount > 53) botAN = 0; // more than the shader holds: fall back to the capsule bots
     for (int m = 0; m < handM.materialCount; m++) {
         MaterialMap *mp = handM.materials[m].maps;
         handM.materials[m].shader = sh;
@@ -3266,10 +3278,7 @@ static void draw_hand(const Grip *g, int left) { // in the weapon frame
         if (!j) c = QuaternionMultiply(QuaternionFromAxisAngle(HINGE[k - 2][1], a[3] * DEG2RAD), c);
         t[k] = Vector3Add(t[p], Vector3RotateByQuaternion(Vector3Subtract(b[k].translation, b[p].translation), q[p])), q[k] = QuaternionMultiply(q[p], c);
     }
-    static int bonesLoc = -2;
-    if (bonesLoc == -2) bonesLoc = GetShaderLocation(sh, "bones");
-    float on = 1, off = 0;
-    set_em(0), set_nrm(2), SetShaderValue(sh, bonesLoc, &on, SHADER_UNIFORM_FLOAT);
+    set_em(0), set_nrm(2), set_bones(1);
     for (int m = 0; m < 3; m++) { // sleeve, then glove or bare hand
         if (m == (S.hands == 1 ? 1 : 2)) continue;
         Mesh *ms = &handM.meshes[m];
@@ -3278,7 +3287,7 @@ static void draw_hand(const Grip *g, int left) { // in the weapon frame
         mt.maps[MATERIAL_MAP_ALBEDO].color = S.hands == 2 && m ? (Color){70, 54, 36, 255} : (Color){32, 32, 32, 255}; // 32 = as painted
         DrawMesh(*ms, mt, MatrixIdentity());
     }
-    set_nrm(0), SetShaderValue(sh, bonesLoc, &off, SHADER_UNIFORM_FLOAT);
+    set_nrm(0), set_bones(0);
     rlPopMatrix();
     if (left) rlEnableBackfaceCulling();
 }
@@ -3518,13 +3527,13 @@ static void draw_body(const Body *B, float now, int mode) { // mode 0: shadow (w
             const char *n = botM.bones[j].name;
             if (strstr(n, "head") || strstr(n, "neck") || strstr(n, "spine.") || strstr(n, "shoulder") || strstr(n, "arm") || strstr(n, "hand") || strstr(n, "f_") || strstr(n, "thumb")) botPose[j].scale = (Vector3){0, 0, 0};
         }
-    Transform *bp = botPose;
-    UpdateModelAnimation(botM, (ModelAnimation){botM.boneCount, 1, botM.bones, &bp}, 0);
+    bot_bones();
     rlPushMatrix();
     rlTranslatef(B->p.x, B->p.y, B->p.z);
     rlRotatef(ry + off, 0, 1, 0);
     if (mode == 1) rlTranslatef(0, 0, -0.1f - 0.45f * Clamp(-B->pitch / 80, 0, 1)); // body behind the eyes, further back the more you look down: legs and feet show, the cut-off waist stays out of view
     rlScalef(sc, sc, sc);
+    set_bones(1);
     for (int m = 0; m < botM.meshCount; m++) {
         if (mode == 1 && botM.meshMaterial[m] == 2) continue; // first person: no glowing joints in your view
         Material mt = botM.materials[botM.meshMaterial[m]];
@@ -3533,7 +3542,7 @@ static void draw_body(const Body *B, float now, int mode) { // mode 0: shadow (w
         set_em(jn && mode == 2 ? 0.8f : 0);
         DrawMesh(botM.meshes[m], mt, botM.transform);
     }
-    set_em(0);
+    set_em(0), set_bones(0);
     if (mode == 2) draw_gear(ColorBrightness(B->suit, -0.25f), 0);
     if (gun) {
         rlMultMatrixf(MatrixToFloat(rm));
@@ -4174,7 +4183,7 @@ static void settings_screen(int W, int H) {
         for (int i = 0; i < 8; i++) if (FPS_OPTS[i] == S.fps) fi = i;
         if (cycler(5, ROW(2), "FPS limit", NULL, S.fps ? TextFormat("%d", S.fps) : "Unlimited", &fi, 8)) S.fps = FPS_OPTS[fi], SetTargetFPS(S.fps);
         if (toggle(47, ROW(3), "VSync", "Smoother, no tearing. Off = lowest input delay", &S.vsync)) apply_vsync();
-        toggle(6, ROW(4), "Show FPS", NULL, &S.showFps);
+        toggle(6, ROW(4), "Show FPS", "Also the average and the slowest frame, in milliseconds", &S.showFps);
     } else if (tab == T_GFX) {
         group(cx, ry, rw, 7, rh);
         const char *q[4] = {"Minimal", "Low", "Medium", "High"};
@@ -5564,6 +5573,10 @@ static int selftest(void) {
     for (int i = 0, n[3] = {0}; i < NM; i++) if (++n[menu_tab(i)] > 14) printf("too many cards on a home tab\n"), ok = 0;
     if (fabsf(SENS_K[2] - 12.6f) > 0.01f || fabsf(SENS_K[1] - 3.18f) > 0.01f) printf("sensitivity factors\n"), ok = 0;
     npc = demoB = 0;
+    { // what counts as on screen: ahead, just off the edge but touching it, off the side, behind, right on top of you
+        Vector3 o = {0}, f = {0, 0, -1}, r = {1, 0, 0}, u = {0, 1, 0};
+        if (!in_view((Vector3){0, 0, -20}, 1, o, f, 1, 0.6f, r, u) || !in_view((Vector3){21, 0, -20}, 1, o, f, 1, 0.6f, r, u) || in_view((Vector3){25, 0, -20}, 1, o, f, 1, 0.6f, r, u) || in_view((Vector3){0, 0, 5}, 1, o, f, 1, 0.6f, r, u) || in_view((Vector3){0, 15, -20}, 1, o, f, 1, 0.6f, r, u) || !in_view((Vector3){0.5f, 0, 0.5f}, 1, o, f, 1, 0.6f, r, u)) printf("in_view\n"), ok = 0;
+    }
     { // progress per week: known dates, a new week on Monday, rounds from the wrong year or an unknown mode ignored
         int w = week_of(20260302), m = S.mode; // a Monday
         int c = day_no(1970, 1, 1) == 0 && day_no(2000, 3, 1) == 11017 && day_no(2024, 2, 29) == 19782 && week_of(20260301) == w - 1 && week_of(20260308) == w && week_of(20261231) == week_of(20270101);
@@ -7253,6 +7266,7 @@ int main(int argc, char **argv) {
             float dk = b->hp > 0 ? 0 : Clamp((now - b->deadT) / 0.45f, 0, 1), sink = b->hp > 0 ? 0 : fmaxf(0, now - b->deadT - (botAN ? 1.8f : 0.9f)); // mannequin plays its fall first
             if (b->hp <= 0 && (!b->deadT || sink > 0.6f)) continue;
             Vector3 h = bot_head(b, now);
+            if (!in_view((Vector3){h.x, h.y - 0.8f, h.z}, 2, cam.position, camF, tanf(cam.fovy * DEG2RAD / 2) * W / H, tanf(cam.fovy * DEG2RAD / 2), camR, camU)) continue; // each one is 40 draw calls
             if (kcam && Vector2Distance((Vector2){h.x, h.z}, (Vector2){killerP.x, killerP.z}) < 1.2f) continue; // killcam looks out of the killer's head
             float aim = FOE ? b->hp > 0 : b->hp > 0 && b->seen ? Clamp((now - b->seen) / bot_react(b, h, eye), 0, 1) : 0;
             float ph = now * 1.7f + b->phase, mv = b->hp > 0 && (FOE ? oppSpd > 0.8f : b->walk ? b->moving : fabsf(1.6f * sinf(ph)) < 1) ? 1 : 0; // moving between the strafe pauses
@@ -7300,11 +7314,11 @@ int main(int argc, char **argv) {
                     bot_ik(0, Vector3Transform(RIK_R, rm), Vector3Add(Vector3Add(pk, Vector3Scale(out, 0.6f)), (Vector3){0, -1, 0}));
                     bot_ik(1, Vector3Transform(RIK_L, rm), Vector3Add(Vector3Subtract(pk, Vector3Scale(out, 0.4f)), (Vector3){0, -1, 0}));
                 }
-                Transform *bp = botPose;
-                UpdateModelAnimation(botM, (ModelAnimation){botM.boneCount, 1, botM.bones, &bp}, 0);
+                bot_bones();
                 rlScalef(sc, sc, sc);
                 for (int edge = VAL && b->hp > 0; edge >= 0; edge--) {
                 if (edge) outline(1, W, H);
+                set_bones(1);
                 for (int m = 0; m < botM.meshCount; m++) { // material 2 = gloves: glow in the target color, red as it aims at you
                     Material mt = botM.materials[botM.meshMaterial[m]];
                     int jn = botM.meshMaterial[m] == 2;
@@ -7312,6 +7326,7 @@ int main(int argc, char **argv) {
                     set_em(jn && b->hp > 0 ? 0.8f : 0);
                     DrawMesh(botM.meshes[m], mt, botM.transform);
                 }
+                set_bones(0);
                 draw_gear(ColorLerp((Color){62, 66, 58, 255}, (Color){96, 44, 44, 255}, aim), fl * 0.35f);
                 if (rifle) rlPushMatrix(), rlMultMatrixf(MatrixToFloat(rm)), draw_wp(RIFLE, GUN_PARTS(RIFLE), 0), rlPopMatrix(); // dead bots drop it
                 if (edge) outline(0, W, H);
@@ -7753,7 +7768,14 @@ int main(int argc, char **argv) {
                 DrawCircleV(ps, (i == histN - 1 ? 6 : 3) * U, i == histN - 1 ? WHITE : C_ACCENT);
             }
         }
-        if (S.showFps) txt(TextFormat("%d FPS", GetFPS()), 12 * U, H - 34 * U, 22, C_MUTED);
+        static float ft[256];
+        static int ftN;
+        ft[ftN++ & 255] = GetFrameTime();
+        if (S.showFps) { // average, and the slowest of the last 256 frames: that one is the stutter you feel
+            float worst = 0;
+            for (int i = 0; i < 256; i++) worst = fmaxf(worst, ft[i]);
+            txt(TextFormat("%d FPS   %.1f ms   slowest %.1f ms", GetFPS(), GetFPS() ? 1000.0f / GetFPS() : 0, worst * 1000), 12 * U, H - 34 * U, 22, C_MUTED);
+        }
         float fa = 1 - Clamp((now - fadeT) / 0.3f, 0, 1); // screen transition, eased
         if (fa > 0) DrawRectangle(0, 0, W, H, Fade(C_BG, 0.75f * fa * fa * (3 - 2 * fa)));
         if (stretch) EndTextureMode(), DrawTexturePro(rt.texture, (Rectangle){0, 0, (float)W, (float)-H}, (Rectangle){0, 0, (float)SW, (float)SH}, (Vector2){0, 0}, 0, WHITE);
