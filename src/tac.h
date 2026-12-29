@@ -526,7 +526,7 @@ static void tac_tick(float now, float dt, Vector3 *eye) {
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && now - deathT > 0.8f) { if (now < tac.specT) tac.specT = now; else tac.spec = (tac.spec + 1) % 4; }
         if (now >= tac.specT) for (int k = 0; k < 4; k++) { // the same one again if it still stands
             int i = ((tac.spec < 0 ? 0 : tac.spec) + k) % 4;
-            if (bots[i].hp <= 0) { if (k == 3) tac.spec = -1; continue; }
+            if (bots[i].hp <= 0) { if (k == 3) tac.spec = -1, php = 0; continue; }
             if (tac.spec != i) tac.spec = i;
             pos = bots[i].p, vel = pl[i].v, yaw = pl[i].yaw, pitch = pl[i].pitch, wep = pl[i].gun, ammo[wep] = mag(wep), php = bots[i].hp, parmor = pl[i].armor ? ARMOR0 : 0, duck = stepLag = scope = 0, *eye = pl[i].eye;
             break;
