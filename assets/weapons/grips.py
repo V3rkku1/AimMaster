@@ -1,4 +1,4 @@
-# Fits the hands to the weapons: python3.13 (bpy numpy scipy pillow)  python grips.py <name,..|all> [out.h] [preview.png]
+# Fits the hands to the weapons (python3.13 with bpy numpy scipy pillow): grips.py fit <name> <cache dir> [preview.png], then grips.py write <cache dir> <out.h> once every weapon is in the cache
 # Each grip starts from a rough wrist placement; a least-squares solve then moves wrist and all finger joints until pads and palm touch the weapon and nothing goes through it.
 # Weapon frame: cm in make.py's (f, u, s) here, game units (x = s, y = u, z = -f, times K) in the header. A left hand is solved as a right hand on the mirrored weapon.
 import bpy, json, os, struct, sys
