@@ -101,7 +101,8 @@ static const float SENS_K[3] = {1, CS_SENS, FN_SENS}; // by S.sensCs
 #endif
 #define VM_FOV 74.0f // horizontal view-model FOV
 #define CD (warm >= 0 ? 3.0f : (float)S.countdown)
-#define RLEN (warm >= 0 ? 30.0f : S.mode == DAILY ? 60.0f : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
+#define RLEN RLENM(S.mode)
+#define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
 #define VERSION "v5.2"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
@@ -110,7 +111,7 @@ static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}
 #define C_BG (VAL ? C_BGV : C_BG0) // near black, or navy for the Valorant style
 
 // ---------- playlist ----------
-#define NM 22
+#define NM 24
 #define SITE 6 // site-clear mode: walk a map, bots hold angles
 #define ARENA 11 // 1v1 over the network on the site map
 #define NET_PORT 27015
@@ -124,7 +125,10 @@ static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}
 #define SWITCHM 19 // Target Switch: moving targets that take several hits
 #define COURSE 20 // Edit Course: a lane of walls, edit your way through
 #define CLIMB 21 // 90s Climb: as high as you can over the tiles you start on
-#define FNM(m) ((m) == CREATIVE || (m) == COURSE || (m) == CLIMB) // Fortnite tab: building, edits, third person, no bots
+#define BOXF 22 // Box Fight: a closed zone, one bot that builds, edits and shoots back
+#define EDSH 23 // Edit and Shoot: open your wall, hit the target behind it, close it again
+#define FNM(m) ((m) == CREATIVE || ((m) >= COURSE && (m) <= EDSH)) // Fortnite tab: building, edits, third person
+#define FOE (S.mode == ARENA || S.mode == BOXF || S.mode == EDSH) // bots[0] is one whole player: drawn and hit as they stand, crouch and look
 #define FNITE FNM(S.mode)
 #define MAPMODE(m) ((m) == SITE || (m) == ARENA || ((m) >= DM && (m) <= PREFIRE) || FNM(m))
 #define ONMAP MAPMODE(S.mode)
@@ -158,6 +162,8 @@ static const Mode MODES[NM] = {
     {"Target Switch", "4 TARGETS", "Four moving targets, five hits each. Stay on one until it pops, then switch.", 4, 0.32f, {190, 40, 160, 255}, {255, 140, 90, 255}},
     {"Edit Course", "EDIT AND RUN", "A lane of walls that never ends. Edit each one open and run through it.", 0, 0.3f, {60, 60, 190, 255}, {120, 200, 255, 255}},
     {"90s Climb", "HEIGHT", "Build as high as you can without leaving the tiles you start on.", 0, 0.3f, {110, 50, 200, 255}, {255, 170, 90, 255}},
+    {"Box Fight", "VS BUILDER BOT", "A closed zone and a bot that boxes up, edits and shoots. Take its walls.", 0, 0.3f, {170, 40, 90, 255}, {255, 150, 80, 255}},
+    {"Edit and Shoot", "OPEN HIT CLOSE", "Open your wall, hit the target behind it, close the wall again.", 0, 0.3f, {30, 120, 130, 255}, {140, 240, 190, 255}},
 };
 static int warm = -1; // warm-up routine: drill running now, NWARM = report, -1 off
 
@@ -287,7 +293,7 @@ static Vector3 forward_dir(float yaw, float pitch) { // yaw + = right, pitch + =
     return (Vector3){sinf(y) * cosf(p), sinf(p), -cosf(y) * cosf(p)};
 }
 // shortcut: points-per-second for the top rank are estimates from the scoring formula, tune them once real scores come in
-static const float RANK_REF[NM] = {800, 400, 350, 800, 900, 180, 200, 900, 600, 350, 700, 0, 100, 60, 200, 120, 100, 800, 0, 230, 150, 150};
+static const float RANK_REF[NM] = {800, 400, 350, 800, 900, 180, 200, 900, 600, 350, 700, 0, 100, 60, 200, 120, 100, 800, 0, 230, 150, 150, 25, 130};
 static const char *RANKS[18] = {"Bronze I", "Bronze II", "Bronze III", "Silver I", "Silver II", "Silver III", "Gold I", "Gold II", "Gold III",
                                 "Platinum I", "Platinum II", "Platinum III", "Diamond I", "Diamond II", "Diamond III", "Master", "Grandmaster", "Legend"};
 static const char *rank_name(int mode, int score); // below RLEN
@@ -873,9 +879,10 @@ static int roomy(Vector3 p) { // no wall within 0.5 m at chest height
 #define RAIL (BH / 4) // rails on edited floors: as high as a low wall
 #define REACH 1.5f // tiles from the player's centre to the slot
 enum { P_WALL, P_FLOOR, P_RAMP, P_CONE };
-typedef struct { int type, mat, dir, cx, cz, lv, edit; float dmg, t, die; int open; float openT; int wait; } Piece; // wall dir 0: on x = cx*BW, 1: on z = cz*BW; ramp rises toward dir 0 +x, 1 +z, 2 -x, 3 -z
-// edit: wall 9 bits (j*3+i, j up) and floor 4 bits (j*2+i, i along x, j along z) = tiles out; cone 4 bits = raised corners; ramp: bits 0-1 kind (0 full, 1 half, 2 quarter turn, 3 half turn), half: bits 2-5 tiles kept, turns: tiles A, B, C at bits 2, 4, 6 (half turn: D is the one left). die: time a collapsing piece goes. open: its door, 1 = open, 2 = which way it swings. wait: built into you, yellow and open until you are out
+typedef struct { int type, mat, dir, cx, cz, lv, edit; float dmg, t, die; int open; float openT; int wait, foe; } Piece; // wall dir 0: on x = cx*BW, 1: on z = cz*BW; ramp rises toward dir 0 +x, 1 +z, 2 -x, 3 -z
+// edit: wall 9 bits (j*3+i, j up) and floor 4 bits (j*2+i, i along x, j along z) = tiles out; cone 4 bits = raised corners; ramp: bits 0-1 kind (0 full, 1 half, 2 quarter turn, 3 half turn), half: bits 2-5 tiles kept, turns: tiles A, B, C at bits 2, 4, 6 (half turn: D is the one left). die: time a collapsing piece goes. open: its door, 1 = open, 2 = which way it swings. wait: built into you, yellow and open until you are out. foe: the box fight bot built it
 static Piece pcs[NPC + 1]; // the last one: the blueprint while you edit it before placing
+static int nfix; // the first pieces belong to the arena: nothing breaks or edits them
 static int npc, pcHit = -1; // pcHit: piece the last map_ray / pc_ray hit
 static const float PC_HP0[2][3] = {{90, 99, 110}, {84, 93, 103}}, PC_HP1[2][3] = {{150, 300, 500}, {140, 280, 467}}, PC_BUILDT[2][3] = {{4, 11.5f, 24.5f}, {3.5f, 12, 23}}; // [wall, other][wood, brick, metal]: start HP, max HP, seconds to grow
 static float pc_built(const Piece *p, float now) { return Clamp((now - p->t) / PC_BUILDT[p->type != P_WALL][p->mat], 0, 1); }
@@ -1196,6 +1203,7 @@ typedef struct {
     int walk, moving, nwp, iwp; Vector2 wp[4]; float stepT, blindT, defuse, face; // walk: roams spots or follows wp[]; blindT: flashed until; face: heading while walking
 } Bot;
 #define NBOT 16
+static struct { int cx, cz, nx, nz, st, side, pumped, blind; float t, react, place, shot; } foe; // the box fight bot's plan. cx, cz: its cell. st 0: boxed in, 1: a wall edited open or being shot, 2: walking to cell (nx, nz). t: next change, react: first shot, place: next piece, blind: tries since it last saw you
 static Bot bots[NBOT]; // 1v1 arena: bots[0] is the opponent, driven by the network
 // Bots find their way round the Valorant layouts on a grid: steps to the goal are counted outward from it, then each bot goes downhill
 #define DOOR_R 2.6f // half a wing
@@ -1713,7 +1721,7 @@ static void draw_map(const Theme *T) {
                 if (k == editing()) continue; // shown as its edit grid
                 if (pcs[k].wait) { if (!shadowPass) draw_piece(&pcs[k], (Color){255, 205, 50, 110}, 1, 1); continue; } // yellow: waits for you to step out
                 float hp = Clamp(pc_hp(&pcs[k], now) / pc_max(&pcs[k], now), 0, 1);
-                draw_piece(&pcs[k], ColorBrightness(ColorLerp((Color){150, 205, 255, 255}, (Color){255, 250, 240, 255}, Clamp((now - pcs[k].t) / 1.2f, 0, 1)), -0.5f * (1 - hp)), (now - pcs[k].t) / 0.3f, 0);
+                draw_piece(&pcs[k], ColorBrightness(ColorLerp((Color){150, 205, 255, 255}, pcs[k].foe ? (Color){255, 196, 184, 255} : (Color){255, 250, 240, 255}, Clamp((now - pcs[k].t) / 1.2f, 0, 1)), -0.5f * (1 - hp)), (now - pcs[k].t) / 0.3f, 0);
             }
             if (S.mode == CLIMB && !shadowPass) for (int i = 0; i < 4; i++) box((Vector3){(i % 2 * 3 - 1) * BW, 20 * BH, (i / 2 * 3 - 1) * BW}, (Vector3){0.1f, 40 * BH, 0.1f}, C_GOLD); // corners of the 3 x 3 tiles
             set_surf(0);
@@ -1838,7 +1846,7 @@ static Vector2 rc; // spray recoil in degrees (x right, y up): bullets go here, 
 static int mag(int w) { return w > 2 ? 5 : w == 2 ? 0 : VAL ? w ? 15 : S.recoilPat ? 30 : 25 : w ? 12 : 30; }
 static const float RELOADS[2][5] = {{2.4f, 2.0f, 0, 3.6f, 4.2f}, {2.5f, 1.5f, 0, 3.7f, 4.2f}};
 #define RELOAD RELOADS[S.style]
-#define ARMOR0 (VAL ? 50 : 100) // heavy shields / Kevlar + helmet
+#define ARMOR0 (VAL && !FNITE ? 50 : 100) // heavy shields / Kevlar + helmet / Fortnite shield
 #define RVIEW (VAL ? 1.0f : 0.5f) // how much of the spray the view shows: Valorant bullets land on the crosshair, CS2 bullets land above it
 static const char *gun_name(int w) { return w == 4 ? "BREAKER" : w == 3 ? VAL ? "HERON" : "AWP" : w == 1 ? VAL && !S.pistolModel ? "MOTH" : "PISTOL" : VAL ? S.recoilPat ? "HUSH" : "VANDAL" : S.rifleModel ? "AK-47" : "M4A1"; }
 static float scope_fov(void) { return VAL ? scope == 1 ? 53.4f : 28.2f : scope == 1 ? 40 : 15; } // Valorant's sniper: 2.5x and 5x of 103
@@ -1895,7 +1903,7 @@ static float footT, moveFrac, jumpH, duck, walkPh, vmTilt, landT = -9, landV, st
 static int airborne;
 static float tag; // just shot: 1, back to 0 in half a second. Hits slow you down in both games
 static int player_hurt(int dmg, Vector3 from, float now);
-static void gates_doors(float now), site_reset(void), arena_reset(void), arena_start(const char *join), dm_respawn(void), bomb_plant(float now, Vector3 at), bots_tick(float now, float dt, Vector3 eye);
+static void box_reset(void), box_tick(float now, float dt, Vector3 eye), edsh_spawn(float now), bot_hit(Bot *b, int dmg, int kind, Vector3 at, Vector3 eye, float now), gates_doors(float now), site_reset(void), arena_reset(void), arena_start(const char *join), dm_respawn(void), bomb_plant(float now, Vector3 at), bots_tick(float now, float dt, Vector3 eye);
 static void land(float vy) {
     stamina = fminf(stamina + 0.05f * -vy / 0.0254f, 80); // sv_staminalandcost 0.05 x fall speed in u/s
     if (vy < -3) landV = Clamp(-vy / 12, 0, 1), landT = (float)GetTime();
@@ -2375,6 +2383,7 @@ static int cr_key(int a) { // Creative: this action's key is also a build or edi
     return 0;
 }
 static int buildP = -1, buildMat, buildRot, editI = -1, editMask, editPaint = -1, editPath[8], editPathN, editFace, preEdit[4], preDir; // buildP: piece in hand (-1 = weapon); editI NPC: the blueprint; editPaint: what a held click paints, -1 none; editPath: a ramp edit's drag over its 3x3 grid; preEdit: blueprints edited before placing, as if you faced +x
+#define NOBUILD (S.mode == COURSE || S.mode == EDSH) // edits only
 #define BUILDING (FNITE && (buildP >= 0 || editI >= 0))
 static float turboT; // next try while the button is held
 static Vector2 editAt; // last grid point dragged over
@@ -2494,8 +2503,13 @@ int pc_find(const Piece *g) { // a piece already in that slot: a cell holds one 
         if (pcs[k].type == g->type && pcs[k].cx == g->cx && pcs[k].cz == g->cz && pcs[k].lv == g->lv && (g->type != P_WALL || pcs[k].dir == g->dir)) return k;
     return -1;
 }
+#define ZONE 3 // Box Fight: this many tiles to each side of the middle one
 static int pc_reach(const Piece *g) { Vector3 c = Vector3Scale(Vector3Add(pc_box(g).min, pc_box(g).max), 0.5f); return hypotf(c.x - pos.x, c.z - pos.z) <= REACH * BW; }
-static int pc_valid(const Piece *g) { return pc_reach(g) && pc_find(g) < 0 && pc_supported(g); }
+static int in_zone(const Piece *g) { // Box Fight: inside the border walls, two levels and a roof
+    int w = g->type == P_WALL;
+    return S.mode != BOXF || (abs(2 * g->cx - (w && !g->dir)) <= 2 * ZONE + 1 && abs(2 * g->cz - (w && g->dir)) <= 2 * ZONE + 1 && g->lv <= 1 + (g->type == P_FLOOR || g->type == P_CONE));
+}
+static int pc_valid(const Piece *g) { return in_zone(g) && pc_reach(g) && pc_find(g) < 0 && pc_supported(g); }
 static void pc_gone(const Piece *p, float now) { gone[goneN].p = *p, gone[goneN].t = now, goneN = (goneN + 1) % 8; }
 static void pc_damage(int k, float dmg, Vector3 at, float now);
 static int pc_place(Piece g, float now) { // adds the piece, moves you out of it; 0 if the slot can't take it (no sound)
@@ -2543,7 +2557,7 @@ static void pc_tick(float now) { // collapsing pieces go when their time comes
     npc = w;
 }
 static void pc_damage(int k, float dmg, Vector3 at, float now) {
-    if (S.mode != COURSE) pcs[k].dmg += dmg; // the course only opens by editing
+    if (S.mode != COURSE && S.mode != EDSH && k >= nfix) pcs[k].dmg += dmg; // the course only opens by editing
     burst(at, PC_COL[pcs[k].mat], 4, 2);
     if (pc_hp(&pcs[k], now) > 0 || pcs[k].die) return;
     burst(at, PC_COL[pcs[k].mat], 18, 4);
@@ -2642,7 +2656,7 @@ static void creative_tick(Vector3 eye, float now) { // build keys pick a piece, 
     Ray vr = view_ray(eye);
     Vector2 a;
     pc_tick(now);
-    for (int i = 0; i < 4 && S.mode != COURSE; i++)
+    for (int i = 0; i < 4 && !NOBUILD; i++)
         if (BPRESS(B_WALL + i)) buildP = i, editI = -1, turboT = now, build_tick();
     if (editI >= 0) {
         int down = IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !clickHold, on = pc_edit_at(vr.position, vr.direction, &a), done = 0;
@@ -2651,7 +2665,7 @@ static void creative_tick(Vector3 eye, float now) { // build keys pick a piece, 
         if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) editMask = 0, editPathN = 0, editPaint = -1, build_tick(); // back to the full piece
         if (IsMouseButtonReleased(MOUSE_BUTTON_RIGHT)) done = S.editRelease;
         if (done || BPRESS(B_EDIT)) {
-            if (pc_apply_edit()) build_tick(), drillN += S.mode == COURSE;
+            if (pc_apply_edit()) build_tick(), drillN += NOBUILD;
             else if (done) { if (pcs[editI].type == P_RAMP) editPathN = 0; } // red: not a shape, keep selecting
             else editI = -1, build_tick(); // the edit key leaves without a change
             return;
@@ -2661,7 +2675,7 @@ static void creative_tick(Vector3 eye, float now) { // build keys pick a piece, 
     }
     if (BPRESS(B_EDIT)) { // the piece you aim at, within reach; else the blueprint in your hand, before you place it
         RayCollision rc = pc_ray(vr, REACH * BW + Vector3Distance(vr.position, eye) + BW / 2);
-        if (rc.hit && !pcs[pcHit].die) edit_open(pcHit), build_tick();
+        if (rc.hit && !pcs[pcHit].die && pcHit >= nfix && !pcs[pcHit].foe) edit_open(pcHit), build_tick(); // your own only
         else if (buildP >= 0) pcs[NPC] = pc_ghost(), editFace = ghost_turn(buildP), edit_open(NPC), build_tick();
         return;
     }
@@ -2677,7 +2691,8 @@ static void creative_tick(Vector3 eye, float now) { // build keys pick a piece, 
         else if (press) turboT = now;
     }
 }
-static float drillBest; // fastest wall or level, seconds
+static float drillBest, closeSum; // fastest wall or level, seconds; Edit and Shoot: time spent closing
+static int drillC; // and how often
 static void course_grow(int tiles, float now) { // the lane runs toward -z over tile x 0: two metal sides and a wooden wall at the far end per tile
     while (npc < 3 * tiles) {
         int z = -(npc / 3);
@@ -2687,7 +2702,7 @@ static void course_grow(int tiles, float now) { // the lane runs toward -z over 
 static void drill_tick(float now) { // Edit Course: kills = walls passed. 90s Climb: kills = highest level stood on, over the 3 x 3 tiles round the start
     int up = S.mode == CLIMB, in = fabsf(pos.x - BW / 2) < (up ? 1.5f : 0.5f) * BW && (!up || fabsf(pos.z - BW / 2) < 1.5f * BW);
     int n = up ? airborne ? 0 : (int)floorf(pos.y / BH + 0.03f) : (int)floorf(-pos.z / BW) + 1;
-    if (S.mode == CREATIVE) return;
+    if (S.mode != COURSE && S.mode != CLIMB) return;
     if (!up) course_grow(kills + 7, now);
     if (!in || (up ? n <= kills : n != kills + 1)) return; // walls count in order: running round the outside skips none
     float t = now - lastKill;
@@ -2726,7 +2741,7 @@ static float bot_strafe(const Bot *b, float now) {
     return 0.35f * Clamp(1.6f * sinf(now * 1.7f + b->phase), -1, 1); // ADAD: move, pause at each end
 }
 static Vector3 bot_head(const Bot *b, float now) { // strafes across your line of sight
-    if (S.mode == ARENA) return (Vector3){b->p.x, b->p.y + EYE * (1 - 0.28f * oppDuck), b->p.z};
+    if (FOE) return (Vector3){b->p.x, b->p.y + EYE * (1 - 0.28f * oppDuck), b->p.z};
     Vector3 d = Vector3Normalize((Vector3){pos.x - b->p.x, 0, pos.z - b->p.z});
     float o = bot_strafe(b, now);
     return (Vector3){b->p.x - d.z * o, b->p.y + EYE, b->p.z + d.x * o};
@@ -2827,7 +2842,7 @@ static const char *rank_name(int mode, int score) {
 // skill profile: six skills, each a moving average over every round ever played (history.csv)
 #define NSK 6
 static const char *SK_NAMES[NSK] = {"Flicking", "Precision", "Tracking", "Switching", "Reaction", "Combat"};
-static const int SK_OF[NM] = {0, 0, 1, 0, 2, 4, 5, 2, 1, 1, 0, -1, 5, 5, 5, 5, 5, 0, -1, 3, -1, -1}, SK_DRILL[NSK] = {0, 2, 4, SWITCHM, 5, SITE}; // skill a mode trains; the drill to practice a skill with
+static const int SK_OF[NM] = {0, 0, 1, 0, 2, 4, 5, 2, 1, 1, 0, -1, 5, 5, 5, 5, 5, 0, -1, 3, -1, -1, 5, -1}, SK_DRILL[NSK] = {0, 2, 4, SWITCHM, 5, SITE}; // skill a mode trains; the drill to practice a skill with
 static float skill[NSK]; // level 0..100, 0 = no rounds yet
 #define NWARM 6
 static const int WARM[NWARM] = {0, 4, 2, SWITCHM, 5, 1};
@@ -2874,11 +2889,12 @@ static void start_round(void) {
     if (BOTS) site_reset();
     doors_reset(), gateIn = 1;
     if (S.mode == ARENA) arena_reset(), vdOpen[0] = vdOpen[1] = 1, doors_set(1e9f); // 1v1: stay open, the other game can't see them turn
-    npc = demoB = 0, buildP = editI = -1, buildRot = preDir = 0, memset(preEdit, 0, sizeof preEdit), memset(gone, 0, sizeof gone);
+    npc = nfix = demoB = 0, buildP = editI = -1, buildRot = preDir = 0, memset(preEdit, 0, sizeof preEdit), memset(gone, 0, sizeof gone);
     thirdP = FNITE; // the other modes start in first person
     if (FNITE) pos = (Vector3){BW / 2, 0, BW / 2}; // middle of a tile, not on a corner of the grid
     drillN = 0, drillBest = 0;
     if (S.mode == COURSE) pos.z = BW * 0.8f, course_grow(6, now - 99);
+    if (S.mode == BOXF || S.mode == EDSH) box_reset();
     grab_mouse(), clickHold = 1;
     go(COUNTDOWN);
 }
@@ -2904,7 +2920,7 @@ static void resume(void) {
         if (b->deadT) b->deadT += d;
         b->blindT += d, b->shotT += d;
     }
-    msgT += d, deathT += d, landT += d;
+    msgT += d, deathT += d, landT += d, foe.t += d, foe.react += d, foe.place += d, foe.shot += d;
     if (deadUntil) deadUntil += d;
     grab_mouse(), clickHold = 1, go(pausedFrom);
 }
@@ -4444,9 +4460,12 @@ static void card(int i, Rectangle r, float f, int on) { // f = hover 0..1, on: t
         DrawCircleV(p, rad, Fade(WHITE, 0.92f));
     }
     if (FNM(i)) { // Fortnite: blueprints for art
-        float k = r.height * 0.2f;
+        float k = fminf(r.height * 0.2f, r.width * 0.13f);
+        o.x = r.x + r.width * (i == CREATIVE || i == CLIMB ? 0.6f : 0.68f);
         if (i == CREATIVE) piece_icon(P_WALL, o.x - 1.15f * k, o.y, k, 1), piece_icon(P_CONE, o.x + 1.15f * k, o.y, k, 1);
         else if (i == COURSE) for (int j = 2; j >= 0; j--) edit_icon(o.x + (0.5f - j) * 1.3f * k, o.y - j * 0.16f * k, (1.5f - 0.3f * j) * k);
+        else if (i == BOXF) piece_icon(P_WALL, o.x, o.y + 0.45f * k, k, 1), piece_icon(P_CONE, o.x, o.y - 0.85f * k, k, 1);
+        else if (i == EDSH) DrawCircleV((Vector2){o.x, o.y + 0.28f * k}, 0.62f * k, Fade(C_RED, 0.95f)), DrawCircleV((Vector2){o.x, o.y + 0.28f * k}, 0.26f * k, WHITE), edit_icon(o.x, o.y, 1.7f * k);
         else for (int j = 0; j < 3; j++) piece_icon(P_RAMP, o.x + (j - 1) * 1.1f * k, o.y + (1 - j) * 0.75f * k, 0.75f * k, 1);
     }
     if (modeRT[i].id) {
@@ -4707,7 +4726,7 @@ static int menu_screen(int W, int H) { // returns 1 to quit
     // the mode: name, facts, start
     float y = 174 * U, k = Clamp((now - seenT) / 0.3f, 0, 1), a = 1 - (1 - k) * (1 - k) * (1 - k), hx = x0 + (1 - a) * 26 * U, mx = hx; // slides in when it changes
     txt(M->name, hx - 4 * U, y, 112, Fade(C_TEXT, a));
-    const char *meta[3] = {sel == ARENA || sel == CREATIVE ? "NO LIMIT" : TextFormat("%.0f SEC", RLEN), M->tag, sel == CREATIVE ? "SAME KEYS, GRID AND EDITS AS IN FORTNITE" : sel == DAILY ? TextFormat("TODAY BEST %d", S.dailyDay == today() ? S.dailyBest : 0) : S.best[sel] ? TextFormat("BEST %d   %s", S.best[sel], rank_name(sel, S.best[sel])) : "NOT PLAYED YET"};
+    const char *meta[3] = {sel == ARENA || sel == CREATIVE ? "NO LIMIT" : TextFormat("%.0f SEC", RLENM(sel)), M->tag, sel == CREATIVE ? "SAME KEYS, GRID AND EDITS AS IN FORTNITE" : sel == DAILY ? TextFormat("TODAY BEST %d", S.dailyDay == today() ? S.dailyBest : 0) : S.best[sel] ? TextFormat("BEST %d   %s", S.best[sel], rank_name(sel, S.best[sel])) : "NOT PLAYED YET"};
     for (int i = 0; i < 3; i++) {
         if (i == 0) {
             Rectangle c = {mx, y + 128 * U, tw(meta[0], 22) + 20 * U, 32 * U};
@@ -5160,6 +5179,34 @@ static int drill_test(void) { // Edit Course: closed until a wall is edited, wal
     S.mode = npc = kills = score = streak = 0, ttkSum = 0, pos = vel = (Vector3){0};
     return ok;
 }
+static int box_test(void) { // Box Fight and Edit and Shoot
+    int ok = 1;
+    float t = (float)GetTime();
+    S.mode = BOXF, deaths = kills = 0, box_reset(), CK(nfix == 92 && npc == nfix);
+    Piece out = {P_FLOOR, 0, 0, ZONE + 1, 0, 0}, high = {P_RAMP, 0, 0, 0, 0, 2}, in = {P_WALL, 0, 1, ZONE, ZONE + 1, 1};
+    CK(!in_zone(&out) && !in_zone(&high) && in_zone(&in)), pc_damage(0, 1e6f, pos, t), CK(npc == nfix);
+    pos.x = BW / 2, pos.z = BW * 1.5f; // in the open: it boxes up, opens a wall, and gets you
+    for (int i = 0; i < 60 * 90 && !deaths; i++) {
+        box_tick(t += 1 / 60.0f, 1 / 60.0f, (Vector3){pos.x, EYE, pos.z}), pc_tick(t);
+        if (i == 80) CK(npc >= nfix + 4);
+        CK(fabsf(bots[0].p.x - BW / 2) < (ZONE + 0.5f) * BW && fabsf(bots[0].p.z - BW / 2) < (ZONE + 0.5f) * BW);
+        for (int k = nfix; k < npc; k++) CK(in_zone(&pcs[k]) && pcs[k].foe);
+    }
+    CK(deaths == 1), box_tick(t += 2, 0.01f, pos), CK(!deadUntil && php == 100 && npc == nfix);
+    hits = shotsFired = 1, bot_hit(&bots[0], 500, 0, pos, pos, t), CK(kills == 1), box_tick(t += 0.1f, 0.01f, pos), box_tick(t += 2, 0.01f, pos), CK(bots[0].hp == 200);
+    S.mode = EDSH, box_reset();
+    for (int i = 0; i < 300; i++) { // every target shows through some opening, and none through the closed wall
+        Vector3 e = {pos.x, EYE, pos.z}, h;
+        int see = 0;
+        edsh_spawn(t), h = bot_head(&bots[0], t), CK(!clear_line(e, h));
+        for (int m = 0; m < 18; m++) for (int k = 0; k < 2; k++) pcs[nfix].edit = k ? wall_mirror(WSH[m].mask) : WSH[m].mask, see |= clear_line(e, h);
+        CK(see), pcs[nfix].edit = 0;
+    }
+    pcs[nfix].edit = 0x1C0, bot_hit(&bots[0], 500, 1, pos, pos, t), box_tick(t, 0.01f, pos), CK(!drillC && bots[0].hp <= 0);
+    pcs[nfix].edit = 0, box_tick(t += 0.5f, 0.01f, pos), CK(drillC == 1 && bots[0].hp > 0);
+    S.mode = npc = nfix = kills = deaths = score = streak = hits = shotsFired = nfeed = heads = 0, ttkSum = 0, buildP = editI = -1, pos = vel = (Vector3){0}, memset(bots, 0, sizeof bots), memset(gone, 0, sizeof gone), php = 100, clearAt = deadUntil = 0, dmgT = deathT = -9, killFxT = -9;
+    return ok;
+}
 static int selftest(void) {
     Vector3 eye = {0, EYE, 0}, t = grid_pos(2); // top right target
     float y = atan2f(t.x, -t.z) * RAD2DEG, p = atan2f(t.y - EYE, sqrtf(t.x * t.x + t.z * t.z)) * RAD2DEG;
@@ -5253,7 +5300,7 @@ static int selftest(void) {
         if (!c) printf("crosshair codes\n"), ok = 0;
         S = k;
     }
-    ok &= drill_test();
+    ok &= drill_test(), ok &= box_test();
     int fs0 = S.fullscreen, w0 = S.w, h0 = S.h; // CS2 FOV: 90 across 4:3, 106.26 across 16:9
     S.fullscreen = 2, S.w = 1440, S.h = 1080, ok &= fabsf(cs_fov() - 90) < 0.01f, S.w = 1920, ok &= fabsf(cs_fov() - 106.26f) < 0.01f;
     S.fullscreen = fs0, S.w = w0, S.h = h0, S.mode = 0;
@@ -5433,12 +5480,166 @@ static int smoke_blocks(Vector3 a, Vector3 b) { // the segment a-b passes throug
 static int bot_sees(Vector3 a, Vector3 b) { return clear_line(a, b) && !smoke_blocks(a, b); }
 static int player_hurt(int dmg, Vector3 from, float now) { // returns 1 on death. Kevlar takes ~22% while it lasts
     if (php <= 0 || deadUntil) return 0;
-    if (VAL) { int a = (int)fminf(parmor, roundf(dmg * 0.66f)); parmor -= a, dmg -= a; } // Valorant shields soak up two thirds until they are gone
+    if (FNITE) { int a = (int)fminf(parmor, (float)dmg); parmor -= a, dmg -= a; } // Fortnite: the shield goes first
+    else if (VAL) { int a = (int)fminf(parmor, roundf(dmg * 0.66f)); parmor -= a, dmg -= a; } // Valorant shields soak up two thirds until they are gone
     else if (parmor > 0) parmor = fmaxf(0, parmor - dmg * 0.5f), dmg = (int)(dmg * 0.775f);
     dmgFrom = from, dmgT = now, tag = 1;
     if ((php -= dmg) > 0) { deathT = now - 0.3f; return 0; } // hurt: half-strength red flash
-    php = 0, deaths++, streak = 0, deathT = msgT = now, msg = S.mode == SITE ? "Killed. Pre-aim the angle at head height" : "Killed", deadUntil = now + 2.2f + KILLCAM, killerP = from, scope = 0;
+    php = 0, deaths++, streak = 0, deathT = msgT = now, msg = S.mode == SITE ? "Killed. Pre-aim the angle at head height" : "Killed", deadUntil = now + (FNITE ? 1.6f : 2.2f + KILLCAM), killerP = from, scope = 0;
     return 1;
+}
+static int pump_fire(Vector3 eye, float ay, float ap, float now, Vector3 *end) { // ten pellets in a fixed pattern, one in the middle, three round it, six outside: aim decides, not luck. 1 if it hit someone
+    float sum = 0;
+    int hd = 0;
+    Vector3 at = {0};
+    for (int i = 0; i < 10; i++) {
+        float r = !i ? 0 : i < 4 ? 1.1f : 2.3f, a = i * (i < 4 ? 2.094f : 1.047f);
+        Ray ray = {eye, forward_dir(ay + r * cosf(a), ap + r * sinf(a))};
+        RayCollision m = map_ray(ray);
+        float best = m.hit ? m.distance : 1e9f;
+        int head = 0, k = pcHit, bi = bot_ray(ray, now, &best, &head);
+        Vector3 e = Vector3Add(eye, Vector3Scale(ray.direction, fminf(best, 60)));
+        if (!i) *end = e;
+        if (bi >= 0) sum += (head ? 16.5f : 9.5f) * Clamp(1.25f - best / 28, 0.1f, 1), hd += head, at = e; // full damage to 7 m
+        else if (k >= 0) pc_damage(k, 6, e, now);
+        else if (m.hit && S.quality >= 2) decals[decalIdx++ % 64] = (Decal){e, m.normal, now, 0};
+    }
+    if (sum > 0) hits++, bot_hit(&bots[0], (int)sum, hd >= 5, at, eye, now);
+    return sum > 0;
+}
+// ---------- Fortnite: Box Fight and Edit and Shoot ----------
+static Piece cell_wall(int cx, int cz, int d) { return (Piece){P_WALL, 0, d & 1, cx + (d == 0), cz + (d == 1), .foe = 1}; } // the wall on side d of a cell: 0 +x, 1 +z, 2 -x, 3 -z
+static void fix(int type, int dir, int cx, int cz, int lv) { pcs[npc++] = (Piece){type, 2, dir, cx, cz, lv, .t = -99}, nfix = npc; }
+static void edsh_spawn(float now) { // a target somewhere behind the wall, always where some opening shows it
+    float d = 0.7f + 2.2f * frand();
+    bots[0] = (Bot){{BW / 2 + (frand() * 2 - 1) * 0.55f * (0.5f + d) * BW, 0, -d * BW}, 100, 0, 0, frand() * 6};
+    bots[0].seen = now, bots[0].err = 0, oppYaw = 180, oppPitch = oppDuck = 0, oppWep = 0;
+}
+static void box_reset(void) { // a round: the zone as it was, both in their corners again
+    float now = (float)GetTime();
+    npc = nfix = 0, buildP = editI = -1, memset(gone, 0, sizeof gone);
+    vel = (Vector3){0}, yaw = pitch = 0, php = 100, parmor = ARMOR0, deadUntil = clearAt = 0, airborne = 0, reloadT = boltT = 0;
+    for (int i = 0; i < 5; i++) ammo[i] = mag(i);
+    if (S.mode == EDSH) {
+        for (int i = -2; i <= 2; i++) if (i) fix(P_WALL, 1, i, 0, 0);
+        fix(P_WALL, 0, 0, 0, 0), fix(P_WALL, 0, 1, 0, 0), fix(P_WALL, 1, 0, 1, 0);
+        pcs[npc++] = (Piece){P_WALL, 0, 1, 0, 0, 0, .t = -99};
+        pos = (Vector3){BW / 2, 0, BW / 2}, drillC = 0, closeSum = 0, edsh_spawn(now);
+        return;
+    }
+    for (int l = 0; l < 3; l++) for (int i = -ZONE; i <= ZONE; i++) fix(P_WALL, 0, -ZONE, i, l), fix(P_WALL, 0, ZONE + 1, i, l), fix(P_WALL, 1, i, -ZONE, l), fix(P_WALL, 1, i, ZONE + 1, l);
+    static const int CV[4][4] = {{P_WALL, 1, -2, 0}, {P_WALL, 0, 1, -1}, {P_CONE, 0, 2, -1}, {P_WALL, 1, -1, -1}}; // cover, and the same turned half round the middle
+    for (int i = 0; i < 4; i++) {
+        int w = CV[i][0] == P_WALL;
+        fix(CV[i][0], CV[i][1], CV[i][2], CV[i][3], 0), fix(CV[i][0], CV[i][1], (w && !CV[i][1]) - CV[i][2], (w && CV[i][1]) - CV[i][3], 0);
+    }
+    int c = GetRandomValue(-ZONE + 1, ZONE - 1);
+    pos = (Vector3){(c + 0.5f) * BW, 0, (ZONE + 0.5f) * BW};
+    memset(&foe, 0, sizeof foe), foe.cx = -c, foe.cz = -ZONE, foe.t = now + 1.5f;
+    bots[0] = (Bot){{(foe.cx + 0.5f) * BW, 0, (foe.cz + 0.5f) * BW}, 200}, oppVel = (Vector3){0}, oppSpd = oppDuck = oppPitch = 0, oppYaw = 180, oppWep = 0;
+}
+static int foe_put(Piece g, float now) { // its version of pc_place: the slot free, held up, not just destroyed. Slower to replace on the easy level
+    for (int i = 0; i < 8; i++) if (gone[i].t && now - gone[i].t < (S.botLevel == 2 ? 0.3f : S.botLevel ? 0.6f : 1.2f) && gone[i].p.type == g.type && gone[i].p.cx == g.cx && gone[i].p.cz == g.cz && gone[i].p.lv == g.lv && gone[i].p.dir == g.dir) return 0;
+    if (npc >= NPC || !in_zone(&g) || pc_find(&g) >= 0 || !pc_supported(&g)) return 0;
+    g.t = now, pcs[npc++] = g, pc_new_push(&pcs[npc - 1]), build_sound(grid_pt(&g, 0.5f, 0.5f));
+    return 1;
+}
+static int foe_box(int cx, int cz, float now) { // four walls and a roof round a cell, one piece at a time. 1 while it still placed one
+    for (int i = 0; i < 5; i++) if (foe_put(i < 4 ? cell_wall(cx, cz, i) : (Piece){P_CONE, 0, 0, cx, cz, 1, .foe = 1}, now)) return foe.place = now + 0.12f, 1;
+    return 0;
+}
+static int foe_edit(int d, Vector3 h, Vector3 to, float now) { // opens its wall on side d, with a shape that shows you if one does. 0: not its wall
+    static const int E[6] = {0x010, 0x009, 0x024, 0x1C0, 0x036, 0x01B};
+    Piece g = cell_wall(foe.cx, foe.cz, d);
+    int k = pc_find(&g), o = GetRandomValue(0, 5);
+    if (k < nfix || !pcs[k].foe) return 0;
+    for (int i = 0; i < 6; i++) if (pcs[k].edit = E[(o + i) % 6], pcs[k].open = 0, clear_line(h, to)) break;
+    build_sound(grid_pt(&g, 0.5f, 0.5f)), (void)now;
+    return 1;
+}
+static void foe_shut(void) { // its box closed again
+    for (int d = 0; d < 4; d++) { Piece g = cell_wall(foe.cx, foe.cz, d); int k = pc_find(&g); if (k >= nfix && pcs[k].foe) pcs[k].edit = pcs[k].open = 0; }
+}
+static void foe_shoot(Vector3 h, float now) { // real bullets: they hit you, or the wall between
+    int pump = !foe.pumped && Vector3Distance(h, pos) < 9;
+    float sp = (S.botLevel == 2 ? 1.5f : S.botLevel ? 2.4f : 3.6f) + 1.5f * fminf(moveFrac, 1);
+    Vector3 to = Vector3Subtract((Vector3){pos.x, pos.y + 1.15f * (1 - 0.28f * duck), pos.z}, h);
+    float y = atan2f(to.x, -to.z) * RAD2DEG + (frand() * 2 - 1) * sp, p = atan2f(to.y, hypotf(to.x, to.z)) * RAD2DEG + (frand() * 2 - 1) * sp * 0.6f;
+    int dm = 0;
+    for (int i = 0; i < (pump ? 7 : 1); i++) {
+        Ray r = {h, forward_dir(y + (i ? 2 * cosf(i * 1.047f) : 0), p + (i ? 2 * sinf(i * 1.047f) : 0))};
+        RayCollision m = map_ray(r), b = GetRayCollisionBox(r, (BoundingBox){{pos.x - 0.35f, pos.y, pos.z - 0.35f}, {pos.x + 0.35f, pos.y + (EYE + 0.15f) * (1 - 0.28f * duck), pos.z + 0.35f}});
+        int hit = b.hit && (!m.hit || b.distance < m.distance), k = pcHit;
+        tracers[tracerIdx++ % 8] = (Tracer){Vector3Add(h, Vector3Scale(r.direction, 0.5f)), Vector3Add(h, Vector3Scale(r.direction, hit ? b.distance : m.hit ? m.distance : 40)), now};
+        if (hit) dm += pump ? 13 : 19;
+        else if (k >= 0) pc_damage(k, pump ? 8 : 26, m.point, now);
+    }
+    oppWep = pump ? 4 : 0, foe.pumped = 1, foe.shot = now + (pump ? 0.7f : 0.15f), bots[0].shotT = now;
+    if (pump) play_at(rShot[2], h); else bot_shot(h);
+    if (dm) player_hurt(dm, h, now);
+}
+static int foe_way(int px, int pz) { // the side its next step toward you goes through, round cover and your walls. -1: none
+    enum { N = 2 * ZONE + 1 };
+    int far[N][N], shut[N][N][4], best = 99, way = -1;
+    for (int x = 0; x < N; x++) for (int z = 0; z < N; z++) {
+        far[x][z] = abs(x - ZONE - px) + abs(z - ZONE - pz) == 1 ? 1 : 99;
+        for (int s = 0; s < 4; s++) { Piece g = cell_wall(x - ZONE, z - ZONE, s); int k = pc_find(&g); shut[x][z][s] = k >= 0 && (k < nfix || !pcs[k].foe); }
+    }
+    for (int i = 0; i < npc; i++) if (pcs[i].type >= P_RAMP && !pcs[i].lv && abs(pcs[i].cx) <= ZONE && abs(pcs[i].cz) <= ZONE) for (int s = 0, x = pcs[i].cx + ZONE, z = pcs[i].cz + ZONE; s < 4; s++) far[x][z] = 999, shut[x][z][s] = 1; // no room to stand
+    for (int it = 0; it < N * N; it++) for (int x = 0; x < N; x++) for (int z = 0; z < N; z++) for (int s = 0; s < 4; s++) {
+        int nx = x + (s == 0) - (s == 2), nz = z + (s == 1) - (s == 3);
+        if (shut[x][z][s] || nx < 0 || nz < 0 || nx >= N || nz >= N || (nx == px + ZONE && nz == pz + ZONE)) continue;
+        far[x][z] = far[nx][nz] + 1 < far[x][z] ? far[nx][nz] + 1 : far[x][z];
+        if (x == foe.cx + ZONE && z == foe.cz + ZONE && far[nx][nz] < best) best = far[nx][nz], way = s;
+    }
+    return way;
+}
+static void box_tick(float now, float dt, Vector3 eye) {
+    Bot *b = &bots[0];
+    Vector3 h = bot_head(b, now), was = b->p;
+    if (S.mode == EDSH) {
+        Piece *w = &pcs[nfix]; // your wall
+        pos.z = fmaxf(pos.z, PR + WT); // you stay in the box, whatever you open
+        if (b->hp > 0) b->p.x += dt * 1.1f * sinf(now * 1.3f + b->phase), oppYaw = atan2f(eye.x - h.x, h.z - eye.z) * RAD2DEG;
+        else if (!w->edit && editI < 0) { // hit and closed: the time from one to the other is worth as much as the hit
+            float t = now - b->deadT, all = now - b->seen;
+            drillBest = drillC ? fminf(drillBest, all) : all, drillC++, closeSum += t;
+            score += lastPts = 50 + (int)(150 * fmaxf(0, 1 - t / 1.5f)), hitT = now, build_sound(grid_pt(w, 0.5f, 0.5f)), edsh_spawn(now);
+        }
+        oppVel = Vector3Scale(Vector3Subtract(b->p, was), 1 / fmaxf(dt, 1e-4f)), oppSpd = fabsf(oppVel.x), oppPh += dt * oppSpd * 1.5f;
+        return;
+    }
+    if (deadUntil) { if (now >= deadUntil) box_reset(); return; }
+    if (b->hp <= 0) { if (!clearAt) clearAt = now + 1.4f; else if (now >= clearAt) box_reset(); return; }
+    static const float WAIT[3] = {2.2f, 1.4f, 0.8f}, REACT[3] = {0.7f, 0.45f, 0.27f};
+    int L = S.botLevel, px = (int)floorf(pos.x / BW), pz = (int)floorf(pos.z / BW), dx = px - foe.cx, dz = pz - foe.cz, d = abs(dx) > abs(dz) ? dx > 0 ? 0 : 2 : dz > 0 ? 1 : 3;
+    int sees = clear_line(h, eye) || clear_line(h, (Vector3){pos.x, pos.y + 0.6f, pos.z});
+    if (sees) foe.blind = 0;
+    if (!sees) b->seen = 0; else if (!b->seen) b->seen = now, b->err = ang_to(eye, h);
+    float ty = atan2f(eye.x - h.x, h.z - eye.z) * RAD2DEG, tp2 = atan2f(eye.y - h.y, hypotf(eye.x - h.x, eye.z - h.z)) * RAD2DEG;
+    oppYaw += remainderf(ty - oppYaw, 360) * Clamp(dt * 10, 0, 1), oppPitch += (tp2 - oppPitch) * Clamp(dt * 10, 0, 1);
+    int busy = now < foe.place || (foe.st == 2 && foe_box(foe.nx, foe.nz, now)) || (foe.st != 1 && foe_box(foe.cx, foe.cz, now));
+    if (foe.st == 0 && now >= foe.t && !busy) {
+        int d2 = abs(dx) > abs(dz) ? dz > 0 ? 1 : 3 : dx > 0 ? 0 : 2, s = abs(dx) + abs(dz) > 1 && frand() < (foe.blind ? 0.7f : 0.25f) ? foe_way(px, pz) : -1; // d2: the other side that faces you
+        if (s >= 0) foe.st = 2, foe.nx = foe.cx + (s == 0) - (s == 2), foe.nz = foe.cz + (s == 1) - (s == 3), foe.side = s, foe.t = now + 4; // the next box first, then through the wall between
+        else { // the side you are on, sometimes the other one
+            foe.blind += foe.blind < 9, foe.st = 1, foe.side = dx && dz && frand() < 0.4f ? d2 : d, foe.pumped = 0, foe.react = now + REACT[L], foe.t = foe.react + 0.5f + 0.5f * frand();
+            foe_edit(foe.side, h, eye, now); // not its wall: shoots it down instead
+        }
+    } else if (foe.st == 1 && now >= foe.t) foe_shut(), foe.st = 0, foe.t = now + WAIT[L] * (0.6f + 0.8f * frand());
+    else if (foe.st == 2 && !busy) {
+        Vector3 to = {(foe.nx + 0.5f) * BW, 0, (foe.nz + 0.5f) * BW}, m = Vector3Subtract(to, b->p);
+        Piece g = cell_wall(foe.cx, foe.cz, foe.side);
+        int k = pc_find(&g);
+        float l = Vector3Length(m), s = fminf(l, dt * 5.5f);
+        if (now >= foe.t || (k >= 0 && !pcs[k].foe)) foe.st = 0, b->p = (Vector3){(foe.cx + 0.5f) * BW, 0, (foe.cz + 0.5f) * BW}; // you took the wall
+        else if (k >= 0 && !pcs[k].edit) pcs[k].edit = 0x017, build_sound(grid_pt(&g, 0.5f, 0.5f)); // an arch
+        else if (l > 0.02f) b->p = Vector3Add(b->p, Vector3Scale(m, s / l));
+        else foe_shut(), foe.cx = foe.nx, foe.cz = foe.nz, foe.st = 0, foe.t = now + WAIT[L] * 0.5f;
+    }
+    oppVel = Vector3Lerp(oppVel, Vector3Scale(Vector3Subtract(b->p, was), 1 / fmaxf(dt, 1e-4f)), Clamp(dt * 12, 0, 1)), oppSpd = Vector3Length(oppVel), oppPh += dt * oppSpd * 1.5f;
+    if (oppSpd > 2.5f && (oppStepT += dt * oppSpd / 2.2f) > 1) oppStepT = 0, play_at(rStep, b->p);
+    if (now >= foe.shot && now >= b->blindT && (sees ? now - b->seen > REACT[L] : foe.st == 1 && now >= foe.react)) foe_shoot(bot_head(b, now), now);
 }
 static Vector3 free_spot(Vector3 from, int far) { // random bot spot out of sight of `from` (far: 8 m+ away); falls back to any spot
     for (int t = 0; t < 40; t++) {
@@ -5876,7 +6077,7 @@ static void hud_vitals(int W, int H, float now) { // health, armor, ammo, grenad
         txt(hp, 64 * U, y + 4 * U, 48, hc);
         float bx = 64 * U + fmaxf(tw("100", 48), tw(hp, 48)) + 14 * U;
         DrawRectangleRec((Rectangle){bx, y + 27 * U, 90 * U, 10 * U}, Fade(WHITE, 0.18f)), DrawRectangleRec((Rectangle){bx, y + 27 * U, 90 * U * fminf(php, 100) / 100, 10 * U}, hc);
-        if (BOTS) {
+        if (BOTS || S.mode == BOXF) {
             float sx = bx + 124 * U;
             shield_icon(sx, y + 32 * U, 12 * U, Fade(tc, parmor > 0 ? 1 : 0.4f)), txt(ar, sx + 24 * U, y + 4 * U, 48, Fade(tc, parmor > 0 ? 1 : 0.4f));
             DrawRectangleRec((Rectangle){sx + 24 * U + tw("100", 48) + 14 * U, y + 27 * U, 60 * U, 10 * U}, Fade(WHITE, 0.18f)), DrawRectangleRec((Rectangle){sx + 24 * U + tw("100", 48) + 14 * U, y + 27 * U, 60 * U * parmor / 100, 10 * U}, tc);
@@ -5919,7 +6120,7 @@ static void piece_icon(int t, float x, float y, float k, float a) { // blueprint
 }
 static void hud_build(int W, int H, float now, const Vector3 *eye) { // Creative: piece bar bottom right, clear of your body, materials on top of it while building, health of the piece you aim at (eye NULL: not alive)
     float bw = 104 * U, bh = 108 * U, bx = W - 28 * U - 4 * bw - 24 * U, by = H - 132 * U;
-    for (int i = 0; i < 4 && S.mode != COURSE; i++) {
+    for (int i = 0; i < 4 && !NOBUILD; i++) {
         int on = buildP == i && editI < 0;
         Rectangle r = {bx + i * (bw + 8 * U), by - (on ? 8 * U : 0), bw, bh};
         rrect(r, 8 * U, on ? (Color){22, 70, 130, 220} : Fade(BLACK, 0.5f));
@@ -5930,10 +6131,12 @@ static void hud_build(int W, int H, float now, const Vector3 *eye) { // Creative
     int off = S.mode == CLIMB && fmaxf(fabsf(pos.x - BW / 2), fabsf(pos.z - BW / 2)) > 1.5f * BW;
     const char *hint = off ? "Only height between the gold posts counts" : editI >= 0 ? (pcs[editI].type == P_RAMP ? "Drag through the middle to turn it, round the edge for half, L or U stairs" : editI == NPC ? "Editing the blueprint: the next ones come out like this" : pcs[editI].type == P_CONE ? "Picked tiles become raised corners" : "Click or drag over tiles")
                      : S.mode == COURSE ? TextFormat("%s   edit the wall, make any opening and run through", key_name(S.bind[B_EDIT]))
+                     : S.mode == EDSH ? TextFormat(bots[0].hp > 0 ? "%s   open the wall and hit the target" : "Hit. Now close the wall: %s, then right click", key_name(S.bind[B_EDIT]))
+                     : S.mode == BOXF && buildP < 0 ? TextFormat("Box up, edit out, shoot. Its walls are red: break one and build your own there")
                      : buildP >= 0 ? TextFormat("%s   Right click material   %s turn   %s edit", PIECE_NAMES[buildP], key_name(S.bind[B_RELOAD]), key_name(S.bind[B_EDIT]))
                      : TextFormat("Build keys pick a piece   %s edit   %s camera", key_name(S.bind[B_EDIT]), key_name(S.bind[B_THIRD]));
     float hw = tw(hint, 20) + 28 * U;
-    rrect((Rectangle){W / 2.0f - hw / 2, 82 * U, hw, 30 * U}, 6 * U, Fade(BLACK, 0.45f)), ctxt(hint, W / 2.0f, 86 * U, 20, editI >= 0 || off ? C_GOLD : WHITE);
+    rrect((Rectangle){W / 2.0f - hw / 2, 82 * U, hw, 30 * U}, 6 * U, Fade(BLACK, 0.45f)), ctxt(hint, W / 2.0f, 86 * U, 20, editI >= 0 || off || (S.mode == EDSH && bots[0].hp <= 0) ? C_GOLD : WHITE);
     int dn = eye && editI < 0 ? door_near(*eye) : -1;
     if (editI >= 0 || dn >= 0) { // key prompts beside the crosshair
         const char *k[2] = {dn >= 0 ? key_name(S.bind[B_INSPECT]) : S.editRelease ? "LET GO" : key_name(S.bind[B_EDIT]), "RIGHT CLICK"}, *w[2] = {dn < 0 ? "CONFIRM" : pcs[dn].open & 1 ? "CLOSE" : "OPEN", "RESET"};
@@ -5944,7 +6147,7 @@ static void hud_build(int W, int H, float now, const Vector3 *eye) { // Creative
         }
     }
     if (sprintSt < 100) DrawRectangleRec((Rectangle){28 * U, H - 108 * U, 220 * U, 5 * U}, Fade(WHITE, 0.18f)), DrawRectangleRec((Rectangle){28 * U, H - 108 * U, 220 * U * sprintSt / 100, 5 * U}, C_GOLD); // sprint stamina
-    if (BUILDING && S.mode != COURSE) for (int i = 0; i < 3; i++) { // materials
+    if (BUILDING && !NOBUILD) for (int i = 0; i < 3; i++) { // materials
         Rectangle r = {W - 28 * U - (3 - i) * 112 * U + 8 * U, by - 100 * U, 104 * U, 84 * U};
         int on = buildMat == i;
         Texture t = matCube[PC_MT[i]].materials[0].maps[MATERIAL_MAP_ALBEDO].texture;
@@ -5953,7 +6156,7 @@ static void hud_build(int W, int H, float now, const Vector3 *eye) { // Creative
         if (on) rline(r, 8 * U, 3 * U, (Color){140, 205, 255, 255});
         ctxt(MAT_NAMES[i], r.x + r.width / 2, r.y + 57 * U, 18, Fade(WHITE, on ? 1 : 0.7f));
     }
-    if (!eye || !npc || editI >= 0 || S.mode == COURSE) return;
+    if (!eye || !npc || editI >= 0 || NOBUILD) return;
     RayCollision pr = pc_ray(view_ray(*eye), 60);
     if (!pr.hit) return;
     const Piece *p = &pcs[pcHit];
@@ -6217,6 +6420,7 @@ int main(int argc, char **argv) {
             if (S.mode == ARENA) nades_tick(now, dt, eye);
             if (ONMAP && !FNITE && !CUSTOM) gates_doors(now);
             if (ONMAP && !deadUntil && (!recN || now - recT[(recN - 1) % 128] > 1 / 30.0f)) recB[recN % 128] = self_body(eye), recT[recN % 128] = now, recN++; // killcam recording
+            if (S.mode == BOXF || S.mode == EDSH) box_tick(now, dt, eye);
             if (FNITE && !deadUntil) creative_tick(eye, now), drill_tick(now);
             int building = BUILDING;
             if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) clickHold = 0;
@@ -6282,7 +6486,8 @@ int main(int argc, char **argv) {
                 Vector3 end = Vector3Add(eye, Vector3Scale(ray.direction, 40));
                 if (ray.direction.z < 0) end = Vector3Add(eye, Vector3Scale(ray.direction, (WALL_Z - eye.z) / ray.direction.z));
                 int hitAny = 0;
-                if (ONMAP) { // nearest of wall, bot head, bot body
+                if (wep == 4) hitAny = pump_fire(eye, ay, ap, now, &end);
+                else if (ONMAP) { // nearest of wall, bot head, bot body
                     RayCollision mh = map_ray(ray);
                     float best = mh.hit ? mh.distance : 1e9f, pen = 1e9f; // pen: bullet went through a crate here (wallbang)
                     if (mh.hit && mapBlk >= 0 && THIN(&MAP[mapBlk])) { // crates are thin wood: shoot through, half damage after
@@ -6304,6 +6509,7 @@ int main(int argc, char **argv) {
                             int raw = head ? wep == 3 ? 255 : wep == 1 ? 105 : ph ? lng ? 140 : 156 : 160 : leg ? wep == 3 ? 120 : wep == 1 ? 26 : ph ? lng ? 30 : 33 : 34 : wep == 3 ? 150 : wep == 1 ? 30 : ph ? lng ? 35 : 39 : 40;
                             dmg = (raw * 2 + 2) / 3 / (best > pen ? 2 : 1);
                         }
+                        if (FNITE) dmg = wep == 3 ? head ? 260 : 116 : head ? 50 : 33;
                         if (S.mode == ARENA) arena_hit(dmg, head, end, now);
                         else bot_hit(&bots[bi], dmg, head, end, eye, now); // head = one tap, body = 3 hits, sniper one-shots
                         RayCollision bl = map_ray((Ray){end, ray.direction}); // blood on the surface behind
@@ -6520,7 +6726,7 @@ int main(int argc, char **argv) {
             Matrix lvp = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
             shadowPass = 1, draw_map(T), shadowPass = 0;
             for (int i = 0; !inMenu && i < NBOT; i++)
-                if (bots[i].hp > 0 && S.mode == ARENA && i == 0) { Body ob = {bots[0].p, oppVel, bot_head(&bots[0], now), oppYaw, oppPitch, oppDuck, oppPh, oppWep, bots[0].p.y > 0.05f, -1, WHITE, WHITE}; draw_body(&ob, now, 0); } // 1v1 opponent: real shape
+                if (bots[i].hp > 0 && FOE && i == 0) { Body ob = {bots[0].p, oppVel, bot_head(&bots[0], now), oppYaw, oppPitch, oppDuck, oppPh, oppWep, bots[0].p.y > 0.05f, -1, WHITE, WHITE}; draw_body(&ob, now, 0); } // 1v1 opponent: real shape
                 else if (bots[i].hp > 0) { Vector3 h = bot_head(&bots[i], now); caps((Vector3){h.x, h.y - EYE + 0.35f, h.z}, (Vector3){h.x, h.y - 0.25f, h.z}, 0.32f, WHITE); }
             if (kcam) draw_body(&recB[kr], recT[kr], 0);
             if (!inMenu && !deadUntil && showGun) { Body me = self_body(eye); draw_body(&me, now, 0); } // your own shadow
@@ -6593,14 +6799,14 @@ int main(int argc, char **argv) {
             if (b->hp <= 0 && (!b->deadT || sink > 0.6f)) continue;
             Vector3 h = bot_head(b, now);
             if (kcam && Vector2Distance((Vector2){h.x, h.z}, (Vector2){killerP.x, killerP.z}) < 1.2f) continue; // killcam looks out of the killer's head
-            float aim = S.mode == ARENA ? b->hp > 0 : b->hp > 0 && b->seen ? Clamp((now - b->seen) / bot_react(b, h, eye), 0, 1) : 0;
-            float ph = now * 1.7f + b->phase, mv = b->hp > 0 && (S.mode == ARENA ? oppSpd > 0.8f : b->walk ? b->moving : fabsf(1.6f * sinf(ph)) < 1) ? 1 : 0; // moving between the strafe pauses
+            float aim = FOE ? b->hp > 0 : b->hp > 0 && b->seen ? Clamp((now - b->seen) / bot_react(b, h, eye), 0, 1) : 0;
+            float ph = now * 1.7f + b->phase, mv = b->hp > 0 && (FOE ? oppSpd > 0.8f : b->walk ? b->moving : fabsf(1.6f * sinf(ph)) < 1) ? 1 : 0; // moving between the strafe pauses
             float step = sinf(now * 12 + b->phase) * mv, br = sinf(now * 2.2f + b->phase) * 0.015f, fl = b->hitT ? 1 - Clamp((now - b->hitT) / 0.25f, 0, 1) : 0;
             Color body = ColorLerp((Color){58, 62, 74, 255}, (Color){150, 40, 50, 255}, aim), dark = {40, 42, 50, 255}, tc = TG_COLORS[S.targetColor];
             rlPushMatrix();
             rlTranslatef(h.x, b->p.y - sink * 3.5f, h.z);                // sinks into the floor once down
-            rlRotatef(S.mode == ARENA ? 180 - oppYaw : atan2f(eye.x - h.x, eye.z - h.z) * RAD2DEG, 0, 1, 0); // opponent faces where they look
-            if (S.mode == ARENA && i == 0 && b->hp > 0 && botAN && botM.meshCount) { // 1v1 opponent: same body as yours, their crouch, jump, legs and weapon
+            rlRotatef(FOE ? 180 - oppYaw : atan2f(eye.x - h.x, eye.z - h.z) * RAD2DEG, 0, 1, 0); // opponent faces where they look
+            if (FOE && i == 0 && b->hp > 0 && botAN && botM.meshCount) { // 1v1 opponent: same body as yours, their crouch, jump, legs and weapon
                 rlPopMatrix();
                 Body ob = {b->p, oppVel, h, oppYaw, oppPitch, oppDuck, oppPh, oppWep, b->p.y > 0.05f, -1, ColorLerp((Color){150, 46, 52, 255}, WHITE, fl * 0.6f), tc};
                 if (VAL) outline(1, W, H), draw_body(&ob, now, 2), outline(0, W, H);
@@ -6609,7 +6815,7 @@ int main(int argc, char **argv) {
             }
             if (botAN && botM.meshCount) { // animated mannequin: idles, walks the way it strafes, aims, shoots, flinches, falls
                 int shoot = now - b->shotT < 0.25f;
-                ModelAnimation *an = b->hp <= 0 ? bot_anim("Death") : fl > 0 ? bot_anim("Hit_Chest") : shoot ? bot_anim("Shoot") : aim > 0 && !(S.mode == ARENA && mv) ? bot_anim("Aim") : mv ? bot_anim("Walk") : bot_anim("Idle");
+                ModelAnimation *an = b->hp <= 0 ? bot_anim("Death") : fl > 0 ? bot_anim("Hit_Chest") : shoot ? bot_anim("Shoot") : aim > 0 && !(FOE && mv) ? bot_anim("Aim") : mv ? bot_anim("Walk") : bot_anim("Idle");
                 float at = b->hp <= 0 ? now - b->deadT : fl > 0 ? now - b->hitT : shoot ? now - b->shotT : now + b->phase;
                 int fr = (int)(at * 60), loop = b->hp > 0 && fl <= 0 && !shoot; // raylib samples glTF clips at 60 fps
                 fr = loop ? fr % an->frameCount : fr < an->frameCount ? fr : an->frameCount - 1;
@@ -6622,7 +6828,7 @@ int main(int argc, char **argv) {
                 if (rifle) { // AKM in the right shoulder: aims at you, low ready otherwise; arms follow by IK
                     Vector3 shR = botPose[bArm[0][0]].translation, shL = botPose[bArm[1][0]].translation, out = Vector3Normalize(Vector3Subtract(shR, shL));
                     Vector3 pk = Vector3Add(Vector3Lerp(shR, shL, 0.2f), (Vector3){0, -0.05f, 0.06f});
-                    Vector3 tg = S.mode == ARENA ? (Vector3){0, (h.y - b->p.y + 10 * tanf(oppPitch * DEG2RAD)) / sc, 10 / sc} : (Vector3){0, (eye.y - (b->p.y - sink * 3.5f)) / sc, Vector2Distance((Vector2){eye.x, eye.z}, (Vector2){h.x, h.z}) / sc};
+                    Vector3 tg = FOE ? (Vector3){0, (h.y - b->p.y + 10 * tanf(oppPitch * DEG2RAD)) / sc, 10 / sc} : (Vector3){0, (eye.y - (b->p.y - sink * 3.5f)) / sc, Vector2Distance((Vector2){eye.x, eye.z}, (Vector2){h.x, h.z}) / sc};
                     Vector3 fa = Vector3Normalize(Vector3Subtract(tg, pk)), fl = Vector3Normalize((Vector3){0, -0.75f, 1});
                     Vector3 f = Vector3Normalize(Vector3Lerp(fl, fa, Clamp(aim * 3, 0, 1)));
                     Vector3 z = Vector3Negate(f), y = Vector3Normalize(Vector3Subtract((Vector3){0, 1, 0}, Vector3Scale(f, f.y))), x = Vector3CrossProduct(y, z);
@@ -6842,11 +7048,11 @@ int main(int argc, char **argv) {
             float acc = shotsFired ? 100.0f * hits / shotsFired : 0; // same as the results screen
             char ls[16], rs[16]; // own buffers: TextFormat only rotates 4
             snprintf(ls, sizeof ls, "%d", kills);
-            if (S.mode == ARENA) snprintf(rs, sizeof rs, "%d", deaths);
+            if (S.mode == ARENA || S.mode == BOXF) snprintf(rs, sizeof rs, "%d", deaths);
             else snprintf(rs, sizeof rs, "%.1f%%", acc);
             int untimed = S.mode == ARENA || S.mode == CREATIVE;
-            if (FNITE) snprintf(ls, sizeof ls, "%d", untimed ? npc : kills), untimed ? snprintf(rs, sizeof rs, "%.0f m", fmaxf(0, pos.y) / GS) : snprintf(rs, sizeof rs, "%.2f s", kills ? ttkSum / kills : 0);
-            hud_top(W, S.mode == ARENA ? "YOU" : S.mode == COURSE ? "WALLS" : S.mode == CLIMB ? "LEVEL" : FNITE ? "PIECES" : "KILLS", ls, S.mode == ARENA ? "1V1" : S.mode == CREATIVE ? "BUILD" : TextFormat("%d:%04.1f", (int)left / 60, fmodf(left, 60)), S.mode == ARENA ? "ENEMY" : S.mode == CREATIVE ? "HEIGHT" : FNITE ? "AVERAGE" : "ACCURACY", rs, untimed ? -1 : left / RLEN, !untimed && left < 10);
+            if (FNITE && S.mode != BOXF) snprintf(ls, sizeof ls, "%d", untimed ? npc : kills), untimed ? snprintf(rs, sizeof rs, "%.0f m", fmaxf(0, pos.y) / GS) : snprintf(rs, sizeof rs, "%.2f s", kills ? ttkSum / kills : 0);
+            hud_top(W, S.mode == ARENA || S.mode == BOXF ? "YOU" : S.mode == EDSH ? "HITS" : S.mode == COURSE ? "WALLS" : S.mode == CLIMB ? "LEVEL" : FNITE ? "PIECES" : "KILLS", ls, S.mode == ARENA ? "1V1" : S.mode == CREATIVE ? "BUILD" : TextFormat("%d:%04.1f", (int)left / 60, fmodf(left, 60)), S.mode == ARENA ? "ENEMY" : S.mode == BOXF ? "BOT" : S.mode == CREATIVE ? "HEIGHT" : FNITE ? "AVERAGE" : "ACCURACY", rs, untimed ? -1 : left / RLEN, !untimed && left < 10);
             float sy = 0; // score box moves under the radar
             if (ONMAP && !CUSTOM && S.mode != SOUND && !FNITE) { // top left. CS2: round, turns with you, 36 m across. Valorant: the whole map, fixed. Enemies show while in sight or just after they fire
                 float R0 = (MD->v ? 360 : VAL ? 270 : 240) * U, k = R0 / (VAL ? MD->v ? 1000 * MD->v->s : 42 : 36), ang = VAL ? 0 : yaw, yr = ang * DEG2RAD;
@@ -7003,7 +7209,9 @@ int main(int argc, char **argv) {
             snprintf(val[3], 24, "%d", bestStreak), snprintf(val[4], 24, "%.2f", kills / RLEN);
             if (S.movement) snprintf(val[4], 24, "%.0f%%", shotsFired ? 100.0f * shotsMoving / shotsFired : 0); // lower = better counter-strafing
             if (S.mode == SITE) snprintf(val[3], 24, "%d", deaths), snprintf(val[4], 24, "%.0f%%", kills ? 100.0f * heads / kills : 0);
-            if (FNITE) {
+            if (S.mode == BOXF) lab[3] = "Deaths", lab[4] = "Headshots", snprintf(val[3], 24, "%d", deaths), snprintf(val[4], 24, "%.0f%%", kills ? 100.0f * heads / kills : 0);
+            else if (S.mode == EDSH) lab[0] = "Hits", lab[2] = "Avg time to hit", lab[3] = "Fastest cycle", lab[4] = "Avg to close", snprintf(val[3], 24, "%.2f s", drillBest), snprintf(val[4], 24, "%.2f s", drillC ? closeSum / drillC : 0);
+            else if (FNITE) {
                 int up = S.mode == CLIMB;
                 lab[0] = up ? "Levels" : "Walls", lab[1] = up ? "Pieces" : "Edits", lab[2] = up ? "Avg per level" : "Avg per wall", lab[3] = up ? "Fastest level" : "Fastest wall", lab[4] = up ? "Pieces / sec" : "Walls / sec";
                 snprintf(val[1], 24, "%d", drillN), snprintf(val[2], 24, "%.2f s", kills ? ttkSum / kills : 0), snprintf(val[3], 24, "%.2f s", drillBest), snprintf(val[4], 24, "%.2f", (up ? drillN : kills) / RLEN);
