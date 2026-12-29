@@ -6,7 +6,7 @@ START
 3. Windows may say "Windows protected your PC": click "More info", then "Run anyway".
    The game is not code-signed, so Windows shows this for every new download.
 
-Settings and scores are saved in %APPDATA%\AimMaster (settings.txt and history.csv), so new versions keep them.
+Settings and scores are saved in %APPDATA%\AimMaster (settings.txt, history.csv and lineups.csv), so new versions keep them.
 Open it: Settings > Open the settings folder. To reset, close the game and delete settings.txt there.
 Coming from v5.1 or older: copy settings.txt and history.csv from the old folder next to the new AimMaster.exe before the first start.
 
@@ -23,21 +23,31 @@ Loadout (main menu): pick primary, knife, gloves, models and finish. Maps: home 
 GAME STYLE
 Main menu, top left: CS2 or VALORANT. Changes the look, HUD, movement and gunplay, and sets that game's sensitivity unit and FOV.
 CS2: learn the fixed AK pattern, counter-strafe, bunny hop. Valorant: stop before you shoot, tap or short bursts, no bunny hops.
-Valorant maps: Split, Corrode and Haven. Valorant rifle: Settings > Weapons > Rifle, Vandal or Phantom.
+CS2 maps: Saltworks, Ironyard, Sunkeep. Valorant maps: Relay, Vane, Terrace, Split, Corrode, Haven. Both: Dust, Night Yard, Harbor, Old Town.
+Valorant rifle: Settings > Weapons > Rifle, Vandal or Hush (silenced, faster, less kick).
+Vane: press Use (E) at a turning door. Relay: walk into a gate to come out of the other one.
+
+MATCH (Combat tab)
+First to 13 rounds against 2 to 4 bots. Win a round: kill them all, or plant (hold E on the site) and hold it for 40 s. 100 s to plant.
+B opens the buy menu for the first 20 s. Survive a round and you keep your gear. The bots flash and push together, and save when they are short of money.
+
+GRENADE PRACTICE (Combat tab)
+The line shows where the grenade flies. G throw, X next grenade, B back, E save this throw, Q next saved throw, F path on or off, DELETE removes a saved one.
 
 TRAINING
+Spray Control (Aim Drills): hold fire and follow the dot. Counter-Strafe: run, stop, shoot; it shows how early or late you were.
 Warm-up (main menu, next to Play): six drills of 30 s, then a level for each and a button to train the weakest one.
-Skill profile (main menu, right): your level per skill from all rounds. Click a skill to train it.
-Low frame rate? Settings > Graphics > Quality: Medium or Low.
+Skill profile (main menu, right): your level per skill from all rounds. Click a skill to train it, "Progress per week" for the graphs.
+Low frame rate? Settings > Graphics > Quality: Medium or Low. Settings > Display > Show FPS shows the slowest frame too.
 
 CROSSHAIR
-Settings > Crosshair > Paste code takes the crosshair code you copy in Valorant or CS2.
+Settings > Crosshair > Paste code takes the crosshair code you copy in Valorant or CS2. Red, Green and Blue set any color.
 
 SENSITIVITY
 Settings > Aim > Sensitivity from: Valorant, CS2 or Fortnite, then type the number you use there (same mouse DPI = same feel).
 
 FORTNITE BUILDING
-Main menu > Fortnite tab: Creative (free building), Edit Course (edit walls, run through) or 90s Climb (height). Q wall, E floor, C ramp, V cone, G edit, R turns the piece, left click builds.
+Main menu > Fortnite tab: Creative (free building), Edit Course (edit walls, run through), 90s Climb (height), Box Fight (a bot that builds) or Edit and Shoot. 1 rifle, 2 shotgun, 3 knife. Q wall, E floor, C ramp, V cone, G edit, R turns the piece, left click builds.
 Keys, and sensitivity while building and editing: Settings > Fortnite.
 
 PLAY 1V1 ONLINE
