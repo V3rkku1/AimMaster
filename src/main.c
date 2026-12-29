@@ -5,6 +5,7 @@
 #include "rlgl.h"
 #include "cgltf.h" // no CGLTF_IMPLEMENTATION: links against the copy inside raylib
 #include "valmaps.h"
+#include "ownmaps.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -174,11 +175,14 @@ static const char *BIND_NAMES[NB] = {"Forward", "Back", "Left", "Right", "Jump",
 #define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .w = 0, .h = 0, \
                   .fullscreen = 2, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .shotHint = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .pistolModel = 1, .recoil = 1, .editRelease = 1, .sensB = 1, .sensE = 1, \
                   .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, 0, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B, KEY_F5, KEY_R, KEY_Q, KEY_E, KEY_C, KEY_V, KEY_G}}
-#define NMAPS 7
-#define VMAPS 4 // the first Valorant layout
-static const char *MAP_NAMES[NMAPS] = {"Dust", "Night Yard", "Harbor", "Old Town", "Split", "Corrode", "Haven"};
+#define NMAPS 13
+#define VMAPS 4 // the first big layout
+static const char *MAP_NAMES[NMAPS] = {"Dust", "Night Yard", "Harbor", "Old Town", "Split", "Corrode", "Haven", "Saltworks", "Ironyard", "Sunkeep", "Relay", "Vane", "Terrace"};
+static const char MAP_ORDER[2][11] = {{7, 8, 9, 0, 1, 2, 3, -1}, {10, 11, 12, 4, 5, 6, 0, 1, 2, 3, -1}}; // which maps each game style offers, in this order
 static const Settings DEF = DEFAULTS;
 static Settings S = DEFAULTS;
+static int map_slot(int st, int m) { for (int i = 0; MAP_ORDER[st][i] >= 0; i++) if (MAP_ORDER[st][i] == m) return i; return -1; }
+static int map_count(int st) { int n = 0; while (MAP_ORDER[st][n] >= 0) n++; return n; }
 #define VAL (S.style == 1)
 int file_swap(const char *from, const char *to); // net.c: replaces a file in one step
 static char dataDir[512] = "."; // settings.txt and history.csv live here: %APPDATA%\AimMaster, or next to the exe if that can't be written
@@ -266,7 +270,7 @@ static void load_settings(void) {
     if (S.bindVer < 43) for (int i = B_WALL; i < NB; i++) S.bind[i] = DEF.bind[i]; // v4.3: build keys Q E C V, edit G
     if (S.bindVer < 44 && VAL) S.siteMap = VMAPS; // v4.9: the Valorant style has its own maps
     S.bindVer = 44;
-    S.siteMap = abs(S.siteMap) % (VAL ? NMAPS : VMAPS), S.recoilPat = abs(S.recoilPat) % 2, S.recoilXh = !!S.recoilXh, S.sensCs = abs(S.sensCs) % 3;
+    S.siteMap = map_slot(VAL, S.siteMap) < 0 ? VAL ? VMAPS : 0 : S.siteMap, S.recoilPat = abs(S.recoilPat) % 2, S.recoilXh = !!S.recoilXh, S.sensCs = abs(S.sensCs) % 3;
     if (S.gun == 3) S.gun = 0, S.rifleModel = 2; // "Custom" start weapon moved to the inventory
     val_rifle();
     S.gun = abs(S.gun) % 3, S.gunSound = abs(S.gunSound) % 5, S.hitSound = abs(S.hitSound) % 5;
@@ -668,6 +672,12 @@ static const Theme TH_TOWN = {{200, 150, 120, 255}, {190, 160, 130, 255}, {150, 
 static const Theme TH_SPLIT = {{214, 220, 224, 255}, {196, 206, 212, 255}, {126, 134, 142, 255}, {96, 156, 214, 255}, {220, 226, 230, 255}, {40, 200, 190, 255}, {0, 0, 0, 0}, {178, 204, 224, 255}, {255, 246, 226, 255}};
 static const Theme TH_CORRODE = {{204, 192, 172, 255}, {186, 172, 152, 255}, {140, 132, 120, 255}, {122, 158, 178, 255}, {214, 200, 180, 255}, {230, 110, 60, 255}, {0, 0, 0, 0}, {204, 206, 196, 255}, {255, 232, 196, 255}};
 static const Theme TH_HAVEN = {{226, 204, 172, 255}, {206, 178, 146, 255}, {152, 134, 112, 255}, {110, 170, 222, 255}, {226, 206, 176, 255}, {220, 80, 60, 255}, {0, 0, 0, 0}, {206, 214, 218, 255}, {255, 238, 204, 255}};
+static const Theme TH_SALT = {{222, 226, 230, 255}, {206, 214, 222, 255}, {170, 166, 156, 255}, {92, 160, 224, 255}, {226, 226, 224, 255}, {44, 112, 190, 255}, {0, 0, 0, 0}, {194, 214, 228, 255}, {255, 248, 230, 255}}; // sea light
+static const Theme TH_IRON = {{186, 176, 172, 255}, {172, 160, 154, 255}, {118, 116, 118, 255}, {146, 160, 178, 255}, {196, 188, 184, 255}, {224, 122, 40, 255}, {0, 0, 0, 0}, {178, 182, 188, 255}, {250, 240, 228, 255}}; // thin cloud
+static const Theme TH_SUN = {{226, 196, 150, 255}, {212, 180, 136, 255}, {198, 172, 132, 255}, {104, 164, 220, 255}, {230, 204, 162, 255}, {178, 60, 40, 255}, {0, 0, 0, 0}, {224, 208, 182, 255}, {255, 238, 206, 255}}; // desert noon
+static const Theme TH_RELAY = {{208, 218, 228, 255}, {190, 202, 214, 255}, {130, 138, 148, 255}, {120, 168, 220, 255}, {214, 222, 230, 255}, {40, 196, 214, 255}, {0, 0, 0, 0}, {196, 212, 228, 255}, {246, 250, 255, 255}}; // mountain air
+static const Theme TH_VANE = {{220, 214, 190, 255}, {202, 192, 164, 255}, {140, 146, 118, 255}, {120, 176, 216, 255}, {222, 214, 188, 255}, {196, 154, 40, 255}, {0, 0, 0, 0}, {204, 216, 210, 255}, {255, 244, 214, 255}};
+static const Theme TH_TERR = {{214, 180, 168, 255}, {196, 166, 158, 255}, {140, 132, 130, 255}, {208, 158, 150, 255}, {218, 190, 176, 255}, {190, 64, 128, 255}, {0, 0, 0, 0}, {222, 190, 178, 255}, {255, 224, 196, 255}}; // evening
 static MapDef MAPS[NMAPS] = {
     {MAP_DUST, NA(MAP_DUST), SPOTS_DUST, NA(SPOTS_DUST), {0, 0, 15}, {4, 0, -20}, {0, -13}, &THEMES[6], MT_SANDBLK, MT_SANDBLK, MT_SAND, {255, 246, 232, 255}, {{-7.5f, 2}, {5.5f, 2}}, {{-7.5f, 0}, {5.5f, -12}}, {-7.5f, 7.6f}},
     {MAP_NIGHT, NA(MAP_NIGHT), SPOTS_NIGHT, NA(SPOTS_NIGHT), {0, 0, 15}, {4, 0, -20}, {0, -12}, &THEMES[7], MT_CONCRETE, MT_CONCRETE, MT_ASPHALT, {118, 126, 160, 255}, {{-5.75f, -2}, {5.75f, -2}}, {{-5.75f, -4}, {8, -12}}, {-5.75f, 5.2f}},
@@ -676,6 +686,12 @@ static MapDef MAPS[NMAPS] = {
     {.th = &TH_SPLIT, .mWall = MT_CONCRETE, .mSide = MT_PLASTER, .mFloor = MT_ASPHALT, .tint = {236, 242, 246, 255}, .v = &VM_SPLIT},
     {.th = &TH_CORRODE, .mWall = MT_SANDBLK, .mSide = MT_CONCRETE, .mFloor = MT_PAVE, .tint = {236, 228, 214, 255}, .v = &VM_CORRODE},
     {.th = &TH_HAVEN, .mWall = MT_PLASTER, .mSide = MT_SANDBLK, .mFloor = MT_PAVE, .tint = {255, 240, 218, 255}, .v = &VM_HAVEN},
+    {.th = &TH_SALT, .mWall = MT_PLASTER, .mSide = MT_PLASTER, .mFloor = MT_PAVE, .tint = {246, 246, 244, 255}, .v = &VM_SALTWORKS},
+    {.th = &TH_IRON, .mWall = MT_BRICK, .mSide = MT_CONCRETE, .mFloor = MT_ASPHALT, .tint = {236, 230, 224, 255}, .v = &VM_IRONYARD},
+    {.th = &TH_SUN, .mWall = MT_SANDBLK, .mSide = MT_PLASTER, .mFloor = MT_SAND, .tint = {255, 244, 226, 255}, .v = &VM_SUNKEEP},
+    {.th = &TH_RELAY, .mWall = MT_CONCRETE, .mSide = MT_CONCRETE, .mFloor = MT_ASPHALT, .tint = {234, 240, 246, 255}, .v = &VM_RELAY},
+    {.th = &TH_VANE, .mWall = MT_PLASTER, .mSide = MT_BRICK, .mFloor = MT_PAVE, .tint = {250, 244, 228, 255}, .v = &VM_VANE},
+    {.th = &TH_TERR, .mWall = MT_BRICK, .mSide = MT_PLASTER, .mFloor = MT_PAVE, .tint = {250, 232, 222, 255}, .v = &VM_TERRACE},
 };
 #define MD (&MAPS[S.siteMap])
 #define MAP (MD->b)
@@ -1178,6 +1194,15 @@ typedef struct {
 #define NBOT 16
 static Bot bots[NBOT]; // 1v1 arena: bots[0] is the opponent, driven by the network
 // Bots find their way round the Valorant layouts on a grid: steps to the goal are counted outward from it, then each bot goes downhill
+#define DOOR_R 2.6f // half a wing
+static Blk *vdoor[2]; // the turning doors of the map vdMap; shut 0, open a quarter turn
+static int nvd, vdOpen[2], vdMap = -1;
+static float vdT[2] = {-9, -9};
+static void doors_find(void) {
+    vdMap = S.siteMap, nvd = 0;
+    for (int i = 0; MD->v && i < MD->n && nvd < 2; i++) if (MAP[i].k == MB_DOOR) vdoor[nvd] = (Blk *)&MAP[i], vdOpen[nvd++] = 0;
+}
+static void doors_set(float now) { for (int i = 0; i < nvd; i++) { float u = Clamp((now - vdT[i]) / 1.4f, 0, 1); u = u * u * (3 - 2 * u), vdoor[i]->yaw = PI / 2 * (vdOpen[i] ? u : 1 - u); } }
 #define NVC 0.8f // cell, m
 #define NVN 240
 static float navH[NVN * NVN]; // floor height, -1 blocked
@@ -1192,7 +1217,11 @@ static void nav_to(int i, float x, float z) { // count from the goal
     int n = 0, c = nav_cell(x, z);
     if (navMap != S.siteMap) {
         navMap = S.siteMap;
+        float dy[2];
+        if (vdMap != S.siteMap) doors_find();
+        for (int k = 0; k < nvd; k++) dy[k] = vdoor[k]->yaw, vdoor[k]->yaw = PI / 2; // bots open the doors they come to
         for (int k = 0; k < NVN * NVN; k++) { Vector2 p = nav_at(k); int e = k % NVN < 1 || k % NVN > NVN - 2 || k < NVN || k >= NVN * (NVN - 1); navH[k] = e || in_block(p.x, p.y, 0.38f) ? -1 : floor_h(p.x, p.y); }
+        for (int k = 0; k < nvd; k++) vdoor[k]->yaw = dy[k];
     }
     memset(D, 255, sizeof navD[i]);
     for (int k = 0; k < 9 && navH[c] < 0; k++) { int t = nav_cell(x, z) + k % 3 - 1 + (k / 3 - 1) * NVN; if (navH[t] >= 0) c = t; } // goal hugs a wall: the open cell next to it
@@ -1245,6 +1274,8 @@ static float protT; // deathmatch spawn protection: bots hold fire until then
 static float recT[128]; // your last ~4 s, 30 times a second, for the killcam (recB: the body itself)
 static int recN;
 static const char *msg = "";
+static int gateIn = 1; // standing in a gate: it only takes you once you step in again
+static float gateT = -9, doorNear = -9;
 
 static Model barrelM;
 static float barrelS = 1, barrelY; // scales the barrel model to 0.93 m tall, lifts its base onto the floor
@@ -1572,7 +1603,7 @@ static void vg_build(void) {
         const Blk *b = &MAP[i];
         Vector3 z = b->s, o = {0};
         int wall = b->k == MB_CRATE && z.y >= 4, small = b->k <= MB_CONT && !wall;
-        if (b->k == MB_BARREL) continue; // real models, drawn on their own
+        if (b->k == MB_BARREL || b->k == MB_DOOR) continue; // real models, doors that turn: drawn on their own
         if (wall) {
             PUT(i < MD->nOut ? G_WALL : G_SIDE, o, z);
             PUT(G_DARK, (Vector3){0, 0.2f - z.y / 2, 0}, (Vector3){z.x + 0.06f, 0.4f, z.z + 0.06f});
@@ -1617,6 +1648,13 @@ static void vg_build(void) {
     if (radarT.id) UnloadTexture(radarT);
     radarT = LoadTextureFromImage(im), UnloadImage(im), SetTextureFilter(radarT, TEXTURE_FILTER_BILINEAR);
 }
+static void a_door(const Blk *b, Vector3 off, Vector3 s, Color c, int mt) { // a box on a turned block
+    Blk p = blk_part(b, off, s);
+    float a = mt < 0 ? 0 : MT_TILE[mt];
+    SetShaderValue(sh, albLoc, &a, SHADER_UNIFORM_FLOAT);
+    DrawModelEx(mt < 0 ? cube : matCube[mt], p.c, (Vector3){0, 1, 0}, b->yaw * RAD2DEG, p.s, c), a = 0;
+    SetShaderValue(sh, albLoc, &a, SHADER_UNIFORM_FLOAT);
+}
 static void draw_vmap(void) {
     if (vgMap != S.siteMap) vg_build();
     for (int i = 0; i < nvg; i++) {
@@ -1630,6 +1668,12 @@ static void draw_vmap(void) {
     SetShaderValue(sh, albLoc, &z, SHADER_UNIFORM_FLOAT);
     for (int i = 0; i < NMAP; i++) {
         const Blk *b = &MAP[i];
+        if (b->k == MB_DOOR) { // wing, frame bars and the post it turns on
+            Color wd = ColorLerp(MD->tint, MD->v->trim, 0.25f), tr = MD->v->trim;
+            a_door(b, (Vector3){0, 0, 0}, (Vector3){b->s.x, b->s.y, b->s.z}, wd, MT_WOOD);
+            for (int e = 0; e < 3; e++) a_door(b, (Vector3){0, (e - 1) * (b->s.y / 2 - 0.1f), 0}, (Vector3){b->s.x + 0.06f, 0.2f, b->s.z + 0.02f}, tr, -1);
+            a_door(b, (Vector3){0, 0, 0}, (Vector3){0.5f, b->s.y, 0.5f}, ColorBrightness(tr, -0.4f), -1);
+        }
         int nx = (int)fmaxf(1, roundf(b->s.x / 0.7f)), nz = (int)fmaxf(1, roundf(b->s.z / 0.7f));
         for (int k = 0; b->k == MB_BARREL && k < nx * nz; k++)
             DrawModelEx(barrelM, (Vector3){b->c.x - b->s.x / 2 + (k % nx + 0.5f) * b->s.x / nx, b->c.y - b->s.y / 2 + barrelY, b->c.z - b->s.z / 2 + (k / nx + 0.5f) * b->s.z / nz}, (Vector3){0, 1, 0}, (float)(k * 137 % 360), (Vector3){barrelS, barrelS, barrelS}, ColorLerp(MD->tint, WHITE, 0.5f));
@@ -1846,7 +1890,7 @@ static float footT, moveFrac, jumpH, duck, walkPh, vmTilt, landT = -9, landV, st
 static int airborne;
 static float tag; // just shot: 1, back to 0 in half a second. Hits slow you down in both games
 static int player_hurt(int dmg, Vector3 from, float now);
-static void site_reset(void), arena_reset(void), arena_start(const char *join), dm_respawn(void), bomb_plant(float now, Vector3 at), bots_tick(float now, float dt, Vector3 eye);
+static void gates_doors(float now), site_reset(void), arena_reset(void), arena_start(const char *join), dm_respawn(void), bomb_plant(float now, Vector3 at), bots_tick(float now, float dt, Vector3 eye);
 static void land(float vy) {
     stamina = fminf(stamina + 0.05f * -vy / 0.0254f, 80); // sv_staminalandcost 0.05 x fall speed in u/s
     if (vy < -3) landV = Clamp(-vy / 12, 0, 1), landT = (float)GetTime();
@@ -2019,6 +2063,7 @@ static float floor_at(void) { // floor height under the player; steps up to 0.75
 static int shotsMoving, movPct; // movPct: how fast you ran at the last inaccurate shot, 0 in the air
 static float movT = -9;
 static Sound sStep[6];
+static void doors_reset(void) { doors_find(), vdT[0] = vdT[1] = -9, doors_set(0); }
 static void step_sound(void) { Sound s = sStep[GetRandomValue(0, 5)]; SetSoundPitch(s, 0.9f + frand() * 0.2f), PlaySound(s); }
 static float hspeed(void) { return sqrtf(vel.x * vel.x + vel.z * vel.z); }
 static float wep_speed(int scoped) { // CS2 run speeds over the AK's 215 u/s: knife 250, pistol 240, AWP 200 (100 scoped)
@@ -2819,7 +2864,8 @@ static void start_round(void) {
     if (S.mode == BOMB) money = 800, ownRifle = ownSniper = ownArmor = 0, memset(nadeCnt, 0, sizeof nadeCnt);
     php = 100, memset(bots, 0, sizeof bots); // nobody left over from the last mode
     if (BOTS) site_reset();
-    if (S.mode == ARENA) arena_reset();
+    doors_reset(), gateIn = 1;
+    if (S.mode == ARENA) arena_reset(), vdOpen[0] = vdOpen[1] = 1, doors_set(1e9f); // 1v1: stay open, the other game can't see them turn
     npc = demoB = 0, buildP = editI = -1, buildRot = preDir = 0, memset(preEdit, 0, sizeof preEdit), memset(gone, 0, sizeof gone);
     thirdP = FNITE; // the other modes start in first person
     if (FNITE) pos = (Vector3){BW / 2, 0, BW / 2}; // middle of a tile, not on a corner of the grid
@@ -3529,11 +3575,11 @@ static void play_hit(int i) {
     SetSoundPitch(s, 1 + fminf(streak, 12) * 0.025f); // rises with the streak
     PlaySound(s);
 }
-#define HMAP 160 // hover slots: map chips
-#define HSET 170 // settings tabs and rows
+#define HSET 170 // hover slots: settings tabs and rows
 #define HTABS 200 // home: tabs, cards
 #define HCARDS 204
-#define NHOV (HCARDS + NM)
+#define HMAP (HCARDS + NM) // map chips
+#define NHOV (HMAP + NMAPS)
 static float hov[NHOV];
 static int wasOver[NHOV], dragId = -1, typeId = -1, bindWait = -1;
 static const Color TG_COLORS[6] = {{0, 212, 255, 255}, {255, 70, 80, 255}, {255, 220, 40, 255}, {40, 255, 130, 255}, {255, 80, 220, 255}, {235, 240, 248, 255}};
@@ -3771,7 +3817,7 @@ static float cs_fov(void) { // CS2: 90 deg across a 4:3 frame, so wider screens 
     return 2 * atanf(0.75f * a) * RAD2DEG;
 }
 static void set_style(int st) { // look, HUD, movement and gunplay follow S.style; this also takes over that game's sensitivity unit and FOV
-    if (!netOn && (st ? S.siteMap < VMAPS : S.siteMap >= VMAPS)) S.siteMap = st ? VMAPS : 0; // that game's maps
+    if (!netOn && (S.siteMap < VMAPS ? st : map_slot(st, S.siteMap) < 0)) S.siteMap = MAP_ORDER[st][0]; // that game's maps
     S.style = st, val_rifle();
     if (S.sensCs < 2) S.sensCs = !st, S.fov = st ? 103 : cs_fov(); // a Fortnite sensitivity and view stay
     if (!S.env || S.env == (st ? 6 : 4)) S.env = st ? 4 : 6; // each style's own arena and gun finish, unless you picked another
@@ -3935,7 +3981,7 @@ static void settings_screen(int W, int H) {
         seg(54, ROW(0), "Countdown", "Seconds before a round starts", cd, &S.countdown, 4);
         seg(55, ROW(1), "Round length", "All modes. Best scores are kept per mode, not per length", rl, &S.roundLen, 3);
         seg(56, ROW(2), "Bot difficulty", "How fast bots react", bl, &S.botLevel, 3);
-        seg(63, ROW(3), "Map", VAL ? "1v1: both pick the same" : "Combat modes and 1v1 (both players pick the same)", MAP_NAMES, &S.siteMap, VAL ? NMAPS : VMAPS);
+        { int k = map_slot(VAL, S.siteMap); if (k < 0) k = 0; if (cycler(63, ROW(3), "Map", "Combat modes and 1v1 (both players pick the same)", MAP_NAMES[S.siteMap], &k, map_count(VAL))) S.siteMap = MAP_ORDER[VAL][k]; }
         toggle(53, ROW(4), "Custom map in Site Clear", cmapMsg, &S.customMap);
         slider(58, ROW(5), "Custom map scale", "Multiplies the auto size. Applies on restart", &S.mapScale, 0.25f, 4, 0.05f, "%.2f");
         toggle(68, ROW(6), "Warn about moving shots", "Says under the crosshair how fast you ran when a shot was off because of it", &S.shotHint);
@@ -4549,14 +4595,14 @@ static void inventory_screen(int W, int H) {
 static void map_chips(float x, float y) { // pick the map right on the home screen (same setting as Settings > Training > Map)
     txt("MAP", x, y + 10 * U, 18, C_MUTED);
     x += 60 * U;
-    for (int k = 0; k < (VAL ? NMAPS : VMAPS); k++) { // Valorant style: its own layouts first
-        int i = VAL ? (k + VMAPS) % NMAPS : k;
-        Rectangle r = {x, y, tw(MAP_NAMES[i], 22) + 32 * U, 40 * U};
+    for (int k = 0; MAP_ORDER[VAL][k] >= 0; k++) {
+        int i = MAP_ORDER[VAL][k];
+        Rectangle r = {x, y, tw(MAP_NAMES[i], 22) + 26 * U, 40 * U};
         int over = hover_track(HMAP + i, r), on = S.siteMap == i;
         rrect(r, r.height / 2, on ? Fade(WHITE, 0.9f) : Fade(WHITE, 0.08f + 0.1f * hov[HMAP + i]));
         ctxt(MAP_NAMES[i], r.x + r.width / 2, r.y + 8 * U, 22, on ? (Color){10, 10, 14, 255} : C_TEXT);
         if (over && LPRESS && !on) S.siteMap = i, ui(sTick), save_settings();
-        x += r.width + 8 * U;
+        x += r.width + 6 * U;
     }
 }
 static Vector2 modeCard = {240, 430}; // size of a card, from the last frame
@@ -5230,6 +5276,22 @@ static int selftest(void) {
         siteI = 0;
         if (in_block(SITE_SPAWN.x, SITE_SPAWN.z, 0.4f) || in_block(MD->spawn2.x, MD->spawn2.z, 0.4f)) ok = 0, printf("map %d: spawn in a block\n", S.siteMap);
     }
+    for (S.siteMap = VMAPS; S.siteMap < NMAPS; S.siteMap++) { // gates take you to the other side once, a shut door stops you, an open one doesn't
+        S.mode = SITE, doors_reset(), php = 100, deadUntil = 0;
+        const short *g = MD->v->gate;
+        for (int i = 0; i < 2 && g[0]; i++) {
+            Vector2 p = vm_at(MD->v, g[3 * i], g[3 * i + 1]), q = vm_at(MD->v, g[3 - 3 * i], g[4 - 3 * i]);
+            pos = (Vector3){p.x, 0, p.y}, gateIn = 0, gates_doors(1), gates_doors(1);
+            if (Vector2Distance((Vector2){pos.x, pos.z}, q) > 0.1f || in_block(pos.x, pos.z, 0.4f)) ok = 0, printf("map %d: gate %d\n", S.siteMap, i);
+        }
+        for (int i = 0; i < 2 * nvd; i++) {
+            Vector3 c = vdoor[i / 2]->c;
+            vdOpen[i / 2] = i % 2, vdT[i / 2] = -9, doors_set(1), pos = (Vector3){c.x - 5, 0, c.z + 1}, vel = (Vector3){0};
+            for (int k = 0; k < 128 * 2; k++) vel.x = 5, move_player(1 / 128.0f);
+            if ((pos.x > c.x) != i % 2) ok = 0, printf("map %d: door %d %s, walked to %.1f\n", S.siteMap, i / 2, i % 2 ? "open" : "shut", pos.x - c.x);
+        }
+        doors_reset(), memset(bots, 0, sizeof bots);
+    }
     S.siteMap = 0;
     areas[0] = (Area){{0, 0, 0}, 0.001f, 3.2f, 0, 2}; // smoke blocks a line through it, not one beside it
     ok &= smoke_blocks((Vector3){-5, 1.4f, 0}, (Vector3){5, 1.4f, 0}) && !smoke_blocks((Vector3){-5, 1.4f, 10}, (Vector3){5, 1.4f, 10});
@@ -5428,6 +5490,32 @@ static void nades_tick(float now, float dt, Vector3 eye) {
         if (BOTS && jumpH < 0.3f && fabsf(pos.y - a->p.y) < 2 && Vector2Distance((Vector2){pos.x, pos.z}, (Vector2){a->p.x, a->p.z}) < a->r) player_hurt(8, a->p, now);
     }
 }
+static void door_turn_v(int i, float now) { if (now - vdT[i] > 1.4f) vdOpen[i] = !vdOpen[i], vdT[i] = now, play_at(sShing, vdoor[i]->c), play_at(sThump, vdoor[i]->c); }
+static void gates_doors(float now) { // walk into a gate: out of the other one. Doors: Use, and bots open what is in their way
+    if (vdMap != S.siteMap) doors_find();
+    int nd = -1;
+    for (int i = 0; i < nvd; i++) {
+        if (S.mode != ARENA && Vector2Distance((Vector2){pos.x, pos.z}, (Vector2){vdoor[i]->c.x, vdoor[i]->c.z}) < DOOR_R + 1.4f) nd = i;
+        for (int j = 0; j < NBOT; j++) if (bots[j].hp > 0 && bots[j].moving && !vdOpen[i] && Vector2Distance((Vector2){bots[j].p.x, bots[j].p.z}, (Vector2){vdoor[i]->c.x, vdoor[i]->c.z}) < DOOR_R + 1.5f) door_turn_v(i, now);
+    }
+    doorNear = nd >= 0 && now - vdT[nd] > 1.4f ? now : doorNear;
+    if (nd >= 0 && BPRESS(B_USE) && !deadUntil) door_turn_v(nd, now);
+    doors_set(now);
+    const short *g = MD->v ? MD->v->gate : 0;
+    if (!g || !g[0] || CUSTOM) return;
+    int in = 0;
+    for (int i = 0; i < 2; i++) {
+        Vector2 p = vm_at(MD->v, g[3 * i], g[3 * i + 1]), q = vm_at(MD->v, g[3 - 3 * i], g[4 - 3 * i]);
+        if (Vector2Distance((Vector2){pos.x, pos.z}, p) > 1.3f || deadUntil) continue;
+        in = 1;
+        if (gateIn) break; // just came out here
+        float turn = g[5 - 3 * i] - yaw, c = cosf(turn * DEG2RAD), s = sinf(turn * DEG2RAD);
+        play_at(sWhoosh2, (Vector3){p.x, 1, p.y}), pos = (Vector3){q.x, floor_h(q.x, q.y), q.y}, yaw += turn, vel = (Vector3){vel.x * c - vel.z * s, vel.y, vel.x * s + vel.z * c}, stepLag = 0, gateT = now;
+        SetSoundPan(sWhoosh2, 0.5f), SetSoundVolume(sWhoosh2, 1), PlaySound(sWhoosh2);
+        break;
+    }
+    gateIn = in;
+}
 static void bomb_plant(float now, Vector3 at) {
     bombT = now, plantP = 0, bombP = (Vector3){at.x, at.y + 0.05f, at.z}, msg = "Bomb planted. Hold the site for 40 s", msgT = now;
     for (int k = 0; k < 3; k++) { // three rotate in from spawn through the doors
@@ -5435,10 +5523,10 @@ static void bomb_plant(float now, Vector3 at) {
         if (MD->v) { // from somewhere out of sight, 12 to 26 s of walking away
             nav_to(j, at.x, at.z);
             Vector3 p = spot_at(0), eye = {at.x, at.y + EYE, at.z};
-            for (int t = 0; t < 200; t++) {
-                p = spot_at(GetRandomValue(0, NSPOTS - 1));
-                int d = navD[j][nav_cell(p.x, p.z)];
-                if (d > 36 && d < 78 && !clear_line(Vector3Add(p, (Vector3){0, EYE, 0}), eye)) break;
+            for (int t = 0, best = 1 << 30; t < 200 && best; t++) { // no such spot on this side of the map: the nearest to it
+                Vector3 q = spot_at(GetRandomValue(0, NSPOTS - 1));
+                int d = navD[j][nav_cell(q.x, q.z)], c = (d > 36 && d < 78 ? 0 : abs(d - 57)) + 500 * clear_line(Vector3Add(q, (Vector3){0, EYE, 0}), eye);
+                if (c < best) best = c, p = q;
             }
             bots[j] = (Bot){p, 100, 0, bot_rt(), frand() * 6, .walk = 1, .nwp = 1, .wp = {{at.x, at.z}}};
             continue;
@@ -6105,6 +6193,7 @@ int main(int argc, char **argv) {
                 if (clearAt && now >= clearAt && !deadUntil) site_reset(); // killed by your own grenade: the respawn does it
             }
             if (S.mode == ARENA) nades_tick(now, dt, eye);
+            if (ONMAP && !FNITE && !CUSTOM) gates_doors(now);
             if (ONMAP && !deadUntil && (!recN || now - recT[(recN - 1) % 128] > 1 / 30.0f)) recB[recN % 128] = self_body(eye), recT[recN % 128] = now, recN++; // killcam recording
             if (FNITE && !deadUntil) creative_tick(eye, now), drill_tick(now);
             int building = BUILDING;
@@ -6588,6 +6677,20 @@ int main(int argc, char **argv) {
             sprites(0, a->type == 3);
             if (a->type == 2 && VAL) set_em(0.8f), DrawModel(smokeBall, a->p, a->r * g, (Color){88, 104, 146, 255}), set_em(0); // Valorant style: one solid ball (dark when you stand in it, see the HUD)
         }
+        for (int i = 0; i < 2 && ONMAP && !FNITE && !CUSTOM && MD->v && MD->v->gate[0]; i++) { // gates: a lit disc, sparks winding up from it
+            Vector2 q = vm_at(MD->v, MD->v->gate[3 * i], MD->v->gate[3 * i + 1]);
+            Color gc = MD->v->trim;
+            float hot = Clamp(1 - (now - gateT) / 0.5f, 0, 1);
+            DrawModelEx(cyl, (Vector3){q.x, 0, q.y}, (Vector3){0, 1, 0}, 0, (Vector3){1.5f, 0.1f, 1.5f}, (Color){44, 50, 60, 255});
+            set_em(1), DrawModelEx(cyl, (Vector3){q.x, 0.02f, q.y}, (Vector3){0, 1, 0}, 0, (Vector3){1.3f, 0.1f, 1.3f}, gc), set_em(0);
+            sprites(1, 1);
+            for (int k = 0; k < 40; k++) {
+                float u = fmodf(k * 0.618f + now * 0.35f, 1), an = k * 1.7f + u * 5;
+                glow((Vector3){q.x + cosf(an) * 1.15f, u * 3.2f, q.y + sinf(an) * 1.15f}, 0.16f + 0.3f * hot, Fade(gc, (0.8f + hot) * (1 - u) * 0.5f));
+            }
+            glow((Vector3){q.x, 1.4f, q.y}, 2.2f, Fade(gc, 0.14f + 0.5f * hot));
+            sprites(0, 1);
+        }
         if (S.mode == BOMB && bombT && !inMenu) { // planted bomb, light blinks faster near the end
             box(Vector3Add(bombP, (Vector3){0, 0.08f, 0}), (Vector3){0.42f, 0.16f, 0.3f}, (Color){60, 58, 50, 255});
             float bl = 40 - (now - bombT), rate = bl < 10 ? 6 : 1.5f;
@@ -6685,6 +6788,7 @@ int main(int argc, char **argv) {
                     if (BOTS) ctxt(TextFormat("Respawn in %.1f", fmaxf(0, deadUntil - now)), W / 2.0f, H * 0.62f + 50 * U, 24, Fade(C_TEXT, dead));
                 }
                 if (ma > 0) ctxt(msg, W / 2.0f, H * 0.3f, 34, Fade(WHITE, ma));
+                if (now - doorNear < 0.1f) ctxt(TextFormat("%s   turn the door", key_name(S.bind[B_USE])), W / 2.0f, H * 0.62f, 26, C_TEXT);
                 int left = 0;
                 for (int i = 0; i < NBOT; i++) left += bots[i].hp > 0;
                 hud_kill(W, H, now);

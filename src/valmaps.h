@@ -1,10 +1,10 @@
 // Layouts for the Valorant style: Split, Corrode and Haven, traced by hand from the public minimaps (walls, cover, heavens, ramps). Plain numbers, no game files.
 // Everything is in minimap pixels: x grows toward the attackers' spawn, y from the A side to the B / C side. vm_build() in main.c turns it into boxes.
 // Skipped: ropes, doors that open, teleporters, breakable walls, and height differences the minimap does not shade.
-enum { MB_CRATE, MB_CONT, MB_BARREL, MB_LOW, MB_FLOOR, MB_ROOF, MB_RAMPX, MB_RAMPY }; // the first six are Blk kinds; ramps become steps
+enum { MB_CRATE, MB_CONT, MB_BARREL, MB_LOW, MB_FLOOR, MB_ROOF, MB_DOOR, MB_RAMPX, MB_RAMPY }; // the first seven are Blk kinds; ramps become steps, a door turns round its middle
 typedef struct { short x0, y0, x1, y1; float h0, h1; int k, w; } Mb; // corners, bottom and top (ramps: height at x0 / y0 and at x1 / y1), kind; w > 0: a bar this wide from corner to corner instead of a box
 typedef struct { short x0, y0, x1, y1, sx, sy, yaw, a, n; } SiteDef; // plant zone, where you start, which way you look, the spots that guard it: a .. a + n - 1
-typedef struct { float s; const short *edge; const Mb *mb; int nmb; const short (*sp)[2]; int nsp; SiteDef st[3]; int nst; short duel[4]; Color trim, wall, side, floor; } VMap; // s: metres per pixel. edge: outlines, -1 ends one, -2 the list. duel: where the two 1v1 players start. trim: accent colour; wall, side, floor: paint over the outer walls, buildings and ground
+typedef struct { float s; const short *edge; const Mb *mb; int nmb; const short (*sp)[2]; int nsp; SiteDef st[3]; int nst; short duel[4]; Color trim, wall, side, floor; short gate[6]; } VMap; // s: metres per pixel. edge: outlines, -1 ends one, -2 the list. duel: where the two 1v1 players start. trim: accent colour; wall, side, floor: paint over the outer walls, buildings and ground. gate: two teleporters, x, y and the way you come out
 
 static const short SPLIT_WALL[] = {
     284,46, 284,50, 400,50, 400,46, 435,46, 435,69, 392,129, 392,200, 493,200, 493,178, 461,178, 461,113, 588,113, 588,82, 646,82, 646,129, 752,129, 752,318, 828,318, 828,490, 946,490, 940,622, 834,622, 834,618, 825,618, 825,632, 833,632, 833,777, 807,777, 807,859, 604,859, 604,835, 591,835, 591,888, 623,888, 623,962, 456,962, 456,995, 233,995, 233,928, 292,928, 292,839, 244,839, 244,846, 196,846, 192,843, 192,710, 246,710, 246,580, 53,580, 53,498, 188,498, 188,354, 133,354, 133,160, 191,160, 191,202, 197,202, 197,197, 212,197, 212,104, 248,104, 248,46, -1,
