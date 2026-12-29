@@ -22,6 +22,14 @@ Kills on the map modes show a banner (Valorant style; the CS2 style shows a card
 HUD on the map modes: health, ammo with auto reload and R to reload early, and silhouettes of what you carry (layout per game style, see v4.4). Muzzle flashes light up the room on High.
 Sounds: real CC0 gunshot recordings (AK-47, Walther PPQ, Mosin-Nagant from The Free Firearm Sound Library), CC0 reload and bolt sounds, concrete footsteps (CC-BY 3.0). The opponent's shots and steps in the 1v1 arena get louder as they get closer and pan to their side.
 
+New in v4.9: **Split, Corrode and Haven, and the Vandal** in the Valorant style.
+- **Maps**: the three layouts are traced from the public minimaps: outer walls, buildings, lanes, bomb sites, heavens with their ramps and stairs, big cover. Distances are 30% longer than the real ones, because players here are bigger. In the Valorant style the map picker lists them first, then the older four. The CS2 style keeps its four maps.
+- **Heights**: you walk up ramps and stairs and stand on heavens; bots hold them, find their way up and drop down. Bullets, grenades and shadows use the real floor height.
+- **Site modes** (Site Clear, Bomb Plant, Peek Duel, Prefire, Sound Hunt) take another site every round. In Bomb Plant every site takes the bomb. Deathmatch has 12 bots there.
+- **Radar**: the whole map with its sites, buildings and heavens.
+- **Vandal**: its own model, with a curved magazine that rocks out on reload. The rifle model follows Settings > Training > Rifle, and the Loadout names the rifles Vandal and Phantom.
+- Shortcuts: no ropes, opening doors, teleporters or breakable walls. Small height differences are flat, crates are placed by eye. The Phantom still looks like the M4, the Ghost and Operator like the pistol and the AWP. For a 1v1 between the two styles, the Valorant player has to pick one of the older four maps.
+
 New in v4.8: **Cones, triple and quad edits, infinite building**.
 - **Edited cones** were half as high as they should be. Raised corners now go a full wall up, so a cone with two corners raised on one side is a ramp: same height, slope and look, and it holds up the next level. A plain cone still peaks half a wall up, as in Fortnite.
 - **Floor + cone edits** can be walked through: up your ramp, through the open floor half, out under the raised side of the cone. You duck by yourself where only a crouched body fits, and a floor's edge no longer stops your head. Double, triple (floor, cone, wall) and quad (and the ramp) edits work at full sprint.
@@ -74,7 +82,7 @@ New in v4.4: **two complete game styles**, switched on the home screen (CS2 | VA
 
 - Public numbers were used where found (Vandal, Phantom and Ghost magazines, fire rates and damage, walking and running spread since patch 9.10, 5.4, 5.73 and 6.75 m/s, prices). Approximations: Valorant acceleration, jump, kick size, spray growth, pistol and sniper moving spread, reload times, sniper speed, zoom and leg damage. Bots have 100 health; Valorant damage is scaled from 150.
 - Settings > Training > Rifle picks Vandal or Phantom (CS2 style: AK or M4 pattern). Settings > Gameplay > Movement in aim drills turns walking off for the drills; maps always move.
-- Shortcuts: both styles share the same gun models, bots, maps and sounds; the four grenades stand in for abilities. Nothing is taken from either game. In the 1v1 arena each player keeps their own style.
+- Shortcuts: both styles share the same bots, sounds and most gun models (the Vandal and three maps came in v4.9); the four grenades stand in for abilities. No files are taken from either game. In the 1v1 arena each player keeps their own style.
 
 New in v4.3:
 - **Warm-up** (home screen, next to Play): six drills of 30 s in a row (Gridshot, Tracking, Microshot, Target Switch, Reflex, Spidershot). Ends with a level from 0 to 100 per drill, the weakest one in red, and a button that trains it. Warm-up rounds don't touch your best scores.
@@ -110,7 +118,7 @@ CS2 feel (v3.8):
 
 New in v3.9:
 - **Modes**: Deathmatch (8 roaming bots that respawn out of your sight), Bomb Plant (hold E on the site for 3.2 s, then hold it 40 s while 3 bots rotate in from spawn and try to defuse; money and a buy menu), Peek Duel (bots jiggle and wide-swing), Sound Hunt (no radar, bots walk: find them by their steps), Prefire (a bot on every angle; time left is the bonus), Daily (Gridshot seeded by the date, always 60 s, today's best kept).
-- **Maps**: Dust, Night Yard (moonlit, three-door divider, tall crates), Harbor and Old Town (v4.1). Settings > Training > Map (1v1: both players pick the same).
+- **Maps**: Dust, Night Yard (moonlit, three-door divider, tall crates), Harbor and Old Town (v4.1). Settings > Training > Map (1v1: both players pick the same). Valorant style: Split, Corrode and Haven, see v4.9.
 - **Grenades** on the map modes: G throws, X picks HE (up to 98 damage in 5 m), flash (blinds you if you look, bots that see it can't shoot for 3 s), smoke (blocks sight for 15 s), molotov (burns 7 s, 32 damage a second). Unlimited with a short cooldown, except in Bomb Plant.
 - **Buy menu** (Bomb Plant): start with $800, +$300 a kill, +$3500 a won round, +$1900 a lost one. B opens it for the first 20 s of a round, number keys buy: rifle $2700, sniper $4750, Kevlar + helmet $1000, HE $300, flash $200 (2 max), smoke $300, molotov $400. Dying loses what you bought, so you play eco rounds with the pistol.
 - **Armor and helmets**: you start with Kevlar + helmet (100), it cuts bot damage to ~78% while it lasts. Bots wear helmets: a pistol head shot does 90, rifle and sniper still one-tap.

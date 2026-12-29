@@ -4,6 +4,7 @@
 #include "raymath.h"
 #include "rlgl.h"
 #include "cgltf.h" // no CGLTF_IMPLEMENTATION: links against the copy inside raylib
+#include "valmaps.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,6 +38,7 @@ EMBED(font_ttf, "assets/Rajdhani-Bold.ttf")
 EMBED(wp_pistol, "assets/guns/pistol.glb") // built by assets/weapons/make.py. In guns/, not weapons/: the "data" folders players have hold old models of the same names
 EMBED(wp_ak47, "assets/guns/ak47.glb") // shape: CC0 "High poly AK-47" (OpenGameArt)
 EMBED(wp_m4, "assets/guns/m4.glb")
+EMBED(wp_vandal, "assets/guns/vandal.glb")
 EMBED(wp_awp, "assets/guns/awp.glb")
 EMBED(wp_karambit, "assets/guns/karambit.glb")
 EMBED(wp_butterfly, "assets/guns/butterfly.glb")
@@ -94,7 +96,7 @@ EMBED(cat_txt, "assets/catalog.txt") // Downloads screen list
 #define VM_FOV 74.0f // horizontal view-model FOV
 #define CD (warm >= 0 ? 3.0f : (float)S.countdown)
 #define RLEN (warm >= 0 ? 30.0f : S.mode == DAILY ? 60.0f : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v4.8"
+#define VERSION "v4.9"
 
 #define C_ACCENT (VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -136,7 +138,7 @@ static const Mode MODES[NM] = {
     {"Precision", "SHRINKS", "Spidershot where the target shrinks with every kill in a streak.", 1, 0.42f, {60, 70, 200, 255}, {0, 200, 255, 255}},
     {"Timed Grid", "1.2 S", "Gridshot targets that expire, faster as your streak grows.", 3, RADIUS, {220, 120, 0, 255}, {255, 210, 60, 255}},
     {"1v1 Arena", "ONLINE", "Host a match or join a friend's IP. Deathmatch on the site map.", 0, 0.3f, {120, 20, 30, 255}, {255, 120, 40, 255}},
-    {"Deathmatch", "FFA", "Eight bots roam the map and respawn. Keep moving, keep killing.", 0, 0.3f, {150, 60, 20, 255}, {255, 180, 60, 255}},
+    {"Deathmatch", "FFA", "Bots roam the map and respawn. Keep moving, keep killing.", 0, 0.3f, {150, 60, 20, 255}, {255, 180, 60, 255}},
     {"Bomb Plant", "HOLD E", "Plant on the site (hold E), then hold it 40 s while bots rotate in.", 0, 0.3f, {110, 20, 20, 255}, {255, 60, 40, 255}},
     {"Peek Duel", "JIGGLE", "Bots jiggle and wide-swing their angles. Hit them mid-peek.", 0, 0.3f, {30, 60, 110, 255}, {120, 200, 255, 255}},
     {"Sound Hunt", "NO RADAR", "Bots walk the map. No radar: find them by their footsteps.", 0, 0.3f, {20, 30, 40, 255}, {90, 120, 150, 255}},
@@ -154,10 +156,10 @@ typedef struct {
     int quality, gun, gunSound, hitSound, uiSounds, targetColor; // quality: 0 minimal, 1 low, 2 medium, 3 high
     int vsync, hitMarker, pointsPopup, scoreHud, editRelease; // sounds: 3 = off, 4 = custom file
     float musicVol, trained; // trained = seconds played in total
-    int shuffle, plays[NM], env, movement, gunSkin, customMap, countdown, roundLen, botLevel, headLine, knife, pistolModel, hands, recoil, rifleModel, sniperModel; // rifleModel 0 M4, 1 AK-47, 2 custom file; pistolModel 0 silenced, 1 plain; sniperModel 0 AWP, 1 custom file; env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
+    int shuffle, plays[NM], env, movement, gunSkin, customMap, countdown, roundLen, botLevel, headLine, knife, pistolModel, hands, recoil, rifleModel, sniperModel; // rifleModel 0 M4, 1 AK-47 (Valorant: Vandal), 2 custom file; pistolModel 0 silenced, 1 plain; sniperModel 0 AWP, 1 custom file; env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
     float cScale, cX, cY, cZ, cRot, mapScale; // custom gun model transform; mapScale multiplies the auto map size
     int style; // the game this plays and looks like: 0 CS2, 1 Valorant
-    int siteMap, dailyDay, dailyBest, recoilPat, recoilXh, bindVer, sensCs; // siteMap 0 Dust, 1 Night Yard, 2 Harbor, 3 Old Town; recoilPat 0 AK, 1 M4; recoilXh: crosshair follows the spray; bindVer: settings file already has the v3.9 keys; sensCs: show and edit sensitivity in CS2 units
+    int siteMap, dailyDay, dailyBest, recoilPat, recoilXh, bindVer, sensCs; // siteMap: see MAP_NAMES; recoilPat 0 AK, 1 M4; recoilXh: crosshair follows the spray; bindVer: settings file already has the v3.9 keys; sensCs: show and edit sensitivity in CS2 units
     int bind[32]; // raylib key code, 400 + mouse button, 500 wheel up, 501 wheel down, 0 unbound
 } Settings;
 enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_SNIPER, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, B_THIRD, B_RELOAD, B_WALL, B_FLOOR, B_RAMP, B_CONE, B_EDIT, NB };
@@ -165,6 +167,9 @@ static const char *BIND_NAMES[NB] = {"Forward", "Back", "Left", "Right", "Jump",
 #define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .w = 0, .h = 0, \
                   .fullscreen = 2, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .pistolModel = 1, .recoil = 1, .editRelease = 1, \
                   .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, 0, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B, KEY_F5, KEY_R, KEY_Q, KEY_E, KEY_C, KEY_V, KEY_G}}
+#define NMAPS 7
+#define VMAPS 4 // the first Valorant layout
+static const char *MAP_NAMES[NMAPS] = {"Dust", "Night Yard", "Harbor", "Old Town", "Split", "Corrode", "Haven"};
 static const Settings DEF = DEFAULTS;
 static Settings S = DEFAULTS;
 #define VAL (S.style == 1)
@@ -199,6 +204,7 @@ static void save_settings(void) {
     fclose(f);
 }
 
+static void val_rifle(void) { if (VAL && S.rifleModel < 2) S.rifleModel = !S.recoilPat; } // Vandal and Phantom shoot differently: the model follows the gun
 static void load_settings(void) {
     FILE *f = fopen(SETTINGS_FILE, "r");
     if (f) {
@@ -234,9 +240,11 @@ static void load_settings(void) {
     if (S.bindVer < 41 && !S.bind[B_RELOAD]) S.bind[B_RELOAD] = KEY_R; // v4.2: reload key
     if (S.bindVer < 42) for (int i = B_WALL; i < NB; i++) if (!S.bind[i]) S.bind[i] = DEF.bind[i]; // v4.2: Creative build keys
     if (S.bindVer < 43) for (int i = B_WALL; i < NB; i++) S.bind[i] = DEF.bind[i]; // v4.3: build keys Q E C V, edit G
-    S.bindVer = 43;
-    S.siteMap = abs(S.siteMap) % 4, S.recoilPat = abs(S.recoilPat) % 2, S.recoilXh = !!S.recoilXh, S.sensCs = !!S.sensCs;
+    if (S.bindVer < 44 && VAL) S.siteMap = VMAPS; // v4.9: the Valorant style has its own maps
+    S.bindVer = 44;
+    S.siteMap = abs(S.siteMap) % (VAL ? NMAPS : VMAPS), S.recoilPat = abs(S.recoilPat) % 2, S.recoilXh = !!S.recoilXh, S.sensCs = !!S.sensCs;
     if (S.gun == 3) S.gun = 0, S.rifleModel = 2; // "Custom" start weapon moved to the inventory
+    val_rifle();
     S.gun = abs(S.gun) % 3, S.gunSound = abs(S.gunSound) % 5, S.hitSound = abs(S.hitSound) % 5;
     save_settings();
 }
@@ -599,7 +607,7 @@ static void limb(Vector3 a, Vector3 b, float w, Color c) { // box stretched from
 }
 
 // ---------- site map: original attack-site layout (meters), spawn south, site north through two doors ----------
-typedef struct { Vector3 c, s; int k; } Blk; // center, size, kind: 0 wall (crate if under 4 m), 1 shipping container, 2 barrels, 3 low stone wall
+typedef struct { Vector3 c, s; int k; float yaw; } Blk; // center, size, kind: 0 wall (crate if under 4 m), 1 shipping container, 2 barrels, 3 low stone wall, 4 raised floor or step, 5 roof; yaw: turned about y, radians
 static const Blk MAP_DUST[] = {
     {{-15.3f, 3, -2}, {0.6f, 6, 40.6f}}, {{15.3f, 3, -2}, {0.6f, 6, 40.6f}}, {{0, 3, -22.3f}, {31, 6, 0.6f}}, {{0, 3, 18.3f}, {31, 6, 0.6f}}, // outer walls
     {{-12, 3, 2}, {6, 6, 1}}, {{-1, 3, 2}, {10, 6, 1}}, {{11, 3, 2}, {8, 6, 1}}, // divider: main door x -9..-6, mid door x 4..7
@@ -633,17 +641,22 @@ static const float SPOTS_HARBOR[][2] = {{-6, -13}, {-9.5f, -14}, {-13, -9}, {7, 
 static const float SPOTS_TOWN[][2] = {{-7, -11}, {-9, -12}, {-13, -6}, {7, -14}, {9, -10}, {12, -19}, {-4, -19}, {0, -14}, {5, -11}, {-1, -6}, {13, -3}, {-9, -20}};
 static const float SPOTS_NIGHT[][2] = {{-6, -10.5f}, {6, -11}, {-13, -12}, {13, -13}, {-5, -20}, {0, -19}, {9, -19}, {-9, -5}, {2, -7.5f}, {13, -5}, {-13, -20}, {8, -14}};
 static const float SPOTS_DUST[][2] = {{-6, -8.2f}, {-11.5f, -13}, {-9, -16.5f}, {3, -11.5f}, {0.8f, -11}, {12, -10.5f}, {8, -17.5f}, {-2, -19}, {13.5f, -3}, {-13.5f, -1}, {9, -4}, {4, -20}, {-13, -20}};
-typedef struct { const Blk *b; int n; const float (*sp)[2]; int ns; Vector3 spawn, spawn2; Vector2 site; const Theme *th; int mWall, mSide, mFloor; Color tint; Vector2 door[2], via[2]; float lane[2]; } MapDef;
+typedef struct { const Blk *b; int n; const float (*sp)[2]; int ns; Vector3 spawn, spawn2; Vector2 site; const Theme *th; int mWall, mSide, mFloor; Color tint; Vector2 door[2], via[2]; float lane[2]; const VMap *v; int nOut; } MapDef; // v: a Valorant layout, vm_build() fills in the rest; nOut: walls of the outer outline
 // spawn2: arena joiner; site: 6x6 m bomb site center; tint: light on the photo materials; bomb rotators: lane x on the spawn side -> door (2 m past it) -> via -> bomb
 #define NA(a) (int)(sizeof(a) / sizeof(a[0]))
 static const Theme TH_HARBOR = {{190, 190, 192, 255}, {176, 176, 180, 255}, {120, 120, 124, 255}, {150, 172, 200, 255}, {200, 200, 204, 255}, {255, 170, 60, 255}, {0, 0, 0, 0}, {168, 182, 198, 255}, {240, 244, 255, 255}}; // overcast
 static const Theme TH_TOWN = {{200, 150, 120, 255}, {190, 160, 130, 255}, {150, 120, 100, 255}, {236, 168, 120, 255}, {214, 190, 160, 255}, {255, 150, 60, 255}, {0, 0, 0, 0}, {214, 172, 146, 255}, {255, 220, 180, 255}}; // late afternoon
-#define NMAPS 4
-static const MapDef MAPS[NMAPS] = {
+static const Theme TH_SPLIT = {{214, 220, 224, 255}, {196, 206, 212, 255}, {126, 134, 142, 255}, {96, 156, 214, 255}, {220, 226, 230, 255}, {40, 200, 190, 255}, {0, 0, 0, 0}, {178, 204, 224, 255}, {255, 246, 226, 255}};
+static const Theme TH_CORRODE = {{204, 192, 172, 255}, {186, 172, 152, 255}, {140, 132, 120, 255}, {122, 158, 178, 255}, {214, 200, 180, 255}, {230, 110, 60, 255}, {0, 0, 0, 0}, {204, 206, 196, 255}, {255, 232, 196, 255}};
+static const Theme TH_HAVEN = {{226, 204, 172, 255}, {206, 178, 146, 255}, {152, 134, 112, 255}, {110, 170, 222, 255}, {226, 206, 176, 255}, {220, 80, 60, 255}, {0, 0, 0, 0}, {206, 214, 218, 255}, {255, 238, 204, 255}};
+static MapDef MAPS[NMAPS] = {
     {MAP_DUST, NA(MAP_DUST), SPOTS_DUST, NA(SPOTS_DUST), {0, 0, 15}, {4, 0, -20}, {0, -13}, &THEMES[6], MT_SANDBLK, MT_SANDBLK, MT_SAND, {255, 246, 232, 255}, {{-7.5f, 2}, {5.5f, 2}}, {{-7.5f, 0}, {5.5f, -12}}, {-7.5f, 7.6f}},
     {MAP_NIGHT, NA(MAP_NIGHT), SPOTS_NIGHT, NA(SPOTS_NIGHT), {0, 0, 15}, {4, 0, -20}, {0, -12}, &THEMES[7], MT_CONCRETE, MT_CONCRETE, MT_ASPHALT, {118, 126, 160, 255}, {{-5.75f, -2}, {5.75f, -2}}, {{-5.75f, -4}, {8, -12}}, {-5.75f, 5.2f}},
     {MAP_HARBOR, NA(MAP_HARBOR), SPOTS_HARBOR, NA(SPOTS_HARBOR), {0, 0, 15}, {4, 0, -20}, {0, -13}, &TH_HARBOR, MT_CONCRETE, MT_CONCRETE, MT_ASPHALT, {226, 228, 232, 255}, {{-6.75f, -2}, {6.25f, -2}}, {{-3.5f, -5}, {3, -5.5f}}, {-6.75f, 6.25f}},
     {MAP_TOWN, NA(MAP_TOWN), SPOTS_TOWN, NA(SPOTS_TOWN), {0, 0, 15}, {4, 0, -20}, {0, -12}, &TH_TOWN, MT_BRICK, MT_PLASTER, MT_PAVE, {250, 232, 214, 255}, {{-7.5f, 0}, {7.5f, 0}}, {{-4, -4}, {2, -3}}, {-7.5f, 7.5f}},
+    {.th = &TH_SPLIT, .mWall = MT_CONCRETE, .mSide = MT_PLASTER, .mFloor = MT_ASPHALT, .tint = {236, 242, 246, 255}, .v = &VM_SPLIT},
+    {.th = &TH_CORRODE, .mWall = MT_SANDBLK, .mSide = MT_CONCRETE, .mFloor = MT_PAVE, .tint = {236, 228, 214, 255}, .v = &VM_CORRODE},
+    {.th = &TH_HAVEN, .mWall = MT_PLASTER, .mSide = MT_SANDBLK, .mFloor = MT_PAVE, .tint = {255, 240, 218, 255}, .v = &VM_HAVEN},
 };
 #define MD (&MAPS[S.siteMap])
 #define MAP (MD->b)
@@ -651,6 +664,58 @@ static const MapDef MAPS[NMAPS] = {
 #define BOT_SPOTS (MD->sp)
 #define NSPOTS (MD->ns)
 #define SITE_SPAWN (MD->spawn)
+static int siteI; // Valorant layouts: which plant site this round is about
+static Vector2 vm_at(const VMap *v, float px, float py) { return (Vector2){(512 - py) * v->s, (px - 512) * v->s}; } // minimap to world: attackers start south, the A side is east
+static Blk vm_bar(Vector2 p, Vector2 q, float w, float h0, float h1, int k) { // upright bar w thick from p to q
+    float dx = q.x - p.x, dz = q.y - p.y, l = hypotf(dx, dz);
+    Blk b = {{(p.x + q.x) / 2, (h0 + h1) / 2, (p.y + q.y) / 2}, {l, h1 - h0, w}, k, atan2f(-dz, dx)};
+    if (fabsf(dx) < 0.01f) b.s.x = w, b.s.z = l, b.yaw = 0; // along an axis: a plain box
+    else if (fabsf(dz) < 0.01f) b.yaw = 0;
+    return b;
+}
+static void vm_build(MapDef *m) { // outlines become walls, ramps become steps
+    const VMap *v = m->v;
+    const float T = 0.5f; // wall thickness
+    int n = 0, cap = 1024, poly = 0;
+    Blk *b = malloc(cap * sizeof *b);
+    for (const short *w = v->edge; *w != -2; w++, poly++) {
+        int c = 0;
+        while (w[2 * c] != -1) c++;
+        for (int i = 0; i < c && n < cap; i++) { // the solid side is on the left of every edge
+            const short *o = &w[2 * ((i + c - 1) % c)], *a = &w[2 * i], *e = &w[2 * ((i + 1) % c)], *f = &w[2 * ((i + 2) % c)];
+            Vector2 p = vm_at(v, a[0], a[1]), q = vm_at(v, e[0], e[1]), d = Vector2Normalize(Vector2Subtract(q, p)), s = {d.y * T / 2, -d.x * T / 2};
+            if ((a[0] - o[0]) * (e[1] - a[1]) > (a[1] - o[1]) * (e[0] - a[0])) p = Vector2Subtract(p, Vector2Scale(d, T)); // inside corner: both walls run on to close it
+            if ((e[0] - a[0]) * (f[1] - e[1]) > (e[1] - a[1]) * (f[0] - e[0])) q = Vector2Add(q, Vector2Scale(d, T));
+            b[n++] = vm_bar(Vector2Add(p, s), Vector2Add(q, s), T, 0, 10 + poly % 3 * 0.7f, 0);
+        }
+        w += 2 * c;
+        if (!poly) m->nOut = n;
+    }
+    for (int i = 0; i < v->nmb; i++) {
+        const Mb *k = &v->mb[i];
+        int st = k->k >= MB_RAMPX ? (int)ceilf(fabsf(k->h1 - k->h0) / 0.25f) : 0;
+        for (int j = 0; j < st && n < cap; j++) { // steps of 25 cm at most
+            float f0 = (float)j / st, f1 = (j + 1.0f) / st, h = Lerp(k->h0, k->h1, (j + 0.5f) / st);
+            int ax = k->k == MB_RAMPX;
+            Vector2 p = vm_at(v, ax ? Lerp(k->x0, k->x1, f0) : k->x0, ax ? k->y0 : Lerp(k->y0, k->y1, f0)), q = vm_at(v, ax ? Lerp(k->x0, k->x1, f1) : k->x1, ax ? k->y1 : Lerp(k->y0, k->y1, f1));
+            b[n++] = (Blk){{(p.x + q.x) / 2, h / 2, (p.y + q.y) / 2}, {fabsf(q.x - p.x), h, fabsf(q.y - p.y)}, MB_FLOOR};
+        }
+        if (st || n >= cap) continue;
+        Vector2 p = vm_at(v, k->x0, k->y0), q = vm_at(v, k->x1, k->y1);
+        b[n++] = k->w ? vm_bar(p, q, k->w * v->s, k->h0, k->h1, k->k) : (Blk){{(p.x + q.x) / 2, (k->h0 + k->h1) / 2, (p.y + q.y) / 2}, {fabsf(q.x - p.x), k->h1 - k->h0, fabsf(q.y - p.y)}, k->k};
+    }
+    float (*sp)[2] = malloc(v->nsp * sizeof *sp);
+    for (int i = 0; i < v->nsp; i++) { Vector2 p = vm_at(v, v->sp[i][0], v->sp[i][1]); sp[i][0] = p.x, sp[i][1] = p.y; }
+    Vector2 h = vm_at(v, v->duel[0], v->duel[1]), j = vm_at(v, v->duel[2], v->duel[3]);
+    m->b = b, m->n = n, m->sp = (const float (*)[2])sp, m->ns = v->nsp, m->spawn = (Vector3){h.x, 0, h.y}, m->spawn2 = (Vector3){j.x, 0, j.y};
+}
+#define NSITE (MD->v ? MD->v->nst : 1)
+static Rectangle site_rc(int i) { // plant zone, on x and z
+    if (!MD->v) return (Rectangle){MD->site.x - 3, MD->site.y - 3, 6, 6};
+    const SiteDef *d = &MD->v->st[i];
+    Vector2 p = vm_at(MD->v, d->x0, d->y1), q = vm_at(MD->v, d->x1, d->y0);
+    return (Rectangle){p.x, p.y, q.x - p.x, q.y - p.y};
+}
 static BoundingBox blk_bb(const Blk *b) { return (BoundingBox){Vector3Subtract(b->c, Vector3Scale(b->s, 0.5f)), Vector3Add(b->c, Vector3Scale(b->s, 0.5f))}; }
 // ---------- custom map (map.glb / map.gltf / map.obj next to the exe): triangles bucketed in a 2D XZ grid so rays only test nearby ones ----------
 static Model cmap;
@@ -1022,11 +1087,36 @@ static int pc_supported(const Piece *g) { // on the ground or sharing an edge wi
     }
     return 0;
 }
+static Vector2 blk_loc(const Blk *b, float x, float z) { // (x, z) seen from a block, along its own sides
+    x -= b->c.x, z -= b->c.z;
+    if (!b->yaw) return (Vector2){x, z};
+    float c = cosf(b->yaw), s = sinf(b->yaw);
+    return (Vector2){x * c - z * s, x * s + z * c};
+}
+static RayCollision blk_ray(Ray r, const Blk *b) {
+    if (!b->yaw) return GetRayCollisionBox(r, blk_bb(b));
+    Vector2 p = blk_loc(b, r.position.x, r.position.z), d = blk_loc(b, b->c.x + r.direction.x, b->c.z + r.direction.z);
+    RayCollision rc = GetRayCollisionBox((Ray){{p.x, r.position.y - b->c.y, p.y}, {d.x, r.direction.y, d.y}}, (BoundingBox){Vector3Scale(b->s, -0.5f), Vector3Scale(b->s, 0.5f)});
+    rc.point = Vector3Add(r.position, Vector3Scale(r.direction, rc.distance)), rc.normal = Vector3RotateByAxisAngle(rc.normal, (Vector3){0, 1, 0}, b->yaw);
+    return rc;
+}
+static float top_at(float x, float z, float lim, int floors) { // highest top no higher than lim at (x, z), 0 the ground. floors: skip crates and walls
+    float y = 0;
+    for (int i = 0; i < NMAP; i++) {
+        const Blk *b = &MAP[i];
+        float t = b->c.y + b->s.y / 2;
+        if (t <= y || t > lim || (floors && b->k != MB_FLOOR)) continue;
+        Vector2 q = blk_loc(b, x, z);
+        if (fabsf(q.x) <= b->s.x / 2 && fabsf(q.y) <= b->s.z / 2) y = t;
+    }
+    return y;
+}
+static float floor_h(float x, float z) { return top_at(x, z, 9, 1); }
 static float map_hit(Ray r) { // distance to the nearest wall/crate along the ray, 1e9 if none
     if (CUSTOM) { RayCollision rc = grid_ray(r, 400); return rc.hit ? rc.distance : 1e9f; }
     float d = 1e9f;
     for (int i = 0; i < NMAP; i++) {
-        RayCollision rc = GetRayCollisionBox(r, blk_bb(&MAP[i]));
+        RayCollision rc = blk_ray(r, &MAP[i]);
         if (rc.hit && rc.distance < d) d = rc.distance;
     }
     if (npc) { RayCollision pr = pc_ray(r, d); if (pr.hit) d = pr.distance; }
@@ -1039,7 +1129,7 @@ static RayCollision map_ray(Ray r) { // like map_hit plus the hit normal, and th
     RayCollision best = {0};
     best.distance = 1e9f;
     for (int i = 0; i < NMAP; i++) {
-        RayCollision rc = GetRayCollisionBox(r, blk_bb(&MAP[i]));
+        RayCollision rc = blk_ray(r, &MAP[i]);
         if (rc.hit && rc.distance < best.distance) best = rc, mapBlk = i;
     }
     RayCollision pr = pc_ray(r, best.distance);
@@ -1049,17 +1139,68 @@ static RayCollision map_ray(Ray r) { // like map_hit plus the hit normal, and th
     return best;
 }
 static int clear_line(Vector3 a, Vector3 b) { float l = Vector3Distance(a, b); return map_hit((Ray){a, Vector3Scale(Vector3Subtract(b, a), 1 / l)}) >= l; }
-static int in_block(float x, float z, float r) {
-    for (int i = 0; i < NMAP; i++)
-        if (fabsf(x - MAP[i].c.x) < MAP[i].s.x / 2 + r && fabsf(z - MAP[i].c.z) < MAP[i].s.z / 2 + r) return 1;
+#define THIN(b) ((b)->s.y < 4 && (b)->k < MB_FLOOR) // cover: bullets go through
+#define STEP_UP 0.75f // walked over without a jump
+#define BODY_H 2.9f
+static int in_block(float x, float z, float r) { // something in the way of a body standing on the floor there
+    float y = floor_h(x, z);
+    for (int i = 0; i < NMAP; i++) {
+        const Blk *b = &MAP[i];
+        if (b->c.y + b->s.y / 2 <= y + STEP_UP || b->c.y - b->s.y / 2 >= y + BODY_H) continue;
+        Vector2 q = blk_loc(b, x, z);
+        if (fabsf(q.x) < b->s.x / 2 + r && fabsf(q.y) < b->s.z / 2 + r) return 1;
+    }
     return 0;
 }
 typedef struct {
     Vector3 p; int hp; float seen, react, phase, hitT, deadT, err, shotT; // err: degrees off the head when first seen
-    int walk, moving, nwp, iwp; Vector2 wp[4]; float stepT, blindT, defuse; // walk: roams spots or follows wp[]; blindT: flashed until
+    int walk, moving, nwp, iwp; Vector2 wp[4]; float stepT, blindT, defuse, face; // walk: roams spots or follows wp[]; blindT: flashed until; face: heading while walking
 } Bot;
 #define NBOT 16
 static Bot bots[NBOT]; // 1v1 arena: bots[0] is the opponent, driven by the network
+// Bots find their way round the Valorant layouts on a grid: steps to the goal are counted outward from it, then each bot goes downhill
+#define NVC 0.8f // cell, m
+#define NVN 240
+static float navH[NVN * NVN]; // floor height, -1 blocked
+static unsigned short navD[NBOT][NVN * NVN]; // cells to bot i's goal
+static int navMap = -1;
+static int nav_cell(float x, float z) { return (int)Clamp(floorf(z / NVC) + NVN / 2, 1, NVN - 2) * NVN + (int)Clamp(floorf(x / NVC) + NVN / 2, 1, NVN - 2); }
+static Vector2 nav_at(int c) { return (Vector2){(c % NVN - NVN / 2 + 0.5f) * NVC, (c / NVN - NVN / 2 + 0.5f) * NVC}; }
+static int nav_link(int a, int b) { return navH[a] >= 0 && navH[b] >= 0 && fabsf(navH[a] - navH[b]) <= STEP_UP; }
+static void nav_to(int i, float x, float z) { // count from the goal
+    static int q[NVN * NVN];
+    unsigned short *D = navD[i];
+    int n = 0, c = nav_cell(x, z);
+    if (navMap != S.siteMap) {
+        navMap = S.siteMap;
+        for (int k = 0; k < NVN * NVN; k++) { Vector2 p = nav_at(k); int e = k % NVN < 1 || k % NVN > NVN - 2 || k < NVN || k >= NVN * (NVN - 1); navH[k] = e || in_block(p.x, p.y, 0.38f) ? -1 : floor_h(p.x, p.y); }
+    }
+    memset(D, 255, sizeof navD[i]);
+    for (int k = 0; k < 9 && navH[c] < 0; k++) { int t = nav_cell(x, z) + k % 3 - 1 + (k / 3 - 1) * NVN; if (navH[t] >= 0) c = t; } // goal hugs a wall: the open cell next to it
+    D[c] = 0, q[n++] = c;
+    for (int k = 0; k < n; k++)
+        for (int e = 0; e < 4; e++) { int t = q[k] + (const int[4]){1, -1, NVN, -NVN}[e]; if (D[t] == 65535 && nav_link(q[k], t)) D[t] = D[q[k]] + 1, q[n++] = t; }
+}
+static Vector2 nav_next(int i, float x, float z) { // centre of the neighbour cell nearest the goal
+    int c = nav_cell(x, z), b = c;
+    for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
+        int t = c + dz * NVN + dx;
+        if (navD[i][t] < navD[i][b] && (navH[c] < 0 || (nav_link(c, t) && nav_link(c, c + dx) && nav_link(c, c + dz * NVN)))) b = t; // no cutting corners
+    }
+    return nav_at(b);
+}
+// the spots this mode uses: on a Valorant layout the ones round this round's site, roaming modes all of them
+#define SP0 (MD->v && S.mode != DM ? MD->v->st[siteI].a : 0)
+#define SPN (MD->v && S.mode != DM ? MD->v->st[siteI].n : NSPOTS)
+static Vector3 spot_at(int i) { return (Vector3){BOT_SPOTS[i][0], MD->v ? floor_h(BOT_SPOTS[i][0], BOT_SPOTS[i][1]) : 0, BOT_SPOTS[i][1]}; }
+static Vector3 spot_rnd(void) { return spot_at(SP0 + GetRandomValue(0, SPN - 1)); }
+static Vector3 site_start(float *yw) { // where a round starts
+    if (!MD->v || S.mode == ARENA) { *yw = 0; return (Vector3){SITE_SPAWN.x, MD->v ? floor_h(SITE_SPAWN.x, SITE_SPAWN.z) : 0, SITE_SPAWN.z}; }
+    const SiteDef *d = &MD->v->st[siteI];
+    Vector2 p = vm_at(MD->v, d->sx, d->sy);
+    *yw = d->yaw;
+    return (Vector3){p.x, floor_h(p.x, p.y), p.y};
+}
 static int netOn, netHost, netLink, dealt, lastDealt, oppDeaths, oppWep, shotCnt, oppShot, lastHead, throwCnt, oppThrow;
 static Vector3 throwP, throwV; // last grenade you threw, sent to the 1v1 opponent
 static float netSeen, netSendT, deadUntil, oppYaw, oppPitch, oppDuck, oppSpd, oppStepT;
@@ -1368,6 +1509,113 @@ static void draw_grid(const Piece *p, int mask, int hot, int bad, const int *pat
     }
     rlDrawRenderBatchActive(), rlEnableDepthMask(), set_em(0);
 }
+// A Valorant layout is some 300 boxes: merged into one mesh per surface, so it costs a dozen draw calls
+static struct { Mesh m; int mt; Color c; } vg[12]; // mt: map material, -1 plain colour
+static int nvg, vgMap = -1;
+static Texture2D radarT;
+static void vg_add(const Blk *b, int n, int mt, Color c) {
+    if (!n) return;
+    Mesh m = {.vertexCount = n * 36, .triangleCount = n * 12, .vertices = MemAlloc(n * 36 * 12), .normals = MemAlloc(n * 36 * 12)};
+    static const int IX[6] = {0, 1, 2, 0, 2, 3};
+    for (int k = 0, o = 0; k < n; k++) {
+        float cy = cosf(b[k].yaw), sy = sinf(b[k].yaw);
+        for (int f = 0; f < 6; f++) {
+            int ax = f / 2, u = (ax + 1) % 3, v = (ax + 2) % 3;
+            float sg = f % 2 ? 1 : -1;
+            for (int i = 0; i < 6; i++, o += 3) {
+                int q = sg > 0 ? IX[i] : IX[5 - i];
+                float p[3], nr[3] = {0};
+                p[ax] = sg, p[u] = q == 1 || q == 2 ? 1 : -1, p[v] = q > 1 ? 1 : -1, nr[ax] = sg;
+                p[0] *= b[k].s.x / 2, p[1] *= b[k].s.y / 2, p[2] *= b[k].s.z / 2;
+                m.vertices[o] = b[k].c.x + p[0] * cy + p[2] * sy, m.vertices[o + 1] = b[k].c.y + p[1], m.vertices[o + 2] = b[k].c.z - p[0] * sy + p[2] * cy;
+                m.normals[o] = nr[0] * cy + nr[2] * sy, m.normals[o + 1] = nr[1], m.normals[o + 2] = -nr[0] * sy + nr[2] * cy;
+            }
+        }
+    }
+    UploadMesh(&m, false);
+    vg[nvg].m = m, vg[nvg].mt = mt, vg[nvg++].c = c;
+}
+static Blk blk_part(const Blk *b, Vector3 off, Vector3 s) { // a box sitting on block b, moved along the block's own sides
+    Blk o = *b;
+    float c = cosf(b->yaw), n = sinf(b->yaw);
+    o.c = Vector3Add(b->c, (Vector3){off.x * c + off.z * n, off.y, off.z * c - off.x * n}), o.s = s;
+    return o;
+}
+static void vg_build(void) {
+    for (int i = 0; i < nvg; i++) UnloadMesh(vg[i].m);
+    nvg = 0, vgMap = S.siteMap;
+    enum { G_FLOOR, G_WALL, G_SIDE, G_CRATE, G_CONT, G_DARK, G_CAP, G_TRIM, NG };
+    Blk *g[NG];
+    int n[NG] = {0};
+    for (int i = 0; i < NG; i++) g[i] = malloc((NMAP * 12 + 8) * sizeof(Blk));
+#define PUT(G, ...) (g[G][n[G]++] = blk_part(b, __VA_ARGS__))
+    for (int i = 0; i < NMAP; i++) {
+        const Blk *b = &MAP[i];
+        Vector3 z = b->s, o = {0};
+        int wall = b->k == MB_CRATE && z.y >= 4, small = b->k <= MB_CONT && !wall;
+        if (b->k == MB_BARREL) continue; // real models, drawn on their own
+        if (wall) {
+            PUT(i < MD->nOut ? G_WALL : G_SIDE, o, z);
+            PUT(G_DARK, (Vector3){0, 0.2f - z.y / 2, 0}, (Vector3){z.x + 0.06f, 0.4f, z.z + 0.06f});
+            PUT(G_CAP, (Vector3){0, z.y / 2, 0}, (Vector3){z.x + 0.12f, 0.16f, z.z + 0.12f});
+            if (i >= MD->nOut) PUT(G_TRIM, (Vector3){0, 4.2f - z.y / 2, 0}, (Vector3){z.x + 0.05f, 0.22f, z.z + 0.05f}); // painted line round the buildings
+        } else if (b->k == MB_FLOOR && z.y > 0.75f && z.x > 1 && z.z > 1) { // raised floor: walls below, a slab on top
+            PUT(G_SIDE, o, (Vector3){z.x, z.y - 0.02f, z.z});
+            PUT(G_FLOOR, (Vector3){0, z.y / 2 - 0.08f, 0}, (Vector3){z.x + 0.04f, 0.16f, z.z + 0.04f});
+        } else if (b->k == MB_FLOOR) PUT(G_FLOOR, o, z);
+        else if (b->k == MB_ROOF) PUT(G_SIDE, o, z);
+        else if (b->k == MB_LOW) PUT(G_SIDE, o, z), PUT(G_CAP, (Vector3){0, z.y / 2 - 0.04f, 0}, (Vector3){z.x + 0.08f, 0.1f, z.z + 0.08f});
+        else {
+            PUT(small && b->k == MB_CRATE ? G_CRATE : G_CONT, o, z);
+            for (int e = 0; e < 12; e++) { // a beam along every edge
+                int a = e / 4, u = (a + 1) % 3, v = (a + 2) % 3;
+                float d[3], q[3] = {0.14f, 0.14f, 0.14f}, zz[3] = {z.x, z.y, z.z};
+                d[a] = 0, d[u] = (e & 1 ? 0.5f : -0.5f) * zz[u], d[v] = (e & 2 ? 0.5f : -0.5f) * zz[v], q[a] = zz[a] + 0.02f;
+                PUT(b->k == MB_CONT ? G_TRIM : G_DARK, (Vector3){d[0], d[1], d[2]}, (Vector3){q[0], q[1], q[2]});
+            }
+        }
+    }
+#undef PUT
+    Color tn = MD->tint, tr = MD->v->trim;
+    float w = 1024 * MD->v->s;
+    g[G_FLOOR][n[G_FLOOR]++] = (Blk){{0, -0.05f, 0}, {w, 0.1f, w}};
+    vg_add(g[G_FLOOR], n[G_FLOOR], MD->mFloor, MD->v->floor), vg_add(g[G_WALL], n[G_WALL], MD->mWall, MD->v->wall), vg_add(g[G_SIDE], n[G_SIDE], MD->mSide, MD->v->side), vg_add(g[G_CRATE], n[G_CRATE], MT_WOOD, tn), vg_add(g[G_CONT], n[G_CONT], MT_CONT, ColorLerp(tr, tn, 0.35f));
+    vg_add(g[G_DARK], n[G_DARK], -1, ColorBrightness(tn, -0.62f)), vg_add(g[G_CAP], n[G_CAP], -1, ColorBrightness(tn, -0.12f)), vg_add(g[G_TRIM], n[G_TRIM], -1, tr);
+    for (int i = 0; i < NG; i++) free(g[i]);
+    Image im = GenImageColor(256, 256, BLANK); // radar: the ground inside the outlines, heavens brighter
+    for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) {
+        float px = y * 4 + 2, py = 1022 - x * 4;
+        int in = 0;
+        for (const short *q = MD->v->edge; *q != -2; q++) {
+            int c = 0;
+            while (q[2 * c] != -1) c++;
+            for (int i = 0, j = c - 1; i < c; j = i++)
+                if ((q[2 * i + 1] > py) != (q[2 * j + 1] > py) && px < (q[2 * j] - q[2 * i]) * (py - q[2 * i + 1]) / (q[2 * j + 1] - q[2 * i + 1]) + q[2 * i]) in = !in;
+            q += 2 * c;
+        }
+        if (in) ImageDrawPixel(&im, x, y, floor_h((x - 127.5f) * 4 * MD->v->s, (y - 127.5f) * 4 * MD->v->s) > 2 ? (Color){88, 104, 122, 200} : (Color){34, 46, 60, 170});
+    }
+    if (radarT.id) UnloadTexture(radarT);
+    radarT = LoadTextureFromImage(im), UnloadImage(im), SetTextureFilter(radarT, TEXTURE_FILTER_BILINEAR);
+}
+static void draw_vmap(void) {
+    if (vgMap != S.siteMap) vg_build();
+    for (int i = 0; i < nvg; i++) {
+        float a = vg[i].mt < 0 ? 0 : MT_TILE[vg[i].mt];
+        Material m = vg[i].mt < 0 ? cube.materials[0] : matCube[vg[i].mt].materials[0];
+        Color keep = m.maps[MATERIAL_MAP_ALBEDO].color;
+        SetShaderValue(sh, albLoc, &a, SHADER_UNIFORM_FLOAT);
+        m.maps[MATERIAL_MAP_ALBEDO].color = vg[i].c, DrawMesh(vg[i].m, m, MatrixIdentity()), m.maps[MATERIAL_MAP_ALBEDO].color = keep;
+    }
+    float z = 0;
+    SetShaderValue(sh, albLoc, &z, SHADER_UNIFORM_FLOAT);
+    for (int i = 0; i < NMAP; i++) {
+        const Blk *b = &MAP[i];
+        int nx = (int)fmaxf(1, roundf(b->s.x / 0.7f)), nz = (int)fmaxf(1, roundf(b->s.z / 0.7f));
+        for (int k = 0; b->k == MB_BARREL && k < nx * nz; k++)
+            DrawModelEx(barrelM, (Vector3){b->c.x - b->s.x / 2 + (k % nx + 0.5f) * b->s.x / nx, b->c.y - b->s.y / 2 + barrelY, b->c.z - b->s.z / 2 + (k / nx + 0.5f) * b->s.z / nz}, (Vector3){0, 1, 0}, (float)(k * 137 % 360), (Vector3){barrelS, barrelS, barrelS}, ColorLerp(MD->tint, WHITE, 0.5f));
+    }
+}
 static void draw_map(const Theme *T) {
     set_em(0), set_surf(1);
     if (mapLive) { set_surf(0), DrawModel(cmap, (Vector3){0, 0, 0}, 1, (Color){215, 215, 220, 255}); return; }
@@ -1405,8 +1653,9 @@ static void draw_map(const Theme *T) {
         }
         Color tn = MD->tint, frame = ColorBrightness((Color){92, 62, 36, 255}, -0.1f), plinth = ColorBrightness(tn, -0.55f), cap = ColorBrightness(tn, -0.15f);
         static const Color CONT[4] = {{176, 64, 48, 255}, {52, 96, 156, 255}, {66, 128, 78, 255}, {206, 146, 56, 255}}; // container paint
-        if (!shadowPass) mbox((Vector3){0, -0.05f, -2}, (Vector3){31, 0.1f, 41}, tn, MD->mFloor);
-        for (int i = 0; i < NMAP; i++) {
+        if (MD->v) draw_vmap();
+        else if (!shadowPass) mbox((Vector3){0, -0.05f, -2}, (Vector3){31, 0.1f, 41}, tn, MD->mFloor);
+        for (int i = 0; i < NMAP && !MD->v; i++) {
             Vector3 c = MAP[i].c, z = MAP[i].s;
             if (MAP[i].k == 2) { // barrels: real models in a grid over the footprint
                 int nx = (int)fmaxf(1, roundf(z.x / 0.7f)), nz = (int)fmaxf(1, roundf(z.z / 0.7f));
@@ -1449,9 +1698,14 @@ static void draw_map(const Theme *T) {
         set_surf(0);
         if (shadowPass) return;
         Color paint = {196, 70, 40, 255}; // bomb site marking on the floor
-        for (int sd = -1; sd <= 1; sd += 2) box((Vector3){MD->site.x + sd * 3.0f, 0.012f, MD->site.y}, (Vector3){0.18f, 0.02f, 6}, paint), box((Vector3){MD->site.x, 0.012f, MD->site.y + sd * 3.0f}, (Vector3){6, 0.02f, 0.18f}, paint);
+        for (int i = 0; i < NSITE; i++) {
+            Rectangle q = site_rc(i);
+            float x = q.x + q.width / 2, z = q.y + q.height / 2;
+            for (int sd = -1; sd <= 1; sd += 2) box((Vector3){x + sd * q.width / 2, 0.012f, z}, (Vector3){0.18f, 0.02f, q.height}, paint), box((Vector3){x, 0.012f, z + sd * q.height / 2}, (Vector3){q.width, 0.02f, 0.18f}, paint);
+        }
         return;
     }
+    if (MD->v) { draw_vmap(), set_surf(0); return; }
     if (S.quality) set_em(0.7f), box((Vector3){0, 6.05f, -2}, (Vector3){31, 0.1f, 41}, T->ceil), set_em(0); // ceiling faces away from the sun: show its own color
     for (int i = 0; i < NMAP; i++) box(MAP[i].c, MAP[i].s, MAP[i].s.y < 4 ? ColorLerp(T->board, T->neon, 0.22f) : i < 4 ? T->wall : T->side); // crates tinted so cover reads at a glance
     set_surf(0);
@@ -1734,9 +1988,9 @@ static void pc_new_push(Piece *g) { // a floor up to your waist or a slope throu
     g->wait = pc_overlap(g);
 }
 static float fall_damage(float w) { return w < 3.7f ? 0 : w < 5 ? 19 + 30 * (w - 4) : 49 + 50 * (w - 5); } // w walls high, from a player's chart: 4 walls 19, 5 walls 49, 6 walls 99
-static float floor_at(void) { // floor height under the player: 0 on built-in maps; steps up to 0.75 m count as floor
+static float floor_at(void) { // floor height under the player; steps up to 0.75 m count as floor, in the air 0.3
     if (S.mode == CREATIVE) return pc_floor();
-    if (!CUSTOM) return 0;
+    if (!CUSTOM) return ONMAP ? top_at(pos.x, pos.z, pos.y + (airborne ? 0.3f : STEP_UP), 0) : 0;
     RayCollision rc = grid_ray((Ray){{pos.x, pos.y + 0.75f, pos.z}, {0, -1, 0}}, 80);
     return rc.hit ? rc.point.y : -1e9f;
 }
@@ -1846,6 +2100,7 @@ static void move_player(float dt) {
     float now = (float)GetTime();
     if (BPRESS(B_JUMP) || BPRESS(B_JUMP2)) jumpBuf = now; // a fresh press only: holding jump never hops again
     stamina = fmaxf(0, stamina - 60 * dt); // sv_staminarecoveryrate 60
+    stepLag *= expf(-dt * 14);
     float wl = Vector3Length(wish), wishSpeed = mv->maxSpeed * (BDOWN(B_WALK) ? 0.52f : 1) * wep_speed(SCOPED) * (1 - 0.66f * duck); // shift = walk
     if (wl > 0) wish = Vector3Scale(wish, 1 / wl);
     float fl = floor_at();
@@ -1888,18 +2143,23 @@ static void move_player(float dt) {
         if (vel.y <= 0 && pos.y - fl < 0.45f) { if (pos.y > fl) land(vel.y); pos.y = fl; } // follow steps, slopes and small drops
     } else if (ONMAP) { // push the 0.4 m player circle out of every block along the shallower axis (box-shaped corners: fine at this scale)
         for (int i = 0; i < NMAP; i++) { // circle vs box: push out along the contact normal, keep the speed along the wall so corners slide instead of stopping you dead
-            float hx = MAP[i].s.x / 2, hz = MAP[i].s.z / 2, qx = Clamp(pos.x, MAP[i].c.x - hx, MAP[i].c.x + hx), qz = Clamp(pos.z, MAP[i].c.z - hz, MAP[i].c.z + hz);
-            float dx = pos.x - qx, dz = pos.z - qz, d = sqrtf(dx * dx + dz * dz), nx, nz, push;
+            const Blk *b = &MAP[i];
+            if (b->c.y + b->s.y / 2 <= pos.y + (airborne ? 0.3f : STEP_UP) || b->c.y - b->s.y / 2 >= pos.y + BODY_H) continue; // stepped onto, or overhead
+            Vector2 o = blk_loc(b, pos.x, pos.z);
+            float hx = b->s.x / 2, hz = b->s.z / 2, dx = o.x - Clamp(o.x, -hx, hx), dz = o.y - Clamp(o.y, -hz, hz), d = sqrtf(dx * dx + dz * dz), nx, nz, push;
             if (d >= 0.4f) continue;
             if (d > 1e-5f) nx = dx / d, nz = dz / d, push = 0.4f - d;
             else { // centre inside the box: out along the shallower axis
-                float ox = pos.x - MAP[i].c.x, oz = pos.z - MAP[i].c.z, px = hx + 0.4f - fabsf(ox), pz = hz + 0.4f - fabsf(oz);
-                nx = px < pz ? copysignf(1, ox) : 0, nz = px < pz ? 0 : copysignf(1, oz), push = fminf(px, pz);
+                float px = hx + 0.4f - fabsf(o.x), pz = hz + 0.4f - fabsf(o.y);
+                nx = px < pz ? copysignf(1, o.x) : 0, nz = px < pz ? 0 : copysignf(1, o.y), push = fminf(px, pz);
             }
+            if (b->yaw) { float c = cosf(b->yaw), s = sinf(b->yaw), t = nx * c + nz * s; nz = nz * c - nx * s, nx = t; } // back to world
             float vn = vel.x * nx + vel.z * nz;
             pos.x += nx * push, pos.z += nz * push;
             if (vn < 0) vel.x -= nx * vn, vel.z -= nz * vn;
         }
+        fl = floor_at();
+        if (vel.y <= 0 && pos.y - fl < 0.45f && pos.y != fl) { if (vel.y < -1) land(vel.y); else stepLag += fl - pos.y; pos.y = fl, vel.y = 0; } // up and down steps, the view eases after
     } else {
         if (fabsf(pos.x) > 12) pos.x = Clamp(pos.x, -12, 12), vel.x = 0;
         if (pos.z < -6 || pos.z > 6) pos.z = Clamp(pos.z, -6, 6), vel.z = 0;
@@ -1912,10 +2172,10 @@ static void move_player(float dt) {
 }
 // Weapon models, embedded in the exe. raylib has no load-from-memory for models, so its file callback serves the bytes.
 static Vector3 magOff, magRot, handOff; // reload pose: mag offset / rotation (deg about its front lip), support hand offset; zero = in place
-enum { WP_PISTOL, WP_AK, WP_M4, WP_AWP, WP_KNIFE, NWP = WP_KNIFE + 5 }; // knives follow in S.knife order. Parts (meshes): 0 body, 1 magazine, 2 silencer; butterfly: handle, blade, latch
+enum { WP_PISTOL, WP_AK, WP_M4, WP_AWP, WP_VANDAL, WP_KNIFE, NWP = WP_KNIFE + 5 }; // knives follow in S.knife order. Parts (meshes): 0 body, 1 magazine, 2 silencer; butterfly: handle, blade, latch
 static Model wpModel[NWP], handM, botM, armM; // rigged hand; bot body
 static BoundingBox wpBox[NWP][3]; // per part
-#define RIFLE (S.rifleModel ? WP_AK : WP_M4)
+#define RIFLE (S.rifleModel ? VAL ? WP_VANDAL : WP_AK : WP_M4)
 static void arm_setup(void);
 static ModelAnimation *botA;
 static int botAN, botHand = -1, bArm[2][3] = {{-1, -1, -1}, {-1, -1, -1}}; // [right, left][upper arm, forearm, hand]
@@ -1972,7 +2232,7 @@ static void load_weapons(void) {
     }
     if (botM.boneCount > 128) botAN = 0; // pose buffer too small: fall back to the capsule bots
     for (int m = 0; m < handM.materialCount; m++) handM.materials[m].shader = sh, handM.materials[m].maps[MATERIAL_MAP_ALBEDO].color = WHITE;
-    const unsigned char *b[NWP] = {wp_pistol, wp_ak47, wp_m4, wp_awp, wp_karambit, wp_butterfly, wp_bayonet, wp_dagger, wp_kukri}, *e[NWP] = {wp_pistol_end, wp_ak47_end, wp_m4_end, wp_awp_end, wp_karambit_end, wp_butterfly_end, wp_bayonet_end, wp_dagger_end, wp_kukri_end};
+    const unsigned char *b[NWP] = {wp_pistol, wp_ak47, wp_m4, wp_awp, wp_vandal, wp_karambit, wp_butterfly, wp_bayonet, wp_dagger, wp_kukri}, *e[NWP] = {wp_pistol_end, wp_ak47_end, wp_m4_end, wp_awp_end, wp_vandal_end, wp_karambit_end, wp_butterfly_end, wp_bayonet_end, wp_dagger_end, wp_kukri_end};
     for (int i = 0; i < NWP; i++) { // modelled in the game's frame: muzzle / blade to -z, origin where the hand code wants it
         embedP = b[i], embedN = (int)(e[i] - b[i]);
         SetLoadFileDataCallback(embed_file);
@@ -2391,16 +2651,17 @@ static void site_reset(void) { // player back to spawn, bots on random distinct 
         yaw = atan2f(c.x - sp.x, -(c.z - sp.z)) * RAD2DEG; // face the bots' side of the map
         return;
     }
-    int idx[NSPOTS], nb = S.mode == PREFIRE ? NSPOTS : S.mode == DM ? 8 : 4; // prefire: every spot; deathmatch: 8 roamers
-    for (int i = 0; i < NSPOTS; i++) idx[i] = i;
+    siteI = MD->v ? (siteI + 1) % NSITE : 0; // another site every time
+    int s0 = SP0, ns = SPN, idx[ns], nb = S.mode == PREFIRE ? ns : S.mode == DM ? MD->v ? 12 : 8 : 4; // prefire: every spot; deathmatch: 8 roamers, 12 on the big layouts
+    for (int i = 0; i < ns; i++) idx[i] = i;
     memset(bots, 0, sizeof bots), bombT = plantP = 0;
     for (int i = 0; i < nb; i++) {
-        int j = GetRandomValue(i % NSPOTS, NSPOTS - 1), t = idx[i % NSPOTS];
-        idx[i % NSPOTS] = idx[j], idx[j] = t;
-        bots[i] = (Bot){{BOT_SPOTS[idx[i % NSPOTS]][0], 0, BOT_SPOTS[idx[i % NSPOTS]][1]}, 100, 0, S.mode == PREFIRE ? bot_rt() + 0.25f : bot_rt(), frand() * 6};
+        int j = GetRandomValue(i % ns, ns - 1), t = idx[i % ns];
+        idx[i % ns] = idx[j], idx[j] = t;
+        bots[i] = (Bot){spot_at(s0 + idx[i % ns]), 100, 0, S.mode == PREFIRE ? bot_rt() + 0.25f : bot_rt(), frand() * 6};
         bots[i].walk = S.mode == DM || S.mode == SOUND;
     }
-    pos = SITE_SPAWN, vel = (Vector3){0, 0, 0}, yaw = pitch = 0, lastKill = (float)GetTime();
+    pos = site_start(&yaw), vel = (Vector3){0, 0, 0}, pitch = 0, lastKill = (float)GetTime();
     if (S.mode == DM) dm_respawn(); // the fixed spawn is in view of the roamers
 }
 static float ang_to(Vector3 from, Vector3 to) { return acosf(Clamp(Vector3DotProduct(forward_dir(yaw, pitch), Vector3Normalize(Vector3Subtract(to, from))), -1, 1)) * RAD2DEG; }
@@ -3192,7 +3453,8 @@ static void play_hit(int i) {
     SetSoundPitch(s, 1 + fminf(streak, 12) * 0.025f); // rises with the streak
     PlaySound(s);
 }
-static float hov[160];
+#define HMAP 160 // hover slots of the map chips
+static float hov[HMAP + NMAPS];
 static int wasOver[160], dragId = -1, typeId = -1, bindWait = -1;
 static const Color TG_COLORS[6] = {{0, 212, 255, 255}, {255, 70, 80, 255}, {255, 220, 40, 255}, {40, 255, 130, 255}, {255, 80, 220, 255}, {235, 240, 248, 255}};
 static const char *TG_NAMES[6] = {"Cyan", "Red", "Yellow", "Green", "Pink", "White"};
@@ -3303,7 +3565,7 @@ static int cycler(int id, Rectangle row, const char *label, const char *hint, co
 static float segX[96], segW[96], knob[96];
 static int seg(int id, Rectangle row, const char *label, const char *hint, const char **opts, int *idx, int n) {
     row_base(row, label, hint);
-    float w[6], tot = 0;
+    float w[NMAPS], tot = 0;
     for (int i = 0; i < n; i++) tot += w[i] = tw(opts[i], 20) + 32 * U;
     Rectangle c = {row.x + row.width - 20 * U - tot - 6 * U, row.y + row.height / 2 - 19 * U, tot + 6 * U, 38 * U};
     rrect(c, 10 * U, Fade(WHITE, 0.08f));
@@ -3368,7 +3630,8 @@ static float cs_fov(void) { // CS2: 90 deg across a 4:3 frame, so wider screens 
     return 2 * atanf(0.75f * a) * RAD2DEG;
 }
 static void set_style(int st) { // look, HUD, movement and gunplay follow S.style; this also takes over that game's sensitivity unit and FOV
-    S.style = st, S.sensCs = !st, S.fov = st ? 103 : cs_fov();
+    if (!netOn && (st ? S.siteMap < VMAPS : S.siteMap >= VMAPS)) S.siteMap = st ? VMAPS : 0; // that game's maps
+    S.style = st, S.sensCs = !st, S.fov = st ? 103 : cs_fov(), val_rifle();
     if (!S.env || S.env == (st ? 6 : 4)) S.env = st ? 4 : 6; // each style's own arena and gun finish, unless you picked another
     if (S.gunSkin == (st ? 0 : 4)) S.gunSkin = st ? 4 : 0;
     for (int i = 0; i < 4; i++) ammo[i] = mag(i);
@@ -3466,8 +3729,8 @@ static void settings_screen(int W, int H) {
     } else if (tab == 5) {
         group(cx, ry, rw, 10, rh);
         toggle(66, ROW(9), "Confirm edit on release", "Creative: let go of the mouse button to confirm an edit", &S.editRelease);
-        seg(63, ROW(6), "Map", "Site Clear, bot modes and 1v1 (both players pick the same)", (const char *[]){"Dust", "Night Yard", "Harbor", "Old Town"}, &S.siteMap, 4);
-        seg(64, ROW(7), VAL ? "Rifle" : "Spray pattern", VAL ? "Vandal: one-tap at any range, 25 rounds. Phantom: faster, less kick, 30 rounds" : "Rifle with Recoil on (Graphics tab)", VAL ? (const char *[]){"Vandal", "Phantom"} : (const char *[]){"AK", "M4"}, &S.recoilPat, 2);
+        seg(63, ROW(6), "Map", VAL ? "1v1: both pick the same" : "Site Clear, bot modes and 1v1 (both players pick the same)", MAP_NAMES, &S.siteMap, VAL ? NMAPS : VMAPS);
+        seg(64, ROW(7), VAL ? "Rifle" : "Spray pattern", VAL ? "Vandal: one-tap at any range, 25 rounds. Phantom: faster, less kick, 30 rounds" : "Rifle with Recoil on (Graphics tab)", VAL ? (const char *[]){"Vandal", "Phantom"} : (const char *[]){"AK", "M4"}, &S.recoilPat, 2), val_rifle();
         toggle(65, ROW(8), "Recoil crosshair", "Crosshair follows where the spray lands", &S.recoilXh);
         const char *cd[4] = {"0", "1", "2", "3"}, *rl[3] = {"30 s", "60 s", "120 s"}, *bl[3] = {"Easy", "Normal", "Hard"};
         seg(54, ROW(0), "Countdown", "Seconds before a round starts", cd, &S.countdown, 4);
@@ -3912,6 +4175,7 @@ static const Color RARITY[6] = {{176, 195, 217, 255}, {75, 105, 255, 255}, {136,
 static const char *RAR_NAMES[6] = {"Common", "Rare", "Epic", "Exotic", "Covert", "Special"};
 static const char *CATS[7] = {"Rifle", "Pistol", "Knife", "Sniper", "Gloves", "Finish", "Primary"};
 static const Item INV_RIFLE[3] = {{"M4 Carbine", "Red dot, rail handguard", 4}, {"AK-47", "Wood and blued steel", 4}, {"Custom Rifle", "From Downloads, or gun.glb next to the exe", 3}};
+static const Item INV_RIFLE_V[3] = {{"Phantom", "Faster, less kick, 30 rounds", 4}, {"Vandal", "One-tap at any range, 25 rounds", 4}, {"Custom Rifle", "From Downloads, or gun.glb next to the exe", 3}};
 static const Item INV_PISTOL[2] = {{"9mm Silenced", "Quiet shot, almost no flash", 4}, {"9mm Pistol", "Polymer frame, steel slide", 3}};
 static const Item INV_KNIFE[5] = {{"Karambit", "Claw blade, spins on its ring", 5}, {"Butterfly", "Channel handles, real flips", 5}, {"M9 Bayonet", "Saw back, F tosses it", 5}, {"Dagger", "Double edge, brass guard", 5}, {"Kukri", "Heavy forward-curved chopper", 5}};
 static const Item INV_SNIPER[2] = {{"AWP", "Bolt action with scope and bipod", 5}, {"Custom Sniper", "From Downloads, or sniper.glb next to the exe", 3}};
@@ -3993,6 +4257,7 @@ static void loadout_screen(int W, int H) { // CS2-style overview: a card per slo
     txt("Finish paints guns and knives", r.x + 18 * U, r.y + 150 * U, 18, C_MUTED);
 }
 static void inventory_screen(int W, int H) {
+    INV[0] = VAL ? INV_RIFLE_V : INV_RIFLE;
     if (invCat < 0) { loadout_screen(W, H); return; }
     float x0 = W * 0.05f, y0 = 150 * U, now = (float)GetTime();
     txt(CATS[invCat], x0, 40 * U, 64, C_TEXT);
@@ -4030,7 +4295,7 @@ static void inventory_screen(int W, int H) {
             rrect(b, 13 * U, C_ACCENT), ctxt("EQUIPPED", b.x + b.width / 2, b.y + 4 * U, 16, WHITE);
         }
         if (over) hv = i;
-        if (over && LPRESS && !eq) *inv_var(invCat) = i, ui(sTick), load_custom_gun(), save_settings();
+        if (over && LPRESS && !eq) *inv_var(invCat) = i, S.recoilPat = VAL && !invCat && i < 2 ? !i : S.recoilPat, ui(sTick), load_custom_gun(), save_settings();
     }
     invHover = hv;
     // preview of the hovered (else equipped) item
@@ -4052,14 +4317,14 @@ static void inventory_screen(int W, int H) {
     (void)now;
 }
 static void map_chips(float x, float y) { // pick the map right on the home screen (same setting as Settings > Training > Map)
-    static const char *MN[4] = {"Dust", "Night Yard", "Harbor", "Old Town"};
     txt("MAP", x, y + 10 * U, 18, C_MUTED);
     x += 60 * U;
-    for (int i = 0; i < 4; i++) {
-        Rectangle r = {x, y, tw(MN[i], 22) + 32 * U, 40 * U};
-        int over = hover_track(124 + i, r), on = S.siteMap == i;
-        rrect(r, r.height / 2, on ? Fade(WHITE, 0.9f) : Fade(WHITE, 0.08f + 0.1f * hov[124 + i]));
-        ctxt(MN[i], r.x + r.width / 2, r.y + 8 * U, 22, on ? (Color){10, 10, 14, 255} : C_TEXT);
+    for (int k = 0; k < (VAL ? NMAPS : VMAPS); k++) { // Valorant style: its own layouts first
+        int i = VAL ? (k + VMAPS) % NMAPS : k;
+        Rectangle r = {x, y, tw(MAP_NAMES[i], 22) + 32 * U, 40 * U};
+        int over = hover_track(HMAP + i, r), on = S.siteMap == i;
+        rrect(r, r.height / 2, on ? Fade(WHITE, 0.9f) : Fade(WHITE, 0.08f + 0.1f * hov[HMAP + i]));
+        ctxt(MAP_NAMES[i], r.x + r.width / 2, r.y + 8 * U, 22, on ? (Color){10, 10, 14, 255} : C_TEXT);
         if (over && LPRESS && !on) S.siteMap = i, ui(sTick), save_settings();
         x += r.width + 8 * U;
     }
@@ -4523,7 +4788,7 @@ static int selftest(void) {
     int hit = GetRayCollisionSphere((Ray){eye, forward_dir(y, p)}, t, RADIUS).hit;
     int miss = GetRayCollisionSphere((Ray){eye, forward_dir(0, 0)}, t, RADIUS).hit;
     int ok = hit && !miss && (int)roundf(360 / (YAW_PER_COUNT * 0.4f)) == 12857 && // sens 0.4: 12857 counts per 360
-             fabsf(cm360(0.4f, 800) - 40.8f) < 0.1f && font_ttf_end - font_ttf > 1000 && !memcmp(wp_hand, "glTF", 4) && !memcmp(wp_pistol, "glTF", 4) && !memcmp(wp_ak47, "glTF", 4) && !memcmp(wp_m4, "glTF", 4) && !memcmp(wp_awp, "glTF", 4) && !memcmp(wp_karambit, "glTF", 4) && !memcmp(wp_butterfly, "glTF", 4) && !memcmp(wp_bayonet, "glTF", 4) && !memcmp(wp_dagger, "glTF", 4) && !memcmp(wp_kukri, "glTF", 4) && !memcmp(md_bot, "glTF", 4) && !memcmp(md_arm, "glTF", 4) && tx_wall[0] == 0xFF && tx_floor[0] == 0xFF && mt_sandblk[0] == 0xFF && mt_cont[0] == 0xFF && !memcmp(md_barrel, "glTF", 4) && !memcmp(sf_slash1, "OggS", 4) && !memcmp(sf_hit, "OggS", 4) && !memcmp(sf_ak, "OggS", 4) && !memcmp(sf_sniper, "OggS", 4) && !memcmp(sf_step3, "OggS", 4) && !memcmp(sf_step5, "OggS", 4) && !memcmp(sf_akfar, "OggS", 4) && !memcmp(sf_impstone, "OggS", 4) && !memcmp(sf_impwood, "OggS", 4) && !memcmp(sf_impbody, "OggS", 4) && !memcmp(sf_akreload, "OggS", 4) &&
+             fabsf(cm360(0.4f, 800) - 40.8f) < 0.1f && font_ttf_end - font_ttf > 1000 && !memcmp(wp_hand, "glTF", 4) && !memcmp(wp_pistol, "glTF", 4) && !memcmp(wp_ak47, "glTF", 4) && !memcmp(wp_m4, "glTF", 4) && !memcmp(wp_vandal, "glTF", 4) && !memcmp(wp_awp, "glTF", 4) && !memcmp(wp_karambit, "glTF", 4) && !memcmp(wp_butterfly, "glTF", 4) && !memcmp(wp_bayonet, "glTF", 4) && !memcmp(wp_dagger, "glTF", 4) && !memcmp(wp_kukri, "glTF", 4) && !memcmp(md_bot, "glTF", 4) && !memcmp(md_arm, "glTF", 4) && tx_wall[0] == 0xFF && tx_floor[0] == 0xFF && mt_sandblk[0] == 0xFF && mt_cont[0] == 0xFF && !memcmp(md_barrel, "glTF", 4) && !memcmp(sf_slash1, "OggS", 4) && !memcmp(sf_hit, "OggS", 4) && !memcmp(sf_ak, "OggS", 4) && !memcmp(sf_sniper, "OggS", 4) && !memcmp(sf_step3, "OggS", 4) && !memcmp(sf_step5, "OggS", 4) && !memcmp(sf_akfar, "OggS", 4) && !memcmp(sf_impstone, "OggS", 4) && !memcmp(sf_impwood, "OggS", 4) && !memcmp(sf_impbody, "OggS", 4) && !memcmp(sf_akreload, "OggS", 4) &&
              kill_points(0.2f, 1) > kill_points(0.8f, 1) && kill_points(0.8f, 1) > kill_points(0.8f, 0.5f);
     { // Valorant style: spread in steps, no speed from air strafes, shields, shots to kill
         S.style = 1, S.movement = 1, wep = 0, vel = (Vector3){5.4f, 0, 0}, ok &= inaccuracy() == 6, vel.x = 2.8f, ok &= inaccuracy() == 3, vel.x = 1, ok &= inaccuracy() == 0;
@@ -4593,14 +4858,34 @@ static int selftest(void) {
             for (int j = 0; j < i; j++) ok &= Vector3Distance(tp[i], tp[j]) > 2 * MODES[S.mode].r;
         }
     }
-    for (S.siteMap = 0; S.siteMap < NMAPS; S.siteMap++) { // every map: bots stand clear of the blocks; none can see the spawn
-        for (int i = 0; i < NSPOTS; i++) {
-            int good = !in_block(BOT_SPOTS[i][0], BOT_SPOTS[i][1], 0.45f) && !clear_line((Vector3){BOT_SPOTS[i][0], EYE, BOT_SPOTS[i][1]}, (Vector3){SITE_SPAWN.x, EYE, SITE_SPAWN.z});
-            if (!good) printf("map %d spot %d bad (in block %d)\n", S.siteMap, i, in_block(BOT_SPOTS[i][0], BOT_SPOTS[i][1], 0.45f));
-            ok &= good;
+    S.mode = SITE;
+    for (S.siteMap = 0; S.siteMap < NMAPS; S.siteMap++) { // every map: bots stand clear of the blocks; none can see where that site's round starts
+        for (int i = 0; i < NSPOTS; i++)
+            if (in_block(BOT_SPOTS[i][0], BOT_SPOTS[i][1], 0.45f)) ok = 0, printf("map %d spot %d in a block\n", S.siteMap, i);
+        for (siteI = 0; siteI < NSITE; siteI++) {
+            float yw;
+            Vector3 st = site_start(&yw), e = {st.x, st.y + EYE, st.z};
+            Rectangle z = site_rc(siteI);
+            for (int i = SP0; i < SP0 + SPN; i++)
+                if (clear_line(Vector3Add(spot_at(i), (Vector3){0, EYE, 0}), e)) ok = 0, printf("map %d spot %d sees start %d\n", S.siteMap, i, siteI);
+            if (in_block(st.x, st.z, 0.4f)) ok = 0, printf("map %d start %d in a block\n", S.siteMap, siteI);
+            ok &= (MD->v || !in_block(z.x + z.width / 2, z.y + z.height / 2, 0.5f));
+            if (!MD->v) continue;
+            nav_to(0, st.x, st.z); // a way to every spot, site and duel start
+            for (int i = 0; i < NSPOTS; i++) if (navD[0][nav_cell(BOT_SPOTS[i][0], BOT_SPOTS[i][1])] == 65535) ok = 0, printf("map %d spot %d has no way to start %d\n", S.siteMap, i, siteI);
+            if (navD[0][nav_cell(SITE_SPAWN.x, SITE_SPAWN.z)] == 65535 || navD[0][nav_cell(MD->spawn2.x, MD->spawn2.z)] == 65535) ok = 0, printf("map %d: duel starts cut off\n", S.siteMap);
+            for (int i = SP0; i < SP0 + SPN; i++) { // and you can walk it: up to the heavens without a jump
+                Vector3 g = spot_at(i);
+                nav_to(1, g.x, g.z), pos = st, vel = (Vector3){0};
+                for (int k = 0; k < 64 * 60 && hypotf(g.x - pos.x, g.z - pos.z) > 1; k++) {
+                    Vector2 t = nav_next(1, pos.x, pos.z), d = Vector2Normalize((Vector2){t.x - pos.x, t.y - pos.z});
+                    vel.x = d.x * 5, vel.z = d.y * 5, move_player(1 / 64.0f);
+                }
+                if (hypotf(g.x - pos.x, g.z - pos.z) > 1 || fabsf(pos.y - g.y) > 0.5f) ok = 0, printf("map %d: walk to spot %d stuck at %.1f %.1f %.1f\n", S.siteMap, i, pos.x, pos.y, pos.z);
+            }
         }
-        ok &= !in_block(SITE_SPAWN.x, SITE_SPAWN.z, 0.4f) && !in_block(MD->spawn2.x, MD->spawn2.z, 0.4f);
-        ok &= !in_block(MD->site.x, MD->site.y, 0.5f);
+        siteI = 0;
+        if (in_block(SITE_SPAWN.x, SITE_SPAWN.z, 0.4f) || in_block(MD->spawn2.x, MD->spawn2.z, 0.4f)) ok = 0, printf("map %d: spawn in a block\n", S.siteMap);
     }
     S.siteMap = 0;
     areas[0] = (Area){{0, 0, 0}, 0.001f, 3.2f, 0, 2}; // smoke blocks a line through it, not one beside it
@@ -4642,9 +4927,14 @@ static int selftest(void) {
     for (int i = 0; i < 200; i++) vel.z = 4, move_player(1 / 128.0f); // the platform's 3 m back wall stops you 0.45 m short
     ok &= pos.y < 0.01f && fabsf(pos.z + 12.45f) < 0.05f;
     cmapOk = S.customMap = 0, S.mode = BOMB;
-    for (int m = 0; m < 5 * NMAPS; m++) { // after a plant (site center and 4 inner corners) on every map, all 3 rotators walk from spawn to the bomb within 30 s
+    for (int m = 0; m < 15 * NMAPS; m++) { // after a plant (site center and 4 inner corners) on every map, all 3 rotators walk from spawn to the bomb within 30 s
         S.siteMap = m % NMAPS, memset(bots, 0, sizeof bots), bombT = 0;
-        bomb_plant(1, (Vector3){MD->site.x + (m / NMAPS == 0 ? 0 : m / NMAPS % 2 ? 2 : -2), 0, MD->site.y + (m / NMAPS == 0 ? 0 : m / NMAPS < 3 ? 2 : -2)});
+        if (m / NMAPS / 5 >= NSITE) continue;
+        int c = m / NMAPS % 5;
+        Rectangle z = site_rc(m / NMAPS / 5);
+        Vector2 at = {z.x + z.width * (c == 0 ? 0.5f : c % 2 ? 5 / 6.0f : 1 / 6.0f), z.y + z.height * (c == 0 ? 0.5f : c < 3 ? 5 / 6.0f : 1 / 6.0f)};
+        if (MD->v && in_block(at.x, at.y, 0.4f)) continue; // cover stands there
+        bomb_plant(1, (Vector3){at.x, 0, at.y});
         int got = 0;
         for (int i = 0; i < 1800 && got != 7; i++) {
             bots_tick(1 + i / 60.0f, 1 / 60.0f, (Vector3){0, -100, 0});
@@ -4725,20 +5015,18 @@ static int player_hurt(int dmg, Vector3 from, float now) { // returns 1 on death
 }
 static Vector3 free_spot(Vector3 from, int far) { // random bot spot out of sight of `from` (far: 8 m+ away); falls back to any spot
     for (int t = 0; t < 40; t++) {
-        const float *s = BOT_SPOTS[GetRandomValue(0, NSPOTS - 1)];
-        Vector3 p = {s[0], 0, s[1]};
+        Vector3 p = spot_rnd();
         if ((t > 30 || !clear_line(Vector3Add(p, (Vector3){0, EYE, 0}), from)) && (!far || Vector3Distance(p, from) > 8)) return p;
     }
-    return (Vector3){BOT_SPOTS[0][0], 0, BOT_SPOTS[0][1]};
+    return spot_at(SP0);
 }
 static void dm_respawn(void) { // deathmatch: only you come back, somewhere no living bot can see
-    Vector3 p = SITE_SPAWN;
+    Vector3 p = site_start(&yaw);
     for (int t = 0; t < 30; t++) {
-        const float *s = BOT_SPOTS[GetRandomValue(0, NSPOTS - 1)];
-        Vector3 q = {s[0], EYE, s[1]};
+        Vector3 s = spot_rnd(), q = {s.x, s.y + EYE, s.z};
         int ok = 1;
         for (int i = 0; i < NBOT; i++) ok &= bots[i].hp <= 0 || !clear_line(Vector3Add(bots[i].p, (Vector3){0, EYE, 0}), q);
-        if (ok) { p = (Vector3){s[0], 0, s[1]}; break; }
+        if (ok) { p = s; break; }
     }
     pos = p, vel = (Vector3){0, 0, 0}, php = 100, parmor = ARMOR0, protT = (float)GetTime() + 2;
 }
@@ -4771,7 +5059,7 @@ static void nade_go(Nade *n, Vector3 eye, float now) { // detonate
         }
         for (int i = 0; i < NBOT && !n->remote; i++)
             if (bots[i].hp > 0 && clear_line(n->p, bot_head(&bots[i], now))) bots[i].blindT = now + 3, bots[i].seen = 0;
-    } else areas[areaIdx++ % 8] = (Area){{n->p.x, 0, n->p.z}, now, n->type == 2 ? 3.2f : 2.5f, now, n->type, n->remote}, PlaySound(sWhoosh2);
+    } else areas[areaIdx++ % 8] = (Area){{n->p.x, top_at(n->p.x, n->p.z, n->p.y + 0.1f, 0), n->p.z}, now, n->type == 2 ? 3.2f : 2.5f, now, n->type, n->remote}, PlaySound(sWhoosh2);
 }
 static void nades_tick(float now, float dt, Vector3 eye) {
     for (int i = 0; i < 8; i++) {
@@ -4793,14 +5081,25 @@ static void nades_tick(float now, float dt, Vector3 eye) {
         if (a->type != 3 || a->remote || !area_on(a, now) || now - a->tick < 0.25f) continue;
         a->tick = now;
         for (int j = 0; j < NBOT; j++)
-            if (bots[j].hp > 0 && Vector2Distance((Vector2){bots[j].p.x, bots[j].p.z}, (Vector2){a->p.x, a->p.z}) < a->r) S.mode == ARENA ? arena_hit(8, 0, bots[j].p, now) : bot_hit(&bots[j], 8, 0, Vector3Add(bots[j].p, (Vector3){0, 1, 0}), eye, now);
-        if (BOTS && jumpH < 0.3f && Vector2Distance((Vector2){pos.x, pos.z}, (Vector2){a->p.x, a->p.z}) < a->r) player_hurt(8, a->p, now);
+            if (bots[j].hp > 0 && fabsf(bots[j].p.y - a->p.y) < 2 && Vector2Distance((Vector2){bots[j].p.x, bots[j].p.z}, (Vector2){a->p.x, a->p.z}) < a->r) S.mode == ARENA ? arena_hit(8, 0, bots[j].p, now) : bot_hit(&bots[j], 8, 0, Vector3Add(bots[j].p, (Vector3){0, 1, 0}), eye, now);
+        if (BOTS && jumpH < 0.3f && fabsf(pos.y - a->p.y) < 2 && Vector2Distance((Vector2){pos.x, pos.z}, (Vector2){a->p.x, a->p.z}) < a->r) player_hurt(8, a->p, now);
     }
 }
 static void bomb_plant(float now, Vector3 at) {
-    bombT = now, plantP = 0, bombP = (Vector3){at.x, 0.05f, at.z}, msg = "Bomb planted. Hold the site for 40 s", msgT = now;
+    bombT = now, plantP = 0, bombP = (Vector3){at.x, at.y + 0.05f, at.z}, msg = "Bomb planted. Hold the site for 40 s", msgT = now;
     for (int k = 0; k < 3; k++) { // three rotate in from spawn through the doors
         int j = NBOT - 1 - k, dr = k % 2;
+        if (MD->v) { // from somewhere out of sight, 12 to 26 s of walking away
+            nav_to(j, at.x, at.z);
+            Vector3 p = spot_at(0), eye = {at.x, at.y + EYE, at.z};
+            for (int t = 0; t < 200; t++) {
+                p = spot_at(GetRandomValue(0, NSPOTS - 1));
+                int d = navD[j][nav_cell(p.x, p.z)];
+                if (d > 36 && d < 78 && !clear_line(Vector3Add(p, (Vector3){0, EYE, 0}), eye)) break;
+            }
+            bots[j] = (Bot){p, 100, 0, bot_rt(), frand() * 6, .walk = 1, .nwp = 1, .wp = {{at.x, at.z}}};
+            continue;
+        }
         float lx = MD->lane[dr]; // spawn-side lane clear of crates and walls
         bots[j] = (Bot){{lx + (k == 2 ? 0.8f : 0), 0, 15.5f - k * 0.8f}, 100, 0, bot_rt(), frand() * 6};
         bots[j].walk = 1, bots[j].nwp = 4, bots[j].iwp = 0;
@@ -4809,8 +5108,13 @@ static void bomb_plant(float now, Vector3 at) {
     }
 }
 static void bot_goal(Bot *b) { // roamers: a new spot to walk to
-    const float *s = BOT_SPOTS[GetRandomValue(0, NSPOTS - 1)];
-    b->wp[0] = (Vector2){s[0], s[1]}, b->nwp = 1, b->iwp = 0;
+    Vector3 s = spot_rnd();
+    if (MD->v) { // big map: rather the nearer of two, and count the way there
+        Vector3 t = spot_rnd();
+        if (Vector3Distance(t, pos) < Vector3Distance(s, pos)) s = t;
+        nav_to((int)(b - bots), s.x, s.z);
+    }
+    b->wp[0] = (Vector2){s.x, s.z}, b->nwp = 1, b->iwp = 0;
 }
 static void bots_tick(float now, float dt, Vector3 eye) { // walking, deathmatch respawns, the bomb
     for (int i = 0; i < NBOT; i++) {
@@ -4823,18 +5127,25 @@ static void bots_tick(float now, float dt, Vector3 eye) { // walking, deathmatch
         if (b->hp <= 0 || !b->walk || b->seen) continue; // a bot that sees you stops and fights
         if (b->iwp >= b->nwp) { if (S.mode == BOMB) continue; bot_goal(b); }
         Vector2 g = b->wp[b->iwp], d = {g.x - b->p.x, g.y - b->p.z};
-        float l = sqrtf(d.x * d.x + d.y * d.y), st = fminf(l, 2.4f * dt);
-        if (l < 0.3f) { b->iwp++; continue; }
+        float l = sqrtf(d.x * d.x + d.y * d.y);
+        if (l < 0.3f || (MD->v && l < 0.8f)) { b->iwp++; continue; }
+        if (MD->v && l > 1.5f * NVC) g = nav_next(i, b->p.x, b->p.z), d = (Vector2){g.x - b->p.x, g.y - b->p.z}, l = fmaxf(Vector2Length(d), 0.01f);
+        float st = fminf(l, 2.4f * dt);
+        b->face = atan2f(d.x, d.y);
         float nx = b->p.x + d.x / l * st, nz = b->p.z + d.y / l * st;
+        if (MD->v) b->p.x = nx, b->p.z = nz; // the grid already keeps clear of the walls
+        else {
         if (!in_block(nx, b->p.z, 0.35f)) b->p.x = nx; // slide along blocks
         if (!in_block(b->p.x, nz, 0.35f)) b->p.z = nz;
         if (in_block(nx, b->p.z, 0.35f) && in_block(b->p.x, nz, 0.35f)) { if (S.mode != BOMB) bot_goal(b); else b->p.x += (frand() - 0.5f) * 0.1f; } // stuck
+        }
+        if (MD->v) b->p.y = Lerp(b->p.y, floor_h(b->p.x, b->p.z), Clamp(dt * 14, 0, 1)); // steps and ramps
         b->moving = 1;
         if ((b->stepT += dt * 2.4f / 2.2f) > 1) b->stepT = 0, play_at(rStep, b->p); // footsteps: loud and panned in Sound Hunt
     }
     if (S.mode != BOMB) return;
-    Vector2 sc = MD->site;
-    int inSite = fabsf(pos.x - sc.x) < 3 && fabsf(pos.z - sc.y) < 3;
+    int inSite = 0;
+    for (int i = 0; i < NSITE; i++) inSite |= CheckCollisionPointRec((Vector2){pos.x, pos.z}, site_rc(i));
     if (!bombT) { // plant: hold Use for 3.2 s on the site, standing still
         plantP = inSite && BDOWN(B_USE) && !deadUntil && hspeed() < 0.5f ? plantP + dt / 3.2f : 0;
         if (plantP >= 1) bomb_plant(now, pos);
@@ -4851,7 +5162,7 @@ static void bots_tick(float now, float dt, Vector3 eye) { // walking, deathmatch
         site_reset();
     }
 }
-static void arena_spawn(void) { pos = netHost ? SITE_SPAWN : MD->spawn2, vel = (Vector3){0, 0, 0}, yaw = netHost ? 0 : 180, pitch = 0, php = 100; }
+static void arena_spawn(void) { pos = netHost ? SITE_SPAWN : MD->spawn2, pos.y = MD->v ? floor_h(pos.x, pos.z) : 0, vel = (Vector3){0, 0, 0}, yaw = netHost ? 0 : 180, pitch = 0, php = 100; }
 static void arena_reset(void) { memset(bots, 0, sizeof bots), memset(nades, 0, sizeof nades), memset(areas, 0, sizeof areas), arena_spawn(), deadUntil = 0; } // opponent stays hidden until a packet arrives
 static void arena_hit(int dmg, int head, Vector3 at, float now) { // the shooter decides hits; the victim applies them from `dealt`
     if (bots[0].hp <= 0) return;
@@ -5230,6 +5541,7 @@ static void hud_kill(int W, int H, float now) {
 }
 
 int main(int argc, char **argv) {
+    for (int i = VMAPS; i < NMAPS; i++) vm_build(&MAPS[i]);
     if (argc > 1 && !strcmp(argv[1], "--selftest")) return selftest();
     ChangeDirectory(GetApplicationDirectory()); // settings.txt, history.csv, music/ live next to the exe even from a shortcut
     load_settings(), load_hist();
@@ -5338,6 +5650,8 @@ int main(int argc, char **argv) {
         U = fminf(H / 1080.0f, W / 1440.0f); // fits 4:3 and 5:4 as well as wide screens
         int inGame = state == PLAY || state == COUNTDOWN || state == PAUSE || (state == SETTINGS && settingsReturn == PAUSE);
         Vector3 eye = inGame ? (Vector3){pos.x, EYE * (1 - 0.28f * duck) + pos.y - 0.12f * land_dip() - stepLag, pos.z} : (Vector3){0, EYE, 0};
+        float menuYaw = 0;
+        if (!inGame && ONMAP && MD->v) eye = Vector3Add(site_start(&menuYaw), (Vector3){0, EYE, 0}); // the menu looks into the layout
         Vector2 md = {0, 0};
 
         // ---------- update ----------
@@ -5499,8 +5813,8 @@ int main(int argc, char **argv) {
                 if (ONMAP) { // nearest of wall, bot head, bot body
                     RayCollision mh = map_ray(ray);
                     float best = mh.hit ? mh.distance : 1e9f, pen = 1e9f; // pen: bullet went through a crate here (wallbang)
-                    if (mh.hit && mapBlk >= 0 && MAP[mapBlk].s.y < 4) { // crates are thin wood: shoot through, half damage after
-                        RayCollision ex = GetRayCollisionBox((Ray){Vector3Add(ray.position, Vector3Scale(ray.direction, mh.distance + 4)), Vector3Negate(ray.direction)}, blk_bb(&MAP[mapBlk]));
+                    if (mh.hit && mapBlk >= 0 && THIN(&MAP[mapBlk])) { // crates are thin wood: shoot through, half damage after
+                        RayCollision ex = blk_ray((Ray){Vector3Add(ray.position, Vector3Scale(ray.direction, mh.distance + 4)), Vector3Negate(ray.direction)}, &MAP[mapBlk]);
                         float exitD = mh.distance + 4 - ex.distance;
                         if (ex.hit && exitD - mh.distance < 3) {
                             if (S.quality >= 2) decals[decalIdx++ % 64] = (Decal){mh.point, mh.normal, now, 0};
@@ -5531,7 +5845,7 @@ int main(int argc, char **argv) {
                         if (!VAL && S.quality >= 2 && bl.hit && bl.distance < 2.5f) decals[decalIdx++ % 64] = (Decal){bl.point, bl.normal, now, 1};
                         if (best > pen) msg = "WALLBANG", msgT = now;
                         if (!head) play_at(sImp[2][impN++ % 3], end); // thud into the body (heads get the helmet dink)
-                    } else if (best < 200) play_at(sImp[(mapBlk >= 0 && MAP[mapBlk].s.y < 4) || pcHit >= 0][impN++ % 3], end); // bullet on wall or crate
+                    } else if (best < 200) play_at(sImp[(mapBlk >= 0 && THIN(&MAP[mapBlk])) || pcHit >= 0][impN++ % 3], end); // bullet on wall or crate
                     if (bi < 0 && pcHit >= 0 && best < 200) pc_damage(pcHit, wep == 3 ? 150 : wep == 1 ? 25 : 30, end, now); // built pieces take damage
                     if (bi < 0 && S.quality >= 2 && best < 200) { // bullet hole on any surface, sparks and a puff of plaster dust
                         decals[decalIdx++ % 64] = (Decal){end, mh.normal, now, 0};
@@ -5645,7 +5959,7 @@ int main(int argc, char **argv) {
         if (state == INVENTORY && invCat < 0) for (int i = 0; i < 7; i++) render_preview(&thumbRT[i], LOADOUT[i], *inv_var(LOADOUT[i]), camLoc, now, (int)fminf(invTh.x * 1.5f, 1024), (int)fminf(invTh.y * 1.5f, 1024), 1.35f); // 1.5x: smoother edges once scaled down
         else if (state == INVENTORY) render_preview(&prevRT, invCat, invHover >= 0 ? invHover : *inv_var(invCat), camLoc, now, (int)fminf(invPv.x * 2, 2048), (int)fminf(invPv.y * 2, 2048), 1);
         static int iconKey;
-        int ik = 1 + S.rifleModel + 4 * S.pistolModel + 8 * S.knife + 64 * S.sniperModel;
+        int ik = 1 + S.rifleModel + 4 * S.pistolModel + 8 * S.knife + 64 * S.sniperModel + 256 * S.style;
         if (ik != iconKey && (state == PLAY || state == COUNTDOWN)) { // the loadout changed: redraw the HUD's weapon silhouettes
             Vector2 wh = {-1, 0}, no = {0, 0};
             SetShaderValue(sh, olLoc, &wh, SHADER_UNIFORM_VEC2);
@@ -5662,7 +5976,7 @@ int main(int argc, char **argv) {
         int inMenu = state == MENU || (state == SETTINGS && settingsReturn == MENU);
         int showGun = state == PLAY || state == COUNTDOWN || state == PAUSE || (state == SETTINGS && settingsReturn == PAUSE);
         Camera3D cam = {eye, Vector3Add(eye, forward_dir(yaw + rc.x * RVIEW + punch.x, pitch + rc.y * RVIEW + punch.y)), {0, 1, 0}, 0, CAMERA_PERSPECTIVE}; // the view follows the spray, plus the shot jolt
-        if (inMenu) cam.target = Vector3Add(eye, forward_dir(sinf(now * 0.12f) * 6 - 16, sinf(now * 0.2f) * 3 + 2));
+        if (inMenu) cam.target = Vector3Add(eye, forward_dir(menuYaw + sinf(now * 0.12f) * 6 - 16, sinf(now * 0.2f) * 3 + 2));
         float dead = deadUntil && ONMAP && !inMenu ? 1 - powf(1 - Clamp((now - deathT) / 0.7f, 0, 1), 2) : 0;
         float kc = dead > 0 ? now - deathT - 1.6f : -1; // killcam: 1.6 s after the death, replay your last 3 s from the killer's head
         int kcam = kc >= 0 && kc < KILLCAM && recN, kr = 0;
@@ -5706,6 +6020,19 @@ int main(int argc, char **argv) {
             Vector3 ac[24], as[24], nc = {T->neon.r / 255.0f, T->neon.g / 255.0f, T->neon.b / 255.0f}, tc = {TG_COLORS[S.targetColor].r / 255.0f, TG_COLORS[S.targetColor].g / 255.0f, TG_COLORS[S.targetColor].b / 255.0f};
             Vector4 tr[6] = {0};
             int n = ONMAP && !(CUSTOM && !inMenu) ? (int)fminf(NMAP, 24) : 0;
+            if (n && MD->v) { // too many boxes for the shader: the nearest ones
+                float bd[24];
+                n = 0;
+                for (int i = 0; i < NMAP; i++) {
+                    const Blk *b = &MAP[i];
+                    if (b->yaw || b->k == MB_ROOF || (b->k == MB_FLOOR && b->s.y <= 0.75f)) continue;
+                    float d = Vector3Length((Vector3){fmaxf(fabsf(eye.x - b->c.x) - b->s.x / 2, 0), fmaxf(fabsf(pos.y - b->c.y) - b->s.y / 2, 0), fmaxf(fabsf(eye.z - b->c.z) - b->s.z / 2, 0)});
+                    int k = n < 24 ? n++ : 23;
+                    if (k == 23 && n == 24 && i > 23 && d >= bd[23]) continue;
+                    for (; k > 0 && bd[k - 1] > d; k--) bd[k] = bd[k - 1], ac[k] = ac[k - 1], as[k] = as[k - 1];
+                    bd[k] = d, ac[k] = b->c, as[k] = Vector3Scale(b->s, 0.5f);
+                }
+            } else
             for (int i = 0; i < n; i++) ac[i] = MAP[i].c, as[i] = Vector3Scale(MAP[i].s, 0.5f);
             for (int i = 0; i < MODES[S.mode].n; i++) if (alive[i]) tr[i] = (Vector4){tp[i].x, tp[i].y, tp[i].z, trad()};
             SetShaderValue(sh, nbLoc, &n, SHADER_UNIFORM_INT), SetShaderValue(sh, tgcLoc, &tc, SHADER_UNIFORM_VEC3), SetShaderValue(sh, neonLoc, &nc, SHADER_UNIFORM_VEC3), SetShaderValueV(sh, tg3Loc, tr, SHADER_UNIFORM_VEC4, 6);
@@ -5720,8 +6047,8 @@ int main(int argc, char **argv) {
         rlActiveTextureSlot(10), rlEnableTexture(0), rlActiveTextureSlot(0); // the map must not be bound while it is drawn into
         if (shOn) { // sun's view of the map: walls, crates, props, bots (as capsules) into the depth map
             Vector3 L = Vector3Normalize((Vector3){0.55f, 0.8f, 0.3f}), c0 = {0, 0, -2};
-            if (S.mode == CREATIVE) c0 = (Vector3){floorf(pos.x / 8) * 8 + 4, floorf(pos.y / 8) * 8, floorf(pos.z / 8) * 8 + 4}; // endless ground: the shadow map goes with you, in steps so edges don't swim
-            Camera3D lc = {Vector3Add(c0, Vector3Scale(L, 60)), c0, {0, 1, 0}, 52, CAMERA_ORTHOGRAPHIC};
+            if (S.mode == CREATIVE || MD->v) c0 = (Vector3){floorf(eye.x / 8) * 8 + 4, floorf((eye.y - EYE * 0.5f) / 8) * 8, floorf(eye.z / 8) * 8 + 4}; // endless ground, big maps: the shadow map goes with you, in steps so edges don't swim
+            Camera3D lc = {Vector3Add(c0, Vector3Scale(L, 60)), c0, {0, 1, 0}, MD->v && S.mode != CREATIVE ? 72 : 52, CAMERA_ORTHOGRAPHIC};
             float zero = 0;
             SetShaderValue(sh, shOnLoc, &zero, SHADER_UNIFORM_FLOAT);
             BeginTextureMode(smRT);
@@ -5731,7 +6058,7 @@ int main(int argc, char **argv) {
             shadowPass = 1, draw_map(T), shadowPass = 0;
             for (int i = 0; !inMenu && i < NBOT; i++)
                 if (bots[i].hp > 0 && S.mode == ARENA && i == 0) { Body ob = {bots[0].p, oppVel, bot_head(&bots[0], now), oppYaw, oppPitch, oppDuck, oppPh, oppWep, bots[0].p.y > 0.05f, -1, WHITE, WHITE}; draw_body(&ob, now, 0); } // 1v1 opponent: real shape
-                else if (bots[i].hp > 0) { Vector3 h = bot_head(&bots[i], now); caps((Vector3){h.x, 0.35f, h.z}, (Vector3){h.x, h.y - 0.25f, h.z}, 0.32f, WHITE); }
+                else if (bots[i].hp > 0) { Vector3 h = bot_head(&bots[i], now); caps((Vector3){h.x, h.y - EYE + 0.35f, h.z}, (Vector3){h.x, h.y - 0.25f, h.z}, 0.32f, WHITE); }
             if (kcam) draw_body(&recB[kr], recT[kr], 0);
             if (!inMenu && !deadUntil && showGun) { Body me = self_body(eye); draw_body(&me, now, 0); } // your own shadow
             EndMode3D();
@@ -5821,7 +6148,7 @@ int main(int argc, char **argv) {
                 float at = b->hp <= 0 ? now - b->deadT : fl > 0 ? now - b->hitT : shoot ? now - b->shotT : now + b->phase;
                 int fr = (int)(at * 60), loop = b->hp > 0 && fl <= 0 && !shoot; // raylib samples glTF clips at 60 fps
                 fr = loop ? fr % an->frameCount : fr < an->frameCount ? fr : an->frameCount - 1;
-                if (b->walk && mv && aim <= 0 && b->iwp < b->nwp) rlRotatef((atan2f(b->wp[b->iwp].x - b->p.x, b->wp[b->iwp].y - b->p.z) - atan2f(eye.x - h.x, eye.z - h.z)) * RAD2DEG, 0, 1, 0); // roamers face the way they walk
+                if (b->walk && mv && aim <= 0 && b->iwp < b->nwp) rlRotatef((b->face - atan2f(eye.x - h.x, eye.z - h.z)) * RAD2DEG, 0, 1, 0); // roamers face the way they walk
                 else if (mv && aim <= 0 && b->hp > 0) rlRotatef(bot_strafe(b, now + 0.05f) > bot_strafe(b, now) ? -90 : 90, 0, 1, 0); // strafe offset grows toward local -x
                 float sc = EYE / 1.7f; // mannequin eyes at 1.7 m
                 for (int j = 0; j < botM.boneCount; j++) botPose[j] = an->framePoses[fr][j];
@@ -6041,8 +6368,8 @@ int main(int argc, char **argv) {
             hud_top(W, S.mode == ARENA ? "YOU" : S.mode == CREATIVE ? "PIECES" : "KILLS", ls, S.mode == ARENA ? "1V1" : S.mode == CREATIVE ? "BUILD" : TextFormat("%d:%04.1f", (int)left / 60, fmodf(left, 60)), S.mode == ARENA ? "ENEMY" : S.mode == CREATIVE ? "HEIGHT" : "ACCURACY", rs, untimed ? -1 : left / RLEN, !untimed && left < 10);
             float sy = 0; // score box moves under the radar
             if (ONMAP && !CUSTOM && S.mode != SOUND && S.mode != CREATIVE) { // top left. CS2: round, turns with you, 36 m across. Valorant: the whole map, fixed. Enemies show while in sight or just after they fire
-                float R0 = (VAL ? 270 : 240) * U, k = R0 / (VAL ? 42 : 36), ang = VAL ? 0 : yaw, yr = ang * DEG2RAD;
-                Vector2 c = {24 * U + R0 / 2, 16 * U + R0 / 2}, fw = {sinf(yr), -cosf(yr)}, rg = {cosf(yr), sinf(yr)}, at = VAL ? (Vector2){0, -2} : (Vector2){pos.x, pos.z}; // at: the spot in the middle
+                float R0 = (MD->v ? 360 : VAL ? 270 : 240) * U, k = R0 / (VAL ? MD->v ? 1000 * MD->v->s : 42 : 36), ang = VAL ? 0 : yaw, yr = ang * DEG2RAD;
+                Vector2 c = {24 * U + R0 / 2, 16 * U + R0 / 2}, fw = {sinf(yr), -cosf(yr)}, rg = {cosf(yr), sinf(yr)}, at = VAL ? (Vector2){0, MD->v ? 0 : -2} : (Vector2){pos.x, pos.z}; // at: the spot in the middle
 #define RP(PX, PZ) ((Vector2){c.x + (((PX) - at.x) * rg.x + ((PZ) - at.y) * rg.y) * k, c.y - (((PX) - at.x) * fw.x + ((PZ) - at.y) * fw.y) * k})
                 if (!VAL) {
                     float cl[3] = {c.x, H - c.y, R0 / 2};
@@ -6050,11 +6377,15 @@ int main(int argc, char **argv) {
                     SetShaderValue(clipSh, clipLoc, cl, SHADER_UNIFORM_VEC3), BeginShaderMode(clipSh);
                 }
                 Color wall = VAL ? Fade(V_CREAM, 0.85f) : (Color){225, 215, 195, 235}, crate = VAL ? Fade(V_CREAM, 0.4f) : (Color){150, 112, 70, 230};
-                Vector2 fq = RP(0, -2);
-                DrawRectanglePro((Rectangle){fq.x, fq.y, 31 * k, 41 * k}, (Vector2){15.5f * k, 20.5f * k}, -ang, VAL ? Fade(V_NAVY, 0.55f) : Fade((Color){196, 176, 140, 255}, 0.18f));
+                Vector2 fq = RP(0, MD->v ? 0 : -2);
+                float fw0 = MD->v ? 1024 * MD->v->s * k : 0;
+                if (MD->v) DrawTexturePro(radarT, (Rectangle){0, 0, 256, 256}, (Rectangle){fq.x, fq.y, fw0, fw0}, (Vector2){fw0 / 2, fw0 / 2}, -ang, WHITE);
+                else DrawRectanglePro((Rectangle){fq.x, fq.y, 31 * k, 41 * k}, (Vector2){15.5f * k, 20.5f * k}, -ang, VAL ? Fade(V_NAVY, 0.55f) : Fade((Color){196, 176, 140, 255}, 0.18f));
                 for (int i = 0; i < NMAP; i++) {
                     Vector2 q = RP(MAP[i].c.x, MAP[i].c.z);
-                    DrawRectanglePro((Rectangle){q.x, q.y, MAP[i].s.x * k, MAP[i].s.z * k}, (Vector2){MAP[i].s.x * k / 2, MAP[i].s.z * k / 2}, -ang, MAP[i].s.y < 4 ? crate : wall);
+                    float bw = fmaxf(MAP[i].s.x * k, 1.5f), bh = fmaxf(MAP[i].s.z * k, 1.5f);
+                    if (MAP[i].k == MB_ROOF || MAP[i].k == MB_FLOOR) continue;
+                    DrawRectanglePro((Rectangle){q.x, q.y, bw, bh}, (Vector2){bw / 2, bh / 2}, -ang - MAP[i].yaw * RAD2DEG, MAP[i].s.y < 4 ? crate : wall);
                 }
                 float hf = atanf(tanf(S.fov * DEG2RAD / 2)); // view cone
                 Vector2 me = RP(pos.x, pos.z), ce[2]; // you: the middle of the CS2 radar
@@ -6067,8 +6398,12 @@ int main(int argc, char **argv) {
                     Vector3 h = bot_head(b, now);
                     if (now - b->shotT < 1.5f || clear_line(eye, h)) DrawCircleV(RP(h.x, h.z), 6 * U, C_RED), DrawCircleLinesV(RP(h.x, h.z), 6 * U, BLACK);
                 }
-                Vector2 sq = RP(MD->site.x, MD->site.y);
-                DrawRectanglePro((Rectangle){sq.x, sq.y, 6 * k, 6 * k}, (Vector2){3 * k, 3 * k}, -ang, Fade(C_RED, 0.25f)); // bomb site
+                for (int i = 0; i < NSITE; i++) {
+                    Rectangle z = site_rc(i);
+                    Vector2 sq = RP(z.x + z.width / 2, z.y + z.height / 2);
+                    DrawRectanglePro((Rectangle){sq.x, sq.y, z.width * k, z.height * k}, (Vector2){z.width * k / 2, z.height * k / 2}, -ang, Fade(C_RED, 0.25f)); // bomb site
+                    if (MD->v) ctxt((const char *[]){"A", "B", "C"}[i], sq.x, sq.y - 11 * U, 22, V_CREAM);
+                }
                 if (S.mode == BOMB && bombT) DrawCircleV(RP(bombP.x, bombP.z), 5 * U, fmodf(now * 2, 1) < 0.5f ? C_RED : C_GOLD);
                 if (VAL) DrawCircleV(me, 8 * U, V_NAVY), DrawCircleV(me, 6 * U, C_ACCENT);
                 else DrawTriangle((Vector2){c.x, c.y - 10 * U}, (Vector2){c.x - 7 * U, c.y + 7 * U}, (Vector2){c.x + 7 * U, c.y + 7 * U}, WHITE), EndShaderMode(), DrawRing(c, R0 / 2 - 2 * U, R0 / 2, 0, 360, 64, Fade(CS_HUD, 0.5f));

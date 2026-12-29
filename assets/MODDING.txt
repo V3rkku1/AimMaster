@@ -11,7 +11,7 @@ What is where:
   textures/m_*.jpg     map surfaces (sandstone, brick, concrete, wood, ...), any size, square works best
   textures/wall.jpg, floor.jpg   grayscale detail for the target-practice rooms
   sfx/*.ogg            sounds: ak / pistol / sniper shots, reloads, bolt, knife, footsteps (Ogg Vorbis)
-  guns/*.glb           gun and knife models (glTF binary): ak47, m4, awp, pistol, karambit, butterfly, bayonet, dagger, kukri
+  guns/*.glb           gun and knife models (glTF binary): ak47, m4, vandal, awp, pistol, karambit, butterfly, bayonet, dagger, kukri
   weapons/hand.glb     hand rig
   models/bot.glb       the bots / player body: must keep the same skeleton and animation names
   models/arm.glb       your first-person arm
