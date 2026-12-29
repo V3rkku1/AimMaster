@@ -181,7 +181,7 @@ static int warm = -1; // warm-up routine: drill running now, NWARM = report, -1 
 
 // ---------- settings ----------
 typedef struct {
-    float sens, dpi, fov, volume, chLen, chGap, chThick;
+    float sens, dpi, fov, volume, chLen, chGap, chThick, chCol[3]; // chCol: red, green, blue of a custom crosshair (chColor 6)
     int w, h, fullscreen, fps, showFps, chColor, chDot, chOutline, mode, best[NM], recent[NM][8];
     int quality, gun, gunSound, hitSound, uiSounds, targetColor; // quality: 0 minimal, 1 low, 2 medium, 3 high
     int vsync, hitMarker, pointsPopup, scoreHud, editRelease, shotHint; // sounds: 3 = off, 4 = custom file
@@ -194,7 +194,7 @@ typedef struct {
 } Settings;
 enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_SNIPER, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, B_THIRD, B_RELOAD, B_WALL, B_FLOOR, B_RAMP, B_CONE, B_EDIT, NB };
 static const char *BIND_NAMES[NB] = {"Forward", "Back", "Left", "Right", "Jump", "Jump (second key)", "Crouch", "Walk (Creative: sprint)", "Primary weapon", "Pistol", "Knife", "(unused)", "Last weapon", "Inspect", "Restart round", "Scoreboard", "Use / plant", "Throw grenade", "Next grenade", "Buy menu", "Third person", "Reload", "Build wall", "Build floor", "Build ramp", "Build cone", "Edit piece"};
-#define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .w = 0, .h = 0, \
+#define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .chCol = {255, 136, 0}, .w = 0, .h = 0, \
                   .fullscreen = 2, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .shotHint = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .pistolModel = 1, .recoil = 1, .editRelease = 1, .sensB = 1, .sensE = 1, \
                   .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, 0, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B, KEY_F5, KEY_R, KEY_Q, KEY_E, KEY_C, KEY_V, KEY_G}}
 #define NMAPS 13
@@ -225,7 +225,7 @@ static void data_init(void) {
 static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"valorant_sens", &S.sens, 0}, {"dpi", &S.dpi, 0}, {"fov", &S.fov, 0}, {"volume", &S.volume, 0},
     {"width", 0, &S.w}, {"height", 0, &S.h}, {"fullscreen", 0, &S.fullscreen}, {"fps_cap", 0, &S.fps},
-    {"show_fps", 0, &S.showFps}, {"edit_on_release", 0, &S.editRelease}, {"build_sens", &S.sensB, 0}, {"edit_sens", &S.sensE, 0}, {"mode", 0, &S.mode}, {"ch_color", 0, &S.chColor}, {"ch_length", &S.chLen, 0},
+    {"show_fps", 0, &S.showFps}, {"edit_on_release", 0, &S.editRelease}, {"build_sens", &S.sensB, 0}, {"edit_sens", &S.sensE, 0}, {"mode", 0, &S.mode}, {"ch_color", 0, &S.chColor}, {"ch_red", &S.chCol[0], 0}, {"ch_green", &S.chCol[1], 0}, {"ch_blue", &S.chCol[2], 0}, {"ch_length", &S.chLen, 0},
     {"ch_gap", &S.chGap, 0}, {"ch_thickness", &S.chThick, 0}, {"ch_dot", 0, &S.chDot}, {"ch_outline", 0, &S.chOutline},
     {"quality", 0, &S.quality}, {"gun", 0, &S.gun}, {"gun_sound", 0, &S.gunSound}, {"hit_sound", 0, &S.hitSound},
     {"ui_sounds", 0, &S.uiSounds}, {"target_color", 0, &S.targetColor}, {"custom_scale", &S.cScale, 0},
@@ -275,7 +275,8 @@ static void load_settings(void) {
     if (S.w < 640 || S.h < 480) S.w = S.h = 0; // 0: the monitor's own resolution, filled in once the window exists
     S.fov = Clamp(S.fov, 70, 130);
     S.dpi = Clamp(S.dpi, 100, 32000);
-    S.chColor = abs(S.chColor) % 6, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % 5, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 2, S.hands = abs(S.hands) % 3, S.recoil = abs(S.recoil) % 2, S.rifleModel = abs(S.rifleModel) % 3, S.sniperModel = abs(S.sniperModel) % 2;
+    for (int i = 0; i < 3; i++) S.chCol[i] = Clamp(roundf(S.chCol[i]), 0, 255);
+    S.chColor = abs(S.chColor) % 7, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % 5, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 2, S.hands = abs(S.hands) % 3, S.recoil = abs(S.recoil) % 2, S.rifleModel = abs(S.rifleModel) % 3, S.sniperModel = abs(S.sniperModel) % 2;
     S.mapScale = Clamp(S.mapScale, 0.25f, 4), S.sensB = Clamp(S.sensB, 0.1f, 3), S.sensE = Clamp(S.sensE, 0.1f, 3);
     if (S.movement == 2) S.style = 1; // before v4.4 this was the Valorant movement preset
     S.movement = !!S.movement, S.style = !!S.style;
@@ -1843,7 +1844,7 @@ static void draw_room(void) {
 }
 
 // ---------- game state ----------
-enum { MENU, SETTINGS, COUNTDOWN, PLAY, RESULTS, PAUSE, INVENTORY, DOWNLOADS };
+enum { MENU, SETTINGS, COUNTDOWN, PLAY, RESULTS, PAUSE, INVENTORY, DOWNLOADS, PROGRESS };
 #define LPRESS (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !uiEat)
 static int uiEat, clickHold; // clickHold: the menu click that started play is still held, don't shoot it
  // screen changed this frame: later widgets ignore the click (DisableCursor warps the mouse onto them)
@@ -2934,23 +2935,52 @@ static float skill[NSK]; // level 0..100, 0 = no rounds yet
 #define NWARM 6
 static const int WARM[NWARM] = {0, 4, 2, SWITCHM, 5, 1};
 static float warmLv[NWARM];
+// progress page: every skill's average level per week, index = weeks ago. Weeks start on Monday
+#define WMAX 104
+static struct { float sum; int n; } wkS[NSK][WMAX];
+static int wkAll[WMAX], wkSpan, histAll; // rounds of any kind; weeks back to the first one; rounds in the whole file
+static int day_no(int y, int m, int d) { // days since 1970-01-01, whatever the time zone
+    y -= m <= 2;
+    int e = y / 400, n = y - e * 400;
+    return e * 146097 + n * 365 + n / 4 - n / 100 + (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1 - 719468;
+}
+static int week_of(int ymd) { return (day_no(ymd / 10000, ymd / 100 % 100, ymd % 100) + 3) / 7; }
+static const char *week_name(int ago) { // its Monday
+    static char s[4][16];
+    static int k;
+    time_t t = ((time_t)(week_of(today()) - ago) * 7 - 3) * 86400;
+    strftime(s[k = (k + 1) % 4], 16, "%d %b", gmtime(&t));
+    return s[k] + (*s[k] == '0');
+}
+static void hist_add(const char *line, int thisWk) { // one line of history.csv
+    char md[64];
+    int sc, m = 0, y = 0, mo = 0, d = 0;
+    float ac, secs = 60; // old files have no round_s column
+    if (sscanf(line, "%*[^,],%63[^,],%d,%f,%*d,%*f,%*d,%*f,%f", md, &sc, &ac, &secs) < 3 || !(secs >= 1)) return;
+    while (m < NM && strcmp(md, MODES[m].name)) m++;
+    if (m == NM) return;
+    float *sk = SK_OF[m] < 0 ? 0 : &skill[SK_OF[m]], lv = level(m, (float)sc, secs);
+    if (sk) *sk = *sk > 0 ? Lerp(*sk, lv, 0.25f) : lv;
+    histAll++;
+    if (sscanf(line, "%d-%d-%d", &y, &mo, &d) == 3 && y > 1999 && y < 3000 && mo > 0 && mo < 13 && d > 0 && d < 32) {
+        int w = thisWk - week_of(y * 10000 + mo * 100 + d);
+        if (w >= 0 && w < WMAX) { // not from a wrong clock
+            wkAll[w]++, wkSpan = w >= wkSpan ? w + 1 : wkSpan;
+            if (sk) wkS[SK_OF[m]][w].sum += lv, wkS[SK_OF[m]][w].n++;
+        }
+    }
+    if (m != S.mode || (S.mode != MATCH && fabsf(secs - RLEN) > 1)) return; // graph: same mode, same round length
+    if (histN == 30) memmove(histS, histS + 1, 29 * sizeof(float)), memmove(histA, histA + 1, 29 * sizeof(float)), histN--;
+    histS[histN] = (float)sc, histA[histN++] = ac;
+}
+static void hist_clear(void) { histN = wkSpan = histAll = 0, memset(skill, 0, sizeof skill), memset(wkS, 0, sizeof wkS), memset(wkAll, 0, sizeof wkAll); }
 static void load_hist(void) {
-    histN = 0, memset(skill, 0, sizeof skill);
+    hist_clear();
     FILE *f = fopen(data_path("history.csv"), "r");
     if (!f) return;
-    char line[256], md[64];
-    while (fgets(line, sizeof line, f)) {
-        int sc, m = 0;
-        float ac, secs = 60; // old files have no round_s column
-        if (sscanf(line, "%*[^,],%63[^,],%d,%f,%*d,%*f,%*d,%*f,%f", md, &sc, &ac, &secs) < 3 || !(secs >= 1)) continue;
-        while (m < NM && strcmp(md, MODES[m].name)) m++;
-        if (m == NM) continue;
-        float *sk = SK_OF[m] < 0 ? 0 : &skill[SK_OF[m]], lv = level(m, (float)sc, secs);
-        if (sk) *sk = *sk > 0 ? Lerp(*sk, lv, 0.25f) : lv;
-        if (m != S.mode || (S.mode != MATCH && fabsf(secs - RLEN) > 1)) continue; // graph: same mode, same round length
-        if (histN == 30) memmove(histS, histS + 1, 29 * sizeof(float)), memmove(histA, histA + 1, 29 * sizeof(float)), histN--;
-        histS[histN] = (float)sc, histA[histN++] = ac;
-    }
+    char line[256];
+    int w = week_of(today());
+    while (fgets(line, sizeof line, f)) hist_add(line, w);
     fclose(f);
 }
 static int weakest(const float *lv, int n) { // lowest level above 0, -1 if all are 0
@@ -3714,7 +3744,13 @@ static const Color TG_COLORS[6] = {{0, 212, 255, 255}, {255, 70, 80, 255}, {255,
 static const char *TG_NAMES[6] = {"Cyan", "Red", "Yellow", "Green", "Pink", "White"};
 static char tbuf[16];
 static const Color CH_COLORS[6] = {{0, 255, 140, 255}, {0, 230, 255, 255}, {255, 240, 0, 255}, {255, 70, 220, 255}, {255, 70, 70, 255}, {255, 255, 255, 255}};
-static const char *CH_NAMES[6] = {"Green", "Cyan", "Yellow", "Pink", "Red", "White"};
+static const char *CH_NAMES[7] = {"Green", "Cyan", "Yellow", "Pink", "Red", "White", "Custom"};
+static Color ch_col(void) { return S.chColor < 6 ? CH_COLORS[S.chColor] : (Color){(unsigned char)S.chCol[0], (unsigned char)S.chCol[1], (unsigned char)S.chCol[2], 255}; }
+static void ch_set(int r, int g, int b) { // one of the presets if it is exactly that
+    S.chColor = 0;
+    while (S.chColor < 6 && (CH_COLORS[S.chColor].r != r || CH_COLORS[S.chColor].g != g || CH_COLORS[S.chColor].b != b)) S.chColor++;
+    if (S.chColor == 6) S.chCol[0] = r, S.chCol[1] = g, S.chCol[2] = b;
+}
 static const int RES[][2] = {{1024, 768}, {1280, 720}, {1280, 960}, {1280, 1024}, {1440, 1080}, {1600, 900}, {1680, 1050},
                              {1920, 1080}, {1920, 1440}, {2560, 1080}, {2560, 1440}, {3440, 1440}, {3840, 2160}};
 #define NRES (int)(sizeof(RES) / sizeof(RES[0]))
@@ -3852,7 +3888,7 @@ static int toggle(int id, Rectangle row, const char *label, const char *hint, in
 }
 
 static void crosshair(float cx, float cy, float k) {
-    Color c = CH_COLORS[S.chColor];
+    Color c = ch_col();
     float t = roundf(S.chThick) * k, l = roundf(S.chLen) * k, g = roundf(S.chGap) * k;
     cx = floorf(cx), cy = floorf(cy);
     Rectangle r[5];
@@ -3919,12 +3955,26 @@ static int ch_import(const char *s, int h) { // a crosshair copied out of CS2 or
         if (rgb < 0) rgb = cust < 0 ? 0xFFFFFF : cust;
         r = rgb >> 16 & 255, g = rgb >> 8 & 255, bl = rgb & 255;
     } else return 0;
-    float bd = 1e9f;
-    for (int i = 0; i < 6; i++) {
-        float d = Vector3Distance((Vector3){(float)r, (float)g, (float)bl}, (Vector3){CH_COLORS[i].r, CH_COLORS[i].g, CH_COLORS[i].b});
-        if (d < bd) bd = d, S.chColor = i;
-    }
+    ch_set(r, g, bl);
     S.chLen = Clamp(roundf(len), 0, 20), S.chGap = Clamp(roundf(gap), 0, 20), S.chThick = Clamp(roundf(th), 1, 8), S.chDot = !!dot, S.chOutline = !!out;
+    return 1;
+}
+
+static const char *ch_code(void) { // AM1-color-length-gap-thickness-dot-outline; the color is a preset's number or RRGGBB
+    static char s[48];
+    Color c = ch_col();
+    snprintf(s, sizeof s, S.chColor < 6 ? "AM1-%X-%.0f-%.0f-%.0f-%d-%d" : "AM1-%06X-%.0f-%.0f-%.0f-%d-%d", S.chColor < 6 ? S.chColor : c.r << 16 | c.g << 8 | c.b, S.chLen, S.chGap, S.chThick, S.chDot, S.chOutline);
+    return s;
+}
+static int ch_paste(const char *s, int h) { // any of the three kinds of code
+    int d, o;
+    unsigned v;
+    float l, g, t;
+    char c[7];
+    if (!s) return 0;
+    if (sscanf(s, " AM1-%6[0-9A-Fa-f]-%f-%f-%f-%d-%d", c, &l, &g, &t, &d, &o) != 6 || sscanf(c, "%x", &v) != 1) return ch_import(s, h);
+    if (strlen(c) == 6) ch_set(v >> 16, v >> 8 & 255, v & 255); else S.chColor = v % 6;
+    S.chLen = Clamp(l, 0, 20), S.chGap = Clamp(g, 0, 20), S.chThick = Clamp(t, 1, 8), S.chDot = !!d, S.chOutline = !!o; // untrusted text: clamp every field
     return 1;
 }
 
@@ -4152,34 +4202,31 @@ static void settings_screen(int W, int H) {
         slider(44, ROW(4), "Music volume", songs.count ? TextFormat("%d songs in the music folder", songs.count) : "Put songs in a folder called music next to the exe", &S.musicVol, 0, 100, 1, "%.0f");
         toggle(45, ROW(5), "Shuffle", NULL, &S.shuffle);
     } else {
-        group(cx, ry, rw, 6, rh);
-        cycler(8, ROW(0), "Color", NULL, CH_NAMES[S.chColor], &S.chColor, 6);
-        toggle(9, ROW(1), "Center dot", NULL, &S.chDot);
-        toggle(10, ROW(2), "Outline", NULL, &S.chOutline);
-        slider(11, ROW(3), "Line length", NULL, &S.chLen, 0, 20, 1, "%.0f");
-        slider(12, ROW(4), "Gap", NULL, &S.chGap, 0, 20, 1, "%.0f");
-        slider(13, ROW(5), "Thickness", NULL, &S.chThick, 1, 8, 1, "%.0f");
-        Rectangle pv = {cx + rw + 16 * U, ry, cw - rw - 16 * U, 6 * rh};
+        rh = 56 * U;
+        group(cx, ry, rw, 9, rh);
+        cycler(8, ROW(0), "Color", NULL, CH_NAMES[S.chColor], &S.chColor, 7);
+        Color c0 = ch_col();
+        float rgb[3] = {c0.r, c0.g, c0.b};
+        for (int i = 0; i < 3; i++) slider(160 + i, ROW(1 + i), (const char *[]){"Red", "Green", "Blue"}[i], NULL, &rgb[i], 0, 255, 1, "%.0f");
+        if (rgb[0] != c0.r || rgb[1] != c0.g || rgb[2] != c0.b) S.chColor = 6, memcpy(S.chCol, rgb, sizeof rgb); // stays Custom while you drag past a preset
+        toggle(9, ROW(4), "Center dot", NULL, &S.chDot);
+        toggle(10, ROW(5), "Outline", NULL, &S.chOutline);
+        slider(11, ROW(6), "Line length", NULL, &S.chLen, 0, 20, 1, "%.0f");
+        slider(12, ROW(7), "Gap", NULL, &S.chGap, 0, 20, 1, "%.0f");
+        slider(13, ROW(8), "Thickness", NULL, &S.chThick, 1, 8, 1, "%.0f");
+        Rectangle pv = {cx + rw + 16 * U, ry, cw - rw - 16 * U, 9 * rh};
         rrect(pv, 14 * U, (Color){44, 46, 54, 255});
         txt("Preview", pv.x + 20 * U, pv.y + 14 * U, 20, C_MUTED);
         crosshair(pv.x + pv.width / 2, pv.y + pv.height * 0.38f, 4);
         txt("Actual size", pv.x + 20 * U, pv.y + pv.height * 0.72f, 20, C_MUTED);
         crosshair(pv.x + pv.width / 2, pv.y + pv.height * 0.86f, 1);
-        static float chMsgT = -9; // share codes: AM1-color-length-gap-thickness-dot-outline
+        static float chMsgT = -9;
         static const char *chMsg = "";
-        float by = ry + 6 * rh + 24 * U;
-        if (button(66, "Copy code", cx, by, 240 * U, 0)) SetClipboardText(TextFormat("AM1-%d-%.0f-%.0f-%.0f-%d-%d", S.chColor, S.chLen, S.chGap, S.chThick, S.chDot, S.chOutline)), chMsg = "Copied to clipboard", chMsgT = (float)GetTime();
-        if (button(67, "Paste code", cx + 256 * U, by, 240 * U, 0)) {
-            const char *cb = GetClipboardText();
-            int c, d, o;
-            float l, g, t;
-            if (cb && sscanf(cb, " AM1-%d-%f-%f-%f-%d-%d", &c, &l, &g, &t, &d, &o) == 6) // untrusted text: clamp every field
-                S.chColor = abs(c) % 6, S.chLen = Clamp(l, 0, 20), S.chGap = Clamp(g, 0, 20), S.chThick = Clamp(t, 1, 8), S.chDot = !!d, S.chOutline = !!o, chMsg = "Crosshair loaded";
-            else chMsg = cb && ch_import(cb, H) ? "Loaded: nearest color, whole pixels" : "No crosshair code in the clipboard";
-            chMsgT = (float)GetTime();
-        }
-        txt(GetTime() - chMsgT < 2.5f ? chMsg : TextFormat("Your code  AM1-%d-%.0f-%.0f-%.0f-%d-%d", S.chColor, S.chLen, S.chGap, S.chThick, S.chDot, S.chOutline), cx + 520 * U, by + 18 * U, 22, C_MUTED);
-        txt("Paste also takes the codes Valorant and CS2 give you for a crosshair.", cx, by + 74 * U, 20, C_MUTED);
+        float by = ry + 9 * rh + 24 * U;
+        if (button(66, "Copy code", cx, by, 240 * U, 0)) SetClipboardText(ch_code()), chMsg = "Copied to clipboard", chMsgT = (float)GetTime();
+        if (button(67, "Paste code", cx + 256 * U, by, 240 * U, 0)) chMsg = ch_paste(GetClipboardText(), H) ? "Crosshair loaded" : "No crosshair code in the clipboard", chMsgT = (float)GetTime();
+        txt(GetTime() - chMsgT < 2.5f ? chMsg : TextFormat("Your code  %s", ch_code()), cx + 520 * U, by + 18 * U, 22, C_MUTED);
+        txt("Paste also takes the codes Valorant and CS2 give you for a crosshair, color included.", cx, by + 74 * U, 20, C_MUTED);
     }
 #undef ROW
     int sure = GetTime() - resetT < 4;
@@ -4413,6 +4460,53 @@ static void dl_use(DlItem *d) { // point the slot at the download and load it no
         snprintf(dlMsg, sizeof dlMsg, cmapOk ? "%s loaded. Play Site Clear on it" : "%s: %s", d->name, cmapMsg);
     }
     save_settings();
+}
+static void progress_screen(int W, int H) { // one small graph per skill: they share both axes, so they compare at a glance
+    float x0 = W * 0.05f, gap = 16 * U, cw = (W - 2 * x0 - 2 * gap) / 3, y0 = 300 * U, ch = (H - 48 * U - y0 - gap) / 2;
+    txt("Progress", x0, 40 * U, 64, C_TEXT);
+    txt("Your average level per week, 0 to 100. Every round you play is also in history.csv", x0, 112 * U, 22, C_MUTED);
+    if (button(163, "Back", W - x0 - 180 * U, 48 * U, 180 * U, 0) || IsKeyPressed(KEY_ESCAPE)) { go(MENU); return; }
+    int row = 0, sp = wkSpan < 8 ? 8 : wkSpan;
+    while (row < WMAX - 1 && wkAll[row + !wkAll[0]]) row++; // this week may still be empty
+    const char *l[4] = {"Rounds played", "Time trained", "Rounds this week", "Weeks in a row"};
+    const char *v[4] = {TextFormat("%d", histAll), S.trained < 7200 ? TextFormat("%.0f min", S.trained / 60) : TextFormat("%.1f h", S.trained / 3600), TextFormat("%d", wkAll[0]), TextFormat("%d", row)};
+    for (int i = 0; i < 4; i++) {
+        Rectangle r = {x0 + i * (W - 2 * x0 + gap) / 4, 164 * U, (W - 2 * x0 + gap) / 4 - gap, 116 * U};
+        panel(r, 0.75f), txt(l[i], r.x + 22 * U, r.y + 14 * U, 20, C_MUTED), txt(v[i], r.x + 22 * U, r.y + 42 * U, 52, C_TEXT);
+    }
+    for (int i = 0; i < NSK; i++) {
+        Rectangle c = {x0 + i % 3 * (cw + gap), y0 + i / 3 * (ch + gap), cw, ch}, g = {c.x + 62 * U, c.y + 92 * U, cw - 92 * U, ch - 134 * U};
+        float step = g.width / (sp - 1);
+        int new = -1, old = -1, at = -1;
+        panel(c, 0.75f);
+        txt(SK_NAMES[i], c.x + 22 * U, c.y + 14 * U, 28, C_TEXT);
+        for (int j = 0; j < 3; j++) { // axis
+            float y = g.y + g.height * j / 2;
+            const char *a = TextFormat("%d", 100 - 50 * j);
+            DrawRectangle((int)g.x, (int)y, (int)g.width, 1, Fade(WHITE, 0.1f)), txt(a, g.x - 14 * U - tw(a, 18), y - 9 * U, 18, C_MUTED);
+        }
+        txt(week_name(sp - 1), g.x, g.y + g.height + 12 * U, 18, C_MUTED), txt("This week", g.x + g.width - tw("This week", 18), g.y + g.height + 12 * U, 18, C_MUTED);
+        for (int w = 0; w < sp; w++) if (wkS[i][w].n) new = new < 0 ? w : new, old = w;
+        if (new < 0) { ctxt(TextFormat("No rounds yet. %s trains it", MODES[SK_DRILL[i]].name), g.x + g.width / 2, g.y + g.height / 2 - 34 * U, 20, C_MUTED); continue; }
+#define WY(w) (g.y + g.height * (1 - wkS[i][w].sum / wkS[i][w].n / 100))
+#define WX(w) (g.x + g.width - (w) * step)
+        const char *lv = TextFormat("%.0f", skill[i]), *rk = rank_of(skill[i]);
+        txt(lv, c.x + cw - 22 * U - tw(lv, 34), c.y + 11 * U, 34, C_TEXT), txt(rk, c.x + cw - 34 * U - tw(lv, 34) - tw(rk, 20), c.y + 22 * U, 20, C_MUTED);
+        if (old > new) txt(TextFormat("%+.0f since %s", wkS[i][new].sum / wkS[i][new].n - wkS[i][old].sum / wkS[i][old].n, week_name(old)), c.x + 22 * U, c.y + 50 * U, 19, C_MUTED);
+        for (int w = old, p = old; w >= new; w--) if (wkS[i][w].n) { // weeks without a round: a fainter line across
+            DrawLineEx((Vector2){WX(p), WY(p)}, (Vector2){WX(w), WY(w)}, fmaxf(2, 2.5f * U), Fade(C_ACCENT, p - w > 1 ? 0.35f : 1)), p = w;
+            if (CheckCollisionPointRec(GetMousePosition(), c) && (at < 0 || fabsf(GetMousePosition().x - WX(w)) < fabsf(GetMousePosition().x - WX(at)))) at = w;
+        }
+        for (int w = old; w >= new; w--) if (wkS[i][w].n && (sp <= 30 || w == new || w == at)) DrawCircle((int)WX(w), (int)WY(w), 7 * U, (Color){24, 26, 32, 255}), DrawCircle((int)WX(w), (int)WY(w), 4.5f * U, w == at ? WHITE : C_ACCENT);
+        if (at >= 0) { // what the mouse is nearest to
+            const char *t = TextFormat("Week of %s:  level %.0f,  %d round%s", week_name(at), wkS[i][at].sum / wkS[i][at].n, wkS[i][at].n, wkS[i][at].n > 1 ? "s" : "");
+            float w = tw(t, 20) + 28 * U, x = Clamp(WX(at) - w / 2, c.x + 8 * U, c.x + cw - w - 8 * U), y = WY(at) - 54 * U < c.y + 6 * U ? WY(at) + 18 * U : WY(at) - 54 * U;
+            DrawRectangle((int)WX(at), (int)g.y, 1, (int)g.height, Fade(WHITE, 0.3f));
+            rrect((Rectangle){x, y, w, 38 * U}, 9 * U, (Color){52, 56, 68, 255}), txt(t, x + 14 * U, y + 9 * U, 20, C_TEXT);
+        }
+#undef WX
+#undef WY
+    }
 }
 static void downloads_screen(int W, int H) {
     (void)H;
@@ -4886,8 +4980,13 @@ static int menu_screen(int W, int H) { // returns 1 to quit
     if (cat < 2) { // skill profile: a bar per skill, click one to train it
         int wk = weakest(skill, NSK);
         txt("SKILL PROFILE", p.x + 20 * U, p.y + 12 * U, 18, C_MUTED);
-        const char *hint = wk < 0 ? "Play the warm-up to fill it" : "Click a skill to train it";
-        txt(hint, p.x + p.width - 20 * U - tw(hint, 18), p.y + 12 * U, 18, C_MUTED);
+        const char *hint = wk < 0 ? "Play the warm-up to fill it" : "Progress per week  >";
+        for (int i = 0; i < NSK; i++) if (wasOver[151 + i]) hint = "Click to train it";
+        Rectangle hr = {p.x + p.width - 34 * U - tw(hint, 18), p.y + 6 * U, tw(hint, 18) + 28 * U, 30 * U};
+        int go2 = wk >= 0 && hover_track(163, hr);
+        rrect(hr, 15 * U, Fade(WHITE, wk >= 0 ? 0.14f * hov[163] : 0));
+        txt(hint, hr.x + 14 * U, p.y + 12 * U, 18, wk >= 0 ? C_TEXT : C_MUTED);
+        if (go2 && LPRESS) ui(sTick), load_hist(), go(PROGRESS);
         for (int i = 0; i < NSK; i++) {
             Rectangle r = {p.x + 8 * U, p.y + (40 + i * 30) * U, p.width - 16 * U, 28 * U};
             int over = hover_track(151 + i, r);
@@ -5465,12 +5564,24 @@ static int selftest(void) {
     for (int i = 0, n[3] = {0}; i < NM; i++) if (++n[menu_tab(i)] > 14) printf("too many cards on a home tab\n"), ok = 0;
     if (fabsf(SENS_K[2] - 12.6f) > 0.01f || fabsf(SENS_K[1] - 3.18f) > 0.01f) printf("sensitivity factors\n"), ok = 0;
     npc = demoB = 0;
+    { // progress per week: known dates, a new week on Monday, rounds from the wrong year or an unknown mode ignored
+        int w = week_of(20260302), m = S.mode; // a Monday
+        int c = day_no(1970, 1, 1) == 0 && day_no(2000, 3, 1) == 11017 && day_no(2024, 2, 29) == 19782 && week_of(20260301) == w - 1 && week_of(20260308) == w && week_of(20261231) == week_of(20270101);
+        S.mode = 2, hist_clear();
+        hist_add("2026-03-08 10:00,Gridshot,1000,90.0,50,300,0,0,60\n", w), hist_add("2026-03-02 10:00,Gridshot,4000,90.0,50,300,0,0,60\n", w), hist_add("2026-03-01 10:00,Gridshot,1000,90.0,50,300,0,0,60\n", w);
+        hist_add("2036-03-01 10:00,Gridshot,1000,90.0,50,300,0,0,60\n", w), hist_add("2026-03-01 10:00,Nothing,1000,90.0,50,300,0,0,60\n", w), hist_add("date,mode,score\n", w);
+        c &= histAll == 4 && wkAll[0] == 2 && wkAll[1] == 1 && wkSpan == 2 && wkS[0][0].n == 2 && fabsf(wkS[0][0].sum - 1.5f * wkS[0][1].sum * 2) < 0.01f && !wkS[1][0].n;
+        if (!c) printf("progress per week\n"), ok = 0;
+        S.mode = m, load_hist();
+    }
     { // crosshair codes. CS: the example and values in the csgo-sharecode docs. Valorant: a dot, and lines with a custom color
         Settings k = S;
-        int c = ch_import("CSvbPubOq37zTGqtsPTP5QTrp5CB4xFXiKRLfzJsm49ZRe\n", 768) && S.chColor == 4 && S.chLen == 5 && S.chGap == 0 && S.chThick == 1 && S.chDot && !S.chOutline;
+        int c = ch_import("CSvbPubOq37zTGqtsPTP5QTrp5CB4xFXiKRLfzJsm49ZRe\n", 768) && !strncmp(ch_code(), "AM1-FF0000-", 11) && S.chLen == 5 && S.chGap == 0 && S.chThick == 1 && S.chDot && !S.chOutline;
         c &= !ch_import("CSvbPubOq37zTGqtsPTP5QTrp5CB4xFXiKRLfzJsm49ZRf", 768) && !ch_import("CSGO-", 768) && !ch_import("", 768) && !ch_import("0;P", 768);
-        c &= ch_import("0;P;c;5;o;1;d;1;z;3;f;0;0b;0;1b;0", 1080) && S.chColor == 1 && S.chLen == 0 && S.chThick == 3 && S.chDot && S.chOutline;
+        c &= ch_import("0;P;c;5;o;1;d;1;z;3;f;0;0b;0;1b;0", 1080) && !strncmp(ch_code(), "AM1-00FFFF-", 11) && S.chLen == 0 && S.chThick == 3 && S.chDot && S.chOutline;
         c &= ch_import("0;s;1;P;c;8;u;FF4646FF;h;0;0l;4;0o;2;0a;1;0f;0;1b;0;A;c;1;0l;9;S;c;4", 1080) && S.chColor == 4 && S.chLen == 4 && S.chGap == 2 && S.chThick == 2 && !S.chDot && !S.chOutline;
+        c &= ch_paste(" AM1-12ab00-5-1-2-1-0", 1080) && S.chColor == 6 && ch_col().r == 0x12 && ch_col().g == 0xab && !ch_col().b && !strcmp(ch_code(), "AM1-12AB00-5-1-2-1-0"); // any color survives a round trip, old codes still load
+        c &= ch_paste("AM1-3-99-1-2-1-0", 1080) && S.chColor == 3 && S.chLen == 20 && !strcmp(ch_code(), "AM1-3-20-1-2-1-0") && !ch_paste("AM1-", 1080) && !ch_paste(NULL, 1080);
         if (!c) printf("crosshair codes\n"), ok = 0;
         S = k;
     }
@@ -7537,6 +7648,8 @@ int main(int argc, char **argv) {
             settings_screen(W, H);
         } else if (state == INVENTORY) {
             inventory_screen(W, H);
+        } else if (state == PROGRESS) {
+            progress_screen(W, H);
         } else if (state == DOWNLOADS) {
             downloads_screen(W, H);
         } else if (state == PAUSE) {
