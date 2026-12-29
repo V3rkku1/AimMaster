@@ -111,7 +111,7 @@ static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}
 #define C_BG (VAL ? C_BGV : C_BG0) // near black, or navy for the Valorant style
 
 // ---------- playlist ----------
-#define NM 24
+#define NM 26
 #define SITE 6 // site-clear mode: walk a map, bots hold angles
 #define ARENA 11 // 1v1 over the network on the site map
 #define NET_PORT 27015
@@ -127,6 +127,8 @@ static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}
 #define CLIMB 21 // 90s Climb: as high as you can over the tiles you start on
 #define BOXF 22 // Box Fight: a closed zone, one bot that builds, edits and shoots back
 #define EDSH 23 // Edit and Shoot: open your wall, hit the target behind it, close it again
+#define SPRAY 24 // Spray Control: one magazine at one spot, every bullet scored
+#define COUNTER 25 // Counter-Strafe: run, stop, shoot; the time between stopping and shooting is the score
 #define FNM(m) ((m) == CREATIVE || ((m) >= COURSE && (m) <= EDSH)) // Fortnite tab: building, edits, third person
 #define FOE (S.mode == ARENA || S.mode == BOXF || S.mode == EDSH) // bots[0] is one whole player: drawn and hit as they stand, crouch and look
 #define FNITE FNM(S.mode)
@@ -164,6 +166,8 @@ static const Mode MODES[NM] = {
     {"90s Climb", "HEIGHT", "Build as high as you can without leaving the tiles you start on.", 0, 0.3f, {110, 50, 200, 255}, {255, 170, 90, 255}},
     {"Box Fight", "VS BUILDER BOT", "A closed zone and a bot that boxes up, edits and shoots. Take its walls.", 0, 0.3f, {170, 40, 90, 255}, {255, 150, 80, 255}},
     {"Edit and Shoot", "OPEN HIT CLOSE", "Open your wall, hit the target behind it, close the wall again.", 0, 0.3f, {30, 120, 130, 255}, {140, 240, 190, 255}},
+    {"Spray Control", "FULL MAG", "Hold fire at one spot and keep every bullet on it. The dot shows where to aim next.", 0, 0.3f, {190, 80, 20, 255}, {255, 210, 90, 255}},
+    {"Counter-Strafe", "RUN STOP SHOOT", "Run, stop, shoot. Shows how many ms after your stop each shot went off.", 1, 0.24f, {20, 110, 160, 255}, {130, 230, 255, 255}},
 };
 static int warm = -1; // warm-up routine: drill running now, NWARM = report, -1 off
 
@@ -293,7 +297,7 @@ static Vector3 forward_dir(float yaw, float pitch) { // yaw + = right, pitch + =
     return (Vector3){sinf(y) * cosf(p), sinf(p), -cosf(y) * cosf(p)};
 }
 // shortcut: points-per-second for the top rank are estimates from the scoring formula, tune them once real scores come in
-static const float RANK_REF[NM] = {800, 400, 350, 800, 900, 180, 200, 900, 600, 350, 700, 0, 100, 60, 200, 120, 100, 800, 0, 230, 150, 150, 25, 130};
+static const float RANK_REF[NM] = {800, 400, 350, 800, 900, 180, 200, 900, 600, 350, 700, 0, 100, 60, 200, 120, 100, 800, 0, 230, 150, 150, 25, 130, 60, 130};
 static const char *RANKS[18] = {"Bronze I", "Bronze II", "Bronze III", "Silver I", "Silver II", "Silver III", "Gold I", "Gold II", "Gold III",
                                 "Platinum I", "Platinum II", "Platinum III", "Diamond I", "Diamond II", "Diamond III", "Master", "Grandmaster", "Legend"};
 static const char *rank_name(int mode, int score); // below RLEN
@@ -1868,7 +1872,7 @@ static void spray_kick(void) { // where the next bullet of a spray goes
     rc = (Vector2){sprayN < 4 ? 0 : Clamp(rc.x + side * 0.35f * k, -2 * k, 2 * k), k * (sprayN < 7 ? 0.55f * sprayN : 3.3f + 0.05f * (sprayN - 6))};
 }
 static float bloom; // pistol: spread grows with fast follow-up shots
-#define AMMO ONMAP
+#define AMMO (ONMAP || S.mode == SPRAY)
 #define SCOPED (wep == 3 && scope && GetTime() >= boltT)
 static float drawT = -9, swingT = -9; // last weapon switch, last knife attack
 static float inspT = -9, errSum, aimYaw, aimPitch; // inspect start; pre-aim error sum; view at last kill
@@ -1892,7 +1896,7 @@ static int tracerIdx;
 // ---------- movement: Source-style ground friction + acceleration, so counter-strafing works like in CS2 ----------
 // Meters (1 Source unit = 0.0254 m). CS2 rifle: 215 u/s, sv_accelerate 5.5, sv_friction 5.2, sv_stopspeed 80, jump 302 u/s, sv_gravity 800.
 // shortcut: Valorant's movement constants are not public; its preset is tuned by feel (snappier stop, lower jump).
-#define MV (FNITE ? 3 : S.movement || ONMAP ? 1 + S.style : 0) // maps always move; Creative: builder preset
+#define MV (FNITE ? 3 : S.movement || ONMAP || S.mode == COUNTER ? 1 + S.style : 0) // maps always move; Creative: builder preset
 typedef struct { float maxSpeed, accel, friction, stopSpeed, jump, gravity, accurate; } Move; // accurate = fraction of max speed
 static const Move MOVES[4] = {{0}, {5.46f, 5.5f, 5.2f, 2.03f, 7.67f, 20.32f, 0.34f}, {5.4f, 12, 12, 3, 6.2f, 20, 0.3f},
                                {7.31f, 18, 12, 4.9f, 12.2f, 32.5f, 0.3f}}; // builder (Creative): only maxSpeed and accurate are read here, the rest is move_builder
@@ -2710,6 +2714,34 @@ static void drill_tick(float now) { // Edit Course: kills = walls passed. 90s Cl
     kills++, streak = kills, lastKill = now, ttkSum += t, score += lastPts = 100 + (int)(100 * fmaxf(0, 1 - t / 4)), hitT = now;
     play_hit(kills);
 }
+#define SPOT 0.7f // degrees: a chest at 20 m
+// ---------- Spray Control and Counter-Strafe ----------
+static struct { Vector3 p[30]; float err[30], sum, best, all; int n, done, end; } spr; // the bullets of this spray on the wall, their distance from the spot in degrees. end: sprays finished, all: sum of their averages
+static struct { float stop, pend, last, sum, log[8]; int run, n, good, early; } cst; // stop: when you got slow enough to shoot straight, pend: fired before that, last: s after the stop, below 0 too early, -9 without a run
+static int spray_shot(Vector3 eye, Ray ray, float now) { // 1 if it hit the spot
+    if (sprayN <= 1 || spr.done || spr.n == 30) spr.n = spr.done = 0, spr.sum = 0;
+    float e = Vector3Angle(ray.direction, Vector3Subtract((Vector3){0, EYE, WALL_Z}, eye)) * RAD2DEG;
+    spr.p[spr.n] = Vector3Add(eye, Vector3Scale(ray.direction, (WALL_Z - eye.z) / fminf(ray.direction.z, -0.05f))), spr.err[spr.n++] = e, spr.sum += e;
+    if (e < 1.2f) score += lastPts = (int)((1.2f - e) * (8 + spr.n)); // late bullets are worth more: they are the hard ones
+    if (e < SPOT) hits++, streak++, bestStreak = streak > bestStreak ? streak : bestStreak, hitT = now, play_hit(spr.n);
+    return e < SPOT;
+}
+static void spray_tick(float now) { // over once you let go or the magazine is empty. Under 10 bullets is a burst, not a spray
+    if (!spr.n || spr.done || now - lastShotT < 0.35f) return;
+    spr.done = 1;
+    if (spr.n < 10) return;
+    float a = spr.sum / spr.n;
+    spr.best = spr.end ? fminf(spr.best, a) : a, spr.all += a, kills = ++spr.end;
+}
+static void strafe_log(float t) { cst.last = t, cst.log[cst.n++ % 8] = t, cst.sum += fabsf(t), cst.good += t >= 0 && t < 0.1f, cst.early += t < 0, cst.run = 0, cst.pend = 0; }
+static void strafe_tick(float now) {
+    float f = hspeed() / (MOVES[MV].maxSpeed * wep_speed(0));
+    if (f > 0.7f && !cst.pend) cst.run = 1, cst.stop = 0;
+    else if (f <= MOVES[MV].accurate && cst.run && !cst.stop) { cst.stop = now; if (cst.pend) strafe_log(cst.pend - now); }
+    if (cst.pend && now - cst.pend > 0.3f) strafe_log(-0.3f);
+}
+static void strafe_shot(float now) { if (!cst.run || cst.pend) cst.last = -9; else if (cst.stop) strafe_log(now - cst.stop); else cst.pend = now, cst.last = -0.3f; }
+static int strafe_pts(void) { return cst.last < 0 ? 20 : 50 + (int)(150 * Clamp(1.2f - cst.last / 0.25f, 0, 1)); } // full marks up to 50 ms after the stop
 static float trad(void) { return S.mode == 9 ? fmaxf(0.14f, 0.42f * powf(0.92f, (float)streak)) : MODES[S.mode].r; } // precision: shrinks with the streak
 static float timed_life(void) { return fmaxf(0.8f, 1.2f - streak * 0.02f); }
 static void spawn(int i, float at) {
@@ -2722,6 +2754,7 @@ static void spawn(int i, float at) {
         ok = !SPIDER || !spiderOut || Vector3Distance(p, c) > 1.4f;
         for (int j = 0; j < M->n && S.mode != SWITCHM; j++) ok &= !alive[j] || (Vector3Distance(p, tp[j]) > 2 * trad() + 0.3f && (S.mode != 8 || fabsf(p.x - tp[j].x) > 0.9f)); // heads: own column, bodies never cover a head
     }
+    if (S.mode == COUNTER) p = (Vector3){(kills % 2 ? 1 : -1) * (0.7f + 1.2f * frand()), EYE + 0.2f * frand(), -WALL_D};
     if (S.mode == 7) p.y = EYE; // strafe track moves on a level line
     if (S.mode == SWITCHM) p.y = EYE + (i - 1.5f) * 1.1f, laneT[i] = 0; // a lane each: they never cross
     tp[i] = p, alive[i] = 1, thp[i] = 5, spawnT[i] = at;
@@ -2772,7 +2805,7 @@ static Vector3 bombP;
 // Bomb Plant economy, CS-style: start $800, +$300 a kill, +$3500 a won round, +$1900 a lost one. Dying loses what you bought
 static int money = 800, ownRifle, ownSniper, ownArmor, nadeCnt[4], buyOpen;
 static float roundT; // when this bomb round started: buying is open for 20 s
-#define PRIM (S.mode == BOMB ? (ownSniper ? 3 : ownRifle ? 0 : -1) : S.gun == 1 && !HOLDFIRE ? 3 : 0) // primary weapon; Bomb Plant: what you bought, -1 none
+#define PRIM (S.mode == BOMB ? (ownSniper ? 3 : ownRifle ? 0 : -1) : S.gun == 1 && !HOLDFIRE && S.mode != SPRAY ? 3 : 0) // primary weapon; Bomb Plant: what you bought, -1 none
 static const int PRICES[2][7] = {{2700, 4750, 1000, 300, 200, 300, 400}, {2900, 4700, 1000, 300, 200, 300, 400}}; // rifle, sniper, kevlar + helmet, HE, flash, smoke, molotov
 #define PRICE PRICES[S.style]
 static const char *buy_name(int i) { return i == 0 ? gun_name(0) : i == 1 ? gun_name(3) : ((const char *[2][5]){{"Kevlar + Helmet", "HE Grenade", "Flashbang", "Smoke", "Molotov"}, {"Heavy Shields", "Frag", "Flash", "Smoke", "Incendiary"}})[S.style][i - 2]; }
@@ -2842,7 +2875,7 @@ static const char *rank_name(int mode, int score) {
 // skill profile: six skills, each a moving average over every round ever played (history.csv)
 #define NSK 6
 static const char *SK_NAMES[NSK] = {"Flicking", "Precision", "Tracking", "Switching", "Reaction", "Combat"};
-static const int SK_OF[NM] = {0, 0, 1, 0, 2, 4, 5, 2, 1, 1, 0, -1, 5, 5, 5, 5, 5, 0, -1, 3, -1, -1, 5, -1}, SK_DRILL[NSK] = {0, 2, 4, SWITCHM, 5, SITE}; // skill a mode trains; the drill to practice a skill with
+static const int SK_OF[NM] = {0, 0, 1, 0, 2, 4, 5, 2, 1, 1, 0, -1, 5, 5, 5, 5, 5, 0, -1, 3, -1, -1, 5, -1, 5, 5}, SK_DRILL[NSK] = {0, 2, 4, SWITCHM, 5, SITE}; // skill a mode trains; the drill to practice a skill with
 static float skill[NSK]; // level 0..100, 0 = no rounds yet
 #define NWARM 6
 static const int WARM[NWARM] = {0, 4, 2, SWITCHM, 5, 1};
@@ -2882,7 +2915,7 @@ static void start_round(void) {
     memset(nades, 0, sizeof nades), memset(areas, 0, sizeof areas), flashT = dmgT = -9, parmor = ARMOR0, recN = 0;
     memset(parts, 0, sizeof parts), memset(decals, 0, sizeof decals), memset(pops, 0, sizeof pops), memset(tracers, 0, sizeof tracers), memset(shells, 0, sizeof shells), punch = punchV = (Vector2){0, 0}, vmK = vmKV = 0;
     pos = vel = (Vector3){0, 0, 0}, shotsMoving = 0, moveFrac = 0, jumpH = duck = stamina = deadUntil = hurdleT = sliding = 0, tag = 0, sprintSt = 100, airborne = 0, vmTilt = 0, landT = jumpBuf = splatT = -9, deaths = heads = 0, msgT = deathT = -9;
-    wep = S.gun == 1 && !HOLDFIRE ? 3 : 0, lastWep = SLOT2, drawT = now, swingT = -9, scope = sprayN = 0, boltT = reloadT = 0, rc = (Vector2){0, 0};
+    wep = S.mode == BOMB ? 0 : PRIM, lastWep = SLOT2, drawT = now, swingT = -9, scope = sprayN = 0, boltT = reloadT = 0, rc = (Vector2){0, 0};
     for (int i = 0; i < 5; i++) ammo[i] = mag(i);
     if (S.mode == BOMB) money = 800, ownRifle = ownSniper = ownArmor = 0, memset(nadeCnt, 0, sizeof nadeCnt);
     php = 100, memset(bots, 0, sizeof bots); // nobody left over from the last mode
@@ -2892,7 +2925,7 @@ static void start_round(void) {
     npc = nfix = demoB = 0, buildP = editI = -1, buildRot = preDir = 0, memset(preEdit, 0, sizeof preEdit), memset(gone, 0, sizeof gone);
     thirdP = FNITE; // the other modes start in first person
     if (FNITE) pos = (Vector3){BW / 2, 0, BW / 2}; // middle of a tile, not on a corner of the grid
-    drillN = 0, drillBest = 0;
+    drillN = 0, drillBest = 0, memset(&spr, 0, sizeof spr), memset(&cst, 0, sizeof cst);
     if (S.mode == COURSE) pos.z = BW * 0.8f, course_grow(6, now - 99);
     if (S.mode == BOXF || S.mode == EDSH) box_reset();
     grab_mouse(), clickHold = 1;
@@ -2906,6 +2939,8 @@ static void resume(void) {
     t0 += d, lastKill += d, nextT += d, turnT += d, skipDelta = 1;
     for (int i = 0; i < 6; i++) spawnT[i] += d, laneT[i] += d;
     if (clearAt) clearAt += d;
+    if (cst.stop) cst.stop += d;
+    if (cst.pend) cst.pend += d;
     boltT += d, drawT += d, swingT += d, inspT += d, lastShotT += d, splatT += d;
     for (int i = 0; i < npc; i++) pcs[i].t += d, pcs[i].die += pcs[i].die ? d : 0; // building up, falling down
     if (bombT) bombT += d;
@@ -4459,6 +4494,7 @@ static void card(int i, Rectangle r, float f, int on) { // f = hover 0..1, on: t
         DrawCircleV(p, rad * 1.35f, Fade(WHITE, 0.16f));
         DrawCircleV(p, rad, Fade(WHITE, 0.92f));
     }
+    if (i == SPRAY) for (int j = 0; j < 30; j++) DrawCircleV((Vector2){o.x + AKP[j][0] * 9 * U, o.y + (3.5f - AKP[j][1]) * 9 * U}, 4.5f * U, Fade(WHITE, 0.95f - 0.02f * j));
     if (FNM(i)) { // Fortnite: blueprints for art
         float k = fminf(r.height * 0.2f, r.width * 0.13f);
         o.x = r.x + r.width * (i == CREATIVE || i == CLIMB ? 0.6f : 0.68f);
@@ -4811,7 +4847,7 @@ static int menu_screen(int W, int H) { // returns 1 to quit
     // the cards: a click plays (1v1: opens host / join)
     int list[NM], nl = 0, at = 0, cols, rows, was = hovM;
     for (int i = 0; i < NM; i++) if (menu_tab(i) == cat) at = i == S.mode ? nl : at, list[nl++] = i;
-    cols = nl > 7 ? 6 : nl, rows = (nl + cols - 1) / cols;
+    cols = nl > 12 ? 7 : nl > 7 ? 6 : nl, rows = (nl + cols - 1) / cols;
     float gap = 16 * U, ry = 562 * U, kh = cat == 2 ? 104 * U : 0, cw = (W - 2 * x0 - (cols - 1) * gap) / cols, ch = (H - 66 * U - ry - (rows - 1) * gap - (kh ? kh + gap : 0)) / rows;
     for (int j = 0; kh && j < 5; j++) { // the build keys, under the Fortnite modes
         Rectangle r = {x0 + j * ((W - 2 * x0 - 4 * gap) / 5 + gap), ry + ch + gap, (W - 2 * x0 - 4 * gap) / 5, kh};
@@ -5207,6 +5243,24 @@ static int box_test(void) { // Box Fight and Edit and Shoot
     S.mode = npc = nfix = kills = deaths = score = streak = hits = shotsFired = nfeed = heads = 0, ttkSum = 0, buildP = editI = -1, pos = vel = (Vector3){0}, memset(bots, 0, sizeof bots), memset(gone, 0, sizeof gone), php = 100, clearAt = deadUntil = 0, dmgT = deathT = -9, killFxT = -9;
     return ok;
 }
+static int aim_drill_test(void) { // Spray Control: following the pattern is a perfect spray, doing nothing is not. Counter-Strafe: late, early, without a run
+    int ok = 1, st = S.style;
+    Vector3 e = {0, EYE, 0};
+    S.mode = SPRAY, S.style = 0, pos = vel = (Vector3){0};
+    for (int pull = 0; pull < 2; pull++) {
+        kills = score = hits = sprayN = 0, rc = (Vector2){0}, memset(&spr, 0, sizeof spr);
+        for (int i = 0; i < 30; i++) { Vector2 r = rc; spray_kick(), spray_shot(e, (Ray){e, forward_dir(r.x * !pull, r.y * !pull)}, 5 + i * 0.1f); }
+        lastShotT = 8, spray_tick(8.1f), CK(!kills), spray_tick(8.5f), spray_tick(9), CK(kills == 1 && spr.n == 30);
+        CK(pull ? hits == 30 && spr.best < 0.05f && score > 500 : hits < 6 && spr.best > 3);
+    }
+    S.mode = COUNTER, wep = 0, memset(&cst, 0, sizeof cst);
+    strafe_shot(1), CK(cst.last == -9 && strafe_pts() == 20);
+    vel.x = MOVES[1].maxSpeed, strafe_tick(2), vel.x = 0, strafe_tick(2.1f), strafe_shot(2.14f), CK(fabsf(cst.last - 0.04f) < 1e-3f && strafe_pts() == 200 && cst.good == 1);
+    strafe_shot(2.2f), CK(cst.last == -9 && cst.n == 1);
+    vel.x = MOVES[1].maxSpeed, strafe_tick(3), strafe_shot(3), CK(strafe_pts() == 20), vel.x = 0, strafe_tick(3.08f), CK(fabsf(cst.last + 0.08f) < 1e-3f && cst.early == 1 && cst.n == 2);
+    S.mode = kills = score = hits = sprayN = streak = bestStreak = 0, S.style = st, rc = (Vector2){0}, lastShotT = hitT = -9, memset(&spr, 0, sizeof spr), memset(&cst, 0, sizeof cst);
+    return ok;
+}
 static int selftest(void) {
     Vector3 eye = {0, EYE, 0}, t = grid_pos(2); // top right target
     float y = atan2f(t.x, -t.z) * RAD2DEG, p = atan2f(t.y - EYE, sqrtf(t.x * t.x + t.z * t.z)) * RAD2DEG;
@@ -5288,7 +5342,7 @@ static int selftest(void) {
     ok &= creative_test();
     demo_build(); // home: nothing in the build behind the Fortnite tab floats or doubles; every mode has a card; 1 Valorant = 12.6 % Fortnite
     for (int i = 0; i < npc; i++) { Piece g = pcs[i]; pcs[i] = pcs[--npc]; if (pc_find(&g) >= 0 || !pc_supported(&g)) printf("demo piece %d floats or doubles\n", i), ok = 0; demo_build(); }
-    for (int i = 0, n[3] = {0}; i < NM; i++) if (++n[menu_tab(i)] > 12) printf("too many cards on a home tab\n"), ok = 0;
+    for (int i = 0, n[3] = {0}; i < NM; i++) if (++n[menu_tab(i)] > 14) printf("too many cards on a home tab\n"), ok = 0;
     if (fabsf(SENS_K[2] - 12.6f) > 0.01f || fabsf(SENS_K[1] - 3.18f) > 0.01f) printf("sensitivity factors\n"), ok = 0;
     npc = demoB = 0;
     { // crosshair codes. CS: the example and values in the csgo-sharecode docs. Valorant: a dot, and lines with a custom color
@@ -5300,7 +5354,7 @@ static int selftest(void) {
         if (!c) printf("crosshair codes\n"), ok = 0;
         S = k;
     }
-    ok &= drill_test(), ok &= box_test();
+    ok &= drill_test(), ok &= box_test(), ok &= aim_drill_test();
     int fs0 = S.fullscreen, w0 = S.w, h0 = S.h; // CS2 FOV: 90 across 4:3, 106.26 across 16:9
     S.fullscreen = 2, S.w = 1440, S.h = 1080, ok &= fabsf(cs_fov() - 90) < 0.01f, S.w = 1920, ok &= fabsf(cs_fov() - 106.26f) < 0.01f;
     S.fullscreen = fs0, S.w = w0, S.h = h0, S.mode = 0;
@@ -6010,6 +6064,34 @@ static void hud_feed(int W, float now) {
         if (*deg) txt(deg, x + l + mid + 26 * U + tw(them, 22), y + 8 * U, 18, Fade(WHITE, 0.7f * a));
     }
 }
+static void hud_drill(int W, int H, float now) { // Spray Control: how the last magazine went. Counter-Strafe: when you shot, against the moment you had stopped
+    float cx = W / 2.0f, y = H * 0.7f;
+    if (S.mode == SPRAY) {
+        int on = 0;
+        for (int i = 0; i < spr.n; i++) on += spr.err[i] < SPOT;
+        ctxt(!spr.n ? VAL ? "Hold fire and keep the crosshair on the spot" : "Hold fire and follow the gold ring with your crosshair" : TextFormat("%d / %d on the spot     %.2f deg off     best %.2f", on, spr.n, spr.sum / spr.n, spr.best), cx, y, 26, C_TEXT);
+        if (ammo[0] < mag(0) && !reloadT) ctxt(TextFormat("%d", ammo[0]), cx, y + 36 * U, 22, C_MUTED);
+        else if (reloadT) ctxt("Reloading", cx, y + 36 * U, 22, C_MUTED);
+        Rectangle b = {40 * U, H / 2 - 250 * U, 340 * U, 400 * U}; // the same up close
+        float k = 34 * U, m = -WALL_Z * DEG2RAD;
+        Vector2 c = {b.x + b.width / 2, b.y + b.height - 100 * U};
+        panel(b, 0.7f), txt("LAST SPRAY", b.x + 20 * U, b.y + 14 * U, 17, C_MUTED);
+        DrawCircleV(c, SPOT * k, Fade(TG_COLORS[S.targetColor], 0.3f)), DrawRing(c, 2 * SPOT * k, 2 * SPOT * k + 1.5f * U, 0, 360, 48, Fade(WHITE, 0.4f));
+        for (int i = 0; i < 30 && !VAL; i++) { const float *q = (S.recoilPat ? M4P : AKP)[i]; DrawRing((Vector2){c.x + q[0] * k, c.y - q[1] * k}, 4 * U, 5.5f * U, 0, 360, 20, Fade(WHITE, 0.45f)); }
+        BeginScissorMode((int)b.x, (int)b.y, (int)b.width, (int)b.height);
+        for (int i = 0; i < spr.n; i++) DrawCircleV((Vector2){c.x + spr.p[i].x / m * k, c.y - (spr.p[i].y - EYE) / m * k}, 6 * U, ColorLerp((Color){60, 220, 120, 255}, C_RED, Clamp(spr.err[i] / SPOT - 0.6f, 0, 1)));
+        EndScissorMode();
+        return;
+    }
+    float k = 600 * U; // pixels a second
+    Rectangle b = {cx - 0.3f * k, y, 0.6f * k, 14 * U};
+    rrect(b, 7 * U, Fade(BLACK, 0.55f)), DrawRectangleRec((Rectangle){cx, y, 0.1f * k, b.height}, (Color){60, 200, 110, 255});
+    DrawRectangleRec((Rectangle){cx - 1.5f * U, y - 6 * U, 3 * U, b.height + 12 * U}, WHITE);
+    for (int i = 0; i < 8 && i < cst.n; i++) DrawCircleV((Vector2){cx + Clamp(cst.log[(cst.n - 1 - i) % 8], -0.3f, 0.3f) * k, y + b.height / 2}, (i ? 5 : 9) * U, Fade(i ? C_MUTED : C_GOLD, 1 - 0.1f * i));
+    txt("TOO EARLY", b.x, y + 22 * U, 16, C_MUTED), txt("LATE", b.x + b.width - tw("LATE", 16), y + 22 * U, 16, C_MUTED), ctxt("STOPPED", cx, y - 30 * U, 16, C_MUTED);
+    int ms = (int)roundf(fabsf(cst.last) * 1000);
+    ctxt(!shotsFired ? "Run left or right, press the other way to stop, shoot" : cst.last <= -9 ? "Run first" : cst.pend ? "Too early" : TextFormat(cst.last < 0 ? "%d ms too early" : "%d ms after the stop", ms), cx, y + 42 * U, 28, cst.last < 0 ? C_RED : cst.last < 0.1f ? (Color){60, 220, 120, 255} : C_TEXT);
+}
 static void hud_top(int W, const char *ll, const char *lv, const char *mid, const char *rl, const char *rv, float u, int hurry) { // score, clock (u: share of the time left, below 0 = untimed), score
     float x = W / 2.0f, y = VAL ? 0 : 14 * U, h = VAL ? 70 * U : 54 * U;
     if (VAL) { // one plate hanging from the top edge, teal and red wings
@@ -6385,6 +6467,8 @@ int main(int argc, char **argv) {
                 tp[i].x += laneV[i] * dt;
                 if (fabsf(tp[i].x) > 2.0f) laneV[i] = -laneV[i], tp[i].x = Clamp(tp[i].x, -2.0f, 2.0f);
             }
+            if (S.mode == SPRAY) spray_tick(now);
+            if (S.mode == COUNTER) strafe_tick(now);
             if (S.mode == 10) // timed grid: an expired target is a miss
                 for (int i = 0; i < M->n; i++)
                     if (alive[i] && now - spawnT[i] > timed_life()) shotsFired++, streak = 0, spawn(i, now);
@@ -6465,13 +6549,14 @@ int main(int argc, char **argv) {
                 float sp = inaccuracy() + (wep == 3 && !SCOPED ? 6 : 0) + (wep == 1 ? bloom - 1.1f : 0); // sniper: no-scope is a gamble; first pistol shot is exact
                 if (inaccuracy() > 0) shotsMoving++, movT = now, movPct = airborne ? 0 : (int)(100 * hspeed() / (MOVES[MV].maxSpeed * wep_speed(0)));
                 if (VAL && ONMAP && wep == 0) sp += (S.recoilPat ? 0.2f : 0.25f) + 0.08f * fminf(sprayN, 10); // Valorant: even the first shot has some spread, long sprays more
-                int kicks = wep == 0 && (ONMAP || (S.recoil && !HOLDFIRE)); // map modes always have the spray pattern; Recoil off: laser drills only
+                int kicks = wep == 0 && (ONMAP || S.mode == SPRAY || (S.recoil && !HOLDFIRE)); // map modes always have the spray pattern; Recoil off: laser drills only
                 Vector2 rk = kicks ? rc : (Vector2){0, 0};
                 if (kicks) spray_kick();
                 if (wep > 2) boltT = now + (wep == 3 ? 1.5f : 1.0f);
                 if (AMMO) ammo[wep]--;
                 shotCnt++;
                 lastShotT = now;
+                if (S.mode == COUNTER) strafe_shot(now);
                 float ay = yaw, ap = pitch;
                 aim_angles(eye, now, &ay, &ap);
                 Ray ray = {eye, forward_dir(ay + rk.x + (frand() * 2 - 1) * sp, ap + rk.y + (frand() * 2 - 1) * sp)};
@@ -6544,7 +6629,7 @@ int main(int argc, char **argv) {
                     hitAny = 1, hits++, kills++, streak++, bestStreak = streak > bestStreak ? streak : bestStreak;
                     float ttk = S.mode == 5 ? now - spawnT[i] : now - lastKill; // reflex scores reaction time
                     lastKill = now, ttkSum += ttk, aimYaw = yaw, aimPitch = pitch;
-                    lastPts = TRACKING ? 100 : kill_points(ttk, (float)hits / shotsFired);
+                    lastPts = TRACKING ? 100 : S.mode == COUNTER ? strafe_pts() : kill_points(ttk, (float)hits / shotsFired);
                     score += lastPts, hitT = now;
                     play_hit(hits);
                     if (!TRACKING) pops[popIdx++ % 8] = (Pop){p, now, r};
@@ -6552,6 +6637,7 @@ int main(int argc, char **argv) {
                     if (S.mode == 5) alive[i] = 0, nextT = now + 0.4f + frand() * 0.8f;
                     else if (!TRACKING) spawn(i, now);
                 }
+                if (S.mode == SPRAY && wep == 0) hitAny = spray_shot(eye, ray, now);
                 if (!hitAny) streak = 0;
                 int bi = -1;
                 float by = 0, bp = 0, bd = 1e9f;
@@ -6568,7 +6654,7 @@ int main(int argc, char **argv) {
                     missN++, missR += by > 0, missLo += bp < 0, overN += by * my + bp * mp > 0; // past the target along the flick = overflick
                 }
                 if (S.quality >= 2) tracers[tracerIdx++ % 8] = (Tracer){muzzle, end, now};
-                if (!hitAny && !ONMAP && ray.direction.z < 0 && S.quality >= 2) { // bullet hole + sparks on the wall
+                if (!hitAny && !ONMAP && S.mode != SPRAY && ray.direction.z < 0 && S.quality >= 2) { // bullet hole + sparks on the wall
                     Vector3 p = Vector3Add(eye, Vector3Scale(ray.direction, (WALL_Z - eye.z) / ray.direction.z));
                     decals[decalIdx++ % 64] = (Decal){p, {0, 0, 1}, now, 0};
                     if (S.quality == 3) burst(p, (Color){255, 200, 120, 255}, 5, 2.5f);
@@ -6768,6 +6854,17 @@ int main(int argc, char **argv) {
             else if (d->t > 0 && a > 0 && !inMenu) box(Vector3Add(d->p, Vector3Scale(d->n, 0.008f)), sz, Fade((Color){4, 5, 8, 255}, a)), box(Vector3Add(d->p, Vector3Scale(d->n, 0.004f)), Vector3Scale(sz, 1.6f), Fade((Color){40, 34, 28, 255}, 0.35f * a)); // hole + scorch ring
         }
         set_em(0.35f);
+        if (S.mode == SPRAY && !inMenu) { // the spot, the way your crosshair has to go for it, your bullets
+            Vector3 c = {0, EYE, WALL_Z + 0.01f};
+            float m = (WALL_Z - eye.z) * -DEG2RAD, v = 1 - RVIEW; // degrees to metres on the wall; the part of the kick the view does not show
+            ring3d(c, 0, SPOT * m, Fade(TG_COLORS[S.targetColor], 0.55f)), ring3d(c, 2 * SPOT * m, 2 * SPOT * m + 0.012f, Fade(WHITE, 0.5f));
+            for (int k = 0; k < 30 && !VAL; k++) { // CS2 patterns are always the same: the bullets if you do nothing, and the mirrored way
+                const float *q = (S.recoilPat ? M4P : AKP)[k];
+                ring3d((Vector3){q[0] * m, c.y + q[1] * m, c.z}, 0.022f, 0.03f, Fade(WHITE, 0.45f)), ring3d((Vector3){-q[0] * v * m, c.y - q[1] * v * m, c.z}, 0, 0.018f, Fade(C_GOLD, 0.6f));
+            }
+            for (int k = 0; k < spr.n; k++) { Vector3 p = spr.p[k]; p.z = c.z + 0.01f + 0.0005f * k, ring3d(p, 0, 0.034f, ColorLerp((Color){60, 220, 120, 255}, C_RED, Clamp(spr.err[k] / SPOT - 0.6f, 0, 1))); }
+            ring3d((Vector3){-rc.x * v * m, c.y - rc.y * v * m, c.z + 0.03f}, 0.05f, 0.075f, C_GOLD); // the crosshair belongs here for the next bullet
+        }
         for (int i = 0; i < MODES[S.mode].n; i++) {
             if (!alive[i]) continue;
             float k = Clamp((now - spawnT[i]) / 0.09f, 0, 1), sc = inMenu ? 0.85f + 0.15f * sinf(now * 2 + i) : 0.4f + 0.6f * (1 - (1 - k) * (1 - k));
@@ -7042,6 +7139,7 @@ int main(int argc, char **argv) {
                 hud_vitals(W, H, now), hud_feed(W, now);
             }
             if (S.gun != 2 && !BUILDING) hud_weapons(W, H, now);
+            if (S.mode == SPRAY || S.mode == COUNTER) hud_drill(W, H, now);
             if (FNITE) hud_build(W, H, now, kcam ? NULL : &eye);
             int frozen = state == PAUSE || state == SETTINGS, running = state == PLAY || (frozen && pausedFrom == PLAY);
             float left = running ? fmaxf(0, RLEN - ((frozen ? pausedAt : now) - t0)) : RLEN;
@@ -7052,7 +7150,7 @@ int main(int argc, char **argv) {
             else snprintf(rs, sizeof rs, "%.1f%%", acc);
             int untimed = S.mode == ARENA || S.mode == CREATIVE;
             if (FNITE && S.mode != BOXF) snprintf(ls, sizeof ls, "%d", untimed ? npc : kills), untimed ? snprintf(rs, sizeof rs, "%.0f m", fmaxf(0, pos.y) / GS) : snprintf(rs, sizeof rs, "%.2f s", kills ? ttkSum / kills : 0);
-            hud_top(W, S.mode == ARENA || S.mode == BOXF ? "YOU" : S.mode == EDSH ? "HITS" : S.mode == COURSE ? "WALLS" : S.mode == CLIMB ? "LEVEL" : FNITE ? "PIECES" : "KILLS", ls, S.mode == ARENA ? "1V1" : S.mode == CREATIVE ? "BUILD" : TextFormat("%d:%04.1f", (int)left / 60, fmodf(left, 60)), S.mode == ARENA ? "ENEMY" : S.mode == BOXF ? "BOT" : S.mode == CREATIVE ? "HEIGHT" : FNITE ? "AVERAGE" : "ACCURACY", rs, untimed ? -1 : left / RLEN, !untimed && left < 10);
+            hud_top(W, S.mode == ARENA || S.mode == BOXF ? "YOU" : S.mode == EDSH ? "HITS" : S.mode == SPRAY ? "SPRAYS" : S.mode == COURSE ? "WALLS" : S.mode == CLIMB ? "LEVEL" : FNITE ? "PIECES" : "KILLS", ls, S.mode == ARENA ? "1V1" : S.mode == CREATIVE ? "BUILD" : TextFormat("%d:%04.1f", (int)left / 60, fmodf(left, 60)), S.mode == ARENA ? "ENEMY" : S.mode == BOXF ? "BOT" : S.mode == CREATIVE ? "HEIGHT" : FNITE ? "AVERAGE" : "ACCURACY", rs, untimed ? -1 : left / RLEN, !untimed && left < 10);
             float sy = 0; // score box moves under the radar
             if (ONMAP && !CUSTOM && S.mode != SOUND && !FNITE) { // top left. CS2: round, turns with you, 36 m across. Valorant: the whole map, fixed. Enemies show while in sight or just after they fire
                 float R0 = (MD->v ? 360 : VAL ? 270 : 240) * U, k = R0 / (VAL ? MD->v ? 1000 * MD->v->s : 42 : 36), ang = VAL ? 0 : yaw, yr = ang * DEG2RAD;
@@ -7209,6 +7307,8 @@ int main(int argc, char **argv) {
             snprintf(val[3], 24, "%d", bestStreak), snprintf(val[4], 24, "%.2f", kills / RLEN);
             if (S.movement) snprintf(val[4], 24, "%.0f%%", shotsFired ? 100.0f * shotsMoving / shotsFired : 0); // lower = better counter-strafing
             if (S.mode == SITE) snprintf(val[3], 24, "%d", deaths), snprintf(val[4], 24, "%.0f%%", kills ? 100.0f * heads / kills : 0);
+            if (S.mode == SPRAY) lab[0] = "Sprays", lab[1] = "On the spot", lab[2] = "Avg error", lab[3] = "Best spray", lab[4] = "Longest streak", snprintf(val[2], 24, "%.2f deg", kills ? spr.all / kills : 0), snprintf(val[3], 24, "%.2f deg", spr.best), snprintf(val[4], 24, "%d", bestStreak);
+            if (S.mode == COUNTER) lab[2] = "Avg timing", lab[3] = "Within 100 ms", lab[4] = "Too early", snprintf(val[2], 24, "%.0f ms", cst.n ? cst.sum / cst.n * 1000 : 0), snprintf(val[3], 24, "%.0f%%", cst.n ? 100.0f * cst.good / cst.n : 0), snprintf(val[4], 24, "%.0f%%", cst.n ? 100.0f * cst.early / cst.n : 0);
             if (S.mode == BOXF) lab[3] = "Deaths", lab[4] = "Headshots", snprintf(val[3], 24, "%d", deaths), snprintf(val[4], 24, "%.0f%%", kills ? 100.0f * heads / kills : 0);
             else if (S.mode == EDSH) lab[0] = "Hits", lab[2] = "Avg time to hit", lab[3] = "Fastest cycle", lab[4] = "Avg to close", snprintf(val[3], 24, "%.2f s", drillBest), snprintf(val[4], 24, "%.2f s", drillC ? closeSum / drillC : 0);
             else if (FNITE) {
