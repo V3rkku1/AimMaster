@@ -172,11 +172,12 @@ static void tac_round(float now) { // both teams at their start, everyone buys
         int atk = t == tac.atk, n = 0, f = atk ? NAV_ATK : NAV_DEF;
         Vector3 c = tac_spawn(atk);
         Vector2 at[5] = {{c.x, c.z}, {c.x, c.z}, {c.x, c.z}, {c.x, c.z}, {c.x, c.z}};
-        for (int j = 0; j < 12 && n < 5; j++) for (int r = j % 6, k = 0; k < (2 * r + 1) * (2 * r + 1) && n < 5; k++) { // rings round the start, two metres apart; first the places the other start does not see
+        for (int j = 0; j < 12 && n < 5; j++) for (int r = j % 6, k = 0; k < (2 * r + 1) * (2 * r + 1) && n < 5; k++) { // rings round the start, 2.4 m apart; first the places the other start does not see
             int x = k % (2 * r + 1) - r, z = k / (2 * r + 1) - r;
-            Vector2 q = {c.x + 2 * x, c.z + 2 * z};
+            Vector2 q = {c.x + 2.4f * x, c.z + 2.4f * z};
             if ((abs(x) == r || abs(z) == r) && steps_m(f, on_floor(q)) < 14 && !in_block(q.x, q.y, 0.6f) && j / 6 == clear_line(up_eye(on_floor(q)), up_eye(tac_spawn(!atk)))) at[n++] = q;
         }
+        for (int k = 0; k < 4 && !t; k++) if (steps_m(atk ? NAV_DEF : NAV_ATK, on_floor(at[k])) < steps_m(atk ? NAV_DEF : NAV_ATK, on_floor(at[4]))) { Vector2 q = at[k]; at[k] = at[4], at[4] = q; } // you stand in front, nobody in your view
         for (int k = 0; k < 5; k++) {
             int i = t ? 4 + k : k < 4 ? k : ME;
             Vector3 p = on_floor(at[k]), w = tac_watch(p, NAV_S(GetRandomValue(0, NSITE - 1)));
@@ -221,7 +222,7 @@ static void tac_shoot(int i, int j, float now) {
     static const float HIT[4] = {0.3f, 0.38f, 0, 0.6f}, LV[3] = {0.65f, 1, 1.35f};
     Plr *p = &pl[i];
     int g = p->gun;
-    float d = Vector3Distance(p->eye, pl[j].eye), run = fminf(Vector3Length(pl[j].v) / 5, 1), own = fminf(Vector3Length(p->v) / 5, 1), h = HIT[g] * LV[S.botLevel] * (1 - 0.25f * run) * (1 - 0.6f * own) * (1 - 0.08f * p->burst) * (j != ME && pl[j].post && THERE(j) && d > 6 ? 0.6f : 1) / (g == 3 ? 1 : 1 + d * d / (g ? 500 : 1600)); // worse from afar, on a runner, on the run, late in a burst, at one behind the cover of its post
+    float d = Vector3Distance(p->eye, pl[j].eye), run = fminf(Vector3Length(pl[j].v) / 5, 1), own = fminf(Vector3Length(p->v) / 5, 1), h = HIT[g] * LV[S.botLevel] * (1 - 0.25f * run) * (1 - 0.6f * own) * (1 - 0.08f * p->burst) * (j != ME && pl[j].post && THERE(j) && d > 6 ? 0.5f : 1) / (g == 3 ? 1 : 1 + d * d / (g ? 500 : 1600)); // worse from afar, on a runner, on the run, late in a burst, at one behind the cover of its post
     int hit = frand() < h, head = hit && g != 3 && frand() < 0.2f;
     p->burst++, bots[i].shotT = now;
     p->fireT = now + (g == 3 ? 1.6f : g == 1 ? 0.24f + 0.12f * frand() : p->burst < 3 + (d < 14) * 2 + GetRandomValue(0, 1) ? 0.1f : 0.3f + 0.3f * frand());

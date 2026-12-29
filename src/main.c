@@ -103,7 +103,7 @@ static const float SENS_K[3] = {1, CS_SENS, FN_SENS}; // by S.sensCs
 #define CD (warm >= 0 ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v5.3"
+#define VERSION "v5.4"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -6469,7 +6469,7 @@ static void tac_hud(int W, int H, float now, Camera3D cam) { // 5v5: what to do,
     if (now < tac.live) snprintf(s, sizeof s, "Round %d      Buy time", mt.you + mt.them + 1);
     else if (bombT) snprintf(s, sizeof s, tac.atk ? "Hold %s at the bomb to defuse it" : "Keep them off the bomb", use);
     else if (tac.atk) snprintf(s, sizeof s, "Keep them from planting the bomb");
-    else if (c == ME) snprintf(s, sizeof s, "You have the bomb. Hold %s on a site to plant it", use);
+    else if (c == ME) snprintf(s, sizeof s, "You have the bomb, the team goes to %c. Hold %s on a site to plant", 'A' + side[0].site, use);
     else if (c < 0) snprintf(s, sizeof s, "The bomb is on the ground. Walk over it");
     else snprintf(s, sizeof s, "%s has the bomb and goes to %c", tac_name(c), 'A' + side[0].site);
     if (!mt.over) ctxt(s, cx, (bombT ? 146 : 112) * U, 22, C_TEXT);

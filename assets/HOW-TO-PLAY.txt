@@ -15,7 +15,7 @@ Mouse aim, left click shoot, right click scope / stab
 1 primary (AK-47 or AWP: main menu > Loadout > Primary), 2 pistol, 3 knife, Q last weapon, mouse wheel cycle
 WASD move, Space jump, Ctrl crouch, Shift walk, F inspect, R reload on the maps (restart round in the other modes), hold TAB scoreboard
 ESC pause (Alt-Tab also pauses), F11 windowed / borderless, F5 third person (map modes)
-G throw grenade, X next grenade, E plant (Bomb Plant), B buy menu (Bomb Plant, number keys buy)
+G throw grenade, X next grenade, E plant, defuse, pick up; B buy menu (5v5, Match, Bomb Plant; number keys buy)
 Rebind everything in Settings > Keys (build keys: Settings > Fortnite). Tip: put Jump (second key) on WHEEL DOWN for bunny hops.
 Menu: TAB switches between Aim Drills, Combat and Fortnite; click a card to play it, or arrow keys and Enter
 Loadout (main menu): pick primary, knife, gloves, models and finish. Maps: home screen, under Play
@@ -26,6 +26,12 @@ CS2: learn the fixed AK pattern, counter-strafe, bunny hop. Valorant: stop befor
 CS2 maps: Saltworks, Ironyard, Sunkeep. Valorant maps: Relay, Vane, Terrace, Split, Corrode, Haven. Both: Dust, Night Yard, Harbor, Old Town.
 Valorant rifle: Settings > Weapons > Rifle, Vandal or Hush (silenced, faster, less kick).
 Vane: press Use (E) at a turning door. Relay: walk into a gate to come out of the other one.
+
+5V5 (Combat tab)
+You and four bots against five. First to 13 with a lead of two, sides change after 12 rounds. Guns and grenades only, no abilities.
+Buy: B in the first 20 s of a round. Attack: hold E on a site for 3.2 s to plant, then keep them off the bomb for 40 s. Defend: kill them, hold out for 100 s, or hold E at the bomb for 5 s.
+One player carries the bomb. If it lies on the ground, walk over it. E also swaps your weapon for one on the ground.
+Hold TAB for the scoreboard. After you die you watch a teammate: click for the next one.
 
 MATCH (Combat tab)
 First to 13 rounds against 2 to 4 bots. Win a round: kill them all, or plant (hold E on the site) and hold it for 40 s. 100 s to plant.
