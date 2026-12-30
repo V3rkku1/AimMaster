@@ -22,6 +22,17 @@ Kills on the map modes show a banner (Valorant style; the CS2 style shows a card
 HUD on the map modes: health, ammo with auto reload and R to reload early, and silhouettes of what you carry (layout per game style, see v4.4). Muzzle flashes light up the room on High.
 Sounds: every gun has its own shots, made by `assets/sfx/make.py` from CC0 recordings (The Free Firearm Sound Library). Hits, kills, casings, bullets flying by, rounds and menus are synthesized by the same script. `src/snd.h` mixes them: see New in v7.0.
 
+New in v7.8: **grenades like in CS2: in your hand, with a pin, and with the numbers of the real game**.
+- **In your hand**: G (or the mouse wheel) takes a grenade out, G again or X changes the kind. Hold a mouse button to pull the pin, let go to throw. Left button: full throw, right: underhand, both: in between. Changing the weapon puts the pin back. The molotov is lit with a lighter, the other four have a ring and a lever. The arms stay within what a real wrist can do.
+- **Looks**: HE, flashbang, smoke, molotov and incendiary are own models, built after pictures of the grenades in CS2. You see them in flight, on the ground and in the hands of the other players, who now throw over the shoulder. Defenders carry incendiaries.
+- **Throw**: 202.5, 438.75 or 675 units a second, aimed 10 degrees higher at eye level, plus 1.25 times your own speed. It leaves the hand 0.1 s after you let go. A jump throw takes your aim, place and speed of 0.1 s after the jump (218.87 units a second upwards), however exactly you hit the button.
+- **Flight**: gravity 320 units, a bounce keeps 45% of the speed. HE and flash go off after 1.6 s, smoke when it lies still, fire on flat ground or after 2 s.
+- **Effects**: HE up to 99 damage, falling off to nothing at 350 units, Kevlar takes a part. A flash depends on the distance and on where you look. Smoke lasts 18 s, fills the room it is in, stops at walls and is opened by an HE. Fire spreads flame by flame, burns 7 s (incendiary 5.5 s), up to 8 damage five times a second, and goes out under smoke.
+- **Buying**: HE $300, flash $200, smoke $300, molotov $400, incendiary $500. Four grenades in all, two of them flashes. You run at 245 units a second with one in your hand.
+- **Sounds** for the pin, the bounce, the fire and the smoke are synthesized by `assets/sfx/make.py nades`.
+- Saved lineups from before v7.8 stay in the file but land somewhere else, because the flight is new. Servers of older versions are not listed.
+- Shortcuts: how HE damage falls off in between, how a fire picks its next flame and how long bots stay blind are not published, these are our own. The numbers of the throw, the jump throw, gravity, the bounce, fire and smoke are from [memorin.app](https://memorin.app/mechanics/grenade-throw) and the game files in [GameTracking-CS2](https://github.com/SteamTracking/GameTracking-CS2).
+
 New in v7.7: **six new maps, twelve animated weapon finishes, reloads and sniper kick after Riot's clips**.
 - **Maps**: Lagoon (island ruins), Nightfall (city at night with neon), Drydock (a ship in the middle), Campanile (old town round a bell tower), Frostline (station in the snow) and Jade (mountain temple with three sites). Both styles offer them. They replace the four small box maps Dust, Night Yard, Harbor and Old Town.
 - **Skylines**: every map has landmarks you can steer by, such as a lighthouse, cranes, high-rises, a pagoda, radio dishes or mountains. The CS2 style shows them too.

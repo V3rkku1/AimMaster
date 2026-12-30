@@ -3,7 +3,7 @@
 // Arena: rounds without coming back. A team that is down gives the other one a point, then everybody starts on the other side.
 // shortcut: each game decides its own hits (as in the old 1v1), so nothing stops a cheater. Play with people you trust; the host would have to check every shot to change that.
 #define NPL 10
-#define MAGIC "AM77" // another number when the packets or the maps change
+#define MAGIC "AM78" // another number when the packets or the maps change
 #define MATCH_T 600.0f
 #define ROUND_L 100.0f // seconds of an arena round
 #define LAG 0.05f // others are shown this far in the past, so that there is always a packet to move them toward
@@ -242,7 +242,7 @@ static void arena_watch(float now, Vector3 *eye) { // out of the round: through 
         i %= ME;
         if (bots[i].hp <= 0 || !net_mates(ME, i)) continue;
         Opp *o = &opp[i];
-        tac.spec = i, pos = bots[i].p, vel = o->vel, yaw = o->yaw, pitch = o->pitch, duck = o->duck, wep = o->wep & 7, ammo[wep] = mag(wep), php = bots[i].hp, stepLag = scope = 0, gk[wep] = o->wep >> 3, *eye = bot_head(&bots[i], now);
+        tac.spec = i, pos = bots[i].p, vel = o->vel, yaw = o->yaw, pitch = o->pitch, duck = o->duck, wep = o->wep & 7, ammo[wep] = mag(wep), php = bots[i].hp, stepLag = scope = 0, gk[wep] = o->wep >> 3, nadeType = wep == 5 ? o->wep >> 3 : nadeType, *eye = bot_head(&bots[i], now);
         return;
     }
 }
@@ -317,7 +317,7 @@ static void net_player(int i, float now, float dt) { // what changed about playe
     Vector3 v0;
     Look l = look_at(i, now, &v0);
     if (!P[i].shown) P[i].shown = 1, *w = *s, P[i].hurt = s->dealt[net.id], b->hp = 0, b->deadT = 0;
-    o->yaw = l.yaw, o->pitch = l.pitch, o->duck = l.duck, o->wep = gun_ok(s->gun) ? s->gun : 0, o->skin = s->skin % NSKIN, o->pos = l.p;
+    o->yaw = l.yaw, o->pitch = l.pitch, o->duck = l.duck, o->wep = gun_ok(s->gun) || ((s->gun & 7) == 5 && s->gun < 45) ? s->gun : 0, o->skin = s->skin % NSKIN, o->pos = l.p;
     if (s->hp) { // the dead lie where they fell
         float dy = l.p.y - b->p.y - o->lag, fl = MD->v ? floor_h(l.p.x, l.p.z) : 0;
         o->lag = l.p.y - fl < 0.3f && fabsf(dy) > 9 * dt && fabsf(dy) < 1 ? o->lag + dy : o->lag, o->lag *= expf(-dt * 14); // a stair comes at once: shown as a climb
@@ -332,7 +332,7 @@ static void net_player(int i, float now, float dt) { // what changed about playe
     if (s->nade != w->nade) { // simulated here for its flash, smoke and fire; whoever threw it deals the damage
         Vector3 v = {s->vx / QS, s->vy / QS, s->vz / QS};
         if (Vector3Length(v) > 40) v = Vector3Scale(Vector3Normalize(v), 40);
-        nades[nadeIdx++ % NNADE] = (Nade){{s->nx / QS, s->ny / QS, s->nz / QS}, v, now, s->nadeType & 3, 1, 1, 0, k};
+        nades[nadeIdx++ % NNADE] = (Nade){{s->nx / QS, s->ny / QS, s->nz / QS}, v, now, s->nadeType % 5, 1, 1, 0, k};
         play_at(sWhoosh, nades[(nadeIdx - 1) % NNADE].p), o->throwT = now;
     }
     if (s->shot != w->shot && s->hp) { // sound, and a tracer along their view
@@ -469,7 +469,7 @@ static void net_tick(float now, float dt) { // every frame, in the browser too
         if (deadUntil && net.kind != K_ARENA && (now >= deadUntil || (now - deathT > 1 && state == PLAY && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)))) deadUntil = 0, clickHold = 1, arena_spawn(), php = 100;
     } else mine.hp = 0;
     mine.x = QP(pos.x), mine.y = QP(pos.y), mine.z = QP(pos.z), mine.yaw = (short)(remainderf(yaw, 360) * 90), mine.pitch = (short)(pitch * 90), mine.duck = (unsigned char)(255 * Clamp(duck, 0, 1)), mine.hp = net.in && !deadUntil ? php : 0, mine.ms = (unsigned short)(int)fmod(now * 1000.0, 65536), mine.act = net.in && reloadT ? 1 + (int)(254 * Clamp(1 - (reloadT - now) / RELOAD(wep), 0, 1)) : 0, mine.gun = GID(wep), mine.skin = skin_of(wp_of(GID(wep), S.knife));
-    mine.shot = shotCnt, mine.nade = throwCnt, mine.nadeType = nadeType, mine.nx = QP(throwP.x), mine.ny = QP(throwP.y), mine.nz = QP(throwP.z), mine.vx = QP(throwV.x), mine.vy = QP(throwV.y), mine.vz = QP(throwV.z);
+    mine.shot = shotCnt, mine.nade = throwCnt, mine.nadeType = throwT, mine.nx = QP(throwP.x), mine.ny = QP(throwP.y), mine.nz = QP(throwP.z), mine.vx = QP(throwV.x), mine.vy = QP(throwV.y), mine.vz = QP(throwV.z);
     P[net.id].s = mine;
     if (now < net.sendT) return;
     net.sendT = now + (net.in ? 1 / 60.0f : 0.1f);

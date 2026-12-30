@@ -244,7 +244,7 @@ static void hud_weapons(int W, int H, float now) { // what you carry, bottom rig
     }
 }
 static void hud_vitals(int W, int H, float now) { // health, armor, ammo, grenades, money
-    int v = VHUD, gun = S.gun != 2 && AMMO && wep != 2 && !BUILDING; // Creative keeps the corner layout: ammo sits on top of its build bar
+    int v = VHUD, gun = S.gun != 2 && AMMO && !BARE && !BUILDING; // Creative keeps the corner layout: ammo sits on top of its build bar
     float low = php <= 34, y = H - 92 * U;
     Color tc = v ? V_CREAM : CS_HUD, hc = low ? C_RED : tc, lc = gun && ammo[wep] * 4 <= mag(wep) ? C_RED : tc;
     const char *hp = TextFormat("%d", php), *ar = TextFormat("%d", (int)parmor);
@@ -261,9 +261,9 @@ static void hud_vitals(int W, int H, float now) { // health, armor, ammo, grenad
         if (BOTS) DrawPolyLinesEx((Vector2){c - 424 * U, H - 53 * U}, 6, 24 * U, 30, 2 * U, Fade(parmor > 0 ? ac : C_MUTED, 0.9f)), ctxt(ar, c - 424 * U, H - 65 * U, 24, parmor > 0 ? WHITE : C_MUTED);
         for (int i = 0; i < 4; i++) { // grenades where the abilities are
             float x = c + (i - 1.5f) * 113 * U, y0 = H - 42 * U;
-            int on = nadeType == i, has = !BUYS || nadeCnt[i];
+            int on = NSLOT(nadeType) == i, has = !BUYS || nadeCnt[i], out = on && wep == 5; // out: in your hand
             if (i) DrawRectangleRec((Rectangle){x - 68 * U, H - 78 * U, 23 * U, 1.5f * U}, ln);
-            nade_glyph(i, (Vector2){x + 1.5f * U, H - 75.5f * U}, (on ? 1.15f : 0.95f) * U, Fade(BLACK, 0.4f)), nade_glyph(i, (Vector2){x, H - 77 * U}, (on ? 1.15f : 0.95f) * U, !has ? (Color){98, 104, 112, 255} : on ? WHITE : (Color){176, 182, 188, 255});
+            nade_glyph(i, (Vector2){x + 1.5f * U, H - 75.5f * U}, (out ? 1.4f : on ? 1.15f : 0.95f) * U, Fade(BLACK, 0.4f)), nade_glyph(i, (Vector2){x, H - 77 * U}, (out ? 1.4f : on ? 1.15f : 0.95f) * U, !has ? (Color){98, 104, 112, 255} : on ? WHITE : (Color){176, 182, 188, 255});
             quad((Vector2){x - 50 * U, y0}, (Vector2){x + 50 * U, y0}, (Vector2){x + 38 * U, y0 + 10 * U}, (Vector2){x - 38 * U, y0 + 10 * U}, has ? Fade(ac, on ? 1 : 0.6f) : Fade(WHITE, 0.25f)); // charge
             if (on || i == (nadeType + 1) % 4) ctxt(key_name(S.bind[on ? B_NADE : B_NEXTNADE]), x, y0 + 15 * U, 19, Fade(WHITE, on ? 1 : 0.7f));
         }
@@ -294,10 +294,12 @@ static void hud_vitals(int W, int H, float now) { // health, armor, ammo, grenad
             for (int i = 0; i < mag(wep); i++) DrawRectangleRec((Rectangle){ox - 100 * U - (n - i) * bw, y + 22 * U, fmaxf(1, bw - 2 * U), 20 * U}, ru >= 0 ? Fade(C_GOLD, i < ru * n ? 0.9f : 0.2f) : i < ammo[wep] ? lc : Fade(WHITE, 0.15f)); // a bar per round
         }
         if (ONMAP && !FNITE) for (int i = 0; i < 4; i++) { // grenades under the weapons
-            int on = nadeType == i, has = !BUYS || nadeCnt[i];
+            int on = NSLOT(nadeType) == i, has = !BUYS || nadeCnt[i], out = on && wep == 5;
             float gx = W - 40 * U - (3 - i) * 46 * U, gy = H - 128 * U;
             if (on) DrawRectangleRec((Rectangle){gx - 20 * U, gy + 24 * U, 40 * U, 3 * U}, tc), txt(key_name(S.bind[B_NADE]), gx - 5 * U, gy - 44 * U + 4 * U, 18, Fade(tc, 0.8f));
-            buy_icon(3 + i, (Vector2){gx, gy}, 0.42f * U);
+            buy_icon(3 + i, (Vector2){gx, gy}, (out ? 0.52f : 0.42f) * U);
+            if (BUYS && nadeCnt[i] > 1) txt(TextFormat("%d", nadeCnt[i]), gx + 10 * U, gy + 2 * U, 18, WHITE);
+            if (out && now - drawT < 2) txt(gun_name(GID(5)), W - 28 * U - tw(gun_name(GID(5)), 22), H - 84 * U, 22, Fade(WHITE, Clamp(2 - (now - drawT), 0, 1)));
             if (!has || !on) DrawRectangleRec((Rectangle){gx - 20 * U, gy - 20 * U, 40 * U, 42 * U}, Fade(BLACK, has ? 0.25f : 0.6f));
         }
     }

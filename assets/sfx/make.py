@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes gun_*.ogg and fx.ogg + src/fx.h. Usage: make.py <folder of "Prepared SFX Library"> [preview folder for wav copies]
+"""Makes gun_*.ogg and fx.ogg + src/fx.h. Usage: make.py <folder of "Prepared SFX Library"> [preview folder for wav copies]   |   make.py nades
 Gun sounds are cut from The Free Firearm Sound Library (CC0), everything in fx.ogg is synthesized here.
 A gun file is 4 equal slots: three takes from close by, then one from far away. Needs numpy, scipy, soundfile."""
 import os, sys
@@ -127,9 +127,22 @@ FX = {  # name: (sound, peak in dB)
     'EQUIP': (lambda: mix((fade(flt(noise(.17), 'bandpass', [350, 2600]) * np.sin(np.pi * T(.17) / .17) ** 2, .005, .03), 0, .45), (clack(1.05, .3), .085, 1), (clack(1.5, .1), .15, .4)), -17),
     'LAND': (lambda: mix((fade(flt(noise(.2), 'lowpass', 420) * np.exp(-T(.2) * 30), .001, .05), 0, 2.4), (body(.18, 110, 55, 26), 0, .7), (fade(flt(noise(.12), 'bandpass', [900, 4000]) * np.exp(-T(.12) * 60), .001, .03), .012, .35)), -12),
 }
+# ---------- grenades: nade.ogg, equal slots: pin, bounce, burst into flame, smoke coming out ----------
+def pin_out(): return mix((clack(1.9, .3), 0, .5), (modal(.5, [(4150, 16, .5), (6230, 20, .4), (8810, 26, .3)], .3), .05, .55), (fade(flt(noise(.09), 'bandpass', [2500, 9000]) * np.exp(-T(.09) * 40), .001, .03), .03, .35), (modal(.3, [(4460, 24, .4), (7010, 30, .3)], .2), .15, .3))
+def clink(): return mix((modal(.3, [(1180, 38, .5), (2050, 46, .5), (3420, 60, .35), (5900, 80, .2)], .9), 0, 1), (body(.12, 240, 110, 45), 0, .7))
+def ignite():
+    s = 1.3; t = T(s); w = flt(noise(s), 'lowpass', 900, 2); w /= np.abs(w).max(); c = flt(noise(s), 'bandpass', [900, 5000]) * (rng.random(len(t)) > .985); c = flt(c, 'bandpass', [900, 6000])
+    g = mix(*[(modal(.25, [(f * rng.uniform(.9, 1.1), rng.uniform(18, 50), a) for f, a in ((3300, .5), (5200, .4), (7900, .3))], .3), rng.uniform(0, .16), rng.uniform(.2, .8)) for _ in range(12)])
+    return fade(mix((w * (1 - np.exp(-t * 30)) * np.exp(-t * 3.2), 0, 1.1), (c / np.abs(c).max() * np.exp(-t * 1.5), .1, .35), (g, 0, .5), (body(.5, 130, 45, 9), .02, .8))[:len(t)], .0005, .4)
+def hiss(): s = 1.35; t = T(s); return fade(mix((flt(noise(s), 'bandpass', [2200, 9500], 1) * (1 - np.exp(-t * 60)) * (np.exp(-t * 2.4) + .12), 0, .3), (pop()[:int(.3 * SR)], 0, .5))[:len(t)], .001, .5)
+def nades(put):
+    n = int(1.4 * SR); out = []
+    for f, db in ((pin_out, -12), (clink, -10), (ignite, -4), (hiss, -6)): x = f(); out.append(fit(x / np.abs(x).max() * 10 ** (db / 20), n))
+    put('nade', np.concatenate(out), .5)
 if __name__ == '__main__':
     pv = sys.argv[2] if len(sys.argv) > 2 else None
     def put(n, x, q): sf.write(os.path.join(OUT, n + '.ogg'), x, SR, format='OGG', subtype='VORBIS', compression_level=q); pv and sf.write(os.path.join(pv, n + '.wav'), x, SR)
+    if sys.argv[1] == 'nades': nades(put); sys.exit()
     for g, x in guns().items(): put('gun_' + g, x, .62)
     at, all_, tab = 0, [], []
     for n, (f, db) in FX.items():

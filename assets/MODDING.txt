@@ -12,8 +12,8 @@ What is where:
   real/*_c.jpg         the same surfaces for the quality Realistic: colour. *_n.jpg: relief (red, green) and roughness (blue)
   real/sky0-5.jpg      its skies: upper half of a panorama, upside down (horizon at the top edge), highlights squeezed
   textures/wall.jpg, floor.jpg   grayscale detail for the target-practice rooms
-  sfx/*.ogg            sounds (Ogg Vorbis). gun_*.ogg: four equal parts, three shots from close by and one from far away. fx.ogg: many short sounds in fixed places, keep its length
-  guns/*.glb           gun and knife models (glTF binary): ak47, m4, vandal, awp, pistol, sheriff, deagle, karambit, butterfly, bayonet, dagger, kukri
+  sfx/*.ogg            sounds (Ogg Vorbis). gun_*.ogg: four equal parts, three shots from close by and one from far away. fx.ogg: many short sounds in fixed places, keep its length. nade.ogg: four equal parts (pin, bounce, fire, smoke)
+  guns/*.glb           gun and knife models (glTF binary): ak47, m4, vandal, awp, pistol, sheriff, deagle, karambit, butterfly, bayonet, dagger, kukri, he, flash, smoke, molotov, incend
   models/bot.glb       the bots / player body below Realistic, and all animations: must keep the same skeleton and animation names
   models/soldier.glb   the players on Realistic: same skeleton as bot.glb, parts in this order: shirt, trousers, vest, helmet, gloves, boots, hood, gear, goggles
   models/hands.glb     your first-person hands: sleeve, glove, bare hand (in that order). Keep the 18 bones and their order (forearm, hand, five fingers of three, upper arm); hands made for older versions, with 17, still work

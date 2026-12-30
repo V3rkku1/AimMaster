@@ -133,7 +133,7 @@ static void body_pose(const Body *B0, Anim *a, float now) { // fills a->pose, a-
     // ---- where they go
     a->v = Vector3Lerp(a->v, B->v, 1 - expf(-dt * 20)), a->vs = Vector3Lerp(a->vs, a->v, 1 - expf(-dt * 5));
     float hs = hypotf(a->v.x, a->v.z) / sc, go = atan2f(a->v.x, -a->v.z) * RAD2DEG, rel = hs > 0.3f ? wrap180(go - B->yaw) : 0; // m/s of a real person; walking direction off the view
-    int mi = wp_of(B->wep, B->knife >= 0 && B->knife < 5 ? B->knife : 2), kind = B->wep & 7, longG = kind == 0 || kind > 2, armed = wpModel[mi].meshCount > 0;
+    int mi = wp_of(B->wep, B->knife >= 0 && B->knife < 5 ? B->knife : 2), kind = B->wep & 7, bare = kind == 2 || kind == 5, longG = kind == 0 || (kind > 2 && !bare), armed = wpModel[mi].meshCount > 0;
     int back = hs > 0.5f ? fabsf(rel) > (a->back ? 68 : 112) : a->back, flip = !still && back != a->back; // straight to the side: as before, no turn of the hips to the other side
     if (back) rel = wrap180(rel + 180);
     float mv = Clamp(hs / 0.9f, 0, 1), stand = longG ? 24 : kind == 1 ? 8 : 18, want = B->yaw + (mv > 0.05f ? Lerp(stand, Clamp(rel, -72, 72), sstep(0.2f, 2.2f, hs)) : stand), diff = wrap180(want - a->leg);
@@ -263,7 +263,7 @@ static void body_pose(const Body *B0, Anim *a, float now) { // fills a->pose, a-
     }
 
     // ---- weapon and arms
-    a->gun = armed, a->mag = a->magR = (Vector3){0}, a->bolt = a->cyl = 0, a->parts = mi < WP_KNIFE ? GUN_PARTS(mi) & (mi == WP_PUMP ? 13 : 15) : 1;
+    a->gun = armed, a->mag = a->magR = (Vector3){0}, a->bolt = a->cyl = 0, a->parts = mi < WP_KNIFE ? GUN_PARTS(mi) & (mi == WP_PUMP ? 13 : 15) : mi < WP_HE || mi == WP_HE + 3 ? 1 : 7;
     if (armed) {
         float sw = Clamp((now - a->wepT) / 0.42f, 0, 1), o[6], u = B->rel > 0 && B->rel < 1 && mi < WP_KNIFE ? B->rel : -1, low = fmaxf(a->low, 1 - sstep(0.1f, 1, sw)), busy = u >= 0 ? sstep(0, .12f, u) * (1 - sstep(.82f, 1, u)) : 0;
         Vector3 shR = botPose[bArm[0][0]].translation, shL = botPose[bArm[1][0]].translation, out = Vector3Normalize(Vector3Subtract(shR, shL)), mid = Vector3Lerp(shR, shL, 0.5f);
@@ -272,7 +272,7 @@ static void body_pose(const Body *B0, Anim *a, float now) { // fills a->pose, a-
         Vector3 fl = Vector3Normalize(Vector3Add(Vector3Scale(fwd, longG ? 1 : 0.8f), Vector3Add((Vector3){0, longG ? -0.8f : -1.1f, 0}, Vector3Scale(side, longG ? 0.35f : 0)))); // low ready, across the body
         fa = Vector3Normalize(Vector3Lerp(fa, fl, low));
         fa = Vector3RotateByAxisAngle(fa, side, (-3.5f * kick - 14 * busy) * DEG2RAD);
-        if (kind == 2) fa = Vector3Normalize(Vector3Add(fwd, (Vector3){0, 0.25f, 0}));
+        if (bare) fa = Vector3Normalize(Vector3Add(fwd, (Vector3){0, kind == 2 ? 0.25f : 0, 0}));
         Vector3 z = Vector3Negate(fa), y = Vector3Normalize(Vector3Subtract(up, Vector3Scale(fa, fa.y))), x = Vector3CrossProduct(y, z);
         float roll = (busy * (kind == 1 ? 12 : -24)) * DEG2RAD;
         x = Vector3RotateByAxisAngle(x, z, roll), y = Vector3RotateByAxisAngle(y, z, roll);
@@ -285,14 +285,18 @@ static void body_pose(const Body *B0, Anim *a, float now) { // fills a->pose, a-
             float q = sinf(sstep(0, 0.4f, st) * PI);
             at = Vector3Add(at, Vector3Add(Vector3Scale(out, -0.42f * q), Vector3Add(Vector3Scale(fwd, 0.2f * q), (Vector3){0, 0.12f * q, 0})));
         }
+        float tt = now - B->throwT, thr = B->throwT > 0 && tt >= 0 && tt < 0.6f ? sinf(sstep(0, 0.6f, tt) * PI) : 0; // over the shoulder
+        if (kind == 5) { // the grenade: held at the chest, thrown from behind the ear
+            at = Vector3Add(at, (Vector3){0, 0.08f, 0});
+            if (thr > 0) a->parts = 0, at = Vector3Lerp(at, Vector3Add(shR, Vector3Add(Vector3Scale(fwd, Lerp(-0.12f, 0.52f, sstep(0, 0.16f, tt))), Vector3Add((Vector3){0, 0.36f - 0.7f * sstep(0.12f, 0.45f, tt), 0}, Vector3Scale(out, -0.25f * sstep(0.08f, 0.4f, tt))))), 1 - sstep(0.4f, 0.6f, tt)), thr = 0;
+        }
         a->rm = (Matrix){x.x, y.x, z.x, at.x, x.y, y.y, z.y, at.y, x.z, y.z, z.z, at.z, 0, 0, 0, 1};
         Vector3 poleR = Vector3Add(Vector3Add(shR, Vector3Scale(out, 0.5f)), (Vector3){0, -1, 0}), poleL = Vector3Add(Vector3Subtract(shL, Vector3Scale(out, 0.35f)), (Vector3){0, -1, 0});
-        float tt = now - B->throwT, thr = B->throwT > 0 && tt >= 0 && tt < 0.6f ? sinf(sstep(0, 0.6f, tt) * PI) : 0; // over the shoulder
-        if (kind == 2) {
+        if (bare) {
             static const float LOOSE[20] = {[4] = 25, 30, 20, 0, 30, 35, 20, 0, 35, 40, 25, 0, 40, 40, 25};
             const int *b = bArm[1];
             body_hand(0, GRIPS[mi][R_GRIP], a->rm, poleR, 1);
-            limb_ik(b[0], b[1], b[2], Vector3Add(shL, Vector3Add(Vector3Scale(fwd, 0.33f), Vector3Add((Vector3){0, -0.13f, 0}, Vector3Scale(out, 0.1f)))), poleL), body_fingers(1, LOOSE); // the free hand guards the chest
+            limb_ik(b[0], b[1], b[2], Vector3Add(shL, Vector3Add(Vector3Scale(fwd, kind == 5 ? 0.24f : 0.33f), Vector3Add((Vector3){0, kind == 5 ? -0.3f : -0.13f, 0}, Vector3Scale(out, kind == 5 ? -0.02f : 0.1f)))), poleL), body_fingers(1, LOOSE); // the free hand guards the chest
         } else {
             Vector3 mo = magOff, mr = magRot;
             float bz = boltZ, br = boltR;

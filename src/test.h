@@ -509,14 +509,51 @@ static int match_test(void) { // Match on every map: with nobody shooting back t
     S.botLevel = lv, S.mode = S.siteMap = kills = heads = score = streak = bestStreak = deaths = nfeed = shotsFired = hits = 0, ttkSum = errSum = 0, errN = 0, money = 800, bombT = 0, deadUntil = 0, memset(&mt, 0, sizeof mt), memset(&tm, 0, sizeof tm), memset(bots, 0, sizeof bots), memset(nades, 0, sizeof nades), pos = vel = (Vector3){0}, yaw = pitch = 0, flashT = msgT = hitT = dmgT = deathT = killFxT = -9;
     return ok;
 }
+static float hand_for(float t, float secs, int l, int r) { // buttons held that long
+    for (float e = t + secs; t < e; t += 1 / 128.0f) nade_hand(l, r, (Vector3){0, 50, 0}, t, 1 / 128.0f);
+    return t;
+}
+static int hand_test(void) { // the grenade in your hand: when it leaves, how hard, how a jump throw comes out, what is in your hand afterwards
+    int ok = 1, style = S.style;
+    float t = 100, dt = 1 / 128.0f;
+    Vector3 eye = {0, 50, 0};
+#define HOLD(secs, l, r) t = hand_for(t, secs, l, r)
+    S.style = 0, S.mode = BOMB, S.siteMap = 0, deadUntil = jumpT = 0, latT = -9, nadeT = -9, yaw = pitch = 0, vel = (Vector3){0}, wep = 0, lastWep = 1, memset(nadeCnt, 0, sizeof nadeCnt), nadeCnt[1] = 2, nadeCnt[2] = 1, nadeType = 0;
+    CK(nade_sel(0) == 1 && nade_sel(1) == 1), nadeType = 1, CK(nade_sel(1) == 2);
+    for (int i = 0; i < 4; i++) { // flash right, flash both, smoke left, and a short press goes as hard as a long one
+        nade_take(i < 2 ? 1 : 2, t), nadeCnt[2] = 1;
+        HOLD(0.9f, 1, 0), CK(!pinT); // still coming out
+        HOLD(0.2f, 0, 0), HOLD(i == 3 ? 0.02f : 0.7f, i > 0, i < 2);
+        float up0 = t;
+        HOLD(0.09f, 0, 0), CK(relT && !THROWN), HOLD(0.03f, 0, 0), CK(THROWN && nadeT - up0 > 0.099f && nadeT - up0 < 0.12f);
+        CK(fabsf(Vector3Length(throwV) / UNIT - (float[]){202.5f, 438.75f, 675, 675}[i]) < 0.2f && nadeCnt[i < 2 ? 1 : 2] == (i ? 0 : 1));
+        HOLD(0.6f, 0, 0), CK(i ? wep == 0 && !pinT && !relT : wep == 5 && nadeType == 1 && !pinT && !relT); // the second flash, else the rifle
+        if (i == 0) lastWep = 0;
+    }
+    nadeCnt[2] = 1, nade_take(2, t), HOLD(1.1f, 0, 0), HOLD(0.5f, 1, 0), HOLD(1, 1, 1), CK(fabsf(aimS - 0.5f) < 0.01f); // the other button as well: eases to half
+    HOLD(0.2f, 1, 0), CK(aimS > 0.7f && aimS < 0.8f), nade_take(2, t), CK(!pinT); // put away: the pin stays in
+    for (int k = 0; k < 3; k++) { // jump throws, let go 0.05 s before, with and 0.15 s after the jump: all the same
+        nadeCnt[2] = 1, nade_take(2, t), HOLD(1.1f, 0, 0), HOLD(0.7f, 1, 0);
+        float j = t + 0.1f, up = j + (float[]){-0.05f, 0, 0.15f}[k];
+        for (int in = 0; t < j + 0.5f && !THROWN; t += dt) {
+            if (!in && t >= j) in = 1, jumpT = j;
+            float g = fmaxf(0, t - j), v0 = MOVES[1].jump;
+            vel.y = in ? v0 - MOVES[1].gravity * g : 0, eye.y = 50 + v0 * g - MOVES[1].gravity * g * g / 2, nade_hand(t < up, 0, eye, t, dt);
+        }
+        CK(THROWN && fabsf((throwV.y - nade_from(eye, (Vector3){0}, 0, 0, 1, 2, 0).v.y) / 1.25f / UNIT - 218.87f) < 0.5f), HOLD(0.6f, 0, 0), vel = (Vector3){0}, eye.y = 50, jumpT = 0, latT = -9;
+    }
+#undef HOLD
+    memset(nades, 0, sizeof nades), memset(nadeCnt, 0, sizeof nadeCnt), wep = nadeType = nadeIdx = throwCnt = 0, lastWep = 1, nadeT = drawT = swapT = -9, S.mode = 0, S.style = style;
+    return ok;
+}
 static int lineup_test(void) { // Grenade Practice: the path shown is the path flown at any frame rate, a saved throw comes back exactly, broken lines in the file are skipped
     int ok = 1;
     S.mode = LINEUP, S.siteMap = 1, doors_reset(), pos = site_start(&yaw), vel = (Vector3){0}, pitch = 20, yaw += 0.123f;
-    for (int ty = 0; ty < 4; ty++) for (int fps = 30; fps < 300; fps += 110) {
+    for (int ty = 0; ty < 5; ty++) for (int fps = 30; fps < 300; fps += 110) {
         Vector3 eye = {pos.x, pos.y + EYE, pos.z}, end = {0};
-        nadeType = ty, luN = 0, lu_path(eye), CK(luN > 20 && luN <= 161), end = luPath[luN - 1];
+        nadeType = ty, luN = 0, lu_path(eye), CK(luN > 20 && luN <= 328), end = luPath[luN - 1];
         memset(nades, 0, sizeof nades), nadeIdx = 0, throw_nade(eye, 0);
-        for (int i = 1; i < 5 * fps && nades[0].live; i++) nades_tick(i / (float)fps, eye);
+        for (int i = 1; i < 11 * fps && nades[0].live; i++) nades_tick(i / (float)fps, eye);
         CK(!nades[0].live && Vector3Distance(nades[0].p, end) < 1e-3f);
     }
     luFile = "lineups.test", nlu = 0;
@@ -530,6 +567,44 @@ static int lineup_test(void) { // Grenade Practice: the path shown is the path f
     return ok;
 }
 static void buy_item(int i, float now), sell_item(int i);
+static int nade_test(void) { // the numbers of CS2
+    int ok = 1, n = 0, burn = 0, sum = 0;
+    float u = 1 / UNIT, a, b;
+    S.siteMap = S.mode = 0;
+    Vector3 e = {0, 50, 0};
+    for (int i = 0; i < 3; i++) { Nade g = nade_from(e, (Vector3){2, 0, 0}, 0, 0, i * 0.5f, 0, 0); CK(fabsf(Vector3Length(Vector3Subtract(g.v, (Vector3){2.5f, 0, 0})) * u - (float[]){202.5f, 438.75f, 675}[i]) < 0.1f && fabsf(atan2f(g.v.y, -g.v.z) * RAD2DEG - 10) < 0.01f); } // underhand, middle, full, 10 degrees up, a quarter more than your own speed
+    Nade g = {{0, 40, 0}, {0}, 0, 0, 1};
+    while (!nade_step(&g)) n++;
+    CK(n == 204 && fabsf(g.v.y * u + 512.5f) < 1 && fabsf((40 - g.p.y) * u - 0.5f * 320 * 1.6f * 1.6f) < 3); // off after 1.6 s, 320 units a second squared
+    for (g = (Nade){{0, 1, 0}, {0, -4, 0}, 0, 2, 1}; g.v.y < 0;) b = g.v.y, nade_step(&g);
+    CK(fabsf(g.v.y / b + 0.45f) < 0.01f);
+    for (n = 1; !nade_step(&g);) n++;
+    CK(g.age >= 1.5f && g.age < 3 && Vector3Length(g.v) == 0); // smoke waits until it lies still
+    CK(he_dmg((Vector3){0, 40, 0}, (Vector3){0, 40 - EYE / 2, 0}) == 99 && he_dmg((Vector3){175 * UNIT, 40, 0}, (Vector3){0, 40 - EYE / 2, 0}) == 32 && !he_dmg((Vector3){351 * UNIT, 40, 0}, (Vector3){0, 40 - EYE / 2, 0}));
+    flash_len(0, 0, &a, &b), CK(a == 1.88f && b == 4.87f), flash_len(180, 1500 * UNIT, &a, &b), CK(fabsf(b - 0.475f) < 1e-3f);
+    flashT = 10, flashFull = 1.88f, flashAll = 4.87f, CK(flashed(11.8f) == 1 && flashed(13.4f) < 0.55f && flashed(14.9f) == 0), flashT = -9;
+    // what they leave: on a real map, beside a wall
+    S.siteMap = 5, doors_reset();
+    Vector3 p = site_start(&a);
+    for (int i = 0; i < 2; i++) { // in the open and wherever the bots stand: smoke has the same volume, and none of it is behind a wall that closes it off
+        if (i) p = spot_at(SP0);
+        areas[0] = (Area){{p.x, floor_h(p.x, p.z), p.z}, 49 + i, 0, 50, 2}, smoke_fill(0, 53);
+        CK(smk[0].n > SFULL / 2);
+        for (int k = 0; k < smk[0].n; k++) for (int j = 0; j < NMAP; j++) { Vector3 q = smoke_at(&areas[0], smk[0].q[k]); Vector2 l = blk_loc(&MAP[j], q.x, q.z); CK(fabsf(l.x) >= MAP[j].s.x / 2 || fabsf(l.y) >= MAP[j].s.z / 2 || fabsf(q.y - MAP[j].c.y) >= MAP[j].s.y / 2); }
+    }
+    CK(smoke_den(0, Vector3Add(areas[0].p, (Vector3){0, 1, 0}), 53) == 1 && smoke_den(0, Vector3Add(areas[0].p, (Vector3){0, 1, 0}), 69) == 0), smk[0].hole = areas[0].p, smk[0].holeT = 53;
+    CK(smoke_den(0, Vector3Add(areas[0].p, (Vector3){0, 1, 0}), 53.4f) < 0.03f && smoke_den(0, Vector3Add(areas[0].p, (Vector3){0, 1, 0}), 58) == 1); // an HE opens it for a while
+    for (int k = 3; k < 5; k++) { // fire: at most 16 flames within reach, 40 a second once it is up, gone after 7 and 5.5 s, out at once under smoke
+        memset(areas, 0, sizeof areas), php = 100, parmor = 100, pos = p, jumpH = 0, S.mode = BOMB, memset(bots, 0, sizeof bots), sum = 0, deadUntil = 0;
+        Area *f = &areas[1];
+        *f = (Area){{p.x, floor_h(p.x, p.z), p.z}, 50, 0, 50, k, 0, ME}, fire_lay(f), CK(f->nf > 7 && f->nf <= 16 && f->r <= (k == 3 ? 197 : 157) * UNIT);
+        for (float t = 50; t < 52.05f; t += 1 / 60.0f) burn = php, nades_tick(t, up_eye(pos)), sum += burn - php;
+        CK(sum == 1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 8 + 8 && parmor == 100 && area_on(f, 55) && area_on(f, 56) == (k == 3) && !area_on(f, 57.1f));
+        areas[0] = (Area){f->p, 52, 0, 52, 2}, nades_tick(53, up_eye(pos)), nades_tick(53.1f, up_eye(pos)), CK(!area_on(f, 53.1f));
+    }
+    memset(areas, 0, sizeof areas), memset(nades, 0, sizeof nades), php = 100, S.siteMap = S.mode = 0, pos = (Vector3){0}, dmgT = deathT = -9, tag = 0, doors_reset();
+    return ok;
+}
 static int tac_soak(Plr *p, int dmg, int head);
 static int selftest(void) {
     Vector3 eye = {0, EYE, 0}, t = grid_pos(2); // top right target
@@ -677,7 +752,7 @@ static int selftest(void) {
         if (!c) printf("crosshair codes\n"), ok = 0;
         S = k;
     }
-    ok &= drill_test(), ok &= box_test(), ok &= feel_test(0), ok &= aim_drill_test(), ok &= range_test(), ok &= lineup_test(), ok &= match_test(), ok &= tac_test();
+    ok &= drill_test(), ok &= box_test(), ok &= feel_test(0), ok &= aim_drill_test(), ok &= range_test(), ok &= lineup_test(), ok &= nade_test(), ok &= hand_test(), ok &= match_test(), ok &= tac_test();
     int fs0 = S.fullscreen, w0 = S.w, h0 = S.h; // CS2 FOV: 90 across 4:3, 106.26 across 16:9
     S.fullscreen = 2, S.w = 1440, S.h = 1080, ok &= fabsf(cs_fov() - 90) < 0.01f, S.w = 1920, ok &= fabsf(cs_fov() - 106.26f) < 0.01f;
     S.fullscreen = fs0, S.w = w0, S.h = h0, S.mode = 0;
@@ -761,7 +836,7 @@ static int selftest(void) {
         doors_reset(), memset(bots, 0, sizeof bots);
     }
     S.siteMap = 0;
-    areas[0] = (Area){{0, 0, 0}, 0.001f, 3.2f, 0, 2}; // smoke blocks a line through it, not one beside it
+    areas[0] = (Area){{0, 0, 0}, 1, 0, 0, 2}, nadeNow = 5; // smoke blocks a line through it, not one beside it
     ok &= smoke_blocks((Vector3){-5, 1.4f, 0}, (Vector3){5, 1.4f, 0}) && !smoke_blocks((Vector3){-5, 1.4f, 10}, (Vector3){5, 1.4f, 10});
     memset(areas, 0, sizeof areas);
     drng = 20260101u;

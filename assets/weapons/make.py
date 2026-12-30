@@ -32,6 +32,21 @@ MAT = {
     'gun':     ((.070, .069, .067), 1, .47, (.36, .35, .34), .6, 'fine', 1),      # matte gunmetal
     'orange':  ((.85, .20, .025), 0, .42, (.9, .35, .1), .3, 'none', 0),
     'white':   ((.80, .82, .78), 0, .45, (.8, .8, .8), 0, 'none', 0),
+    'cast':    ((.046, .044, .031), 0, .60, (.16, .16, .13), .5, 'cast', 0),      # grenades: the HE's rough body
+    'yellow':  ((.78, .66, .10), 0, .55, (.42, .40, .24), .6, 'chip', 0),
+    'fuze':    ((.150, .130, .068), 0, .50, (.40, .38, .30), .7, 'fine', 0),
+    'fuzeg':   ((.066, .076, .064), 0, .50, (.30, .31, .29), .6, 'fine', 0),
+    'tan':     ((.300, .160, .100), 0, .66, (.46, .30, .21), .5, 'speck', 0),     # the flashbang
+    'teal':    ((.085, .260, .225), 0, .60, (.30, .20, .14), .6, 'chip', 0),
+    'ball':    ((.66, .42, .015), 0, .38, (.7, .5, .1), 0, 'none', 0),
+    'can':     ((.105, .105, .110), 1, .40, (.42, .42, .43), .5, 'brush', 0),     # the smoke: dark brushed steel
+    'canop':   ((.86, .27, .03), 0, .50, (.55, .52, .48), .4, 'fine', 0),
+    'ink':     ((.030, .022, .020), 0, .70, (.03, .02, .02), 0, 'none', 0),
+    'redcan':  ((.560, .075, .080), 0, .48, (.60, .62, .64), .7, 'chip', 0),      # the incendiary
+    'silver':  ((.420, .420, .410), 1, .42, (.72, .72, .72), .5, 'fine', 0),
+    'bottle':  ((.030, .038, .012), 0, .07, (.05, .06, .03), 0, 'none', 0),
+    'paper':   ((.560, .470, .330), 0, .80, (.36, .28, .18), .5, 'chip', 0),
+    'rag':     ((.210, .070, .042), 0, .95, (.30, .13, .09), .3, 'weave', 0),
 }
 
 
@@ -72,10 +87,11 @@ def material(name):
     elif grain == 'none':
         g = value(t, 1); ro = value(t, rough)
     else:
-        sc = {'fine': .10, 'speck': .06, 'stipple': .09, 'weave': .16}[grain]
+        sc = {'fine': .10, 'speck': .06, 'stipple': .09, 'weave': .16, 'cast': .22, 'chip': .10}[grain]
         w = noise(t, geo, (1, 1, 1), 1 / K / sc, 2, .5)
         big = noise(t, geo, (1, 1, 1), 1 / K / 2.5, 6, .6)
-        k = {'fine': .15, 'speck': .30, 'stipple': .9, 'weave': .5}[grain]
+        k = {'fine': .15, 'speck': .30, 'stipple': .9, 'weave': .5, 'cast': 1.5, 'chip': .15}[grain]
+        if grain == 'chip': wear = math_(t, 'MAXIMUM', wear, ramp(t, noise(t, geo, (1, 1, 1), 1 / K / 1.7, 4, .55), .665, .675))  # paint gone in flakes
         g = math_(t, 'ADD', math_(t, 'MULTIPLY_ADD', w, k, 1 - k * .55), math_(t, 'MULTIPLY_ADD', big, .5, -.22))
         ro = math_(t, 'MULTIPLY_ADD', big, .35, rough - .17)
     ao = N('ShaderNodeAmbientOcclusion', samples=12)
@@ -175,12 +191,13 @@ def xsec(pts, f0, f1, mat, bevel=.08, part=0, seg=2):  # front profile [(s, u)] 
 def box(f0, f1, u0, u1, w, mat, bevel=.05, s=0, part=0, seg=2): return solid([(f0, u0), (f1, u0), (f1, u1), (f0, u1)], w, mat, bevel, s, part, seg)
 
 
-def lathe(prof, u, mat, s=0, n=36, bevel=.05, part=0, flat=1):  # [(f, radius)] turned about the f axis; flat: squash in s
+def lathe(prof, u, mat, s=0, n=36, bevel=.05, part=0, flat=1, up=0, turn=0):  # [(f, radius)] turned about the f axis; flat: squash in s; up: about the u axis instead, u is then its f
     bm = bmesh.new()
+    V = (lambda f, y, s: globals()['V'](y, f, s)) if up else globals()['V']
     rings = []
     for f, r in prof:
         if r <= 0: rings.append([bm.verts.new(V(f, u, s))]); continue
-        rings.append([bm.verts.new(V(f, u + r * math.cos(i * 2 * math.pi / n), s + flat * r * math.sin(i * 2 * math.pi / n))) for i in range(n)])
+        rings.append([bm.verts.new(V(f, u + r * math.cos(turn + i * 2 * math.pi / n), s + flat * r * math.sin(turn + i * 2 * math.pi / n))) for i in range(n)])
     for a, b in zip(rings, rings[1:]):
         for i in range(n):
             q = [a[i % len(a)], a[(i + 1) % n % len(a)], b[(i + 1) % n % len(b)], b[i % len(b)]]
@@ -876,6 +893,153 @@ def stag():  # semi-automatic rifle, own design: long and slim, a tall sight rib
 
 
 # ---------- finish, bake, write ----------
+# ---------- grenades, after CS2's. Upright, the origin in the middle of the body, looked at from behind (-f). Part 0 stays in flight, 1: pin and ring (the molotov's lighter), 2: the lever ----------
+def spun(prof, mat, n=40, bevel=.05, part=0, turn=0, f=0, s=0): return lathe(prof, f, mat, s, n, bevel, part, 1, 1, turn)  # [(u, radius)] turned about the upright axis
+
+
+def ring(c, r, wire, mat, part, yaw=0, tilt=0, n=40):  # a wire ring round c (f, u, s), seen face on from behind at yaw 0
+    bm = bmesh.new()
+    y, t = math.radians(yaw), math.radians(tilt)
+    X, U = np.array([math.sin(y), 0, math.cos(y)]), np.array([math.sin(t) * math.cos(y), math.cos(t), -math.sin(t) * math.sin(y)])
+    N, R = np.cross(X, U), []
+    for i in range(n):
+        d = X * math.cos(i * 2 * math.pi / n) + U * math.sin(i * 2 * math.pi / n)
+        R.append([bm.verts.new(V(*(np.array(c) + d * (r + wire * math.cos(j * math.pi / 4)) + N * wire * math.sin(j * math.pi / 4)))) for j in range(8)])
+    for i in range(n):
+        for j in range(8): bm.faces.new((R[i][j], R[i - 1][j], R[i - 1][j - 1], R[i][j - 1]))
+    return add(bm, mat, part)
+
+
+def label(text, u, r, size, mat, turn=0, flat=0, part=0, font=None):  # letters on a round body of radius r, middle at height u; turn: degrees round from the back to the right. flat: on a flat face that far off the axis
+    c = bpy.data.curves.new('t', 'FONT')
+    c.body, c.size, c.align_x, c.align_y, c.space_line = text, size, 'CENTER', 'CENTER', .95
+    if BOLD: c.font = bpy.data.fonts.load(BOLD, check_existing=True)
+    o = bpy.data.objects.new('t', c)
+    bpy.context.collection.objects.link(o)
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(o)
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    for _ in range(3): bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if e.calc_length() > .35 and not flat], cuts=1), bmesh.ops.triangulate(bm, faces=bm.faces)
+    a, r = math.radians(turn), r + .02
+    for v in bm.verts:
+        x, y = v.co.x, v.co.y
+        v.co = V(-r * math.cos(a) + x * math.sin(a), u + y, r * math.sin(a) + x * math.cos(a)) if flat else V(-r * math.cos(a + x / r), u + y, r * math.sin(a + x / r))
+    return outward(add(bm, mat, part))
+
+
+def outward(o):  # loose sheets round the upright axis: every face looks away from it
+    bm = bmesh.new()
+    bm.from_mesh(o.data), bm.faces.ensure_lookup_table()
+    f = [f for f in bm.faces if f.normal.xy.dot(f.calc_center_median().xy) < 0]
+    bmesh.ops.reverse_faces(bm, faces=f)
+    bm.to_mesh(o.data), bm.free()
+    return o
+
+
+BOLD = next((f for f in ('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf') if os.path.exists(f)), None)
+
+
+def fuze(u, mat, pinm, body, low, r=1.35, wire=.10, yaw=-14):  # head from height u, the lever over its top and down the right side of a body of radius body to height low
+    solid([(-.85, u), (.85, u), (.95, u + 1.5), (.95, u + 2.55), (-.95, u + 2.55), (-.95, u + 1.5)], 1.7, mat, .10)
+    xsec([(-1.0, u + 1.5), (.95, u + 1.5), (1.25, u + 2.2), (.9, u + 2.62), (-1.0, u + 2.62)], -.72, .72, mat, .10)
+    rod((-.95, u + 2.25, -1.25), (.95, u + 2.25, -1.25), .22, mat), xsec([(-1.45, u + 2.0), (-.9, u + 1.9), (-.9, u + 2.6), (-1.3, u + 2.6)], -.5, .5, mat, .06)       # hinge
+    o = body + .30
+    top, k = u + 2.82, .14
+    out = [(-1.25, top - .1), (-1.0, top), (.75, top), (1.55, top - .75), (o - .15, u - .4), (o, u - 1.3), (o, low + .5), (o - .35, low)]
+    xsec(out + [(a - k * .8, b - k * .9) for a, b in out[::-1]], -.62, .62, mat, .04, part=2)
+    xsec([(.3, top - .02), (.75, top - .02), (1.5, top - .70), (1.35, top - 1.0), (.2, top - .2)], -.80, .80, mat, .05, part=2)
+    rod((-.95, u + 1.35, .75), (.95, u + 1.35, .75), .09, pinm, part=1), rod((-1.05, u + 1.35, .75), (-1.05, u + 1.35, 1.35), .09, pinm, part=1)                         # the pin and its eye
+    y = math.radians(yaw)
+    ring((-1.25, u + 1.35 - r * .55, 1.05 + r * .35), r, wire, pinm, 1, yaw, 12)
+
+
+def he():
+    R = lambda h: 3.25 * (1 - abs(h / 3.05) ** 2.25) ** (1 / 2.25)
+    hs = [-3.05 * math.cos(math.pi * i / 26) for i in range(27)]
+    spun([(h, R(h)) for h in hs if h < 2.80] + [(2.80, 1.0)], 'cast', 48, 0)
+    spun([(-.52, R(.52) - .1), (-.52, R(.52) + .03), (-.4, R(.4) + .05), (0, 3.30), (.4, R(.4) + .05), (.52, R(.52) + .03), (.52, R(.52) - .1)], 'yellow', 48, 0)
+    spun([(2.5, 1.02), (3.9, .92), (3.9, .5)], 'cast', 28, .06)
+    fuze(3.75, 'fuze', 'can', 3.0, -1.9, 1.35)
+
+
+def flash():
+    tube = spun([(-4.1, 1.72), (4.1, 1.72), (4.1, 1.40), (-4.1, 1.40)], 'tan', 48, 0)
+    band = spun([(-1.12, 1.755), (1.12, 1.755), (1.12, 1.60), (-1.12, 1.60)], 'teal', 48, 0)
+    rows, H = (2.42, 0, -2.42), [k * 60 for k in range(3)]
+    holes = lambda u: [rod((-3 * math.cos(math.radians(a)), u, -3 * math.sin(math.radians(a))), (3 * math.cos(math.radians(a)), u, 3 * math.sin(math.radians(a))), .66, 'dark', 24, 0) for a in H]
+    cut(tube, *[h for u in rows for h in holes(u)]), cut(band, *holes(0))
+    spun([(-4.1, .55), (4.1, .55)], 'dark', 16, 0)
+    dome = lambda u, a, b: [(u + .72 * math.sin(math.radians(q)), .72 * math.cos(math.radians(q)) if abs(q) < 90 else 0) for q in np.linspace(a, b, 7)]
+    for u in rows:
+        for a in range(0, 360, 60):
+            f, s = -.98 * math.cos(math.radians(a)), .98 * math.sin(math.radians(a))
+            if u > -2: spun(dome(u, -90, 90), 'ball', 16, 0, f=f, s=s)
+            else: spun(dome(u, 0, 90), 'ball', 16, 0, f=f, s=s), spun(dome(u, -90, 0), 'red', 16, 0, f=f, s=s)
+    t = math.pi / 6
+    spun([(3.35, 1.75), (3.75, 2.32), (5.35, 2.32), (5.60, 2.05), (5.60, 1.0)], 'tan', 6, .07, turn=t), spun([(-3.55, 1.75), (-3.90, 2.32), (-5.45, 2.32), (-5.60, 2.15), (-5.60, 0)], 'tan', 6, .07, turn=t)
+    for a in (0, 60, -60, 180): label(('P/N\n756-683', 'GIST\n08/19', 'M84', 'M84')[(a // 60) % 4], 4.55, 2.32 * math.cos(math.pi / 6), .62, 'white', a, 1)
+    label('P/N\n756-683', -4.65, 2.32 * math.cos(math.pi / 6), .52, 'white', 60, 1), label('M84', -4.65, 2.32 * math.cos(math.pi / 6), .60, 'white', 0, 1)
+    fuze(5.55, 'fuzeg', 'can', 2.5, -2.6, 2.0, .11)
+
+
+def smoke():
+    r = 2.95
+    spun([(-6.5, 0), (-6.5, r - .15), (-6.35, r), (5.35, r), (5.5, r - .1), (5.5, 0)], 'can', 56, 0)
+    spun([(5.20, r + .02), (5.30, r + .13), (5.72, r + .13), (5.80, r + .02), (5.72, r - .22), (5.50, r - .26)], 'canop', 56, .03)
+    spun([(-6.55, r - .1), (-6.55, r + .09), (-6.05, r + .09), (-5.98, r - .02)], 'canop', 56, .03)
+    spun([(1.0, r + .012), (4.0, r + .012)], 'canop', 56, 0), spun([(-1.6, r + .012), (-1.3, r + .012)], 'canop', 56, 0)
+    label('SMOKE', 2.55, r + .012, 2.1, 'ink', 8), label('SMOKE', 2.55, r + .012, 2.1, 'ink', 188)
+    label('GRENADE HAND  WP  M18\nLOT 5210-03', -2.6, r, .55, 'canop', 0), label('M18', -5.0, r, .8, 'canop', 60)
+    spun([(5.5, 1.5), (5.95, 1.35), (6.1, 1.1), (6.1, 0)], 'black', 28, .05)
+    fuze(5.95, 'black', 'can', r, -1.2, 1.75, .13)
+
+
+def incend():
+    r = 2.95
+    spun([(-6.6, 0), (-6.6, r - .2), (-6.4, r), (4.9, r), (5.05, r + .06), (5.2, r - .02)], 'redcan', 56, .04)
+    spun([(5.15, r - .02), (5.35, r - .25), (6.15, 1.35), (6.6, 1.2), (6.6, 0)], 'black', 48, .05)
+    for t, u, z in (('AN-M 14', 3.0, 2.15), ('GRENADE, HAND', 1.30, 1.05), ('INCENDIARY', .15, 1.05), ('TH14-6', -1.0, 1.05), ('TAC - 1 - 33', -4.6, .95)):
+        for a in (6, 186): label(t, u, r, z, 'ink', a)
+    fuze(6.35, 'silver', 'can', r, -2.0, 1.75, .14)
+
+
+def molotov():
+    spun([(-8.2, 0), (-8.2, 2.7), (-7.95, 3.05), (-7.6, 3.12), (3.2, 3.12)] + [(3.2 + 3.6 * i / 10, 1.38 + 1.74 * (.5 + .5 * math.cos(math.pi * i / 10))) for i in range(1, 11)] + [(11.4, 1.16), (11.4, 1.38), (12.2, 1.38), (12.35, 1.25), (12.35, .8)], 'bottle', 56, 0)
+    lab = lambda u0, u1, a, mat, d: spun_arc(u0, u1, 3.13 + d, -a, a, mat)
+    lab(-5.6, 1.9, 62, 'paper', 0)
+    spun_arc(-.55, 1.45, 3.145, -30, 30, 'rag')
+    label('ANTONIO', -1.35, 3.13, 1.05, 'ink'), label('2003', -2.10, 3.13, .62, 'ink'), label('VAL CATONA\nCLASSICO', -3.15, 3.13, .72, 'ink'), label('F. BIGHASSI', -4.55, 3.13, .60, 'red')
+    spun_arc(-.45, -.25, 3.15, -30, 30, 'ink'), spun([(-.15, .62), (.55, .5), (1.2, 0)], 'ink', 16, 0, f=-2.62, s=-.25)
+    # the rag: stuffed into the neck, out over the lip and down the left side
+    rows = [(11.6, 0, 0, .75, .7), (12.8, -.2, .1, .85, .8), (13.5, -.9, .1, .95, .75), (13.2, -1.75, 0, 1.05, .60), (12.0, -2.15, -.1, 1.15, .50), (10.2, -2.05, -.1, 1.25, .42), (8.2, -2.0, .1, 1.35, .36), (6.4, -2.35, .2, 1.25, .30), (5.2, -2.7, .3, 1.0, .16)]
+    bm, R = bmesh.new(), []
+    for i, (u, s, f, w, h) in enumerate(rows):
+        a, b = rows[max(i - 1, 0)], rows[min(i + 1, len(rows) - 1)]
+        d = nz2((b[0] - a[0], b[1] - a[1]))
+        R.append([bm.verts.new(V(f + (w + .16 * math.sin(5 * q + i * 1.7)) * math.cos(q), u - d[1] * h * math.sin(q) * (1 + .3 * math.cos(3 * q + i)), s + d[0] * h * math.sin(q) * (1 + .3 * math.cos(3 * q + i)))) for q in np.linspace(0, 2 * math.pi, 20, endpoint=False)])
+    for a, b in zip(R, R[1:]):
+        for i in range(20): bm.faces.new((a[i], a[i - 1], b[i - 1], b[i]))
+    bm.faces.new(R[0]), bm.faces.new(R[-1])
+    add(bm, 'rag', 0)
+    # a lighter, where the left hand holds it: see grips.py
+    L = lambda pts: [(a - 16, b) for a, b in pts]
+    xsec(L([(-1.9, -2.8), (1.9, -2.8), (1.9, 1.0), (-1.9, 1.0)]), -.63, .63, 'brass', .18, 1), xsec(L([(-.9, 1.0), (1.4, 1.0), (1.4, 2.6), (-.9, 2.6)]), -.48, .48, 'steel', .08, 1)
+    xsec(L([(-1.95, .95), (-3.75, 1.6), (-3.0, 3.75), (-1.2, 3.1)]), -.63, .63, 'brass', .18, 1), xsec(L([(1.15 + .42 * math.cos(q * .35), 2.75 + .42 * math.sin(q * .35)) for q in range(18)]), -.25, .25, 'dark', .03, 1)
+
+
+def nz2(v): return (v[0] / math.hypot(*v), v[1] / math.hypot(*v))
+
+
+def spun_arc(u0, u1, r, a0, a1, mat, part=0):  # a piece of paper on a round body, from a0 to a1 degrees round from the back
+    bm = bmesh.new()
+    n = 24
+    q = [math.radians(a0 + (a1 - a0) * i / n) for i in range(n + 1)]
+    A, B = [[bm.verts.new(V(-r * math.cos(a), u, r * math.sin(a))) for a in q] for u in (u0, u1)]
+    for i in range(n): bm.faces.new((A[i], A[i + 1], B[i + 1], B[i]))
+    return outward(add(bm, mat, part))
+
+
 def finish(name, out, size):
     sc = bpy.context.scene
     for o in parts:
@@ -969,7 +1133,7 @@ def write(me, out, imgs):
     print(os.path.basename(out), 'tris', tri, 'KB', os.path.getsize(out) // 1024, 'box', lo.round(3).tolist(), hi.round(3).tolist(), flush=True)
 
 
-ALL = {'ak47': ak, 'm4': m4, 'vandal': vandal, 'awp': awp, 'pistol': pistol, 'hush': hush, 'moth': moth, 'heron': heron, 'breaker': breaker, 'sheriff': sheriff, 'deagle': deagle, 'wasp': wasp, 'kestrel': kestrel, 'stag': stag, 'karambit': karambit, 'butterfly': butterfly, 'bayonet': bayonet, 'dagger': dagger, 'kukri': kukri}
+ALL = {'ak47': ak, 'm4': m4, 'vandal': vandal, 'awp': awp, 'pistol': pistol, 'hush': hush, 'moth': moth, 'heron': heron, 'breaker': breaker, 'sheriff': sheriff, 'deagle': deagle, 'wasp': wasp, 'kestrel': kestrel, 'stag': stag, 'karambit': karambit, 'butterfly': butterfly, 'bayonet': bayonet, 'dagger': dagger, 'kukri': kukri, 'he': he, 'flash': flash, 'smoke': smoke, 'molotov': molotov, 'incend': incend}
 if __name__ == '__main__':
     want = list(ALL) if sys.argv[1] == 'all' else sys.argv[1].split(',')
     for w in want:

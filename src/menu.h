@@ -408,7 +408,7 @@ static const struct { short o, tab; const char *sec, *name, *more; } OPTS[] = { 
     {O_BIND + B_JUMP, T_KEYS, "Moving", "Jump", "space"}, {O_BIND + B_JUMP2, T_KEYS, "Moving", "Jump (second key)", "bhop bunny scroll wheel"}, {O_BIND + B_CROUCH, T_KEYS, "Moving", "Crouch", "duck"}, {O_BIND + B_WALK, T_KEYS, "Moving", "Walk (Fortnite: sprint)", "shift run"},
     {O_BIND + B_RIFLE, T_KEYS, "Weapons", "Primary weapon", "rifle gun"}, {O_BIND + B_PISTOL, T_KEYS, "Weapons", "Pistol", "secondary gun"}, {O_BIND + B_KNIFE, T_KEYS, "Weapons", "Knife", "melee"}, {O_BIND + B_LAST, T_KEYS, "Weapons", "Last weapon", "switch"},
     {O_BIND + B_RELOAD, T_KEYS, "Weapons", "Reload", "turn piece"}, {O_BIND + B_INSPECT, T_KEYS, "Weapons", "Inspect", "look"},
-    {O_BIND + B_NADE, T_KEYS, "Grenades and 5v5", "Throw grenade", "smoke flash nade ability"}, {O_BIND + B_NEXTNADE, T_KEYS, "Grenades and 5v5", "Next grenade", "smoke flash nade ability"}, {O_BIND + B_USE, T_KEYS, "Grenades and 5v5", "Use / plant", "defuse bomb spike"}, {O_BIND + B_BUY, T_KEYS, "Grenades and 5v5", "Buy menu", "shop"}, {O_BIND + B_PING, T_KEYS, "Grenades and 5v5", "Ping", "mark"},
+    {O_BIND + B_NADE, T_KEYS, "Grenades and 5v5", "Take out grenade", "smoke flash nade ability"}, {O_BIND + B_NEXTNADE, T_KEYS, "Grenades and 5v5", "Next grenade", "smoke flash nade ability"}, {O_BIND + B_USE, T_KEYS, "Grenades and 5v5", "Use / plant", "defuse bomb spike"}, {O_BIND + B_BUY, T_KEYS, "Grenades and 5v5", "Buy menu", "shop"}, {O_BIND + B_PING, T_KEYS, "Grenades and 5v5", "Ping", "mark"},
     {O_BIND + B_RESTART, T_KEYS, "Round", "Restart round", "again"}, {O_BIND + B_SCORE, T_KEYS, "Round", "Scoreboard", "tab score"}, {O_BIND + B_THIRD, T_KEYS, "Round", "Third person", "camera view first"},
     {O_STYLE, T_GAME, "Play like", "Game style", "cs2 valorant"}, {O_MOVE, T_GAME, "Play like", "Movement in aim drills", "walk wasd"},
     {O_COUNT, T_GAME, "Rounds", "Countdown", "start seconds"}, {O_LONG, T_GAME, "Rounds", "Round length", "time seconds duration"}, {O_SHORT, T_GAME, "Rounds", "5v5 match length", "short rounds"}, {O_KCAM, T_GAME, "Rounds", "Bullet camera", "slow motion killcam"},
@@ -1093,7 +1093,7 @@ static void render_preview(RenderTexture *rt, int cat, int item, int fin, int ca
     float ky = yaw, kp = pitch, ki = inspT, kd = drawT, ksw = swingT, kk = kick, km = moveFrac, kj = jumpH, kt = vmTilt, kl = landT, kb = boltT;
     Vector2 ks = sway;
     Vector3 kv = {airV, bobK, tiltK};
-    int kg[5];
+    int kg[sizeof gk / sizeof *gk];
     memcpy(kg, gk, sizeof gk), *inv_var(cat) = item;
     if (fin >= 0 && mi_of(cat, item) >= 0) S.skin[mi_of(cat, item)] = fin;
     if (VAL && !cat && item != 2) S.recoilPat = (int[]){1, 0, 0, 2, 3}[item];

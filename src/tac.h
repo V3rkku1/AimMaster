@@ -10,7 +10,7 @@ static const char *tac_name(int i) { return ((const char *[10]){"Mika", "Juno", 
 static struct { Vector2 out[3], in[3]; int n; } way[3]; // the ways into each site from the attackers' start. out: the last step out of its guards' sight, in: the first one they see
 static struct { Vector3 p; int gun; float t; } drops[12]; // weapons on the ground
 static int dropN;
-static struct { int who, type, k, site; Vector3 to; float best, by, bp; } lob[2] = {{-1}, {-1}}; // a throw each team is working out, who: -1 none
+static struct { int who, type, k, site; Vector3 to; float best, by, bp, bs; } lob[2] = {{-1}, {-1}}; // a throw each team is working out, who: -1 none
 
 static Vector3 on_floor(Vector2 q) { return (Vector3){q.x, floor_h(q.x, q.y), q.y}; }
 static float steps_m(int f, Vector3 p) { int d = navD[f][nav_cell(p.x, p.z)]; return d == 65535 ? 1e6f : d * NVC; } // metres to walk
@@ -204,7 +204,7 @@ static void tac_call(int w) { // the word for a special round. w: who won it
     else if (tac.worth[w] + 7500 < tac.worth[!w]) tac.call = "THRIFTY";
 }
 static float tac_fire(Vector3 p, float now) { // how deep in a fire it stands, 0 outside
-    for (int i = 0; i < NNADE; i++) if (areas[i].type == 3 && area_on(&areas[i], now) && fabsf(areas[i].p.y - p.y) < 2) { float d = areas[i].r + 0.3f - hypotf(areas[i].p.x - p.x, areas[i].p.z - p.z); if (d > 0) return d; }
+    for (int i = 0; i < NNADE; i++) if (FIRE(areas[i].type) && area_on(&areas[i], now) && fabsf(areas[i].p.y - p.y) < 2) { float d = areas[i].r + 0.3f - hypotf(areas[i].p.x - p.x, areas[i].p.z - p.z); if (d > 0) return d; }
     return 0;
 }
 static void tac_ready(float now) { // no need for more time: live in three seconds
@@ -214,7 +214,7 @@ static void tac_ready(float now) { // no need for more time: live in three secon
 static void tac_shift(float d) { // the clock was stopped for d seconds
     tac.live += d, tac.beep += d, tac.specT += d;
     for (int t = 0; t < 2; t++) side[t].go += d, side[t].think += d, side[t].util += d;
-    for (int i = 0; i < 10; i++) pl[i].seenT += d, pl[i].lookT += d, pl[i].fireT += d, pl[i].goT += d, pl[i].loadT += d;
+    for (int i = 0; i < 10; i++) pl[i].seenT += d, pl[i].lookT += d, pl[i].fireT += d, pl[i].goT += d, pl[i].loadT += d, pl[i].tossT += pl[i].tossT ? d : 0;
     for (int i = 0; i < 12; i++) drops[i].t += d;
     for (int i = 0; i < 5; i++) said[i].t += d;
     ping.t += ping.t > 0 ? d : 0;
@@ -291,7 +291,7 @@ static void tac_buy(int t) { // the bots of a team buy together: rifles, armor a
             if ((p->gun & 7) == 1) GET(PRICE[0], p->gun = 0);
             if (!p->armor && ((p->gun & 7) != 1 || last)) GET(PRICE[2], p->armor = 100);
         }
-        for (int k = 0, o = GetRandomValue(0, 3); k < 4; k++) if (!p->nade[(o + k) % 4] && (save ? p->money > full + 600 : (p->gun & 7) != 1 || rd % HALF == 0)) GET(PRICE[3 + (o + k) % 4], p->nade[(o + k) % 4] = 1);
+        for (int k = 0, o = GetRandomValue(0, 3); k < 4; k++) if (!p->nade[(o + k) % 4] && (save ? p->money > full + 600 : (p->gun & 7) != 1 || rd % HALF == 0)) GET(PRICE[3 + (o + k) % 4] + 100 * ((o + k) % 4 == 3 && t != tac.atk), p->nade[(o + k) % 4] = 1);
 #undef GET
     }
 }
@@ -429,7 +429,7 @@ static void tac_bot(int i, float now, float dt) {
     Vector3 m = {0};
     float in = tac_fire(b->p, now);
     if (b->seen && (p->gun & 7) != 3 && p->fireT - now > 0.12f) m = Vector3Scale(forward_dir(p->yaw + 90, 0), sinf(now * 2.3f + b->phase * 9) > 0 ? 3 : -3);
-    for (int k = 0; in > 0 && k < NNADE; k++) if (areas[k].type == 3 && area_on(&areas[k], now) && hypotf(areas[k].p.x - b->p.x, areas[k].p.z - b->p.z) < areas[k].r + 0.3f) m = Vector3Scale(Vector3Normalize((Vector3){b->p.x - areas[k].p.x + 0.01f, 0, b->p.z - areas[k].p.z}), 4.5f);
+    for (int k = 0; in > 0 && k < NNADE; k++) if (FIRE(areas[k].type) && area_on(&areas[k], now) && hypotf(areas[k].p.x - b->p.x, areas[k].p.z - b->p.z) < areas[k].r + 0.3f) m = Vector3Scale(Vector3Normalize((Vector3){b->p.x - areas[k].p.x + 0.01f, 0, b->p.z - areas[k].p.z}), 4.5f);
     for (int k = 0; k < 10; k++) { Vector3 o = tac_feet(k); float l = hypotf(o.x - b->p.x, o.z - b->p.z), far = k == ME ? 1.3f : 0.9f; if (k != i && pl[k].up && l < far) m = Vector3Add(m, Vector3Scale((Vector3){b->p.x - o.x + 0.01f * (i - k), 0, b->p.z - o.z}, 1.5f / fmaxf(l, 0.1f))); }
     p->push = Vector3Lerp(p->push, m, 1 - expf(-dt * 12));
     Vector3 q = Vector3Add(b->p, Vector3Scale(p->push, dt));
@@ -458,27 +458,27 @@ static int lob_ask(int i, int type, Vector3 to, int site) { // one throw at a ti
     lob[t].who = i, lob[t].type = type, lob[t].to = to, lob[t].site = site, lob[t].k = 0, lob[t].best = 0;
     return 1;
 }
-static void lob_tick(int t, float now) { // two tries a frame out of 35, then the best one flies
+static void lob_tick(int t, float now) { // two tries a frame out of 70, half of them soft ones, then the best one flies
     int i = lob[t].who;
     if (i < 0) return;
     if (bots[i].hp <= 0 || bots[i].seen) { lob[t].who = -1; return; }
     Vector3 h = pl[i].eye, to = lob[t].to;
     if (lob[t].site >= 0) { Rectangle z = site_rc(lob[t].site); to = (Vector3){z.x + z.width / 2, 0, z.y + z.height / 2}; }
     float yw = atan2f(to.x - h.x, h.z - to.z) * RAD2DEG;
-    int go = lob[t].k >= 35;
+    int go = lob[t].k >= 70;
     for (int n = 0; n < (go ? 1 : 2); n++, lob[t].k++) {
-        float y = go ? lob[t].by : yw + (lob[t].k % 7 - 3) * (lob[t].site < 0 ? 8 : 15), p = go ? lob[t].bp : lob[t].k / 7 * 16 - 12;
-        Vector3 f = forward_dir(y, p);
-        Nade g = {Vector3Add(h, Vector3Scale(f, 0.5f)), Vector3Add(Vector3Scale(f, 15), (Vector3){0, 2, 0}), now, lob[t].type, 1, 0, 0, i};
+        float y = go ? lob[t].by : yw + (lob[t].k % 7 - 3) * (lob[t].site < 0 ? 8 : 15), p = go ? lob[t].bp : lob[t].k / 7 % 5 * 16 - 12, s = go ? lob[t].bs : lob[t].k < 35 ? 1 : 0.5f;
+        Nade g = nade_from(h, (Vector3){0}, y, p, s, nade_kind(lob[t].type, t), now);
+        g.by = i;
         if (go) {
-            if (lob[t].best > 0) nades[nadeIdx++ % NNADE] = g, pl[i].nade[g.type] = 0, pl[i].yaw = y, play_at(sWhoosh, h);
-            else pl[i].miss |= 1 << g.type; // no good throw from here
+            if (lob[t].best > 0) nades[nadeIdx++ % NNADE] = g, pl[i].nade[lob[t].type] = 0, pl[i].yaw = y, pl[i].tossT = now, pl[i].toss = g.type, play_at(sWhoosh, h);
+            else pl[i].miss |= 1 << lob[t].type; // no good throw from here
             lob[t].who = -1;
             return;
         }
         while (!nade_step(&g)) {}
         float w = lob_worth(t, &g);
-        if (w > lob[t].best) lob[t].best = w, lob[t].by = y, lob[t].bp = p;
+        if (w > lob[t].best) lob[t].best = w, lob[t].by = y, lob[t].bp = p, lob[t].bs = s;
     }
 }
 
@@ -655,6 +655,7 @@ static void tac_guns(float now) { // weapons on the ground: Use swaps, a bot wit
     lastWep = SLOT2, wep = g & 7, drawT = now, reloadT = scope = 0, ammo[wep] = mag(wep), play_me(fxS[FX_EQUIP], 1, 1);
 }
 static void tac_next(float now) { site_reset(), tac_shift(now - roundT), msgT += now - roundT, roundT = now; } // tests have their own clock
+static Body tac_body(int i, float now);
 static void tac_tick(float now, float dt, Vector3 *eye) {
     if (mt.over && now >= mt.over) {
         mt.over = 0, deadUntil = 0;
@@ -701,8 +702,9 @@ static void tac_tick(float now, float dt, Vector3 *eye) {
         if (now >= tac.specT) for (int k = 0; k < 4; k++) { // the same one again if it still stands
             int i = ((tac.spec < 0 ? 0 : tac.spec) + k) % 4;
             if (bots[i].hp <= 0) { if (k == 3) tac.spec = -1, php = 0; continue; }
-            if (tac.spec != i) tac.spec = i;
-            pos = bots[i].p, vel = pl[i].v, yaw = pl[i].yaw, pitch = pl[i].pitch, wep = pl[i].gun & 7, gk[wep] = pl[i].gun >> 3, ammo[wep] = mag(wep), php = bots[i].hp, parmor = pl[i].armor, duck = stepLag = scope = 0, *eye = pl[i].eye;
+            int g = tac_body(i, now).wep;
+            tac.spec = i;
+            pos = bots[i].p, vel = pl[i].v, yaw = pl[i].yaw, pitch = pl[i].pitch, wep = g & 7, gk[wep] = g >> 3, nadeType = wep == 5 ? NSLOT(g >> 3) : nadeType, ammo[wep] = mag(wep), php = bots[i].hp, parmor = pl[i].armor, duck = stepLag = scope = 0, *eye = pl[i].eye;
             break;
         }
     } else tac.spec = -1;
@@ -735,7 +737,8 @@ static void bars_draw(float now, Vector3 eye) { // solid walls of light, nobody 
 static Body tac_body(int i, float now) {
     Bot *b = &bots[i];
     float u = 1 - (pl[i].loadT - now) / BG[pl[i].gun].load;
-    return (Body){b->p, pl[i].v, pl[i].eye, pl[i].yaw, pl[i].pitch, tac.who == i ? 1 : 0, b->walk ? b->ph : now * 2 + b->phase, pl[i].gun, 0, -1, WHITE, WHITE, .rel = u > 0 && u < 1 ? u : 0};
+    int t = TEAM(i), aim = lob[t].who == i, toss = aim || (pl[i].tossT && now - pl[i].tossT < 0.5f && b->shotT < pl[i].tossT); // the grenade comes out while the throw is worked out
+    return (Body){b->p, pl[i].v, pl[i].eye, pl[i].yaw, pl[i].pitch, tac.who == i ? 1 : 0, b->walk ? b->ph : now * 2 + b->phase, toss ? 5 + 8 * (aim ? nade_kind(lob[t].type, t) : pl[i].toss) : pl[i].gun, 0, -1, WHITE, WHITE, .rel = u > 0 && u < 1 ? u : 0, .throwT = pl[i].tossT};
 }
 
 static int tac_test(void) { // every big map: ways into the sites, room for ten. Three rounds played out, the last one with nobody seeing anybody: a plant and a defuse. Half time, money, a dropped bomb, watching a mate, the end
@@ -761,7 +764,6 @@ static int tac_test(void) { // every big map: ways into the sites, room for ten.
     while (mt.you + mt.them < 3 && now < 900) { // you stand at your start all the time
         int was = bombT > 0;
         for (int i = 0; mt.you + mt.them == 2 && !mt.over && i < ME; i++) bots[i].blindT = now + 9, tac.carry = tac.carry == ME ? 0 : tac.carry;
-        for (int i = 0; i < NNADE; i++) if (now - areas[i].t > 15) areas[i].t = 0; // the smokes are on the clock of the window
         now += dt, eye = up_eye(pos), tac_tick(now, dt, &eye), bots_tick(now, dt, eye), nades_tick(now, eye), plants += bombT && !was;
         for (int i = 0; i < ME; i++) CK(isfinite(bots[i].p.x + bots[i].p.y + bots[i].p.z + pl[i].yaw)), loads += pl[i].loadT > now, CK(pl[i].shots < BG[pl[i].gun].mag), blocked += bots[i].hp > 0 && bots[i].iwp < bots[i].nwp && navH[nav_cell(bots[i].p.x, bots[i].p.z)] < 0;
         for (int i = 0; i < ME; i++) {

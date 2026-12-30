@@ -144,7 +144,7 @@ static Snd snd_cut(Snd s, double a, double n) { // a part of a longer one, in sa
     return (Snd){s.d + 2 * i, k};
 }
 enum { GS_AK, GS_M4, GS_VANDAL, GS_STAG, GS_PISTOL, GS_SHERIFF, GS_DEAGLE, GS_AWP, GS_HERON, GS_KESTREL, GS_BREAKER, GS_PUMP, GS_SMG, GS_HUSH, GS_MOTH, NGS };
-static Snd gunN[NGS][3], gunF[NGS], fxS[NFX], hitS[3], sWhoosh, sWhoosh2, sStab, sShing, sKnHit, sBolt, sRl[2][3], sStep[6], sImp[3]; // guns near (3 takes) and far; knife; reload by [rifle][magazine out, in, bolt]; sImp: a bullet on stone, wood, body
+static Snd gunN[NGS][3], gunF[NGS], fxS[NFX], hitS[3], sWhoosh, sWhoosh2, sStab, sShing, sKnHit, sBolt, sRl[2][3], sStep[6], sImp[3], sNade[4]; // guns near (3 takes) and far; knife; reload by [rifle][magazine out, in, bolt]; sImp: a bullet on stone, wood, body; sNade: pin, bounce, burst into flame, smoke
 static Snd make_snd(float secs, int kind) { // the three hit sounds of the settings
     int n = (int)(44100 * secs);
     float *d = MemAlloc(n * sizeof(float));
@@ -167,7 +167,9 @@ static void snd_load(void) {
         Snd s = ogg_snd(g[i][0], g[i][1], 0);
         for (int k = 0; k < 4; k++) *(k < 3 ? &gunN[i][k] : &gunF[i]) = snd_cut(s, k * (s.n / 4), s.n / 4);
     }
-    Snd f = ogg_snd(sf_fx, sf_fx_end, 0);
+    Snd f = ogg_snd(sf_nade, sf_nade_end, 0);
+    for (int i = 0; i < 4; i++) sNade[i] = snd_cut(f, i * (f.n / 4), f.n / 4);
+    f = ogg_snd(sf_fx, sf_fx_end, 0);
     for (int i = 0; i < NFX; i++) fxS[i] = snd_cut(f, FXT[i][0] * (RATE / 44100.0), FXT[i][1] * (RATE / 44100.0));
     for (int i = 0; i < 3; i++) hitS[i] = make_snd((float[]){0.25f, 0.4f, 0.06f}[i], i);
     sWhoosh = ogg_snd(sf_slash1, sf_slash1_end, -14), sWhoosh2 = ogg_snd(sf_slash2, sf_slash2_end, -14), sStab = ogg_snd(sf_stab, sf_stab_end, -8), sKnHit = ogg_snd(sf_hit, sf_hit_end, -6), sShing = ogg_snd(sf_draw, sf_draw_end, -12), sBolt = ogg_snd(sf_bolt, sf_bolt_end, -14);

@@ -37,7 +37,7 @@ static const ValGun VG[9] = {
     {1.1f, 1, 0.4f, 1, 0.28f, 0.5f, 1, 2, 4, 99, {{0, 0}}, {{0, 0}}, {{0, 0}}, 2.2f, 0.25f, 5, 2.5f, {0.75f}, {0}, {{34, 17, 14}, {26, 13, 11}, {18, 9, 8}}, {8, 12}}, // Bucky, here the Breaker: fifteen pellets, damage for each
 };
 static int vg_of(int g) { int w = g & 7, k = g >> 3; return w == 4 ? 8 : w == 3 ? k ? 7 : 3 : w == 1 ? k ? 6 : 2 : (int[]){0, 1, 4, 5}[k]; } // a gun number's line in the table above
-static int gun_i(int w) { return !VAL ? w == 3 ? 3 : w == 1 ? gkind(1) ? 4 : 2 : S.recoilPat : vg_of(GID(w == 2 || (w == 4 && FNITE) ? 0 : w)); }
+static int gun_i(int w) { return !VAL ? w == 3 ? 3 : w == 1 ? gkind(1) ? 4 : 2 : S.recoilPat : vg_of(GID(w == 2 || w > 4 || (w == 4 && FNITE) ? 0 : w)); }
 static int val_dmg(int gi, float d, int part) { const ValGun *g = &VG[gi]; return (int)g->dmg[g->far[0] && d > g->far[0] ? 1 + (g->far[1] && d > g->far[1]) : 0][part]; } // part: 0 head, 1 body, 2 leg
 #define GUN_I gun_i(wep)
 #define CSW (&CSG[GUN_I])
@@ -46,7 +46,7 @@ static int val_dmg(int gi, float d, int part) { const ValGun *g = &VG[gi]; retur
 #define REALGUN (!FNITE && (ONMAP || S.mode == SPRAY || S.mode == COUNTER || (S.recoil && !HOLDFIRE))) // guns that kick as in the game
 #define EXACT (!ONMAP && S.mode != SPRAY && S.mode != COUNTER) // aim drills train the hand: the first standing shot goes exactly where you aim
 #define RVIEW rview(rc.y) // how much of the kick the view shows
-#define DEPLOY (!REALGUN || wep == 2 ? 0.25f : VAL ? VLW->deploy : CSW->deploy)
+#define DEPLOY (wep == 5 ? 1 : !REALGUN || wep == 2 ? 0.25f : VAL ? VLW->deploy : CSW->deploy)
 #define SHOT_GAP (VAL ? 1 / (VLW->rate * (ADS && gkind(0) != 2 ? 0.9f : 1)) : CSW->cyc)
 #define STILL (MV == 2 ? VLW->still : MOVES[MV].accurate) // part of the run speed below which moving costs no accuracy
 static const float BEST_STOP[4] = {0, 0.074f, 0.1f, 0}; // s from a full run to that, with the opposite key (rifles). The self-test measures it

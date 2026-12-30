@@ -56,6 +56,11 @@ EMBED(wp_butterfly, "assets/guns/butterfly.glb")
 EMBED(wp_bayonet, "assets/guns/bayonet.glb")
 EMBED(wp_dagger, "assets/guns/dagger.glb")
 EMBED(wp_kukri, "assets/guns/kukri.glb")
+EMBED(wp_he, "assets/guns/he.glb")
+EMBED(wp_flash, "assets/guns/flash.glb")
+EMBED(wp_smoke, "assets/guns/smoke.glb")
+EMBED(wp_molotov, "assets/guns/molotov.glb")
+EMBED(wp_incend, "assets/guns/incend.glb")
 EMBED(md_hands, "assets/models/hands.glb") // sleeve, glove, bare hand: built by assets/weapons/hands.py from the CC0 MakeHuman base mesh
 EMBED(md_bot, "assets/models/bot.glb") // CC0, Quaternius Universal Base Characters body on the Universal Animation Library rig
 EMBED(md_soldier, "assets/models/soldier.glb") // quality "Realistic": MakeHuman body and clothes on the bots' skeleton, made by assets/real/soldier.py, authors in CREDITS.txt
@@ -120,6 +125,7 @@ EMBED(sf_stab, "assets/sfx/stab.ogg")
 EMBED(sf_draw, "assets/sfx/draw.ogg")
 EMBED(sf_hit, "assets/sfx/hit.ogg")
 EMBED(sf_fx, "assets/sfx/fx.ogg") // hits, kills, rounds, menus: made by assets/sfx/make.py
+EMBED(sf_nade, "assets/sfx/nade.ogg")
 EMBED(sf_gak, "assets/sfx/gun_ak.ogg") // shots, cut from the CC0 Free Firearm Sound Library by assets/sfx/make.py
 EMBED(sf_gm4, "assets/sfx/gun_m4.ogg")
 EMBED(sf_gvandal, "assets/sfx/gun_vandal.ogg")
@@ -165,7 +171,7 @@ static const float SENS_K[3] = {1, CS_SENS, FN_SENS}; // by S.sensCs
 #define CD (warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v7.7"
+#define VERSION "v7.8"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -437,7 +443,7 @@ static const char *key_name(int k) {
 }
 
 // ---------- rendering ----------
-static Model cube, sphere, sphereLo, cyl, smokeBall;
+static Model cube, sphere, sphereLo, cyl;
 static Shader sh;
 static int emLoc;
 // Arena themes: walls, sides, floor, ceiling, target board, neon, grid lines, sky (clear color), ceiling lights
@@ -1007,6 +1013,9 @@ static int roomy(Vector3 p) { // no wall within 0.5 m at chest height
 static int netOn, netHost, netLink, shotCnt, throwCnt; // on a server, it is ours, it has answered. See server.h
 static int homePg; // the menu: 0 lobby, 1 modes, 2 servers
 static Vector3 throwP, throwV; // last grenade you threw, sent to the other players
+static int throwT;
+static float pinT, relT, jumpT, latT = -9; // the grenade in your hand: pin pulled, button let go; last jump whose pose is not taken yet; when one was taken (0: not)
+static float aimS = 1; // how hard the next throw is: 1 left button, 0 right, a half both
 static float deadUntil;
 typedef struct { Vector3 pos, vel; float yaw, pitch, duck, spd, stepT, ph, rel, throwT, lag; int wep, skin; } Opp;
 static Opp opp[NBOT]; // how the whole players among the bots[] stand, look and move: people on a server, the one of Box Fight
@@ -1014,25 +1023,28 @@ static int net_mates(int a, int b), net_test(void);
 static int deaths, heads, php = 100; // php: player health in Site Clear
 static float msgT = -9, deathT = -9, clearAt;
 static Vector3 killerP; // death cam looks here
-typedef struct { Vector3 p, v; float t; int type, live, remote; float age; int by; } Nade; // type 0 HE, 1 flash, 2 smoke, 3 molotov; remote: the 1v1 opponent threw it (they apply its damage); age: how much of its flight is worked out; by: 5v5, who threw it
-typedef struct { Vector3 p; float t, r, tick; int type, remote, by; } Area; // smoke cloud or fire on the ground
+typedef struct { Vector3 p, v; float t; int type, live, remote; float age; int by, hits; unsigned met; } Nade; // type 0 HE, 1 flash, 2 smoke, 3 molotov, 4 incendiary; remote: the 1v1 opponent threw it (they apply its damage); age: how much of its flight is worked out; by: 5v5, who threw it; hits: loud bounces; met: who it has hit
+typedef struct { Vector3 p; float t, r, tick; int type, remote, by, nf, dmg; Vector3 f[16]; unsigned out; } Area; // smoke cloud or fire on the ground: its flames, which of them smoke has put out, what the next burn does
 #define NNADE 16 // in the air at once, and clouds and fires at once
 static Nade nades[NNADE];
 typedef struct { int map, type; float x, y, z, yaw, pitch; Vector3 hit; } Lineup; // standing at x, y, z and looking there lands at hit
 static Lineup lus[256], luBack; // luBack: where you threw last
 static int nlu, luSel = -1, luPathOn = 1, luN, luBackOn;
-static Vector3 luPath[170];
+static Vector3 luPath[330];
 static const char *luFile = "lineups.csv";
 static void lus_save(void), lus_load(void), lu_go(const Lineup *u), lu_path(Vector3 eye), throw_nade(Vector3 eye, float now), nades_tick(float now, Vector3 eye);
+static int nade_sel(int d);
+static void nade_take(int type, float now), nade_hand(int l, int r, Vector3 eye, float now, float dt);
 static Area areas[NNADE];
 static int nadeType, nadeIdx, areaIdx;
 static float boomT = -9; // last explosion: fireball
 static Vector3 boomP;
-static float flashT = -9, flashA, nadeT = -9; // player flashed at / strength; last throw
+static float flashT = -9, flashFull, flashAll, nadeT = -9; // player flashed at, for how long: see flash_len; last throw
 static float dmgT = -9, parmor = 100; // damage indicator time; player armor (Kevlar + helmet)
 static Vector3 dmgFrom;
 static void arena_hit(int b, int dmg, int head, Vector3 at, float now);
 static int smoke_blocks(Vector3 a, Vector3 b);
+static void nades_shift(float d);
 static float protT; // deathmatch spawn protection: bots hold fire until then
 #define KILLCAM 3.0f // seconds of replay from the killer's eyes after the death cam
 static float recT[128]; // your last ~4 s, 30 times a second, for the killcam (recB: the body itself)
@@ -1056,14 +1068,19 @@ static int alive[6], thp[6], kills, streak, bestStreak, spiderOut, score, hits, 
 void raw_mouse_grab(void *hwnd); // net.c: Windows raw mouse counts (exact sensitivity, no pointer acceleration)
 int raw_mouse_take(float *x, float *y);
 static void grab_mouse(void) { DisableCursor(), raw_mouse_grab(GetWindowHandle()); }
-static int wep, lastWep = 1, swingHeavy, swingSide = 1; // swingSide 1: from the right. weapon: 0 AK, 1 pistol, 2 knife, 3 AWP, 4 shotgun. Slots: 1 primary (AK or AWP), 2 pistol (Fortnite: shotgun), 3 knife
+static int wep, lastWep = 1, swingHeavy, swingSide = 1; // swingSide 1: from the right. weapon: 0 AK, 1 pistol, 2 knife, 3 AWP, 4 shotgun, 5 grenade. Slots: 1 primary (AK or AWP), 2 pistol (Fortnite: shotgun), 3 knife
 #define SLOT2 (FNITE ? 4 : 1) // what slot 2 holds
-static int scope, sprayN, ammo[5]; // scope: 0 off, 1 / 2 zoom levels
+#define BARE (wep == 2 || wep == 5) // nothing in your hands that shoots
+static int scope, sprayN, ammo[6]; // scope: 0 off, 1 / 2 zoom levels
 static float boltT, reloadT, lastShotT = -9, fireT, zoomFov; // boltT: sniper, shotgun ready again; reloadT: 0 = not reloading
 static Vector2 rc; // recoil in degrees (x right, y up): bullets go here, the view shows a part of it (RVIEW)
 // Valorant rifle: Vandal, or Hush (the Phantom's numbers) when the second spray pattern is picked
-static int gk[5], ownPist; // which gun sits in each slot where you buy them; ownPist: the bought pistol
-static int gkind(int w) { // Valorant has several guns for a slot. Rifle: 0 Vandal, 1 Hush, 2 Stag, 3 Wasp; pistol: 1 Sheriff; sniper: 1 Kestrel. CS2: rifle 1 M4, pistol 1 Deagle
+#define FIRE(type) ((type) > 2)
+#define NSLOT(type) ((type) > 3 ? 3 : (type)) // molotov and incendiary share a pocket
+static int nade_kind(int slot, int team);
+static int gk[6], ownPist; // which gun sits in each slot where you buy them; ownPist: the bought pistol
+static int gkind(int w) { // Valorant has several guns for a slot. Rifle: 0 Vandal, 1 Hush, 2 Stag, 3 Wasp; pistol: 1 Sheriff; sniper: 1 Kestrel. CS2: rifle 1 M4, pistol 1 Deagle. Grenades: their type
+    if (w == 5) return nade_kind(nadeType, 0);
     if (FNITE || (!VAL && w != 1)) return w || S.recoilPat != 1 ? 0 : 1;
     return BUYS || (S.mode == ARENA && deadUntil) ? gk[w] : w == 0 ? S.recoilPat : w == 1 ? S.pistolModel == 2 : w == 3 ? S.sniperModel == 2 : 0;
 }
@@ -1074,6 +1091,7 @@ static const float RELOADS[2][5] = {{2.467f, 2.2f, 0, 3.667f, 4.2f}, {3.067f, 2.
 #define ARMOR0 (VAL && !FNITE ? 50 : 100) // heavy shields / Kevlar + helmet / Fortnite shield
 static const char *gun_name(int g) { // g: gun number
     int w = g & 7, k = g >> 3;
+    if (w == 5) return (const char *[]){"HE GRENADE", "FLASHBANG", "SMOKE GRENADE", "MOLOTOV", "INCENDIARY"}[k];
     return w == 4 ? "BREAKER" : w == 3 ? !VAL ? "AWP" : k ? "KESTREL" : "HERON" : w == 1 ? k ? VAL ? "SHERIFF" : "DEAGLE" : VAL && !(S.pistolModel & 1) ? "MOTH" : "PISTOL" : VAL ? (const char *[]){"VANDAL", "HUSH", "STAG", "WASP"}[k] : S.rifleModel ? "AK-47" : "M4A1";
 }
 static float cs_fov(void);
@@ -1317,9 +1335,10 @@ static float movT = -9;
 static void doors_reset(void) { doors_find(), vdT[0] = vdT[1] = -9, doors_set(0); }
 static float hspeed(void) { return sqrtf(vel.x * vel.x + vel.z * vel.z); }
 static float wep_speed(int scoped) { // CS2 run speeds over the AK's 215 u/s: knife 250, pistol 240, Deagle 230, M4 225, AWP 200 (100 scoped)
-    if (MV == 2) return wep == 2 ? 1.25f : val_run(scoped); // Valorant over the rifle's 5.4 m/s (80 % of the knife's 6.75): Ghost 85 %, Operator 76 % (72 % scoped), rifles 76 % while aiming
+    if (MV == 2) return BARE ? 1.25f : val_run(scoped); // Valorant over the rifle's 5.4 m/s (80 % of the knife's 6.75): Ghost 85 %, Operator 76 % (72 % scoped), rifles 76 % while aiming
     if (wep == 2) return 1.163f;
     if (MV != 1) return 1;
+    if (wep == 5) return 1.1395f; // 245
     return wep == 1 ? gkind(1) ? 1.07f : 1.116f : wep == 3 ? (scoped ? 0.465f : 0.93f) : S.recoilPat ? 1.047f : 1;
 }
 static float sprintSt = 100, sprintT, hurdleT, hurdleL, hurdleY, fallTop, groundT = -9, splatT = -9;
@@ -1481,7 +1500,7 @@ static void move_player(float dt) {
         int hop = cs && jumpBuf - landAt < 0.0039f && Vector2Length(landVel) > top;
         if (hop) vel.x = landVel.x, vel.z = landVel.y;
         if (hop || !cs || mvT - landAt >= 1 / 64.0f) {
-            vel.y = mv->jump * (cs ? 1 - stamina / 100 : 1), ground = 0, jumpBuf = -9;
+            vel.y = mv->jump * (cs ? 1 - stamina / 100 : 1), ground = 0, jumpBuf = -9, jumpT = (float)GetTime();
             float k = cs ? 7.264f / fmaxf(hspeed(), 0.01f) : 1; // never over 286 units a second out of a jump
             if (k < 1) vel.x *= k, vel.z *= k;
         }
@@ -1553,7 +1572,7 @@ static void move_player(float dt) {
 // Weapon models, embedded in the exe. raylib has no load-from-memory for models, so its file callback serves the bytes.
 static Vector3 magOff, magRot; // reload pose: magazine offset, rotation (deg about its front lip); zero = in place
 static float boltZ, boltR, cylO; // bolt or slide: pulled back (units), bolt handle turned up (deg). Revolver: hammer 0..1, cylinder turned (deg), cylO: swung out 0..1
-enum { WP_PISTOL, WP_AK, WP_M4, WP_AWP, WP_VANDAL, WP_HUSH, WP_MOTH, WP_HERON, WP_PUMP, WP_SHERIFF, WP_WASP, WP_KESTREL, WP_STAG, WP_DEAGLE, WP_KNIFE, NWP = WP_KNIFE + 5 }; // knives follow in S.knife order. Parts (meshes): 0 body, 1 magazine (shotgun: a shell), 2 bolt (pistols: silencer, shotgun: pump), 3 pistol slide (revolver: 1 speedloader, 2 hammer, 3 cylinder); butterfly: handle, blade, latch
+enum { WP_PISTOL, WP_AK, WP_M4, WP_AWP, WP_VANDAL, WP_HUSH, WP_MOTH, WP_HERON, WP_PUMP, WP_SHERIFF, WP_WASP, WP_KESTREL, WP_STAG, WP_DEAGLE, WP_KNIFE, WP_HE = WP_KNIFE + 5, NWP = WP_HE + 5 }; // knives follow in S.knife order, grenades by type. Parts (meshes): 0 body, 1 magazine (shotgun: a shell), 2 bolt (pistols: silencer, shotgun: pump), 3 pistol slide (revolver: 1 speedloader, 2 hammer, 3 cylinder); butterfly: handle, blade, latch. Grenades: 1 pin (molotov: lighter), 2 lever
 #include "snd.h"
 static Model wpModel[NWP], handM, botM; // rigged hand; bot body
 static BoundingBox wpBox[NWP][4]; // per part
@@ -1563,7 +1582,7 @@ static BoundingBox wpBox[NWP][4]; // per part
 #define GUN_PARTS(mi) ((mi) == WP_PISTOL && S.pistolModel ? 11 : (mi) == WP_SHERIFF ? 13 : 15) // no silencer; the speedloader shows only in the hand
 static int wp_of(int g, int knife) { // the model of a gun number
     int w = g & 7, k = g >> 3;
-    return w == 0 ? VAL ? (int[]){WP_VANDAL, WP_HUSH, WP_STAG, WP_WASP}[k] : S.rifleModel ? WP_AK : WP_M4 : w == 1 ? k ? VAL ? WP_SHERIFF : WP_DEAGLE : VAL && !(S.pistolModel & 1) ? WP_MOTH : WP_PISTOL : w == 2 ? WP_KNIFE + knife : w == 3 ? !VAL ? WP_AWP : k ? WP_KESTREL : WP_HERON : WP_PUMP;
+    return w == 0 ? VAL ? (int[]){WP_VANDAL, WP_HUSH, WP_STAG, WP_WASP}[k] : S.rifleModel ? WP_AK : WP_M4 : w == 1 ? k ? VAL ? WP_SHERIFF : WP_DEAGLE : VAL && !(S.pistolModel & 1) ? WP_MOTH : WP_PISTOL : w == 2 ? WP_KNIFE + knife : w == 5 ? WP_HE + k : w == 3 ? !VAL ? WP_AWP : k ? WP_KESTREL : WP_HERON : WP_PUMP;
 }
 static ModelAnimation *botA;
 static int botAN, bArm[2][3] = {{-1, -1, -1}, {-1, -1, -1}}; // [right, left][upper arm, forearm, hand]
@@ -1602,7 +1621,7 @@ static void load_weapons(void) {
         mp[MATERIAL_MAP_METALNESS] = mp[MATERIAL_MAP_OCCLUSION], mp[MATERIAL_MAP_OCCLUSION] = (MaterialMap){0}; // the mask goes to the shader's texture1
         for (int k = 0; k < 3; k++) if (mp[k].texture.id > 1) GenTextureMipmaps(&mp[k].texture), SetTextureFilter(mp[k].texture, TEXTURE_FILTER_ANISOTROPIC_8X);
     }
-    const unsigned char *b[NWP] = {wp_pistol, wp_ak47, wp_m4, wp_awp, wp_vandal, wp_hush, wp_moth, wp_heron, wp_breaker, wp_sheriff, wp_wasp, wp_kestrel, wp_stag, wp_deagle, wp_karambit, wp_butterfly, wp_bayonet, wp_dagger, wp_kukri}, *e[NWP] = {wp_pistol_end, wp_ak47_end, wp_m4_end, wp_awp_end, wp_vandal_end, wp_hush_end, wp_moth_end, wp_heron_end, wp_breaker_end, wp_sheriff_end, wp_wasp_end, wp_kestrel_end, wp_stag_end, wp_deagle_end, wp_karambit_end, wp_butterfly_end, wp_bayonet_end, wp_dagger_end, wp_kukri_end};
+    const unsigned char *b[NWP] = {wp_pistol, wp_ak47, wp_m4, wp_awp, wp_vandal, wp_hush, wp_moth, wp_heron, wp_breaker, wp_sheriff, wp_wasp, wp_kestrel, wp_stag, wp_deagle, wp_karambit, wp_butterfly, wp_bayonet, wp_dagger, wp_kukri, wp_he, wp_flash, wp_smoke, wp_molotov, wp_incend}, *e[NWP] = {wp_pistol_end, wp_ak47_end, wp_m4_end, wp_awp_end, wp_vandal_end, wp_hush_end, wp_moth_end, wp_heron_end, wp_breaker_end, wp_sheriff_end, wp_wasp_end, wp_kestrel_end, wp_stag_end, wp_deagle_end, wp_karambit_end, wp_butterfly_end, wp_bayonet_end, wp_dagger_end, wp_kukri_end, wp_he_end, wp_flash_end, wp_smoke_end, wp_molotov_end, wp_incend_end};
     for (int i = 0; i < NWP; i++) { // modelled in the game's frame: muzzle / blade to -z, origin where the hand code wants it
         embedP = b[i], embedN = (int)(e[i] - b[i]);
         SetLoadFileDataCallback(embed_file);
@@ -2056,7 +2075,8 @@ static void layout(float at) { // all targets of the selected mode
 #define MATES(i, j) (S.mode == TAC ? TEAM(i) == TEAM(j) : S.mode == ARENA && net_mates(i, j))
 typedef struct {
     Vector3 eye, v, push, at, look, hold; // push: side steps, on top of the way. at: where the other team saw it last. look: turned to until lookT. hold: the angle it watches
-    float yaw, pitch, seenT, lookT, fireT, goT, loadT; // loadT: reloading until then
+    float yaw, pitch, seenT, lookT, fireT, goT, loadT, tossT; // loadT: reloading until then. tossT: threw a grenade of type toss
+    int toss;
     int up, gun, armor, nade[4], money, k, d, a, hurt, tgt, burst, job, stand, miss, post, rk, sc, shots; // rk: kills this round, sc: combat score of the match. shots: gone from the magazine. gun: weapon number. hurt: a bit for everyone who hit it (assists). job: attack: which way in, defence: which site. miss: grenades it found no throw for
 } Plr;
 static Plr pl[10];
@@ -2116,15 +2136,17 @@ static float roundT; // when this bomb round started: buying is open for 20 s
 static const int PRICES[2][7] = {{2700, 4750, 1000, 300, 200, 300, 400}, {2900, 4700, 1000, 300, 200, 300, 400}}; // rifle, sniper, kevlar + helmet, HE, flash, smoke, molotov
 #define PRICE PRICES[S.style]
 typedef struct { const char *name; int price, gun, armor, nade, col; } Ware; // gun: gun number or -1; armor: points; nade: 1 + the type; col: column of the menu
-static const Ware SHOP_CS[8] = {{0, 2700, 0}, {0, 4750, 3}, {"Kevlar + Helmet", 1000, -1, 100, 0, 1}, {"HE Grenade", 300, -1, 0, 1, 2}, {"Flashbang", 200, -1, 0, 2, 2}, {"Smoke", 300, -1, 0, 3, 2}, {"Molotov", 400, -1, 0, 4, 2}, {0, 700, 9, 0, 0, 3}},
-    SHOP_VAL[15] = {{0, 0, 1}, {0, 800, 9}, {0, 1600, 24, 0, 0, 1}, {0, 850, 4, 0, 0, 1}, {0, 2250, 16, 0, 0, 2}, {0, 2900, 8, 0, 0, 2}, {0, 2900, 0, 0, 0, 2}, {0, 950, 11, 0, 0, 3}, {0, 4700, 3, 0, 0, 3}, {"Light Shields", 400, -1, 25, 0, 4}, {"Heavy Shields", 1000, -1, 50, 0, 4}, {"Frag", 300, -1, 0, 1, 5}, {"Flash", 200, -1, 0, 2, 5}, {"Smoke", 300, -1, 0, 3, 5}, {"Incendiary", 400, -1, 0, 4, 5}};
+static const Ware SHOP_CS[8] = {{0, 2700, 0}, {0, 4750, 3}, {"Kevlar + Helmet", 1000, -1, 100, 0, 1}, {"HE Grenade", 300, -1, 0, 1, 2}, {"Flashbang", 200, -1, 0, 2, 2}, {"Smoke Grenade", 300, -1, 0, 3, 2}, {"Molotov", 400, -1, 0, 4, 2}, {0, 700, 9, 0, 0, 3}},
+    SHOP_VAL[15] = {{0, 0, 1}, {0, 800, 9}, {0, 1600, 24, 0, 0, 1}, {0, 850, 4, 0, 0, 1}, {0, 2250, 16, 0, 0, 2}, {0, 2900, 8, 0, 0, 2}, {0, 2900, 0, 0, 0, 2}, {0, 950, 11, 0, 0, 3}, {0, 4700, 3, 0, 0, 3}, {"Light Shields", 400, -1, 25, 0, 4}, {"Heavy Shields", 1000, -1, 50, 0, 4}, {"Frag", 300, -1, 0, 1, 5}, {"Flash", 200, -1, 0, 2, 5}, {"Smoke", 300, -1, 0, 3, 5}, {"Molotov", 400, -1, 0, 4, 5}};
 #define SHOP (VAL ? SHOP_VAL : SHOP_CS)
 #define NSHOP (VAL ? 15 : 8)
 static int gun_price(int g) { for (int i = 0; i < NSHOP; i++) if (SHOP[i].gun == g) return SHOP[i].price; return 0; }
 #define MY_GUN (ownGun >= 0 ? ownGun : 1 + 8 * ownPist)
 static void own_gun(int g) { if ((g & 7) == 1) ownPist = g >> 3; else ownGun = g; gk[g & 7] = g >> 3; } // it takes the place of what was in that slot
 static void own_none(void) { ownGun = -1, ownPist = ownArmor = gk[1] = 0, memset(nadeCnt, 0, sizeof nadeCnt); }
-static const char *buy_name(int i) { return SHOP[i].name ? SHOP[i].name : gun_name(SHOP[i].gun); }
+#define BURN_CT (nade_kind(3, 0) == 4) // your side carries incendiaries, a hundred more than a molotov
+#define COST(i) (SHOP[i].price + 100 * (SHOP[i].nade == 4 && BURN_CT))
+static const char *buy_name(int i) { return SHOP[i].nade == 4 && BURN_CT ? "Incendiary" : SHOP[i].name ? SHOP[i].name : gun_name(SHOP[i].gun); }
 #define CASH (VAL ? "%d cr" : "$%d")
 static int swaps(int i) { // Valorant: what you bought this round and would lose by buying i. It is paid back
     for (int k = 0; VAL && k < NSHOP; k++) if (k != i && bought >> k & 1 && (SHOP[i].gun >= 0 ? SHOP[k].gun >= 0 && ((SHOP[k].gun & 7) == 1) == ((SHOP[i].gun & 7) == 1) : SHOP[i].armor && SHOP[k].armor)) return k;
@@ -2133,8 +2155,8 @@ static int swaps(int i) { // Valorant: what you bought this round and would lose
 #define BUY_T (VAL && S.mode == TAC ? FREEZE : 20.0f) // seconds to buy
 static int buy_ok(int i) { // 0 can buy, 1 owned / at the limit, 2 too poor
     const Ware *w = &SHOP[i];
-    int got = w->gun >= 0 ? w->gun == ownGun || w->gun == 1 + 8 * ownPist : w->armor ? VAL ? parmor >= w->armor : ownArmor : nadeCnt[w->nade - 1] >= (w->nade == 2 ? 2 : 1), k = swaps(i); // CS limits: 2 flashes, 1 of the rest
-    return got ? 1 : money + (k < 0 ? 0 : SHOP[k].price) < w->price ? 2 : 0;
+    int got = w->gun >= 0 ? w->gun == ownGun || w->gun == 1 + 8 * ownPist : w->armor ? VAL ? parmor >= w->armor : ownArmor : nadeCnt[w->nade - 1] >= (w->nade == 2 ? 2 : 1) || nadeCnt[0] + nadeCnt[1] + nadeCnt[2] + nadeCnt[3] > 3, k = swaps(i); // CS limits: 2 flashes, 1 of the rest, 4 in all
+    return got ? 1 : money + (k < 0 ? 0 : COST(k)) < COST(i) ? 2 : 0;
 }
 static void bomb_round(int won) { // money for the round; dying strips your gear
     money = (int)fminf(VAL ? 9000 : 16000, money + (won ? VAL ? 3000 : 3500 : 1900));
@@ -2349,7 +2371,8 @@ static void start_round(void) {
     pos = vel = (Vector3){0, 0, 0}, shotsMoving = 0, moveFrac = 0, jumpH = duck = stamina = deadUntil = hurdleT = sliding = 0, tag = 0, sprintSt = 100, airborne = 0, vmTilt = 0, landT = jumpBuf = splatT = -9, deaths = heads = 0, msgT = deathT = -9;
     wep = BUYS ? 0 : PRIM, lastWep = SLOT2, drawT = now, swingT = -9, scope = 0, boltT = reloadT = 0, gun_reset(), memset(&spd, 0, sizeof spd), bcam.t = 0;
     for (int i = 0; i < 5; i++) ammo[i] = mag(i);
-    if (S.mode == LINEUP) lus_load(), luBackOn = 0;
+    pinT = relT = jumpT = 0, latT = -9, nadeType = NSLOT(nadeType);
+    if (S.mode == LINEUP) lus_load(), luBackOn = 0, wep = 5;
     if (BUYS) money = 800, own_none(), memset(&mt, 0, sizeof mt), memset(tb, 0, sizeof tb);
     for (int i = 0; i < 4; i++) tb[i].money = 800;
     php = 100, memset(bots, 0, sizeof bots); // nobody left over from the last mode
@@ -2380,9 +2403,9 @@ static void resume(void) {
     boltT += d, drawT += d, swingT += d, inspT += d, lastShotT += d, splatT += d;
     for (int i = 0; i < npc; i++) pcs[i].t += d, pcs[i].die += pcs[i].die ? d : 0; // building up, falling down
     if (bombT) bombT += d;
-    roundT += d, protT += d, nadeT += d, reloadT += reloadT ? d : 0;
+    roundT += d, protT += d, nadeT += d, latT += d, pinT += pinT ? d : 0, relT += relT ? d : 0, jumpT += jumpT ? d : 0, reloadT += reloadT ? d : 0;
     for (int i = 0; i < 128; i++) recT[i] += d; // killcam timeline
-    for (int i = 0; i < NNADE; i++) nades[i].t += d, areas[i].t += areas[i].t > 0 ? d : 0;
+    nades_shift(d);
     flashT += d, dmgT += d;
     for (int i = 0; i < NBOT; i++) { // bots must not finish aiming (or falling) during the pause
         Bot *b = &bots[i];
@@ -2525,7 +2548,7 @@ static int thumbGen; // goes up when a custom gun was loaded: its pictures in th
 static void load_custom_gun(void) { thumbGen++; if (S.rifleModel == 2) load_custom(0); if (S.sniperModel == 1) load_custom(1); }
 
 // Finishes. 0 = the models as built, up to 4 the paint runs from a to b along the weapon, from 5 on a pattern of the shader (SKIN_FN). c: its light, also of the sights and the tracer; rest: what the unpainted parts turn to
-static int skin_of(int mi) { return S.skin[mi] < 0 ? S.gunSkin : S.skin[mi]; } // the finish of a weapon model
+static int skin_of(int mi) { return mi >= WP_HE ? 0 : S.skin[mi] < 0 ? S.gunSkin : S.skin[mi]; } // the finish of a weapon model
 static int fin_key(void) { unsigned k = 0; for (int i = 0; i < NWP; i++) k = k * 31 + skin_of(i); return (int)(k << 16); } // changes with any finish
 typedef struct { Color a, b, c, rest; } Skin;
 static const Skin SKINS[NSKIN] = {
@@ -2556,7 +2579,7 @@ static BoundingBox wp_box(void) { // the equipped weapon, for framing its previe
 #define BORE 0.0299f // height of the barrel in every gun
 static Matrix part_mtx(int mi, int i) { // where a moving part of a gun is now
     if (mi == WP_SHERIFF && i == 2) return MatrixMultiply(MatrixMultiply(MatrixTranslate(0, -0.01f, -0.057f), MatrixRotateX(-32 * (1 - boltZ) * DEG2RAD)), MatrixTranslate(0, 0.01f, 0.057f)); // hammer
-    if (mi >= WP_KNIFE || !i || (PIST(mi) && i == 2)) return MatrixIdentity();
+    if ((mi >= WP_KNIFE && mi < WP_HE) || !i || (PIST(mi) && i == 2)) return MatrixIdentity();
     if (mi == WP_SHERIFF && i == 3) { // the cylinder turns about its middle and swings out to the left on its arm
         const float c = 0.01495f; // see sheriff() in make.py
         const Vector3 arm = {-0.00805f, -0.01035f, 0};
@@ -2646,7 +2669,7 @@ static void draw_hand(const Grip *g, int left) { // in the weapon frame
     if (left) back.x = -back.x;
     back = Vector3Normalize(Vector3Subtract(Vector3Transform(Vector3Add(w, back), at), Vector3Transform(w, at))), w = Vector3Transform(w, at);
     if (left) w.x = -w.x, back.x = -back.x;
-    Vector3 e = elbow_at(w, &sh, wep == 2 ? NULL : &back);
+    Vector3 e = elbow_at(w, &sh, BARE ? NULL : &back);
     if (left) e.x = -e.x, sh.x = -sh.x;
     rlPushMatrix();
     if (left) rlScalef(-1, 1, 1), rlDisableBackfaceCulling();
@@ -2696,7 +2719,7 @@ static void track(const Key *k, float u, float *o) { // monotone cubic through t
 typedef struct { float t0, t1; int g; Vector3 arc; } Hold; // between t0 and t1 the hand goes over to grip g, swinging out by arc on the way. t1 0 ends a list
 enum { AWAY = NGRIP }; // off the screen, hand open
 static Grip hand_grip(int mi, int g, int left) { // a grip, on the part it holds
-    Grip a = GRIPS[mi][g == AWAY ? L_FORE : g];
+    Grip a = GRIPS[mi][g != AWAY ? g : mi < WP_HE ? L_FORE : L_MAG];
     if (g == AWAY) { // the left hand down at your side, however the gun is turned
         Matrix m = MatrixMultiply(eyeM, MatrixInvert(rlGetMatrixTransform()));
         a.p = Vector3Transform((Vector3){-0.16f, -0.42f, -0.22f}, m), a.p.x = -a.p.x;
@@ -2709,7 +2732,7 @@ static Grip hand_grip(int mi, int g, int left) { // a grip, on the part it holds
     return a;
 }
 static Grip hand_at(int mi, const Hold *h, float u, int left) {
-    Grip a = hand_grip(mi, left ? L_FORE : R_GRIP, left);
+    Grip a = hand_grip(mi, !left ? R_GRIP : mi < WP_HE ? L_FORE : AWAY, left);
     for (; h->t1 > 0 && u > h->t0; h++) {
         float w = sstep(h->t0, h->t1, u);
         if (w >= 1) { a = hand_grip(mi, h->g, left); continue; }
@@ -2980,6 +3003,43 @@ static void draw_charm(int mi, Vector3 at, float t) { // a pendulum on the left 
     } else for (int i = 0; i < 4; i++) blob(0, -0.009f, 0, 0.0125f - 0.0032f * i, 0.0125f - 0.0032f * i, 0.002f + 0.0006f * i, i % 2 ? WHITE : C_RED); // target
     set_rough(0.6f), rlPopMatrix();
 }
+static const Grip OPEN = {{0}, {0, 0, 0, 1}, {-8, -8, -4, -8, 4, 26, 16, 5, 10, 30, 20, 1, 16, 32, 22, -2, 20, 30, 22, -7}}; // a free hand
+static void flame(Vector3 p, Vector3 x, float h, float now);
+#define THROWN (relT && nadeT >= relT) // it has left your hand
+#define PULL_T 0.62f // pulling the pin, s
+static void nade_arms(int mi, float t) { // a grenade in your hands: pin out, held back, thrown. View space from where it rests, then degrees: a wrist can do all of them. Right button, left button
+    static const Key PULL[] = {{0}, {.22f, {-.055f, -.015f, .01f, 4, 10, 6}}, {.40f, {-.06f, -.015f, .01f, 5, 14, 8}}, {.54f, {-.035f, .01f, .015f, 9, 4, -6}}, {1, {-.03f, .02f, .02f, 9, 2, -6}}},
+        RING[] = {{0}, {.37f, {0}}, {.50f, {-.06f, .01f, .05f, 0, 0, 20}}, {.85f, {-.32f, -.50f, .15f, 0, 0, 30}}, {1, {-.32f, -.50f, .15f, 0, 0, 30}}}, // with the left hand on it, weapon frame
+        LIGHT[] = {{0, {-.12f, -.50f, .1f}}, {.32f, {.125f, .0f, .015f}}, {.58f, {.13f, .005f, .015f}}, {1, {-.12f, -.50f, .1f}}},
+        GO[2][5] = {{{0, {.005f, -.06f, .05f, 24, -4, 0}}, {.167f, {-.05f, .03f, -.07f, 4, 3, -13}}, {.36f, {-.08f, .12f, -.10f, 19, 1, -6}}, {.78f, {-.06f, -.30f, 0, 10, 5, 0}}, {1, {-.06f, -.30f, 0, 10, 5, 0}}},
+                    {{0, {.02f, .11f, .06f, 32, -11, -10}}, {.167f, {-.08f, .17f, -.07f, 5, 8, -12}}, {.36f, {-.17f, .03f, -.07f, -15, 22, -4}}, {.72f, {-.20f, -.28f, .02f, -20, 25, 0}}, {1, {-.20f, -.28f, .02f, -20, 25, 0}}}};
+    static const Hold TO_RING[] = {{.03f, .33f, L_MAG, {.03f, .05f, .04f}}, {0}};
+    static float was[6];
+    static Matrix lm; // the left hand when you let go, and its fingers
+    static Grip lw;
+    int fire = mi == WP_HE + 3, lit = fire && pinT && (relT || t - pinT > 0.27f);
+    float o[6] = {0}, m[6], a[6], b[6], u = pinT ? fminf(((relT ? relT : t) - pinT) / PULL_T, 1) : 0, g = relT ? fminf((t - relT) / 0.6f, 1) : 0; // thrown at g .167
+    if (pinT) {
+        track(PULL, u, o), track(GO[0], g, a), track(GO[1], g, b);
+        for (int i = 0; i < 6; i++) o[i] = Lerp(o[i], Lerp(a[i], b[i], aimS), sstep(.5f, 1, u));
+        if (!relT) memcpy(was, o, sizeof was);
+        else for (int i = 0; i < 6; i++) o[i] = Lerp(was[i], Lerp(a[i], b[i], aimS), sstep(0, .15f, g));
+    }
+    rlTranslatef(o[0] / 0.6f, o[1] / 0.6f, o[2] / 0.6f), rlRotatef(o[4], 0, 1, 0), rlRotatef(o[3], 1, 0, 0), rlRotatef(o[5], 0, 0, 1);
+    track(fire ? LIGHT : RING, u, m), magOff = (Vector3){m[0], m[1], m[2]}, magRot = (Vector3){m[3], m[4], m[5]};
+    draw_wp(mi, THROWN ? 0 : u < .95f && !relT ? 7 : 5, 0);
+    Grip r = GRIPS[mi][R_GRIP], l = fire ? hand_grip(mi, L_MAG, 1) : hand_at(mi, TO_RING, u, 1);
+    for (int i = 0; i < 20; i++) if (i % 4 != 3) r.a[i] *= 1 - 0.7f * sstep(.13f, .22f, g);
+    draw_hand(&r, 0);
+    int busy = pinT && u > .05f && u < .95f; // a quick throw: the left hand gives up on the pin and drops
+    if (!relT) lm = MatrixMultiply(rlGetMatrixTransform(), MatrixInvert(eyeM)), lw = l;
+    if (busy && !relT) draw_hand(&l, 1);
+    else if (busy && g < .2f) rlPushMatrix(), rlLoadIdentity(), rlMultMatrixf(MatrixToFloat(eyeM)), rlTranslatef(-g, -12 * g * g, 0), rlMultMatrixf(MatrixToFloat(lm)), draw_hand(&lw, 1), rlPopMatrix();
+    if (lit && !THROWN) for (int i = 0; i < 3; i++) flame((Vector3){-.031f + .005f * i, .058f + .03f * i, 0}, (Vector3){1, 0, 0}, fminf(1, (t - pinT - 0.27f) * 4) * (.075f - .012f * i), t + i); // the rag
+    if (fire && !relT && u > .12f && u < .75f) flame((Vector3){m[0] - .181f, m[1] + .033f, m[2]}, (Vector3){1, 0, 0}, .035f, t);
+    float in = sstep(busy ? .18f : .06f, busy ? .32f : .22f, g) - sstep(.45f, .85f, g), h[6] = {.075f, -.42f + .29f * in, -.36f, 18, 6, 72}; // the other arm swings forward against the throw
+    if (in > 0) rlPushMatrix(), rlLoadIdentity(), rlMultMatrixf(MatrixToFloat(eyeM)), rlScalef(-1, 1, 1), rlMultMatrixf(MatrixToFloat(arm_pose(h, SHOULDER))), rlScalef(-0.6f, 0.6f, 0.6f), draw_hand(&OPEN, 1), rlPopMatrix();
+}
 static void draw_gun(Vector3 at, float t, int flash) {
     rlPushMatrix();
     rlTranslatef(at.x, at.y, at.z);
@@ -2987,12 +3047,12 @@ static void draw_gun(Vector3 at, float t, int flash) {
     rlRotatef(pitch + (VSTILL ? vpun.y : 0), 1, 0, 0); // Valorant: the gun goes up with the view, on screen it stays
     Matrix vm = rlGetMatrixTransform(); // view space: the slash trail lives here, so it turns with you
     eyeM = vm, magOff = magRot = (Vector3){0}, boltZ = boltR = cylO = 0;
-    int knife = wep == 2, sniper = wep == 3, custom = (wep == 0 && S.rifleModel == 2 && customName && gkind(0) < 2) || (sniper && S.sniperModel == 1 && snName && !gkind(3));
+    int knife = wep == 2, nade = wep == 5, sniper = wep == 3, custom = (wep == 0 && S.rifleModel == 2 && customName && gkind(0) < 2) || (sniper && S.sniperModel == 1 && snName && !gkind(3));
     int silenced = QUIET && wep == 1, mi = wp_of(GID(wep), S.knife);
-    int rifle = wep == 0 || wep > 2; // long guns share the rifle position
-    if (custom || knife) flash = 0; // shortcut: muzzle position of a custom model is unknown, so no flash
+    int rifle = wep == 0 || (wep > 2 && !nade); // long guns share the rifle position
+    if (custom || knife || nade) flash = 0; // shortcut: muzzle position of a custom model is unknown, so no flash
     float dk = Clamp((t - drawT - SWAP / 2) / (VHUD ? 0.21f : fmaxf(0.37f, DEPLOY * 0.85f)), 0, 1), low = (knife ? 0 : powf(1 - dk, VHUD ? 3 : 5)) + dropK; // how far below its place: comes up when drawn (a knife has its own track), drops when put away
-    float bx = knife ? 0.12f : custom ? 0.21f : sniper ? 0.19f : rifle ? 0.17f : 0.12f, by = knife ? -0.09f : custom ? -0.21f : sniper ? -0.18f : rifle ? -0.165f : -0.12f, bz = knife ? -0.4f : custom ? -0.56f : sniper ? -0.45f : rifle ? -0.51f : -0.47f; // low-right and held out at arm's length like CS2, so the gun takes less of the screen
+    float bx = knife ? 0.12f : nade ? 0.18f : custom ? 0.21f : sniper ? 0.19f : rifle ? 0.17f : 0.12f, by = knife ? -0.09f : nade ? -0.095f : custom ? -0.21f : sniper ? -0.18f : rifle ? -0.165f : -0.12f, bz = knife ? -0.4f : nade ? -0.36f : custom ? -0.56f : sniper ? -0.45f : rifle ? -0.51f : -0.47f; // low-right and held out at arm's length like CS2, so the gun takes less of the screen
     if (VSTILL && !knife && !custom) bx = rifle ? 0.135f : 0.115f, by = rifle ? -0.1f : -0.08f, bz = rifle ? -0.33f : -0.35f; // Valorant: higher and closer
     float ik = (t - inspT) / (custom ? 2.2f : 3), ie = custom && ik < 1 ? sinf(ik * PI) : 0, o[6]; // inspect: turn the gun to show its side, then back
     Vector3 mid = Vector3Scale(Vector3Add(wp_box().min, wp_box().max), 0.3f); // 0.6 scale / 2
@@ -3014,9 +3074,9 @@ static void draw_gun(Vector3 at, float t, int flash) {
     }
     rlRotatef(-sway.x * 120 + kickSide * kick * (VSTILL ? 0.3f : 2), 0, 1, 0);
     rlRotatef(ie * 42, 0, 1, 0), rlRotatef(ie * 25, 0, 0, 1), rlRotatef(-ie * 10, 1, 0, 0);
-    if (!custom) rlRotatef((rifle ? 4 : 3) * ads, 0, 1, 0), rlRotatef((rifle ? -5 : -3) * ads, 0, 0, 1); // cant: show the left side, like modern shooters
+    if (!custom && !nade) rlRotatef((rifle ? 4 : 3) * ads, 0, 1, 0), rlRotatef((rifle ? -5 : -3) * ads, 0, 0, 1); // cant: show the left side, like modern shooters
     float au = act_u(t);
-    if (!knife && (au >= 0 || (ik < 1 && !custom))) {
+    if (!knife && !nade && (au >= 0 || (ik < 1 && !custom))) {
         track(au >= 0 ? reload_of(wep)->gun : rifle ? INSPECT : PI_INSPECT, au >= 0 ? au : ik, o);
         if (VSTILL && rifle && au >= 0) o[3] += 20 * (sstep(.04f, .2f, au) - sstep(.58f, .78f, au)); // Valorant: muzzle to the sky while the magazine changes
         rlTranslatef(o[0], o[1], o[2]), rlRotatef(o[4], 0, 1, 0), rlRotatef(o[3], 1, 0, 0), rlRotatef(o[5], 0, 0, 1);
@@ -3042,7 +3102,6 @@ static void draw_gun(Vector3 at, float t, int flash) {
             for (int i = 0; i < 6; i++) p[i] = Lerp(p0[i], KHOLD[!S.knife][i] + o[i], b);
         }
         if (VHUD) { // Valorant: the free hand waits open on the left. It comes in once the knife has settled and is out of the way while you look at the knife
-            static const Grip OPEN = {{0}, {0, 0, 0, 1}, {-8, -8, -4, -8, 4, 26, 16, 5, 10, 30, 20, 1, 16, 32, 22, -2, 20, 30, 22, -7}};
             float out = 1 - in, a[6] = {bx + 0.195f + 0.05f * out, -0.1f - by - 0.2f * out, -0.34f - bz + 0.08f * out, -6 + 2 * sinf(t * 1.6f) - 20 * out, 4, 42};
             rlPushMatrix(), rlScalef(-1, 1, 1), rlMultMatrixf(MatrixToFloat(arm_pose(a, Vector3Subtract(SHOULDER, (Vector3){-bx, by, bz})))), rlScalef(-0.6f, 0.6f, 0.6f), draw_hand(&OPEN, 1), rlPopMatrix();
         }
@@ -3074,8 +3133,9 @@ static void draw_gun(Vector3 at, float t, int flash) {
         }
         if (move) slash_trail(0, vm, Vector3Transform(half, km), Vector3Transform(tip, km), t, t - swingT < 0.4f ? swingT + 0.06f : t - move, t - swingT < 0.4f ? 0.11f : 0.06f); // an attack leaves none while it winds up
         rlPopMatrix();
-    } else guns_and_hands(mi, t);
-    if (VAL && !FNITE && S.charm && !knife && !custom && !preview) draw_charm(mi, at, t);
+    } else if (nade) nade_arms(mi, t);
+    else guns_and_hands(mi, t);
+    if (VAL && !FNITE && S.charm && !BARE && !custom && !preview) draw_charm(mi, at, t);
     if (flash) { // muzzle flash: a star across the bore, two crossed tongues along it and a soft glow, turned and sized differently each shot
         float k = kick * kick, r = (silenced || mi == WP_HUSH || mi == WP_WASP ? 0.05f : sniper || wep == 4 ? 0.26f : rifle ? 0.17f : 0.12f) * k * (0.85f + 0.3f * fabsf(kickSide)), an = kickSide * PI, ln = r * 1.7f;
         float muzzle = wpBox[mi][silenced ? 2 : 0].min.z - 0.01f;
@@ -3104,6 +3164,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
 }
 
 #include "menu.h"
+#include "nades.h"
 #include "test.h"
 // ---------- 1v1 arena ----------
 int net_port(void), net_open(int port), net_resolve(const char *addr, int port, unsigned *ip, int *oport), net_recv(void *b, int n, unsigned *ip, int *port);
@@ -3116,26 +3177,12 @@ const char *upnp_msg(void), *upnp_ip(void);
 static void build_sound(Vector3 p) { play_at(sImp[1], p); } // wood knock
 static void build_tick(void) { play(fxS[FX_TICK]); }
 static void foe_shot(int g, Vector3 h, Vector3 a, Vector3 b, float now) { shot_at(wp_of(g, 0), h), whizz(a, b), tracers[tracerIdx++ % 8] = (Tracer){a, b, now}; }
-// ---------- grenades: thrown with gravity, bounce off the map. HE hurts in 5 m, flash blinds who looks, smoke blocks sight 15 s, molotov burns 7 s ----------
-static const float NADE_FUSE[4] = {1.6f, 1.6f, 1.4f, 3.0f};
-static int area_on(const Area *a, float now) { return a->t > 0 && now - a->t < (a->type == 2 ? 15 : 7); }
-static int smoke_blocks(Vector3 a, Vector3 b) { // the segment a-b passes through a smoke cloud
-    float now = (float)GetTime();
-    for (int i = 0; i < NNADE; i++) {
-        Area *s = &areas[i];
-        if (s->type != 2 || !area_on(s, now)) continue;
-        Vector3 c = Vector3Add(s->p, (Vector3){0, 1.4f, 0}), ab = Vector3Subtract(b, a);
-        float k = Clamp(Vector3DotProduct(Vector3Subtract(c, a), ab) / fmaxf(Vector3DotProduct(ab, ab), 1e-6f), 0, 1);
-        if (Vector3Distance(c, Vector3Add(a, Vector3Scale(ab, k))) < s->r * Clamp((now - s->t) / 1.0f, 0.2f, 1)) return 1;
-    }
-    return 0;
-}
 static int bot_sees(Vector3 a, Vector3 b) { return clear_line(a, b) && !smoke_blocks(a, b); }
 static int player_hurt(int dmg, Vector3 from, float now) { // returns 1 on death. Kevlar takes ~22% while it lasts
     if (php <= 0 || deadUntil || S.mode == LINEUP || S.mode == RANGE) return 0;
     if (FNITE) { int a = (int)fminf(parmor, (float)dmg); parmor -= a, dmg -= a; } // Fortnite: the shield goes first
     else if (VAL) { int a = (int)fminf(parmor, roundf(dmg * 0.66f)); parmor -= a, dmg -= a; } // Valorant shields soak up two thirds until they are gone
-    else if (parmor > 0) parmor = fmaxf(0, parmor - dmg * 0.5f), dmg = (int)(dmg * 0.775f);
+    else if (parmor > 0) parmor = fmaxf(0, parmor - dmg * wear), dmg = (int)(dmg * pen);
     dmgFrom = from, dmgT = now, tag = 1, play(fxS[FX_MEAT]);
     if ((php -= dmg) > 0) { deathT = now - 0.3f; return 0; } // hurt: half-strength red flash
     php = 0, deaths++, streak = 0, deathT = msgT = now, msg = S.mode == SITE ? "Killed. Pre-aim the angle at head height" : "Killed", deadUntil = now + (FNITE ? 1.6f : 2.2f + KILLCAM), killerP = from, scope = 0;
@@ -3178,24 +3225,8 @@ static void dm_respawn(void) { // deathmatch: only you come back, somewhere no l
     }
     pos = p, vel = (Vector3){0, 0, 0}, php = 100, parmor = ARMOR0, protT = (float)GetTime() + 2;
 }
-static Nade nade_new(Vector3 eye, float now) {
-    Vector3 f = forward_dir(yaw, pitch);
-    return (Nade){Vector3Add(eye, Vector3Scale(f, 0.5f)), Vector3Add(Vector3Scale(f, 15), (Vector3){vel.x, vel.y + 2, vel.z}), now, nadeType, 1, 0};
-}
-static int nade_step(Nade *n) { // 1/128 s of flight, 1 when it goes off. Fixed steps: the same throw lands in the same place at any frame rate
-    float h = 1 / 128.0f, l;
-    n->v.y -= 20 * h, n->age += h, l = Vector3Length(n->v) * h;
-    RayCollision rc = l > 0 ? map_ray_to((Ray){n->p, Vector3Normalize(n->v)}, l + 0.05f) : (RayCollision){0};
-    if (rc.hit && rc.distance < l + 0.05f) { // bounce, losing most of the speed
-        if (n->type == 3 && rc.normal.y > 0.7f) return n->p = rc.point, 1; // molotov bursts on the ground
-        n->p = Vector3Add(rc.point, Vector3Scale(rc.normal, 0.05f));
-        n->v = Vector3Scale(Vector3Subtract(n->v, Vector3Scale(rc.normal, 2 * Vector3DotProduct(n->v, rc.normal))), 0.45f);
-    } else n->p = Vector3Add(n->p, Vector3Scale(n->v, h));
-    if (n->p.y < 0.05f) n->p.y = 0.05f, n->v.y = fabsf(n->v.y) * 0.4f, n->v.x *= 0.8f, n->v.z *= 0.8f;
-    return n->age > NADE_FUSE[n->type] || (n->type == 2 && n->age > 0.6f && Vector3Length(n->v) < 0.5f);
-}
 // ---------- Grenade Practice ----------
-static const Color NC[4] = {{70, 90, 60, 255}, {200, 200, 210, 255}, {150, 150, 150, 255}, {160, 90, 40, 255}}; // HE, flash, smoke, molotov
+static const Color NC[5] = {{92, 110, 70, 255}, {200, 200, 210, 255}, {150, 150, 150, 255}, {200, 110, 40, 255}, {190, 50, 40, 255}}; // HE, flash, smoke, molotov, incendiary
 static void lus_save(void) { // beside the old file, then swapped in, like the settings
     char tmp[600];
     snprintf(tmp, sizeof tmp, "%s.tmp", data_path(luFile));
@@ -3210,7 +3241,7 @@ static void lus_load(void) {
     Lineup u;
     FILE *f = fopen(data_path(luFile), "r");
     for (nlu = 0, luSel = -1; f && fgets(l, sizeof l, f) && nlu < 256;) {
-        if (sscanf(l, "%31[^,],%d,%f,%f,%f,%f,%f,%f,%f,%f", m, &u.type, &u.x, &u.y, &u.z, &u.yaw, &u.pitch, &u.hit.x, &u.hit.y, &u.hit.z) != 10 || u.type < 0 || u.type > 3 || !(fabsf(u.x) < 500 && fabsf(u.y) < 100 && fabsf(u.z) < 500 && fabsf(u.yaw) < 1e6f && fabsf(u.pitch) <= 89 && isfinite(u.hit.x + u.hit.y + u.hit.z))) continue; // a file people edit and share
+        if (sscanf(l, "%31[^,],%d,%f,%f,%f,%f,%f,%f,%f,%f", m, &u.type, &u.x, &u.y, &u.z, &u.yaw, &u.pitch, &u.hit.x, &u.hit.y, &u.hit.z) != 10 || u.type < 0 || u.type > 4 || !(fabsf(u.x) < 500 && fabsf(u.y) < 100 && fabsf(u.z) < 500 && fabsf(u.yaw) < 1e6f && fabsf(u.pitch) <= 89 && isfinite(u.hit.x + u.hit.y + u.hit.z))) continue; // a file people edit and share
         for (u.map = 0; u.map < NMAPS && strcmp(m, MAP_NAMES[u.map]); u.map++) {}
         if (u.map < NMAPS) lus[nlu++] = u;
     }
@@ -3220,10 +3251,10 @@ static void lu_go(const Lineup *u) { pos = (Vector3){u->x, u->y, u->z}, vel = (V
 static void lu_path(Vector3 eye) { // where the grenade in your hand would go. Worked out again only when you move
     static Nade was;
     static int map = -1;
-    Nade n = nade_new(eye, 0);
+    Nade n = nade_from(eye, vel, yaw, pitch, aimS, nadeType, 0);
     if (map == S.siteMap && !memcmp(&n, &was, sizeof n) && luN) return;
     was = n, map = S.siteMap, luN = 0;
-    for (int i = 0; i < 640; i++) { if (i % 4 == 0) luPath[luN++] = n.p; if (nade_step(&n)) break; }
+    for (int i = 0; i < 1300; i++) { if (i % 4 == 0) luPath[luN++] = n.p; if (nade_step(&n)) break; }
     luPath[luN++] = n.p;
 }
 static void lu_landed(const Nade *n, float now) { // told apart from a saved throw of this kind near where you stood
@@ -3246,56 +3277,132 @@ static void lu_tick(Vector3 eye, float now) {
     }
     if (IsKeyPressed(KEY_DELETE) && luSel >= 0 && luSel < nlu && lus[luSel].map == S.siteMap && hypotf(lus[luSel].x - pos.x, lus[luSel].z - pos.z) < 1) memmove(lus + luSel, lus + luSel + 1, (--nlu - luSel) * sizeof *lus), luSel = -1, msg = "Lineup deleted", msgT = now, lus_save(), play(fxS[FX_TICK]);
 }
+static struct { Vector3 eye, vel; float yaw, pitch; } lat; // how you stood a tenth of a second into the last jump
 static void throw_nade(Vector3 eye, float now) {
-    Nade n = nade_new(eye, now);
-    throwP = n.p, throwV = n.v, throwCnt++, n.by = ME, nades[nadeIdx++ % NNADE] = n;
-    luBack = (Lineup){S.siteMap, nadeType, pos.x, pos.y - jumpH, pos.z, yaw, pitch}, luBackOn = 1, kills += S.mode == LINEUP;
+    Nade n = now - latT <= 0.2f ? nade_from(lat.eye, lat.vel, lat.yaw, lat.pitch, aimS, IN_HAND, now) : nade_from(eye, vel, yaw, pitch, aimS, IN_HAND, now);
+    throwP = n.p, throwV = n.v, throwT = n.type, throwCnt++, n.by = ME, nades[nadeIdx++ % NNADE] = n;
+    luBack = (Lineup){S.siteMap, n.type, pos.x, pos.y - jumpH, pos.z, yaw, pitch}, luBackOn = 1, kills += S.mode == LINEUP;
     nadeT = now, play_me(sWhoosh, 1, 1);
+}
+static int nade_sel(int d) { // the grenade d further on, or the next after it that you have. -1: none
+    int n = S.mode == LINEUP ? 5 : 4;
+    for (int k = d; k < n + d; k++) if (!BUYS || nadeCnt[(nadeType + k) % n] > 0) return (nadeType + k) % n;
+    return -1;
+}
+#define NADES (ONMAP && !FNITE && nade_sel(0) >= 0)
+static void nade_take(int type, float now) { // into your hand
+    if (wep != 5) lastWep = wep, swapT = now;
+    wep = 5, nadeType = type, drawT = now, pinT = relT = scope = reloadT = 0, inspT = swingT = -9, gun_reset(), play_me(fxS[FX_EQUIP], 1, 1);
+}
+static void nade_hand(int l, int r, Vector3 eye, float now, float dt) { // as in CS2: a button pulls the pin, letting go throws it a tenth of a second later. Left button full, right one underhand, both in between
+    static int late;
+    if (jumpT && now >= jumpT + 0.1f) { // a jump throw takes the pose of this moment, whenever in the next 0.2 s it leaves your hand. 1/256 s: measured 218.87 u/s upwards, not 222
+        float d = now - jumpT - 0.1f;
+        lat.eye = Vector3Subtract(eye, Vector3Scale(vel, d)), lat.vel = Vector3Add(vel, (Vector3){0, MOVES[MV].gravity * (d - 1 / 256.0f), 0}), lat.yaw = yaw, lat.pitch = pitch, latT = jumpT + 0.1f, jumpT = 0;
+    }
+    if (wep != 5 || deadUntil) { pinT = relT = 0, aimS = 1; return; }
+    if (THROWN || (!relT && BUYS && nadeCnt[NSLOT(nadeType)] < 1)) { // gone: the same kind again if you have one, else what you held before
+        if (!THROWN || now - nadeT > 0.5f) {
+            if ((BUYS || S.mode == LINEUP) && nade_sel(0) == nadeType) nade_take(nadeType, now);
+            else wep = lastWep == 5 ? 2 : lastWep, lastWep = wep == 2 ? SLOT2 : 2, pinT = relT = 0, drawT = now, play_me(wep == 2 ? sShing : fxS[FX_EQUIP], 1, 1);
+        }
+    } else if (relT) {
+        if (now < relT + 0.1f * (1 + late)) return;
+        if (!late && jumpT) late = 1; // let go just before the jump: once a tenth later, in time for its pose
+        else nadeCnt[NSLOT(nadeType)] -= BUYS, throw_nade(eye, now);
+    } else if (pinT) {
+        float to = l && r ? 0.5f : l;
+        if (!l && !r) relT = now, late = 0; else aimS += Clamp(to - aimS, -1.3f * dt, 1.3f * dt);
+        if (pinT <= now - 0.24f && pinT > now - 0.24f - dt) IN_HAND == 3 ? play_me(sNade[2], 0.35f, 1.5f) : play_me(sNade[0], 1, 1);
+    } else if (aimS = 1, (l || r) && now - drawT > DEPLOY && !(S.mode == TAC && now < tac.live)) pinT = now, aimS = l && r ? 0.5f : l;
 }
 static void nade_you(int dmg, int by, int gun, Vector3 at, float now) { // your own grenades and theirs hurt you, those of your team do not
     if (S.mode != TAC) player_hurt(dmg, at, now);
     else if (by == ME || TEAM(by)) tac_hurt(ME, dmg, 0, by, gun, at, now);
 }
+static void nade_hurt(int i, int dmg, int by, int gun, Vector3 at, Vector3 eye, float now) { // bots[i], whoever that is in this mode
+    if (dmg < 1 || MATES(i, by)) return;
+    killGun = gun;
+    if (S.mode == ARENA) arena_hit(i, dmg, 0, at, now);
+    else if (S.mode == TAC && by != ME) tac_hurt(i, dmg, 0, by, gun, at, now);
+    else bot_hit(&bots[i], dmg, 0, at, eye, now);
+    killGun = -1;
+}
 static void nade_go(Nade *n, Vector3 eye, float now) { // detonate
     n->live = 0;
     if (S.mode == LINEUP) lu_landed(n, now);
-    if (n->type == 0) { // HE: up to 98 damage, falls off to 0 at 5 m, walls block it
+    if (n->type == 0) {
         snd_put(fxS[FX_BOOM], &n->p, 1.3f, 0.95f + frand() * 0.1f, 22, 1), burst(n->p, (Color){255, 170, 70, 255}, 40, 9), boomT = now, boomP = n->p;
         for (int k = 0; k < 6; k++) puff(n->p, (Vector3){frand() - 0.5f, frand(), frand() - 0.5f}, (Color){70, 64, 58, 255}, 1.6f);
-        for (int i = 0; i < NBOT && !n->remote; i++) {
-            Bot *b = &bots[i];
-            Vector3 c = Vector3Add(b->p, (Vector3){0, 1.2f, 0});
-            float d = Vector3Distance(c, n->p);
-            if (b->hp <= 0 || d > 5 || MATES(i, n->by) || !clear_line(n->p, c)) continue;
-            if (S.mode == ARENA) killGun = 5, arena_hit(i, (int)(98 * (1 - d / 5)), 0, c, now), killGun = -1;
-            else if (S.mode == TAC && n->by != ME) tac_hurt(i, (int)(98 * (1 - d / 5)), 0, n->by, 5, c, now);
-            else killGun = 5, bot_hit(b, (int)(98 * (1 - d / 5)), 0, c, eye, now), killGun = -1;
-        }
-        float d = Vector3Distance(eye, n->p);
-        if (BOTS && d < 5 && clear_line(n->p, eye)) nade_you((int)(98 * (1 - d / 5)), n->by, 5, n->p, now);
-    } else if (n->type == 1) { // flash: full white if you face it, weaker from the side
+        for (int i = 0; i < NNADE; i++) if (areas[i].type == 2 && area_on(&areas[i], now) && Vector3Distance(areas[i].p, n->p) < 250 * UNIT) smk[i].hole = n->p, smk[i].holeT = now;
+        pen = 0.6f, wear = 0.2f;
+        for (int i = 0; i < NBOT && !n->remote; i++) if (bots[i].hp > 0) nade_hurt(i, he_dmg(n->p, bots[i].p), n->by, 5, Vector3Add(bots[i].p, (Vector3){0, 1.2f, 0}), eye, now);
+        int d = BOTS ? he_dmg(n->p, pos) : 0;
+        if (d) nade_you(d, n->by, 5, n->p, now);
+        pen = 0.775f, wear = 0.5f;
+    } else if (n->type == 1) {
+        float full, all;
         snd_put(fxS[FX_POP], &n->p, 1, 0.95f + frand() * 0.1f, 18, 1), burst(n->p, WHITE, 16, 6);
         if (clear_line(n->p, eye) && (n->by == ME || !MATES(ME, n->by))) {
-            float dot = Vector3DotProduct(forward_dir(yaw, pitch), Vector3Normalize(Vector3Subtract(n->p, eye)));
-            flashA = Clamp(0.35f + 0.65f * (dot + 0.2f) / 1.2f, 0.25f, 1) * Clamp(1.6f - Vector3Distance(eye, n->p) / 25, 0.3f, 1), flashT = now;
+            flash_len(ang_to(eye, n->p), Vector3Distance(eye, n->p), &full, &all);
+            if (now + all > flashT + flashAll) flashT = now, flashFull = full, flashAll = all; // a weaker one does not end a stronger one
         }
-        for (int i = 0; i < NBOT && !n->remote; i++)
-            if (bots[i].hp > 0 && clear_line(n->p, bot_head(&bots[i], now)) && !MATES(i, n->by) && (S.mode != TAC || Vector3DotProduct(forward_dir(pl[i].yaw, 0), Vector3Subtract(n->p, pl[i].eye)) > -1)) bots[i].blindT = now + (S.mode == TAC ? 1.7f : 3), bots[i].seen = 0;
-    } else areas[areaIdx++ % NNADE] = (Area){{n->p.x, top_at(n->p.x, n->p.z, n->p.y + 0.1f, 0), n->p.z}, now, n->type == 2 ? 3.2f : 2.5f, now, n->type, n->remote, n->by}, snd_put(fxS[FX_POP], &n->p, 0.5f, 0.6f, 12, 0.8f), play_at(sWhoosh2, n->p);
+        for (int i = 0; i < NBOT && !n->remote; i++) {
+            Vector3 h = bot_head(&bots[i], now), to = Vector3Subtract(n->p, h);
+            if (bots[i].hp <= 0 || MATES(i, n->by) || !clear_line(n->p, h)) continue;
+            flash_len(S.mode == TAC ? Vector3Angle(forward_dir(pl[i].yaw, pl[i].pitch), to) * RAD2DEG : 0, Vector3Length(to), &full, &all);
+            bots[i].blindT = fmaxf(bots[i].blindT, now + full + 0.12f * (all - full)), bots[i].seen = 0; // they make something out again before it is all gone
+        }
+    } else {
+        RayCollision g = map_ray_to((Ray){Vector3Add(n->p, (Vector3){0, 0.1f, 0}), {0, -1, 0}}, 128 * UNIT);
+        play_at(sNade[FIRE(n->type) ? 2 : 3], n->p);
+        if (!g.hit || g.distance >= 128 * UNIT) return; // a molotov that bursts high up in the air burns nobody
+        Area *a = &areas[areaIdx++ % NNADE];
+        *a = (Area){g.point, now, 149 * UNIT, now, n->type, n->remote, n->by};
+        if (FIRE(n->type)) fire_lay(a);
+    }
+}
+static void nade_meet(Nade *n, Vector3 eye, float now) { // it bounces off people, for 2 damage. Not between players on a server: each of them would see it land elsewhere
+    for (int i = 0; i < 10; i++) {
+        int me = i == ME;
+        if (n->met >> i & 1 || i == n->by || (me ? !BOTS || php <= 0 || deadUntil : i >= NBOT || bots[i].hp <= 0)) continue;
+        Vector3 f = me ? pos : bots[i].p, d = {n->p.x - f.x, 0, n->p.z - f.z};
+        if (n->p.y < f.y || n->p.y > f.y + BODY_H || Vector3Length(d) > 0.45f) continue;
+        n->met |= 1u << i, d = Vector3Normalize(d);
+        if (Vector3DotProduct(n->v, d) < 0) n->v = Vector3Scale(Vector3Reflect(n->v, d), 0.3f);
+        pen = 0.5f, wear = 0;
+        if (me) nade_you(2, n->by, 5, n->p, now); else if (!n->remote) nade_hurt(i, 2, n->by, 5, n->p, eye, now);
+        pen = 0.775f, wear = 0.5f;
+    }
 }
 static void nades_tick(float now, Vector3 eye) {
+    nadeNow = now;
     for (int i = 0; i < NNADE; i++) {
         Nade *n = &nades[i];
-        while (n->live && n->age < now - n->t) if (nade_step(n)) nade_go(n, eye, now);
+        while (n->live && n->age < now - n->t) {
+            int was = n->hits, go = nade_step(n);
+            if (n->hits != was && Vector3Length(n->v) > 0.8f) snd_put(sNade[1], &n->p, fminf(0.25f + Vector3Length(n->v) * 0.08f, 1), (n->type == 1 ? 1.15f : n->type ? 0.9f : 1) * (0.94f + frand() * 0.12f), 9, 0.6f);
+            if (S.mode != ARENA && S.mode != LINEUP) nade_meet(n, eye, now);
+            for (int k = 0; n->type == 2 && k < NNADE; k++) go |= FIRE(areas[k].type) && area_on(&areas[k], now) && fire_at(&areas[k], n->p, now); // smoke that comes down in a fire goes off at once
+            if (go) nade_go(n, eye, now);
+        }
     }
-    for (int i = 0; i < NNADE; i++) { // fire burns whoever stands in it, 8 damage every 0.25 s
+    for (int i = 0; i < NNADE; i++) {
         Area *a = &areas[i];
-        if (a->type != 3 || a->remote || !area_on(a, now) || now - a->tick < 0.25f) continue;
-        a->tick = now;
-        for (int j = 0; j < NBOT; j++)
-            if (bots[j].hp > 0 && !MATES(j, a->by) && fabsf(bots[j].p.y - a->p.y) < 2 && Vector2Distance((Vector2){bots[j].p.x, bots[j].p.z}, (Vector2){a->p.x, a->p.z}) < a->r) killGun = 6, S.mode == ARENA ? arena_hit(j, 8, 0, bots[j].p, now) : S.mode == TAC && a->by != ME ? tac_hurt(j, 8, 0, a->by, 6, Vector3Add(bots[j].p, (Vector3){0, 1, 0}), now) : bot_hit(&bots[j], 8, 0, Vector3Add(bots[j].p, (Vector3){0, 1, 0}), eye, now);
-        if (BOTS && jumpH < 0.3f && fabsf(pos.y - a->p.y) < 2 && Vector2Distance((Vector2){pos.x, pos.z}, (Vector2){a->p.x, a->p.z}) < a->r) nade_you(8, a->by, 6, a->p, now);
-        killGun = -1;
+        if (!area_on(a, now)) continue;
+        if (a->type == 2) { smoke_fill(i, now); continue; }
+        int lit = 0, wet = 0;
+        for (int j = 0; j < a->nf; j++) {
+            int in = 0;
+            for (int k = 0; k < NNADE; k++) in |= areas[k].type == 2 && area_on(&areas[k], now) && smoke_den(k, Vector3Add(a->f[j], (Vector3){0, 0.3f, 0}), now) > 0.3f;
+            lit += fire_lit(a, j, now), wet += in, a->out |= (unsigned)in << j;
+        }
+        if (wet * 3 > a->nf) { a->t = 0, play_at(sWhoosh2, a->p); continue; } // smoke on more than a third of it puts all of it out
+        if (!lit || a->remote || now - a->tick < 0.2f) continue;
+        a->tick += 0.2f, a->dmg = (int)fminf(a->dmg + 1, 8), pen = 1, wear = 0; // 1, 2, 3 .. 8 every 0.2 s, straight through armor
+        for (int j = 0; j < NBOT; j++) if (bots[j].hp > 0 && fire_at(a, bots[j].p, now)) nade_hurt(j, a->dmg, a->by, 6, Vector3Add(bots[j].p, (Vector3){0, 1, 0}), eye, now);
+        if (BOTS && jumpH < 0.3f && fire_at(a, pos, now)) nade_you(a->dmg, a->by, 6, a->p, now);
+        pen = 0.775f, wear = 0.5f;
     }
 }
 static void door_turn_v(int i, float now) { if (now - vdT[i] > 1.4f) vdOpen[i] = !vdOpen[i], vdT[i] = now, play_at(sShing, vdoor[i]->c), play_at(fxS[FX_LAND], vdoor[i]->c); }
@@ -3381,11 +3488,11 @@ static void team_tick(float now) {
     } else if (tm.st == 2) { // one throw a frame, twelve to pick from
         if (tm.who < 0 || bots[tm.who].hp <= 0) { tm.st = 3, tm.go = now; return; }
         Vector3 h = Vector3Add(bots[tm.who].p, (Vector3){0, EYE, 0}), t = {tm.at.x, tm.at.y + EYE, tm.at.z};
-        float y = atan2f(t.x - h.x, h.z - t.z) * RAD2DEG + (tm.k % 3 - 1) * 16, p = 10 + tm.k / 3 * 15;
+        float y = atan2f(t.x - h.x, h.z - t.z) * RAD2DEG + (tm.k % 3 - 1) * 16, p = -5 + tm.k / 3 * 15;
         for (int go = tm.k >= 12, a = 1; a; a = 0) {
-            Vector3 f = go ? forward_dir(tm.by, tm.bp) : forward_dir(y, p);
-            Nade n = {Vector3Add(h, Vector3Scale(f, 0.5f)), Vector3Add(Vector3Scale(f, 15), (Vector3){0, 2, 0}), now, 1, 1, 1}; // remote: its own side looks away
-            if (go) { if (tm.best < 9) nades[nadeIdx++ % NNADE] = n, tb[tm.who].flash = 0, play_at(sWhoosh, h); tm.st = 3, tm.go = now + (tm.best < 9 ? NADE_FUSE[1] + 0.05f : 0); break; }
+            Nade n = nade_from(h, (Vector3){0}, go ? tm.by : y, go ? tm.bp : p, Vector3Distance(h, t) < 13 ? 0.5f : 1, 1, now);
+            n.remote = 1; // its own side looks away
+            if (go) { if (tm.best < 9) nades[nadeIdx++ % NNADE] = n, tb[tm.who].flash = 0, play_at(sWhoosh, h); tm.st = 3, tm.go = now + (tm.best < 9 ? 1.65f : 0); break; }
             while (!nade_step(&n)) {}
             float d = Vector3Distance(n.p, t);
             if (d < tm.best && clear_line(n.p, t)) tm.best = d, tm.by = y, tm.bp = p;
@@ -3499,7 +3606,7 @@ static void sell_item(int i) { // Valorant: what you bought this round goes back
     else if (w->gun >= 0) { if (w->gun != ownGun) return; ownGun = -1; if (wep == (w->gun & 7)) wep = lastWep = 1; }
     else if (w->armor) { if (ownArmor != w->armor) return; parmor = ownArmor = 0; }
     else if (!nadeCnt[w->nade - 1]--) { nadeCnt[w->nade - 1] = 0; return; }
-    money += w->price, bought &= ~(w->nade && nadeCnt[w->nade - 1] ? 0 : 1u << i), play(fxS[FX_TICK]);
+    money += COST(i), bought &= ~(w->nade && nadeCnt[w->nade - 1] ? 0 : 1u << i), play(fxS[FX_TICK]);
 }
 static void throw_shell(Vector3 eye, float now) { // out of the right side of the gun
     Vector3 f = forward_dir(yaw, pitch), rt = Vector3Normalize(Vector3CrossProduct(f, (Vector3){0, 1, 0}));
@@ -3513,7 +3620,7 @@ static void buy_item(int i, float now) {
     const Ware *w = &SHOP[i];
     int k = swaps(i);
     if (k >= 0) sell_item(k);
-    money -= w->price, bought |= 1u << i, play(fxS[FX_TICK]);
+    money -= COST(i), bought |= 1u << i, play(fxS[FX_TICK]);
     if (w->gun >= 0) own_gun(w->gun), lastWep = wep, wep = w->gun & 7, ammo[wep] = mag(wep), drawT = now, reloadT = scope = 0, gun_reset();
     if (w->armor) parmor = ownArmor = w->armor;
     if (w->nade) nadeCnt[w->nade - 1]++, nadeType = w->nade - 1;
@@ -3528,13 +3635,13 @@ static void buy_icon(int i, Vector2 c, float s) { // flat 2D icons for gear and 
         DrawRectangle((int)(c.x - 30 * s), (int)(c.y - 28 * s), (int)(60 * s), (int)(5 * s), d);
         return;
     }
-    if (i == 6) { // molotov: bottle and flame
+    if (i == 6 && !BURN_CT) { // molotov: bottle and flame
         DrawRectangleRounded((Rectangle){c.x - 16 * s, c.y - 10 * s, 32 * s, 58 * s}, 0.4f, 8, (Color){120, 160, 90, 255});
         DrawRectangle((int)(c.x - 6 * s), (int)(c.y - 32 * s), (int)(12 * s), (int)(24 * s), (Color){120, 160, 90, 255});
         DrawTriangle((Vector2){c.x - 10 * s, c.y - 32 * s}, (Vector2){c.x + 10 * s, c.y - 32 * s}, (Vector2){c.x + 2 * s, c.y - 62 * s}, (Color){255, 140, 40, 255});
         return;
     }
-    Color b = i == 3 ? (Color){92, 110, 70, 255} : i == 4 ? m : (Color){110, 124, 140, 255}; // HE olive, flash light, smoke blue-gray
+    Color b = i == 3 ? (Color){92, 110, 70, 255} : i == 4 ? m : i == 6 ? (Color){190, 60, 55, 255} : (Color){110, 124, 140, 255}; // HE olive, flash light, smoke blue-gray, incendiary red
     if (i == 3) DrawCircleV((Vector2){c.x, c.y + 10 * s}, 30 * s, b);
     else DrawRectangleRounded((Rectangle){c.x - 22 * s, c.y - 24 * s, 44 * s, 70 * s}, 0.35f, 8, b), DrawRectangle((int)(c.x - 22 * s), (int)(c.y + 2 * s), (int)(44 * s), (int)(8 * s), d);
     DrawRectangle((int)(c.x - 9 * s), (int)(c.y - 36 * s), (int)(18 * s), (int)(14 * s), d);                                 // fuse cap
@@ -3586,7 +3693,7 @@ static void buy_menu(int W, int H, float now) {
             else if (w->armor && v) shield_icon(art.x + art.width / 2, art.y + art.height / 2, (w->armor > 25 ? 32 : 22) * U, Fade(V_CREAM, a));
             else if (w->gun < 0) buy_icon(w->nade ? 2 + w->nade : 2, (Vector2){art.x + art.width / 2, art.y + art.height / 2}, fminf(1.6f, art.height / (95 * U)) * U);
             txt(buy_name(i), r.x + pad, by, nz, Fade(C_TEXT, a));
-            const char *pc = st == 1 ? (lim > 1 ? TextFormat("%d / %d", have, lim) : sell && over ? "SELL" : "OWNED") : w->price ? TextFormat(v ? "%d" : CASH, w->price) : "FREE";
+            const char *pc = st == 1 && w->nade && !have ? "FULL" : st == 1 ? (lim > 1 ? TextFormat("%d / %d", have, lim) : sell && over ? "SELL" : "OWNED") : w->price ? TextFormat(v ? "%d" : CASH, COST(i)) : "FREE";
             txt(pc, r.x + r.width - pad - tw(pc, nz), by, nz, st == 1 ? C_ACCENT : st == 2 ? C_RED : C_MONEY);
             if (w->nade && have && st != 1) txt(TextFormat("%d / %d", have, lim), r.x + r.width - pad - tw(TextFormat("%d / %d", have, lim), 20), r.y + (v ? 8 : 16) * U, 20, C_ACCENT);
             if (over && LPRESS) buy_item(i, now);
@@ -3661,7 +3768,6 @@ int main(int argc, char **argv) {
     }
     sphere = LoadModelFromMesh(GenMeshSphere(1, 32, 32));
     sphereLo = LoadModelFromMesh(GenMeshSphere(1, 14, 14));
-    smokeBall = LoadModelFromMesh(GenMeshSphere(1, 90, 90)), smokeBall.materials[0].shader = sh; // seen from up close: finer than the target sphere
     cyl = LoadModelFromMesh(GenMeshCylinder(1, 1, 20));
     cube.materials[0].shader = sphere.materials[0].shader = sphereLo.materials[0].shader = cyl.materials[0].shader = sh;
 
@@ -3733,14 +3839,18 @@ int main(int argc, char **argv) {
             if (buyOpen && (now - roundT >= BUY_T || bombT)) buyOpen = 0;
             if (buyOpen) for (int i = 0; i < 9; i++) if (IsKeyPressed(KEY_ONE + i)) buy_item(i, now); // number keys buy while the menu is open (clicks: buy_menu)
             if (state == PLAY && buyOpen == IsCursorHidden()) buyOpen ? EnableCursor() : grab_mouse(), skipDelta = 1; // mouse is free while buying
-            int sl = wep == SLOT2 ? 1 : wep == 2 ? 2 : 0, ns = (sl + (wh < 0 ? 1 : 2)) % 3; // wheel: slot 1 primary, 2 pistol, 3 knife
-            if (wh && ns == 0 && PRIM < 0) ns = (ns + (wh < 0 ? 1 : 2)) % 3; // no primary bought: skip its slot
+            int sl = wep == SLOT2 ? 1 : wep == 2 ? 2 : wep == 5 ? 3 : 0; // wheel: slot 1 primary, 2 pistol, 3 knife, 4 grenades
+            if (wh) do sl = (sl + (wh < 0 ? 1 : 3)) % 4; while ((!sl && PRIM < 0) || (sl == 3 && !NADES)); // past what you do not have
             if (lastWep == 0 || lastWep == 3) lastWep = PRIM >= 0 ? PRIM : SLOT2;
-            int nw = buyOpen ? wep : BPRESS(B_RIFLE) ? PRIM : BPRESS(B_PISTOL) ? SLOT2 : BPRESS(B_KNIFE) ? 2 : BPRESS(B_LAST) && !cr_key(B_LAST) && S.mode != LINEUP ? lastWep : wh ? (ns == 1 ? SLOT2 : ns ? ns : PRIM) : wep; // CS slots
+            if (lastWep == 5 && !NADES) lastWep = 2;
+            int nw = buyOpen ? wep : BPRESS(B_RIFLE) ? PRIM : BPRESS(B_PISTOL) ? SLOT2 : BPRESS(B_KNIFE) ? 2 : BPRESS(B_LAST) && !cr_key(B_LAST) && S.mode != LINEUP ? lastWep : wh ? (int[]){PRIM, SLOT2, 2, 5}[sl] : wep; // CS slots
             if (nw < 0) nw = wep;
             if (FNITE && (BPRESS(B_RIFLE) || BPRESS(B_PISTOL) || BPRESS(B_KNIFE) || (BPRESS(B_LAST) && !cr_key(B_LAST)) || wh)) buildP = editI = -1; // weapon keys put the piece away
-            if (ONMAP && !FNITE && !deadUntil && BPRESS(B_NADE) && !cr_key(B_NADE) && now - nadeT > 0.8f && !(S.mode == TAC && now < tac.live) && (!BUYS || nadeCnt[nadeType] > 0)) nadeCnt[nadeType] -= BUYS, throw_nade(eye, now);
-            if (BPRESS(B_NEXTNADE)) nadeType = (nadeType + 1) % 4, play(fxS[FX_TICK]);
+            int in = wep == 5 && !THROWN, nt = NADES && !buyOpen && !deadUntil && !relT ? BPRESS(B_NEXTNADE) ? nade_sel(1) : BPRESS(B_NADE) && !cr_key(B_NADE) ? nade_sel(in) : -1 : -1;
+            if (nt >= 0 && !in && BPRESS(B_NEXTNADE)) nadeType = nt, play(fxS[FX_TICK]);
+            else if (nt >= 0 && !(in && nt == nadeType)) nade_take(nt, now), nw = wep; // out with it, or the next kind
+            if (relT) nw = wep; // it is on its way
+            if (nw == 5 && nw != wep) nade_take(nade_sel(0), now);
             if (nw != wep) lastWep = wep, wep = nw, gun_reset(), drawT = swapT = now, inspT = swingT = -9, scope = 0, reloadT = 0, play_me(wep == 2 ? sShing : fxS[FX_EQUIP], 1, 1);
         } else if (state == PAUSE && IsKeyPressed(KEY_ESCAPE)) resume();
         static float airVV, bobV, tiltV;
@@ -3818,6 +3928,7 @@ int main(int argc, char **argv) {
             if (FNITE && !deadUntil) creative_tick(eye, now), drill_tick(now);
             int building = BUILDING;
             if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) clickHold = 0;
+            if (!building) nade_hand(IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !clickHold && !buyOpen, IsMouseButtonDown(MOUSE_BUTTON_RIGHT) && !buyOpen, eye, now, dt);
             int kn = wep == 2 && !building && !deadUntil && !buyOpen && !clickHold && now - drawT > 0.3f ? IsMouseButtonPressed(MOUSE_BUTTON_LEFT) ? 1 : IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) ? 2 : 0 : 0;
             if (kn && now - swingT > (swingHeavy ? 0.9f : 0.4f)) { // knife: left slash 55, right stab 200, reach 2.2 m
                 swingSide = now - swingT < 0.6f && !swingHeavy ? -swingSide : 1, swingT = now, swingHeavy = kn == 2, inspT = -9; // back and forth while you go on
@@ -3836,7 +3947,7 @@ int main(int argc, char **argv) {
             if (wep == 3 && !building && now - drawT > DEPLOY && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) scope = (scope + 1) % (gkind(3) ? 2 : 3), play(fxS[FX_ZOOM]); // zoom 1, zoom 2 (not the Kestrel), off
             if (wep == 0) scope = VAL && !FNITE && !building && !deadUntil && !buyOpen && !reloadT && now - drawT > DEPLOY && IsMouseButtonDown(MOUSE_BUTTON_RIGHT) && (S.rifleModel != 2 || gkind(0) > 1); // held: Valorant rifles aim down the sights
             ammo[wep] = (int)fminf(ammo[wep], mag(wep)); // another game style or rifle picked while paused: a smaller magazine
-            if (AMMO && wep != 2 && (!ammo[wep] || (BPRESS(B_RELOAD) && !building && ammo[wep] < mag(wep) && (!scope || wep == 0))) && !reloadT && (wep < 3 || now >= boltT)) reloadT = now + RELOAD(wep), inspT = -9;
+            if (AMMO && !BARE && (!ammo[wep] || (BPRESS(B_RELOAD) && !building && ammo[wep] < mag(wep) && (!scope || wep == 0))) && !reloadT && (wep < 3 || now >= boltT)) reloadT = now + RELOAD(wep), inspT = -9;
             if (reloadT) for (int k = 0; k < 3; k++) { // each sound on the frame its movement lands
                 float at = reloadT - RELOAD(wep) * (1 - reload_of(wep)->ev[k]);
                 if (now >= at && now - dt < at) play_me(wep == 1 && VAL && gkind(1) ? fxS[FX_RVOPEN + k] : k == 2 && wep > 2 ? sBolt : sRl[!wep][k], 1, wep == 1 && !VAL && gkind(1) ? 0.86f : 1);
@@ -3844,13 +3955,13 @@ int main(int argc, char **argv) {
             }
             if (act_u(now) >= .755f && act_u(now - dt) < .755f && !reloadT) play_me(sRl[1][2], 1, 1);
             static float shellOf; // the shot whose casing is out
-            if (wep > 2 && lastShotT != shellOf && now - lastShotT >= SHELL_OUT && now - lastShotT < 1) shellOf = lastShotT, SCOPED ? (void)0 : throw_shell(eye, now); // out when the bolt or the pump is all the way back
-            if (wep > 2 && boltT - now < BOLT_SND && boltT - now > BOLT_SND - dt) play_me(sBolt, 1, 1); // bolt pulled 0.45 s after the shot, pump 0.25 s
+            if (wep > 2 && !BARE && lastShotT != shellOf && now - lastShotT >= SHELL_OUT && now - lastShotT < 1) shellOf = lastShotT, SCOPED ? (void)0 : throw_shell(eye, now); // out when the bolt or the pump is all the way back
+            if (wep > 2 && !BARE && boltT - now < BOLT_SND && boltT - now > BOLT_SND - dt) play_me(sBolt, 1, 1); // bolt pulled 0.45 s after the shot, pump 0.25 s
             if (reloadT && now >= reloadT) ammo[wep] = mag(wep), reloadT = 0;
             int autoF = HOLDFIRE || (wep == 0 && !(VAL && gkind(0) == 2)); // rifles are full-auto, the Stag is not
             gun_tick(dt, now - lastShotT - SHOT_GAP);
-            if (AMMO && wep != 2 && !ammo[wep] && !building && !deadUntil && !buyOpen && !clickHold && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) play(fxS[FX_DRY]);
-            int fire = wep != 2 && !building && !deadUntil && !buyOpen && !clickHold && now - drawT > DEPLOY && (wep < 3 || now >= boltT) && !(AMMO && (!ammo[wep] || reloadT)) && (autoF ? IsMouseButtonDown(MOUSE_BUTTON_LEFT) && now >= fireT : IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && (!REALGUN || now - lastShotT >= SHOT_GAP)); // the time it takes to raise the gun after a switch; pistols no faster than the real ones
+            if (AMMO && !BARE && !ammo[wep] && !building && !deadUntil && !buyOpen && !clickHold && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) play(fxS[FX_DRY]);
+            int fire = !BARE && !building && !deadUntil && !buyOpen && !clickHold && now - drawT > DEPLOY && (wep < 3 || now >= boltT) && !(AMMO && (!ammo[wep] || reloadT)) && (autoF ? IsMouseButtonDown(MOUSE_BUTTON_LEFT) && now >= fireT : IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && (!REALGUN || now - lastShotT >= SHOT_GAP)); // the time it takes to raise the gun after a switch; pistols no faster than the real ones
             if (fire) {
                 inspT = -9;
                 if (autoF) fireT = fmaxf(fireT, now - dt) + (wep == 1 ? 0.1f : SHOT_GAP); // AK 600 rpm, M4 666 rpm, Vandal 9.75 and Phantom 11 a second
@@ -4023,7 +4134,7 @@ int main(int argc, char **argv) {
         }
         dispScore = Lerp(dispScore, (float)score, Clamp(dt * 12, 0, 1));
 
-        snd_tick(eye, yaw, ONMAP && (state == PLAY || state == COUNTDOWN), state == PLAY ? Clamp((flashT + 3 * flashA - now) / 1.5f, 0, 1) * flashA : 0);
+        snd_tick(eye, yaw, ONMAP && (state == PLAY || state == COUNTDOWN), state == PLAY ? flashed(now) : 0);
         lobby_render(camLoc, now), inv_render(camLoc, now);
         for (int i = 0; state == MENU && homePg != PG_SRV && menu_tab(S.mode) == 1 && i < NM; i++) if (homePg ? menu_tab(i) == 1 : i == S.mode) render_mode_art(i, camLoc, (int)(modeCard.x * 1.5f), (int)(modeCard.y * 1.5f));
         static int iconKey;
@@ -4086,7 +4197,7 @@ int main(int argc, char **argv) {
         float vf = VAL && !REAL;
         SetShaderValue(sh, valLoc, &vf, SHADER_UNIFORM_FLOAT);
         Vector3 fp = Vector3Add(eye, forward_dir(yaw, pitch));
-        float fl4[4] = {fp.x, fp.y, fp.z, showGun && wep != 2 ? fmaxf(0, kick - 0.5f) * 5 : 0};
+        float fl4[4] = {fp.x, fp.y, fp.z, showGun && !BARE ? fmaxf(0, kick - 0.5f) * 5 : 0};
         SetShaderValue(sh, flashLoc, fl4, SHADER_UNIFORM_VEC4);
         const Theme *T = THEME;
         Vector3 lc = {T->line.r / 255.0f, T->line.g / 255.0f, T->line.b / 255.0f}, fc = {T->clear.r / 255.0f, T->clear.g / 255.0f, T->clear.b / 255.0f};
@@ -4243,7 +4354,7 @@ int main(int argc, char **argv) {
             draw_body(&ob, now, 2);
         }
         if (S.mode == LINEUP && !inMenu) { // saved throws of this map: a ring where to stand, one where it lands; the path of the one in your hand, faint through walls
-            static const float AR[4] = {0.6f, 0.6f, 3.2f, 2.5f};
+            static const float AR[5] = {0.6f, 0.6f, 149 * UNIT, 130 * UNIT, 130 * UNIT};
             if (luPathOn) lu_path(eye); else luN = 0;
             for (int pass = 0; pass < 2; pass++) {
                 rlDrawRenderBatchActive(), pass ? rlEnableDepthTest() : rlDisableDepthTest();
@@ -4259,27 +4370,10 @@ int main(int argc, char **argv) {
             rlDrawRenderBatchActive();
         }
         for (int i = 0; i < NNADE && !inMenu; i++) { // grenades in flight, smoke clouds, fire
-            if (nades[i].live) ball(Vector3Subtract(nades[i].p, Vector3Scale(nades[i].v, nades[i].age - now + nades[i].t)), 0.07f, NC[nades[i].type]); // between two steps
-            Area *a = &areas[i];
-            if (!area_on(a, now)) continue;
-            float age = now - a->t, life = a->type == 2 ? 15 : 7, g = Clamp(age / 0.8f, 0.2f, 1) * Clamp((life - age) / 1.5f, 0, 1);
-            int np = a->type == 2 ? 60 : 30;
-            sprites(1, a->type == 3);
-            for (int k = 0; k < np; k++) { // fixed puffs per cloud, gently drifting; sizes and heights vary so it reads as one cloud
-                float an = k * 2.39996f, fr = fmodf(k * 0.618f, 1), rr = a->r * 0.85f * sqrtf((k + 0.5f) / np), hy = a->type == 2 ? 0.5f + fmodf(k * 0.37f, 1) * 2.4f : 0.15f;
-                Vector3 p = {a->p.x + cosf(an + age * 0.05f) * rr, hy + sinf(age * 0.7f + k) * 0.08f, a->p.z + sinf(an + age * 0.05f) * rr};
-                if (a->type == 2 && VAL) continue;
-                if (a->type == 2) glow(p, (1.15f + 0.9f * fr) * g, ColorBrightness(ColorLerp((Color){200, 200, 200, 255}, T->clear, 0.25f), -0.4f * fmodf(k * 0.77f, 1) - 0.2f * (1 - hy / 2.9f))); // uneven shades, darker near the ground: reads as volume
-                else { // tongues of flame: each rises, thins out and starts over
-                    float u = fmodf(now * (1.3f + fr) + fr * 5, 1), w = (0.42f - 0.3f * u) * g;
-                    Vector3 q = {p.x, 0.15f + u * (0.9f + 0.6f * fr) * g, p.z};
-                    sprite(glowT, q, Vector3Scale(camR, w), (Vector3){0, w * 1.9f, 0}, Fade(ColorLerp((Color){255, 210, 100, 255}, (Color){255, 70, 15, 255}, u), 0.9f * (1 - u)));
-                    glow((Vector3){p.x, 0.08f, p.z}, 0.5f * g, Fade((Color){255, 110, 30, 255}, 0.25f));
-                }
-            }
-            sprites(0, a->type == 3);
-            if (a->type == 2 && VAL) set_em(0.8f), DrawModel(smokeBall, a->p, a->r * g, (Color){88, 104, 146, 255}), set_em(0); // Valorant style: one solid ball (dark when you stand in it, see the HUD)
+            if (nades[i].live) draw_nade(i, now);
+            if (FIRE(areas[i].type) && area_on(&areas[i], now)) draw_fire(&areas[i], now);
         }
+        if (!inMenu) draw_smokes(eye, now, T->clear);
         if (S.mode == TAC && !inMenu) bars_draw(now, eye);
         for (int i = 0; i < 2 && ONMAP && !FNITE && !CUSTOM && MD->v && MD->v->rope[i][2]; i++) { // ropes
             const short *r = MD->v->rope[i];
@@ -4355,6 +4449,8 @@ int main(int argc, char **argv) {
             caps(Vector3Subtract(c->p, d), Vector3Add(c->p, d), c->gun == 4 ? 0.0085f : c->gun == 3 ? 0.0065f : 0.0045f, c->gun == 4 ? (Color){186, 44, 40, 255} : (Color){214, 168, 72, 255});
         }
         EndMode3D();
+        float fog = inMenu ? 0 : smoke_in(eye, now);
+        if (fog > 0) DrawRectangle(0, 0, W, H, Fade((Color){178, 180, 182, 255}, 0.98f * sstep(0, 0.8f, fog))); // inside a smoke you see your hands and little else
         if (showGun && !bcam.t && S.gun != 2 && !SCOPED && !dead && !(thirdP && ONMAP) && !BUILDING) { // own narrower FOV like CS2 viewmodel_fov, so the 103 world FOV doesn't stretch the gun
             Camera3D vm = cam;
             vm.fovy = 2 * atanf(tanf(VM_FOV * DEG2RAD / 2) / ((float)W / H)) * RAD2DEG;
@@ -4383,10 +4479,6 @@ int main(int argc, char **argv) {
             ctxt(TextFormat("%s     %.0f m     %s", gun_name(GID(wep)), Vector3Distance(bcam.a, bcam.b), bcamHead ? "headshot" : "body shot"), W / 2.0f, H - 74 * U, 28, Fade(C_TEXT, a));
         } else if (showGun) {
             int cx = W / 2, cy = H / 2;
-            for (int i = 0; VAL && i < NNADE; i++) { // inside a Valorant smoke: nearly blind
-                float in = areas[i].type == 2 && area_on(&areas[i], now) ? Clamp((areas[i].r - Vector3Distance(eye, areas[i].p)) / 0.3f, 0, 1) * Clamp((areas[i].t + 15 - now) / 1.5f, 0, 1) : 0;
-                if (in > 0) DrawRectangle(0, 0, W, H, Fade((Color){34, 40, 58, 255}, 0.94f * in));
-            }
             if (SCOPED && state == PLAY) { // scope: black outside the lens, fine cross with thick outer posts
                 float R = H * 0.47f, t = fmaxf(1, 1.5f * U);
                 DrawRing((Vector2){(float)cx, (float)cy}, R, (float)(W + H), 0, 360, 128, BLACK);
@@ -4458,7 +4550,7 @@ int main(int argc, char **argv) {
             if (S.mode == SPRAY || S.mode == COUNTER) hud_drill(W, H, now);
             if ((S.speedGraph || S.mode == COUNTER) && !dead && !FNITE) hud_speed(W, H);
             if (S.mode == LINEUP) { // keys, and the saved throws you can see
-                static const char *NN[4] = {"HE", "FLASH", "SMOKE", "MOLOTOV"};
+                static const char *NN[5] = {"HE", "FLASH", "SMOKE", "MOLOTOV", "INCENDIARY"};
                 int n = 0, at = 0;
                 for (int i = 0; i < nlu; i++) if (lus[i].map == S.siteMap) {
                     n++, at = i == luSel ? n : at;
@@ -4466,12 +4558,12 @@ int main(int argc, char **argv) {
                     Vector2 q = GetWorldToScreenEx(p, cam, W, H);
                     if (Vector3DotProduct(Vector3Subtract(p, cam.position), Vector3Subtract(cam.target, cam.position)) > 0 && Vector3Distance(p, cam.position) < 40) ctxt(NN[lus[i].type], q.x, q.y, 18, Fade(i == luSel ? C_ACCENT : WHITE, 0.85f));
                 }
-                static const int K[5] = {B_NADE, B_BUY, B_USE, B_LAST, B_INSPECT};
+                static const int K[5] = {B_NEXTNADE, B_BUY, B_USE, B_LAST, B_INSPECT};
                 char nx[40]; // own buffer: TextFormat only keeps 4
                 snprintf(nx, sizeof nx, n ? "next saved  %d / %d" : "next saved", at, n);
-                const char *w[6] = {"throw", "back, try again", "save this throw", nx, luPathOn ? "hide the path" : "show the path", "delete the saved one you stand on"};
+                const char *w[6] = {gun_name(GID(5)), "back, try again", "save this throw", nx, luPathOn ? "hide the path" : "show the path", "delete the saved one you stand on"};
                 Rectangle b = {24 * U, H - 344 * U, 460 * U, 200 * U};
-                panel(b, 0.55f);
+                panel(b, 0.55f), txt("Left mouse: throw     Right: underhand     Both: medium", b.x, b.y - 30 * U, 20, C_TEXT);
                 for (int i = 0; i < 6; i++) txt(i < 5 ? key_name(S.bind[K[i]]) : "DEL", b.x + 18 * U, b.y + (12 + 30 * i) * U, 22, C_GOLD), txt(w[i], b.x + 100 * U, b.y + (12 + 30 * i) * U, 22, C_TEXT);
             }
             if (FNITE) hud_build(W, H, now, kcam ? NULL : &eye);
@@ -4594,7 +4686,7 @@ int main(int argc, char **argv) {
                 ctxt(TextFormat("Best streak %d    Time %.0f s%s", bestStreak, state == PLAY ? now - t0 : 0, ft), W / 2.0f, sb.y + sb.height - 40 * U, 20, C_MUTED);
             }
         }
-        float fla = flashA * Clamp((flashT + 2.6f * flashA - now) / 1.2f, 0, 1); // flashed: white, fading out
+        float fla = flashed(now);
         if (fla > 0 && showGun && state != PAUSE) DrawRectangle(0, 0, W, H, Fade(WHITE, fla));
         if (state != MENU && (!showGun || state == PAUSE || state == SETTINGS))
             DrawRectangleGradientH(0, 0, W, H, Fade(C_BG, 0.96f), Fade(C_BG, state == MENU ? 0.45f : 0.8f));

@@ -269,6 +269,18 @@ def build(w):
             fm = Field(mir([ms[1]]), *box((-2.5, -.4, 3), (14, 14, 14)))
             g['L_MAG'] = solve(fm, (.10, -.45, .89), (.80, .55, .20), (-3.4, -.4, 3.0), on=(-.022, .034, .108), curl=[20, 20, 25, 10] + [48, 45, 25, 0] * 2 + [60, 60, 35, 0] * 2, wrap=(1, 2), aim={4: (-3.4, .3, 3.6), 7: (-3.4, -.6, 2.3)}, pal=0)
         else: g['L_MAG'] = solve(fm, (.34, -.78, .52), (.92, .30, -.20), (-5.0, -10.6, 0), on=(-.008, .030, .088), curl=[15, 25, 20, 0] + [30, 30, 15, 0] + [62, 60, 30, 0] * 3, wrap=(0, 1, 2, 3))
+    elif w in NADES:  # the palm behind it to the right, fingers round the left, the thumb across the front; the left hand has the ring by index finger and thumb, or the molotov's lighter
+        box = lambda c, r: (P(*c) - np.array(r) * K, P(*c) + np.array(r) * K)
+        r, u, a = {'he': (3.2, .2, 1.4), 'flash': (1.75, 1.2, 1.4), 'smoke': (2.95, 1.0, 1.7), 'incend': (2.95, 1.0, 1.7), 'molotov': (3.12, -1.6, 1.8)}[w]
+        body = [m for i, m in enumerate(ms) if i != 1]
+        out = {'R_GRIP': solve(Field(body, *box((0, u, 0), (14, 14, 14))), (.80, -.25, .55), (.55, .10, -.82), (0, u, 0), on=(-.004, .016 + r * K / SC, .088), curl=[20, 25, 20, 10] + [40, 50, 30, 0] * 4, wrap=(0, 1, 2, 3, 4), aim={4: (-r - .1, u + a, -.4)})}
+        if w == 'molotov': out['L_MAG'] = solve(Field(mir([ms[1]]), *box((0, 0, 16), (13, 13, 13))), (.42, -.62, .66), (.62, -.20, -.76), (0, -1.4, 16), on=(0, .026, .090), curl=[10, 20, 20, 5] + [45, 55, 35, 0] * 4, wrap=(1, 2, 3, 4), aim={4: (-.7, 1.2, 15.6)})
+        else:
+            v = ms[1][0] / K
+            v = v[v[:, 1] < v[:, 1].min() + 1.9 * (3.7 if w == 'flash' else 2.8)]                    # the ring, without its pin
+            c = (v.min(0) + v.max(0)) / 2
+            f, h, s, R = -c[2], c[1], -c[0], (v[:, 1].max() - v[:, 1].min()) / 2
+            out['L_MAG'] = solve(Field(mir(ms), *box((f, h, s), (13, 13, 13))), (.52, -.44, .73), (.30, .82, .48), (f - .8, h - .2, s + R), on=(-.024, .034, .120), curl=[15, 20, 25, 5] + [35, 45, 25, 0] + [65, 75, 45, 0] * 3, wrap=(1,), aim={4: (f - .35, h - R * .5, s + R * .7), 7: (f - .1, h + R * .3, s + R)}, pal=0)
     else:
         box = lambda c, r: (P(*c) - np.array(r) * K, P(*c) + np.array(r) * K)
         if w == 'butterfly':
@@ -305,7 +317,7 @@ def preview(w, ms, out, path):
             me.materials.append(m)
             o = bpy.data.objects.new('m', me)
             sc.collection.objects.link(o)
-        for v, f in ([ms[1]] if w in ('pistol', 'moth', 'sheriff', 'deagle', 'breaker') and n == 'L_MAG' else [m for i, m in enumerate(ms) if not (w in ('pistol', 'moth', 'sheriff', 'deagle') and i == 2)]): add(v, f, (.10, .10, .11))
+        for v, f in ([ms[1]] if (w in ('pistol', 'moth', 'sheriff', 'deagle', 'breaker') or w == 'molotov') and n == 'L_MAG' else [m for i, m in enumerate(ms) if not (w in ('pistol', 'moth', 'sheriff', 'deagle') and i == 2)]): add(v, f, (.10, .10, .11))
         left = n[0] == 'L'
         if left and n != 'L_MAG' and 'R_GRIP' in out: add(*posed(out['R_GRIP']), (.45, .20, .12))
         add(*posed(out[n], left), (.12, .32, .55))
@@ -337,7 +349,8 @@ def preview(w, ms, out, path):
     s.save(path)
 
 
-ORDER = ['pistol', 'ak47', 'm4', 'awp', 'vandal', 'hush', 'moth', 'heron', 'breaker', 'sheriff', 'wasp', 'kestrel', 'stag', 'deagle', 'karambit', 'butterfly', 'bayonet', 'dagger', 'kukri']  # WP_ order in main.c
+NADES = ['he', 'flash', 'smoke', 'molotov', 'incend']
+ORDER = ['pistol', 'ak47', 'm4', 'awp', 'vandal', 'hush', 'moth', 'heron', 'breaker', 'sheriff', 'wasp', 'kestrel', 'stag', 'deagle', 'karambit', 'butterfly', 'bayonet', 'dagger', 'kukri'] + NADES  # WP_ order in main.c
 GUNS = os.environ.get('GUNS', HERE + '/../guns')
 if __name__ == '__main__':  # grips.py fit <name> <cache dir> [preview] | grips.py write <cache dir> <out.h>
     if sys.argv[1] == 'fit':
