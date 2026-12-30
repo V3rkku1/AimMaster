@@ -408,8 +408,8 @@ static void tac_shoot(int i, int j, float now) {
     p->fireT = now + (BG[g].gap > 0.2f || p->burst < 3 + (d < 14) * 2 + GetRandomValue(0, 1) ? BG[g].gap + (BG[g].rnd > 0 ? BG[g].rnd * frand() : 0) : 0.3f + 0.3f * frand());
     if (p->fireT > now + 0.2f) p->burst = 0;
     if (++p->shots >= BG[g].mag) tac_reload(i, now);
-    Vector3 to = Vector3Add(pl[j].eye, hit ? (Vector3){0, head ? 0 : -0.6f, 0} : (Vector3){(frand() - 0.5f) * 1.4f, frand() * 1.2f - 0.8f, (frand() - 0.5f) * 1.4f}), f = Vector3Normalize(Vector3Subtract(to, p->eye));
-    foe_shot(g, p->eye, Vector3Add(p->eye, Vector3Add(Vector3Scale(f, 0.7f), (Vector3){0, -0.12f, 0})), to, now);
+    Vector3 to = Vector3Add(pl[j].eye, hit ? (Vector3){0, head ? 0 : -0.6f, 0} : (Vector3){(frand() - 0.5f) * 1.4f, frand() * 1.2f - 0.8f, (frand() - 0.5f) * 1.4f});
+    foe_shot(i, g, p->eye, to, now);
     if (i == tac.spec) kick = 1, vmKV += 9, lastShotT = now;
     tac_noise(i, 22, now);
     int pel = w == 4 ? (int)(11 * Clamp(1.35f - d / 14, 0.2f, 1)) : 1; // shotgun: how many of its pellets

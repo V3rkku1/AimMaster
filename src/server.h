@@ -370,7 +370,7 @@ static void net_player(int i, float now, float dt) { // what changed about playe
         b->shotT = now;
         if (netWins && netHost && o->wep != 2) tac_noise(k, 22, now);
         if (o->wep == 2) { play_at(sWhoosh2, h); goto done; } // a knife
-        foe_shot(o->wep, h, Vector3Add(h, Vector3Scale(f, 0.6f)), Vector3Add(h, Vector3Scale(f, fminf(map_hit((Ray){h, f}), 60))), now);
+        foe_shot(k, o->wep, h, Vector3Add(h, Vector3Scale(f, fminf(map_hit((Ray){h, f}), 60))), now);
     }
 done:
     if (!s->hp && b->hp > 0) b->deadT = now;

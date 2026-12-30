@@ -173,7 +173,7 @@ static int netWins; // online 5v5: rounds to win, 0 while you play none
 #define CD (netWins ? 0 : warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v8.0"
+#define VERSION "v8.1"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -1149,7 +1149,7 @@ static Particle parts[192];
 static int partIdx;
 typedef struct { Vector3 p; float t, r; } Pop; // expanding fade-out shell where a target died
 static Pop pops[8];
-typedef struct { Vector3 a, b; float t; int fin; } Tracer; // fin: the finish that colours it
+typedef struct { Vector3 a, b; float t; int fin; } Tracer; // fin: the finish that colours it, -1: somebody else's
 static Tracer tracers[8];
 static int tracerIdx;
 
@@ -2136,12 +2136,15 @@ static Vector3 bot_head(const Bot *b, float now) { // strafes across your line o
     float o = bot_strafe(b, now);
     return (Vector3){b->p.x - d.z * o, b->p.y + EYE, b->p.z + d.x * o};
 }
+static Vector3 body_mid(int i, float now);
+static void foe_trace(int i, int g, Vector3 h, Vector3 b, float now);
 static int bot_ray(Ray ray, float now, float *best, int *head) { // nearest living bot closer than *best, -1 none
     int bi = -1;
     for (int i = 0; i < NBOT; i++) {
         if (bots[i].hp <= 0 || MATES(ME, i)) continue; // no friendly fire: bullets pass your team
         Vector3 h = bot_head(&bots[i], now);
-        RayCollision rh = GetRayCollisionSphere(ray, h, 0.3f), rb = GetRayCollisionBox(ray, (BoundingBox){{h.x - 0.42f, h.y - EYE, h.z - 0.42f}, {h.x + 0.42f, h.y - 0.3f, h.z + 0.42f}});
+        Vector3 m = Vector3Add(h, body_mid(i, now)); // they bend forward: the box goes where you see the body
+        RayCollision rh = GetRayCollisionSphere(ray, h, 0.3f), rb = GetRayCollisionBox(ray, (BoundingBox){{m.x - 0.42f, h.y - EYE, m.z - 0.42f}, {m.x + 0.42f, h.y - 0.3f, m.z + 0.42f}});
         if (rh.hit && rh.distance < *best) *best = rh.distance, bi = i, *head = 1;
         if (rb.hit && rb.distance < *best) *best = rb.distance, bi = i, *head = 0;
     }
@@ -3209,7 +3212,8 @@ int upnp_stop(void);
 const char *upnp_msg(void), *upnp_ip(void);
 static void build_sound(Vector3 p) { play_at(sImp[1], p); } // wood knock
 static void build_tick(void) { play(fxS[FX_TICK]); }
-static void foe_shot(int g, Vector3 h, Vector3 a, Vector3 b, float now) { shot_at(wp_of(g, 0), h), whizz(a, b), tracers[tracerIdx++ % 8] = (Tracer){a, b, now}; }
+static void foe_trace(int i, int g, Vector3 h, Vector3 b, float now) { if (!HUSHED(wp_of(g, 0))) tracers[tracerIdx++ % 8] = (Tracer){foe_muz(i, h, b, now), b, now, -1}; }
+static void foe_shot(int i, int g, Vector3 h, Vector3 b, float now) { shot_at(wp_of(g, 0), h), whizz(h, b), foe_trace(i, g, h, b, now); } // bots[i] shoots gun g from its eye h at b
 static int bot_sees(Vector3 a, Vector3 b) { return clear_line(a, b) && !smoke_blocks(a, b); }
 static int player_hurt(int dmg, Vector3 from, float now) { // returns 1 on death. Kevlar takes ~22% while it lasts
     if (php <= 0 || deadUntil || S.mode == LINEUP || S.mode == RANGE) return 0;
@@ -3943,7 +3947,7 @@ int main(int argc, char **argv) {
                     if (now - b->seen < bot_react(b, h, eye) || now - b->shotT < (S.mode == DM ? 0.55f : 0.4f) || now < b->blindT || (S.mode == DM && now < protT)) continue;
                     int hit = frand() < 0.3f + 0.15f * S.botLevel - 0.15f * fminf(moveFrac, 1) - (BOT_RIFLE(i) ? 0 : 0.05f + 0.004f * Vector3Distance(h, eye)); // bots miss, more so while you move, and with a pistol from afar
                     b->shotT = now;
-                    foe_shot(!BOT_RIFLE(i), h, h, Vector3Add(eye, hit ? (Vector3){0, -0.3f, 0} : (Vector3){frand() - 0.5f, frand() * 0.6f - 0.4f, frand() - 0.5f}), now);
+                    foe_shot(i, !BOT_RIFLE(i), h, Vector3Add(eye, hit ? (Vector3){0, -0.3f, 0} : (Vector3){frand() - 0.5f, frand() * 0.6f - 0.4f, frand() - 0.5f}), now);
                     if (!hit) continue;
                     if (player_hurt(BOT_RIFLE(i) ? 34 : 20, h, now)) { left = -1; break; }
                 }
@@ -4230,6 +4234,10 @@ int main(int argc, char **argv) {
         SetShaderValue(sh, valLoc, &vf, SHADER_UNIFORM_FLOAT);
         Vector3 fp = Vector3Add(eye, forward_dir(yaw, pitch));
         float fl4[4] = {fp.x, fp.y, fp.z, showGun && !BARE ? fmaxf(0, kick - 0.5f) * 5 : 0};
+        for (int i = 0; !inMenu && !fl4[3] && i < NBOT; i++) { // shortcut: one light, so your own shot or the first of theirs, more with a second one in the shader
+            const Anim *a = &anims[BID_BOT(i)];
+            if (bots[i].shotT > 0 && now - bots[i].shotT < 0.05f && now - a->t < 0.1f && a->gun && !HUSHED(wp_of(a->wep, 0)) && (a->wep & 7) != 2) fl4[0] = a->muz.x, fl4[1] = a->muz.y, fl4[2] = a->muz.z, fl4[3] = 0.7f;
+        }
         SetShaderValue(sh, flashLoc, fl4, SHADER_UNIFORM_VEC4);
         const Theme *T = THEME;
         Vector3 lc = {T->line.r / 255.0f, T->line.g / 255.0f, T->line.b / 255.0f}, fc = {T->clear.r / 255.0f, T->clear.g / 255.0f, T->clear.b / 255.0f};
@@ -4453,12 +4461,21 @@ int main(int argc, char **argv) {
                 if (!add && shells[i].smoke && shells[i].t > 0 && now - shells[i].t < 0.6f) { float a = now - shells[i].t; glow(shells[i].p, 0.05f + 0.35f * a, Fade((Color){200, 200, 196, 255}, 0.16f * (1 - a / 0.6f))); }
             if (add && bcam.t && bcam.t < BCAM_FLY && !inMenu) streak3(bcam.a, bcam_at(), 0.03f, (Color){255, 226, 180, 120}); // the air behind the bullet
             for (int i = 0; add && i < 8 && !inMenu && !bcam.t; i++) { // bullet tracers: a short streak running down the line
-                float k = (now - tracers[i].t) / 0.08f;
+                int his = tracers[i].fin < 0;
+                float k = (now - tracers[i].t) / (his ? 0.05f : 0.08f);
                 if (tracers[i].t <= 0 || k >= 1) continue;
+                if (his) { // thin and pale, off the muzzle, three frames at 60. It ends short of your eye: there it would fill the screen
+                    Vector3 a = tracers[i].a, d = Vector3Subtract(tracers[i].b, a), f = Vector3Normalize(d);
+                    float l = Vector3Length(d), s = Vector3DotProduct(Vector3Subtract(cam.position, a), f);
+                    if (s > 0 && Vector3Distance(cam.position, Vector3Add(a, Vector3Scale(f, s))) < 1) l = fminf(l, s - 2);
+                    if (l > 0.5f) streak3(Vector3Add(a, Vector3Scale(f, l * Clamp(k * 1.4f - 0.6f, 0, 1))), Vector3Add(a, Vector3Scale(f, l * Clamp(0.4f + k * 1.5f, 0, 1))), 0.035f, Fade(VAL ? (Color){255, 236, 196, 255} : (Color){255, 206, 130, 255}, 0.6f * (1 - 0.5f * k)));
+                    continue;
+                }
                 Vector3 a = Vector3Lerp(tracers[i].a, tracers[i].b, Clamp(k * 1.3f - 0.3f, 0, 1)), b = Vector3Lerp(tracers[i].a, tracers[i].b, Clamp(k * 1.3f + 0.15f, 0, 1));
                 Color tc = tracers[i].fin > 4 ? SKINS[tracers[i].fin].c : VAL ? (Color){90, 235, 215, 255} : (Color){255, 190, 100, 255};
                 streak3(a, b, 0.03f, Fade(tc, 0.8f)), streak3(a, b, 0.012f, ColorLerp(tc, WHITE, 0.8f));
             }
+            for (int i = 0; add && i < NBOT && !inMenu; i++) if (bots[i].hp > 0 && !HIDDEN(i) && !(SPEC && tac.spec == i)) body_flash(i, bots[i].shotT, now);
             float bk = (now - boomT) / 0.35f;
             if (add && bk >= 0 && bk < 1 && !inMenu) glow(boomP, 1 + 3.5f * sqrtf(bk), Fade((Color){255, 150, 60, 255}, 1 - bk)), glow(boomP, 1.6f * sqrtf(bk) + 0.4f, Fade((Color){255, 235, 190, 255}, (1 - bk) * (1 - bk)));
             for (int i = 0; add && i < 8 && !inMenu; i++) { // light left where a target died

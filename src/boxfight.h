@@ -61,9 +61,9 @@ static void foe_shoot(Vector3 h, float now) { // real bullets: they hit you, or 
         Ray r = {h, forward_dir(y + (i ? 2 * cosf(i * 1.047f) : 0), p + (i ? 2 * sinf(i * 1.047f) : 0))};
         RayCollision m = map_ray(r), b = GetRayCollisionBox(r, (BoundingBox){{pos.x - 0.35f, pos.y, pos.z - 0.35f}, {pos.x + 0.35f, pos.y + (EYE + 0.15f) * (1 - 0.28f * duck), pos.z + 0.35f}});
         int hit = b.hit && (!m.hit || b.distance < m.distance), k = pcHit;
-        Vector3 ta = Vector3Add(h, Vector3Scale(r.direction, 0.5f)), tb = Vector3Add(h, Vector3Scale(r.direction, hit ? b.distance : m.hit ? m.distance : 40));
-        if (i) tracers[tracerIdx++ % 8] = (Tracer){ta, tb, now};
-        else foe_shot(pump ? 4 : 0, h, ta, tb, now);
+        Vector3 tb = Vector3Add(h, Vector3Scale(r.direction, hit ? b.distance : m.hit ? m.distance : 40));
+        if (i) foe_trace(0, 4, h, tb, now);
+        else foe_shot(0, pump ? 4 : 0, h, tb, now);
         if (hit) dm += pump ? 13 : 19;
         else if (k >= 0) pc_damage(k, pump ? 8 : 26, m.point, now);
     }

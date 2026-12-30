@@ -922,6 +922,19 @@ static int selftest(void) {
     hzV = 100, a = b = 0;
     for (int i = 0; i < 200; i++) { float t = i % 2 ? 0.012f : 0.008f, e = even_time(t); a += t, b += e, ok &= fabsf(e - 0.01f) < 2.5e-4f; } // uneven frame times come out even, and no time is lost
     ok &= fabsf(a - b) < 0.004f, hzV = 0;
+    { // the box of a body that bends forward goes where the body is drawn; nobody sees the tracer of a silenced gun
+        Anim was = anims[BID_BOT(0)];
+        memset(bots, 0, sizeof bots), bots[0].hp = 100, bots[0].p = (Vector3){0, 0, -20}, anims[BID_BOT(0)].t = 1, anims[BID_BOT(0)].hip = (Vector3){0.6f, 0, 0};
+        Vector3 h = {0};
+        int hd, n = tracerIdx, st = S.style, lean = 0;
+        for (int i = 0; i < 4; i++) { // drawn just now, then not for a second: a shot at the side it leans to, one at the other side
+            float best = 1e9f, t = i < 2 ? 1 : 2;
+            h = bot_head(&bots[0], t), lean |= (bot_ray((Ray){{h.x + (i % 2 ? -0.3f : 0.6f), h.y - 1.5f, h.z + 10}, {0, 0, -1}}, t, &best, &hd) == 0) << i;
+        }
+        S.style = 1, foe_trace(0, 0, h, (Vector3){0}, 1), foe_trace(0, 8, h, (Vector3){0}, 1), S.style = st;
+        if (lean != 9 || tracerIdx != n + 1 || tracers[n % 8].fin != -1) printf("bodies: %d, %d tracers\n", lean, tracerIdx - n), ok = 0;
+        memset(bots, 0, sizeof bots), memset(tracers, 0, sizeof tracers), anims[BID_BOT(0)] = was;
+    }
     ok &= net_test(), ok &= snd_test();
     printf(ok ? "selftest ok\n" : "selftest FAIL\n");
     return !ok;

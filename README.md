@@ -22,6 +22,14 @@ Kills on the map modes show a banner (Valorant style; the CS2 style shows a card
 HUD on the map modes: health, ammo with auto reload and R to reload early, and silhouettes of what you carry (layout per game style, see v4.4). Muzzle flashes light up the room on High.
 Sounds: every gun has its own shots, made by `assets/sfx/make.py` from CC0 recordings (The Free Firearm Sound Library). Hits, kills, casings, bullets flying by, rounds and menus are synthesized by the same script. `src/snd.h` mixes them: see New in v7.0.
 
+New in v8.1: **other players shoot and move like in Valorant**, after Riot's agent clips and match recordings.
+
+- **Shots of others**: a muzzle flash at the end of the barrel with red spikes to the sides, light on the walls around it, and a thin pale tracer that starts at the muzzle and is gone after 0.05 s. It ends short of your eye, so a near miss no longer fills the screen. Silenced guns (Hush, Wasp, Moth, the silenced pistol of the CS2 style) leave no tracer and hardly a flash, so you have to listen for them. Before, there was no flash, and a thick beam started at the head.
+- **Kick**: the gun jumps back and up with every shot and the shoulders give way, a little to another side each time. Snipers, the shotgun and the heavy pistols kick twice as hard and settle slower.
+- **Stance**: bent forward at the hips with soft knees and the gun up at the cheek, more so on the run. The CS2 style leans half as much. With the knife they lean far into the run and the arms swing against the legs.
+- **Down**: the gun leaves the hands with a little toss before it drops, and in the Valorant style the body falls faster.
+- **Hits**: the body box follows the lean, so it is where you see the body. The head stays on its hitbox: 4 to 10 cm off at most in normal moves, up to 15 cm around a jump, and the hitbox reaches 20 cm.
+
 New in v8.0: **5v5 with the bomb online, Split, Corrode and Haven like the real ones, even teams, more detail**.
 - **5v5 Bomb online**: Servers page > 5 V 5 BOMB, or MODE in the lobby. Friends share a team (SWITCH TEAM puts them against each other), bots take every empty seat. Buying, the bomb, sites, overtime, dropped guns, watching a mate and the scoreboard work as against bots. Whoever leaves is replaced by a bot at once, whoever comes later gets a seat from the next round. First to 5 or 13, bots from easy to hard.
 - **Split, Corrode and Haven** have the floor heights of the real maps: ramps, towers, rafters and the vent shaft with its two ropes, after the callout list Riot publishes and pictures of the game. Cover stands where and as big as measured, and each part of a map has its own walls, floors and light. Bots climb the ropes and drop off ledges.
@@ -268,7 +276,7 @@ New in v4.4: **two complete game styles**, switched on the home screen (CS2 | VA
 
 | | CS2 | Valorant |
 |---|---|---|
-| Look | Realistic textures, warm sun, blood | Painted surfaces, clear colours, bright shade (see v5.8), a red edge round every enemy, teal tracers, no blood |
+| Look | Realistic textures, warm sun, blood | Painted surfaces, clear colours, bright shade (see v5.8), a red edge round every enemy, teal tracers for your own shots, no blood |
 | HUD | Round turning radar, health and Kevlar bottom left, ammo bottom right, kill feed with a red frame, a card per kill | Fixed map of the whole level in a ring, health, shields, grenades and ammo along the bottom centre, teal and red kill feed, kill banner with a crest (see v5.7) |
 | Movement | Source: air strafes, bunny hops, a landing slows you. AK 215 u/s, M4 225, pistol 240, AWP 200, knife 250 | No speed gain in the air, quick start and stop. Rifle 5.4 m/s, pistol 5.74, sniper 5.13, knife 6.75 |
 | Rifle | AK-47 (or M4 pattern): 30 rounds, 600 rpm, fixed pattern to learn; the view shows 45% of the kick | Vandal: 25 rounds, 9.75 shots/s, head 160, body 40, legs 34. Hush (the Phantom's numbers): 30 rounds, 11 shots/s, head 156 (140 past 15 m). Climbs, then wanders left and right at random; right click aims down the sights |
