@@ -47,6 +47,7 @@ The graph shows your speed: a shot in the green zone is exact. Settings > Traini
 The shot that wins a round plays in slow motion (click skips it, Settings > Training turns it off).
 Warm-up (main menu, next to Play): six drills of 30 s, then a level for each and a button to train the weakest one.
 Skill profile (main menu, right): your level per skill from all rounds. Click a skill to train it, "Progress per week" for the graphs.
+The painted Valorant look needs Quality: Realistic (the default).
 Low frame rate? Settings > Graphics > Quality: High, Medium or Low (Realistic needs a good graphics card). Settings > Display > Show FPS shows the slowest frame too.
 
 CROSSHAIR

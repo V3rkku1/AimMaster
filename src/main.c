@@ -88,6 +88,25 @@ EMBED(sky2, "assets/real/sky2.jpg")
 EMBED(sky3, "assets/real/sky3.jpg")
 EMBED(sky4, "assets/real/sky4.jpg")
 EMBED(sky5, "assets/real/sky5.jpg")
+EMBED(pc_sandblk, "assets/real/psandblk_c.jpg") // the same for the Valorant style: painted, made by assets/real/paint.py
+EMBED(pc_sand, "assets/real/psand_c.jpg")
+EMBED(pc_wood, "assets/real/pwood_c.jpg")
+EMBED(pc_concrete, "assets/real/pconcrete_c.jpg")
+EMBED(pc_asphalt, "assets/real/pasphalt_c.jpg")
+EMBED(pc_brick, "assets/real/pbrick_c.jpg")
+EMBED(pc_pave, "assets/real/ppave_c.jpg")
+EMBED(pc_plaster, "assets/real/pplaster_c.jpg")
+EMBED(pc_cont, "assets/real/pcont_c.jpg")
+EMBED(pn_sandblk, "assets/real/psandblk_n.jpg")
+EMBED(pn_sand, "assets/real/psand_n.jpg")
+EMBED(pn_wood, "assets/real/pwood_n.jpg")
+EMBED(pn_concrete, "assets/real/pconcrete_n.jpg")
+EMBED(pn_asphalt, "assets/real/pasphalt_n.jpg")
+EMBED(pn_brick, "assets/real/pbrick_n.jpg")
+EMBED(pn_pave, "assets/real/ppave_n.jpg")
+EMBED(pn_plaster, "assets/real/pplaster_n.jpg")
+EMBED(pn_cont, "assets/real/pcont_n.jpg")
+EMBED(psky, "assets/real/psky.jpg")
 EMBED(md_barrel, "assets/models/barrel.glb") // CC0 Poly Haven barrel_03
 EMBED(sf_slash1, "assets/sfx/slash1.ogg") // CC0 knife sounds, see assets/weapons/CREDITS.txt
 EMBED(sf_slash2, "assets/sfx/slash2.ogg")
@@ -128,7 +147,7 @@ static const float SENS_K[3] = {1, CS_SENS, FN_SENS}; // by S.sensCs
 #define CD (warm >= 0 ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v5.7"
+#define VERSION "v5.8"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -236,6 +255,7 @@ static int map_slot(int st, int m) { for (int i = 0; MAP_ORDER[st][i] >= 0; i++)
 static int map_count(int st) { int n = 0; while (MAP_ORDER[st][n] >= 0) n++; return n; }
 #define VAL (S.style == 1)
 #define VHUD (VAL && !FNITE) // Valorant look: HUD, gun in hand
+#define EDGE (VAL && (!REAL || !FNITE)) // enemies get a red edge
 int file_swap(const char *from, const char *to); // net.c: replaces a file in one step
 static char dataDir[512] = "."; // settings.txt and history.csv live here: %APPDATA%\AimMaster, or next to the exe if that can't be written
 static const char *data_path(const char *f) { return TextFormat("%s/%s", dataDir, f); }
@@ -568,15 +588,15 @@ static const char *BLOOM_FS =
     " else { for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) s+=texture(texture0,u+vec2(x,y)*px).rgb*float((2-abs(x))*(2-abs(y)))/16.0; }" // up
     " o=vec4(s,1.0); }\n";
 static const char *POST_FS =
-    "#version 330\nin vec2 fragTexCoord; uniform sampler2D texture0; uniform sampler2D bloom; uniform float hurt; out vec4 o;\n"
+    "#version 330\nin vec2 fragTexCoord; uniform sampler2D texture0; uniform sampler2D bloom; uniform float hurt; uniform float vig; out vec4 o;\n"
     "void main(){ vec2 u=fragTexCoord; vec3 c=texture(texture0,u).rgb+texture(bloom,u).rgb*0.55;"
     " c+=max(max(c.r,max(c.g,c.b))-1.0,0.0)*0.3;" // the hottest parts burn to white
-    " float v=smoothstep(0.38,0.85,length((u-0.5)*vec2(1.0,0.85))); c*=1.0-0.3*v; c=mix(c,vec3(0.55,0.0,0.02),v*hurt);" // soft vignette, red when you are hit or low
+    " float v=smoothstep(0.38,0.85,length((u-0.5)*vec2(1.0,0.85))); c*=1.0-vig*v; c=mix(c,vec3(0.55,0.0,0.02),v*hurt);" // soft vignette, red when you are hit or low
     " c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-0.5)/255.0;" // dither: no bands in the sky
     " o=vec4(c,1.0); }\n";
 #define NBL 6
 static Shader blurSh, postSh;
-static int pxLoc, bmLoc, bloomLoc, hurtLoc, hdrLoc;
+static int pxLoc, bmLoc, bloomLoc, hurtLoc, vigLoc, hdrLoc;
 static RenderTexture msRT, sceneRT, blRT[NBL]; // msRT: renderbuffers only, texture holds just the size
 static unsigned msBuf[2];
 void *glfwGetProcAddress(const char *name);
@@ -595,7 +615,7 @@ static int post_size(int W, int H) { // (re)makes the buffers for this size; 0 =
     if (!gen || !del || !bind || !store) return bad = 1, 0;
     if (!postSh.id) {
         blurSh = LoadShaderFromMemory(NULL, BLOOM_FS), postSh = LoadShaderFromMemory(NULL, POST_FS);
-        pxLoc = GetShaderLocation(blurSh, "px"), bmLoc = GetShaderLocation(blurSh, "mode"), bloomLoc = GetShaderLocation(postSh, "bloom"), hurtLoc = GetShaderLocation(postSh, "hurt");
+        pxLoc = GetShaderLocation(blurSh, "px"), bmLoc = GetShaderLocation(blurSh, "mode"), bloomLoc = GetShaderLocation(postSh, "bloom"), hurtLoc = GetShaderLocation(postSh, "hurt"), vigLoc = GetShaderLocation(postSh, "vig");
     }
     if (msRT.id) {
         rlUnloadFramebuffer(msRT.id), del(2, msBuf), UnloadRenderTexture(sceneRT); // deleting an already deleted name is a no-op in GL
@@ -632,8 +652,9 @@ static void post_bloom(void) { // resolve the MSAA buffer, then blur down and ba
     for (int i = NBL - 1; i > 0; i--) post_pass(blRT[i].texture, blRT[i - 1], 2);
 }
 static void post_draw(int W, int H, float hurt) {
+    float vig = VHUD ? 0 : 0.3f; // darker corners, not in the Valorant style
     BeginShaderMode(postSh);
-    SetShaderValue(postSh, hurtLoc, &hurt, SHADER_UNIFORM_FLOAT), SetShaderValueTexture(postSh, bloomLoc, blRT[0].texture);
+    SetShaderValue(postSh, hurtLoc, &hurt, SHADER_UNIFORM_FLOAT), SetShaderValue(postSh, vigLoc, &vig, SHADER_UNIFORM_FLOAT), SetShaderValueTexture(postSh, bloomLoc, blRT[0].texture);
     DrawTexturePro(sceneRT.texture, (Rectangle){0, 0, (float)W, (float)-H}, (Rectangle){0, 0, (float)W, (float)H}, (Vector2){0, 0}, 0, WHITE);
     EndShaderMode();
 }
@@ -685,7 +706,8 @@ static void set_em(float e) { SetShaderValue(sh, emLoc, &e, SHADER_UNIFORM_FLOAT
 static int albLoc, growLoc;
 enum { MT_SANDBLK, MT_SAND, MT_WOOD, MT_CONCRETE, MT_ASPHALT, MT_BRICK, MT_PAVE, MT_PLASTER, MT_CONT, NMT };
 static Model matCube[NMT]; // unit cube per map material (albedo in texture0)
-static const float MT_TILE[NMT] = {1 / 3.0f, 1 / 4.0f, 1 / 1.6f, 1 / 3.0f, 1 / 4.0f, 1 / 1.8f, 1 / 3.0f, 1 / 2.5f, 1 / 2.4f}; // 1 / meters one texture covers
+static const float MT_TILE_[NMT] = {1 / 3.0f, 1 / 4.0f, 1 / 1.6f, 1 / 3.0f, 1 / 4.0f, 1 / 1.8f, 1 / 3.0f, 1 / 2.5f, 1 / 2.4f}; // 1 / meters one texture covers
+#define MT_TILE(m) (MT_TILE_[m] * (PAINT && (m) == MT_PLASTER ? 0.5f : 1))
 static void set_rough(float f) { SetShaderValue(sh, roughLoc, &f, SHADER_UNIFORM_FLOAT); } // 0 glossy .. 1 matte
 static void set_surf(float f) { SetShaderValue(sh, surfLoc, &f, SHADER_UNIFORM_FLOAT), set_rough(f > 0.5f ? 0.92f : 0.6f); } // room surfaces are matte
 static void set_bones(int on) { // meshes drawn next bend with their boneMatrices, on the graphics card
@@ -752,6 +774,14 @@ static const Theme TH_RELAY = {{208, 218, 228, 255}, {190, 202, 214, 255}, {130,
 static const Theme TH_VANE = {{220, 214, 190, 255}, {202, 192, 164, 255}, {140, 146, 118, 255}, {120, 176, 216, 255}, {222, 214, 188, 255}, {196, 154, 40, 255}, {0, 0, 0, 0}, {204, 216, 210, 255}, {255, 244, 214, 255}, 1};
 static const Theme TH_TERR = {{214, 180, 168, 255}, {196, 166, 158, 255}, {140, 132, 130, 255}, {208, 158, 150, 255}, {218, 190, 176, 255}, {190, 64, 128, 255}, {0, 0, 0, 0}, {222, 190, 178, 255}, {255, 224, 196, 255}, 4}; // evening
 static const float SKY_WET[6] = {0, 0, 0.7f, 1, 0, 1}, SKY_EXPO[6] = {1, 1.05f, 1.1f, 1.2f, 1, 2.6f}; // puddles under cloud and at night; exposure
+static const Color PSKY[6][7] = { // Valorant style, the colours of each sky: sun, shade, more of it from above, zenith, horizon, lit cloud, shaded cloud. Set so that brightness, saturation and tint match the recordings
+    {{196, 184, 152}, {150, 138, 140}, {52, 58, 72}, {82, 158, 232}, {192, 226, 244}, {255, 252, 244}, {178, 206, 234}},
+    {{192, 186, 160}, {148, 141, 145}, {52, 60, 76}, {74, 156, 236}, {188, 226, 246}, {255, 254, 248}, {174, 204, 236}},
+    {{198, 180, 144}, {150, 137, 139}, {54, 56, 68}, {104, 170, 224}, {214, 228, 230}, {255, 248, 232}, {190, 204, 222}},
+    {{168, 170, 166}, {160, 156, 162}, {62, 68, 78}, {124, 176, 218}, {206, 224, 234}, {248, 250, 252}, {188, 204, 224}},
+    {{210, 164, 124}, {150, 130, 152}, {58, 54, 78}, {104, 134, 214}, {250, 196, 172}, {255, 226, 206}, {196, 156, 196}},
+    {{112, 126, 152}, {76, 86, 120}, {34, 42, 62}, {18, 30, 78}, {58, 78, 140}, {112, 134, 190}, {52, 66, 122}},
+};
 static MapDef MAPS[NMAPS] = {
     {MAP_DUST, NA(MAP_DUST), SPOTS_DUST, NA(SPOTS_DUST), {0, 0, 15}, {4, 0, -20}, {0, -13}, &THEMES[6], MT_SANDBLK, MT_SANDBLK, MT_SAND, {255, 246, 232, 255}, {{-7.5f, 2}, {5.5f, 2}}, {{-7.5f, 0}, {5.5f, -12}}, {-7.5f, 7.6f}},
     {MAP_NIGHT, NA(MAP_NIGHT), SPOTS_NIGHT, NA(SPOTS_NIGHT), {0, 0, 15}, {4, 0, -20}, {0, -12}, &THEMES[7], MT_CONCRETE, MT_CONCRETE, MT_ASPHALT, {118, 126, 160, 255}, {{-5.75f, -2}, {5.75f, -2}}, {{-5.75f, -4}, {8, -12}}, {-5.75f, 5.2f}},
@@ -796,8 +826,8 @@ static void sm_size(RenderTexture2D *r, int n) { // sun shadow map: depth only, 
 }
 // ---- quality "Realistic": the C side (shader and sky data: real.h) ----
 static void load_soldier(void);
-static int camoLoc, realLoc, sunDLoc, sunELoc, shcLoc, wetLoc, expoLoc, skyTLoc, noiseLoc, skyNow = -1;
-static Texture noiseTex, skyTex, matPic[2][NMT][2]; // per material: colour, relief. [0] the simple look, [1] scanned
+static int camoLoc, realLoc, pntLoc, sunDLoc, sunELoc, shcLoc, wetLoc, expoLoc, skyTLoc, noiseLoc, skyNow = -1;
+static Texture noiseTex, skyTex, matPic[3][NMT][2]; // per material: colour, relief. [0] the simple look, [1] scanned, [2] painted
 static Texture pic(const unsigned char *b, const unsigned char *e) {
     Image im = LoadImageFromMemory(".jpg", b, (int)(e - b));
     Texture2D t = LoadTextureFromImage(im);
@@ -811,34 +841,41 @@ static Vector3 sun_dir(void) { // where the light comes from: shadows, shading
 }
 static void real_frame(int on) { // once a frame: the right pictures on the map materials, this map's sky on slot 11
     static int cur;
-    if (REAL != cur) {
-        cur = REAL;
-        const unsigned char *b[] = {rc_sandblk, rc_sand, rc_wood, rc_concrete, rc_asphalt, rc_brick, rc_pave, rc_plaster, rc_cont, rn_sandblk, rn_sand, rn_wood, rn_concrete, rn_asphalt, rn_brick, rn_pave, rn_plaster, rn_cont};
-        const unsigned char *e[] = {rc_sandblk_end, rc_sand_end, rc_wood_end, rc_concrete_end, rc_asphalt_end, rc_brick_end, rc_pave_end, rc_plaster_end, rc_cont_end, rn_sandblk_end, rn_sand_end, rn_wood_end, rn_concrete_end, rn_asphalt_end, rn_brick_end, rn_pave_end, rn_plaster_end, rn_cont_end};
+    if (REAL + PAINT != cur) {
+        cur = REAL + PAINT;
+#define MTS(p, s) p##_sandblk##s, p##_sand##s, p##_wood##s, p##_concrete##s, p##_asphalt##s, p##_brick##s, p##_pave##s, p##_plaster##s, p##_cont##s
+        const unsigned char *b[] = {MTS(rc, ), MTS(rn, ), MTS(pc, ), MTS(pn, )}, *e[] = {MTS(rc, _end), MTS(rn, _end), MTS(pc, _end), MTS(pn, _end)};
+#undef MTS
         for (int i = 0; i < NMT; i++) {
             MaterialMap *m = matCube[i].materials[0].maps;
-            if (cur && !matPic[1][i][0].id) matPic[0][i][0] = m[MATERIAL_MAP_ALBEDO].texture, matPic[1][i][0] = pic(b[i], e[i]), matPic[1][i][1] = pic(b[i + NMT], e[i + NMT]);
+            if (!matPic[0][i][0].id) matPic[0][i][0] = m[MATERIAL_MAP_ALBEDO].texture;
+            for (int k = 0; cur && !matPic[cur][i][0].id && k < 2; k++) matPic[cur][i][!k] = pic(b[i + (2 * cur - 1 - k) * NMT], e[i + (2 * cur - 1 - k) * NMT]);
             m[MATERIAL_MAP_ALBEDO].texture = matPic[cur][i][0], m[MATERIAL_MAP_NORMAL].texture = matPic[cur][i][1];
         }
     }
     static int once;
     if (cur && !once) once = 1, load_soldier();
-    float f = (float)on, wet = SKY_WET[THEME->sky], ex = SKY_EXPO[THEME->sky];
-    SetShaderValue(sh, realLoc, &f, SHADER_UNIFORM_FLOAT);
+    int k = THEME->sky, slot = 11, slotN = 12, pk = PAINT ? 6 : k;
+    float f = (float)on, wet = PAINT ? 0 : SKY_WET[k], ex = SKY_EXPO[k], pt = on && PAINT;
+    SetShaderValue(sh, realLoc, &f, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, pntLoc, &pt, SHADER_UNIFORM_FLOAT);
     if (!on) return;
-    int k = THEME->sky, slot = 11, slotN = 12;
     if (!noiseTex.id) {
         Image im = GenImagePerlinNoise(256, 256, 0, 0, 6);
         noiseTex = LoadTextureFromImage(im), UnloadImage(im), GenTextureMipmaps(&noiseTex), SetTextureFilter(noiseTex, TEXTURE_FILTER_TRILINEAR), SetTextureWrap(noiseTex, TEXTURE_WRAP_MIRROR_REPEAT);
     }
-    if (k != skyNow) {
-        const unsigned char *b[] = {sky0, sky1, sky2, sky3, sky4, sky5}, *e[] = {sky0_end, sky1_end, sky2_end, sky3_end, sky4_end, sky5_end};
+    if (pk != skyNow) {
+        const unsigned char *b[] = {sky0, sky1, sky2, sky3, sky4, sky5, psky}, *e[] = {sky0_end, sky1_end, sky2_end, sky3_end, sky4_end, sky5_end, psky_end};
         if (skyTex.id) UnloadTexture(skyTex);
-        skyTex = pic(b[k], e[k]), skyNow = k;
+        skyTex = pic(b[pk], e[pk]), skyNow = pk;
         SetTextureFilter(skyTex, TEXTURE_FILTER_TRILINEAR), rlTextureParameters(skyTex.id, RL_TEXTURE_WRAP_T, RL_TEXTURE_WRAP_CLAMP);
     }
-    SetShaderValue(sh, sunDLoc, SKIES[k].dir, SHADER_UNIFORM_VEC3), SetShaderValue(sh, sunELoc, SKIES[k].sun, SHADER_UNIFORM_VEC3), SetShaderValue(sh, wetLoc, &wet, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, expoLoc, &ex, SHADER_UNIFORM_FLOAT);
-    SetShaderValueV(sh, shcLoc, SKIES[k].sh, SHADER_UNIFORM_VEC3, 9);
+    Vector3 pl[7]; // sun, then shc
+    for (int i = 0; i < 7; i++) {
+        const unsigned char *c = &PSKY[k][i].r;
+        for (int j = 0; j < 3; j++) (&pl[i].x)[j] = powf(c[j] / 255.0f, 2.2f) * (i == 0 ? 0.86f * PI : i < 3 ? 0.86f / 1.6f : 1);
+    }
+    SetShaderValue(sh, sunDLoc, SKIES[k].dir, SHADER_UNIFORM_VEC3), SetShaderValue(sh, sunELoc, PAINT ? &pl[0].x : SKIES[k].sun, SHADER_UNIFORM_VEC3), SetShaderValue(sh, wetLoc, &wet, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, expoLoc, &ex, SHADER_UNIFORM_FLOAT);
+    SetShaderValueV(sh, shcLoc, PAINT ? (const void *)&pl[1] : SKIES[k].sh, SHADER_UNIFORM_VEC3, PAINT ? 6 : 9);
     rlEnableShader(sh.id), rlActiveTextureSlot(11), rlEnableTexture(skyTex.id), rlSetUniform(skyTLoc, &slot, SHADER_UNIFORM_INT, 1);
     rlActiveTextureSlot(12), rlEnableTexture(noiseTex.id), rlSetUniform(noiseLoc, &slotN, SHADER_UNIFORM_INT, 1), rlActiveTextureSlot(0);
 }
@@ -1430,7 +1467,7 @@ static float gateT = -9, doorNear = -9;
 static Model barrelM;
 static float barrelS = 1, barrelY; // scales the barrel model to 0.93 m tall, lifts its base onto the floor
 static void mbox(Vector3 p, Vector3 size, Color c, int mt) { // box in a map material
-    float a = MT_TILE[mt], z = 0;
+    float a = MT_TILE(mt), z = 0;
     SetShaderValue(sh, albLoc, &a, SHADER_UNIFORM_FLOAT);
     DrawModelEx(matCube[mt], p, (Vector3){0, 1, 0}, 0, size, c);
     SetShaderValue(sh, albLoc, &z, SHADER_UNIFORM_FLOAT);
@@ -1710,7 +1747,7 @@ static void draw_grid(const Piece *p, int mask, int hot, int bad, const int *pat
     rlDrawRenderBatchActive(), rlEnableDepthMask(), set_em(0);
 }
 // A Valorant layout is some 300 boxes: merged into one mesh per surface, so it costs a dozen draw calls
-static struct { Mesh m; int mt; Color c; } vg[16]; // mt: map material, -1 plain colour, -2 window glass, -3 lit
+static struct { Mesh m; int mt, far; Color c; float em; } vg[40]; // mt: map material, -1 plain colour, -2 window glass; em: glow; far: outside the walls, casts no shadow
 static int nvg, vgMap = -1;
 static Texture2D radarT;
 static void vg_add(const Blk *b, int n, int mt, Color c) {
@@ -1733,7 +1770,7 @@ static void vg_add(const Blk *b, int n, int mt, Color c) {
         }
     }
     UploadMesh(&m, false);
-    vg[nvg].m = m, vg[nvg].mt = mt, vg[nvg++].c = c;
+    vg[nvg].m = m, vg[nvg].mt = mt, vg[nvg].far = 0, vg[nvg].em = mt == -3 ? 0.9f : 0, vg[nvg++].c = c;
 }
 static Blk blk_part(const Blk *b, Vector3 off, Vector3 s) { // a box sitting on block b, moved along the block's own sides
     Blk o = *b;
@@ -1741,7 +1778,7 @@ static Blk blk_part(const Blk *b, Vector3 off, Vector3 s) { // a box sitting on 
     o.c = Vector3Add(b->c, (Vector3){off.x * c + off.z * n, off.y, off.z * c - off.x * n}), o.s = s;
     return o;
 }
-enum { G_FLOOR, G_WALL, G_SIDE, G_CRATE, G_CONT, G_DARK, G_CAP, G_TRIM, G_STONE, G_FRAME, G_GLASS, G_LIT, G_SHUT, G_METAL, G_AC, NG };
+enum { G_FLOOR, G_WALL, G_SIDE, G_CRATE, G_CONT, G_DARK, G_CAP, G_TRIM, G_STONE, G_FRAME, G_GLASS, G_LIT, G_SHUT, G_METAL, G_AC, G_BAND, G_PIPE, G_GLOW, G_FOOT, G_ROLL, NG };
 static struct { Blk *b; int n, cap; } vgs[NG];
 static void vg_put(int k, Blk b) {
     if (vgs[k].n == vgs[k].cap) vgs[k].b = realloc(vgs[k].b, (vgs[k].cap = vgs[k].cap * 2 + 64) * sizeof(Blk));
@@ -1758,6 +1795,7 @@ static int in_vmap(const VMap *v, float px, float py) { // inside the outlines, 
     }
     return in;
 }
+static unsigned char dtTaken[4096]; // painted style, a bit per side of a wall: low nibble a door is there, high nibble a site letter
 static int open_at(Vector3 p) { // in the air inside the map
     if (MD->v ? !in_vmap(MD->v, 512 + p.z / MD->v->s, 512 - p.x / MD->v->s) : fabsf(p.x) > 15 || p.z < -22 || p.z > 18) return 0;
     for (int i = 0; i < NMAP; i++) {
@@ -1783,14 +1821,15 @@ static int dt_free(float a, float y, float w, float h) { // nothing in front of 
     }
     return 1;
 }
+#include "paint.h"
 static void dt_wall(const Blk *b, int id) {
     float top = b->c.y + b->s.y / 2, bot = b->c.y - b->s.y / 2, row0 = top > 8 ? 5.75f : top - 1.5f;
     for (int sd = 0; sd < 4; sd++) {
         dtB = b, dtSd = sd;
         float L = sd & 2 ? b->s.z : b->s.x;
-        if (L < 2) continue;
+        if (L < 2 || (PAINT && MD->v && dtTaken[id] >> (4 + sd) & 1)) continue;
         unsigned h = (id * 7919u + sd * 104729u + 12345u) * 2654435761u;
-        int nb = (int)fmaxf(1, L / 3.3f), kind = h >> 28; // one kind of window per wall, as builders do
+        int low = !PAINT || !(dtTaken[id] >> sd & 1), nb = (int)fmaxf(1, L / 3.3f), kind = h >> 28; // one kind of window per wall, as builders do
         float w = kind & 1 ? 1.15f : 1.7f, wh = kind & 2 ? 1.7f : 1.25f;
 #define DT(G, ...) vg_put(G, dt_box(__VA_ARGS__))
         for (int i = 0; i < nb; i++) {
@@ -1799,7 +1838,7 @@ static void dt_wall(const Blk *b, int id) {
                 h = (h ^ h >> 15) * 2246822519u + 3266489917u;
                 int r = h >> 27;
                 if (y - wh / 2 - 0.3f < bot || L / nb < w + 0.7f || !dt_free(a, y, w + 0.5f, wh + 0.5f)) continue;
-                if (r < 5) { // blind wall, sometimes with a grille
+                if (r < (PAINT ? 20 : 5)) { // blind wall, sometimes with a grille
                     if (r < 2) for (int k = 0; k < 7; k++) DT(G_METAL, a, y - 0.3f + k * 0.1f, 0.8f, 0.05f, 0, 0.05f);
                     continue;
                 }
@@ -1820,6 +1859,7 @@ static void dt_wall(const Blk *b, int id) {
                     for (int s = -1; s <= 1; s += 2) DT(G_METAL, a + s * 0.3f, ay - 0.32f, 0.05f, 0.05f, 0, 0.36f);
                 }
             }
+            if (!low) continue;
             if ((h >> 9) % 5 == 0 && dt_free(a, 3.1f, 0.5f, 0.6f) && bot < 1) { // lamp
                 DT(G_METAL, a, 3.2f, 0.12f, 0.22f, 0, 0.05f), DT(G_METAL, a, 3.27f, 0.05f, 0.05f, 0.05f, 0.3f), DT(G_METAL, a, 3.2f, 0.3f, 0.06f, 0.14f, 0.44f), DT(THEME->sky == 5 ? G_LIT : G_STONE, a, 3.14f, 0.2f, 0.07f, 0.19f, 0.39f);
             } else if ((h >> 9) % 5 == 1 && dt_free(a, 1.5f, 0.6f, 2.6f) && bot < 0.5f && top > 4) { // fuse box and its cable
@@ -1827,21 +1867,41 @@ static void dt_wall(const Blk *b, int id) {
             }
         }
         float e = L / 2 - 0.3f, ph = fminf(top, 10.6f) - bot;
-        if (L > 5 && bot < 0.5f && dt_free(e, bot + ph / 2 + 0.2f, 0.2f, ph - 0.8f)) { // rainwater pipe: two turned boxes read as round
+        if (low && L > 5 && bot < 0.5f && dt_free(e, bot + ph / 2 + 0.2f, 0.2f, ph - 0.8f)) { // rainwater pipe: two turned boxes read as round
             Blk p = dt_box(e, bot + ph / 2, 0.1f, ph, 0.05f, 0.15f);
-            vg_put(G_METAL, p), p.yaw += PI / 4, vg_put(G_METAL, p);
-            for (float y = bot + 0.6f; y < top - 0.3f; y += 2) DT(G_METAL, e, y, 0.17f, 0.05f, 0, 0.17f);
+            vg_put(G_PIPE, p), p.yaw += PI / 4, vg_put(G_PIPE, p);
+            for (float y = bot + 0.6f; y < top - 0.3f; y += 2) DT(G_PIPE, e, y, 0.17f, 0.05f, 0, 0.17f);
         }
-        if (L > 5 && bot < 0.5f && top > 4) // cable along the wall
+        if (!PAINT && L > 5 && bot < 0.5f && top > 4) // cable along the wall
             for (int i = 0; i < nb; i++) { float a = (i + 0.5f) * L / nb - L / 2; if (dt_free(a, 3.95f, L / nb, 0.1f)) DT(G_METAL, a, 3.95f, L / nb, 0.035f, 0, 0.035f); }
 #undef DT
     }
 }
-#define VG_KEY (S.siteMap + (REAL ? 100 : 0))
+#define VG_KEY (S.siteMap + (REAL + PAINT) * 100 + VAL * 1000) // the radar picture depends on the style too
+static void vg_radar(void) {
+    static const Color RC[2][2] = {{{34, 46, 60, 170}, {88, 104, 122, 200}}, {{128, 132, 136, 215}, {176, 180, 182, 225}}};
+    Image im = GenImageColor(256, 256, BLANK); // radar: the ground inside the outlines, heavens brighter
+    for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) {
+        float px = y * 4 + 2, py = 1022 - x * 4;
+        if (in_vmap(MD->v, px, py)) ImageDrawPixel(&im, x, y, floor_h((x - 127.5f) * 4 * MD->v->s, (y - 127.5f) * 4 * MD->v->s) > 2 ? RC[VAL][1] : RC[VAL][0]);
+    }
+    if (radarT.id) UnloadTexture(radarT);
+    radarT = LoadTextureFromImage(im), UnloadImage(im), SetTextureFilter(radarT, TEXTURE_FILTER_BILINEAR);
+}
+static void vt_add(int k, int mt, Color c, int far) {
+    int n = vt[k].n / 6;
+    if (!n) return;
+    Mesh m = {.vertexCount = n, .triangleCount = n / 3, .vertices = MemAlloc(n * 12), .normals = MemAlloc(n * 12)};
+    for (int i = 0; i < n; i++) memcpy(&m.vertices[i * 3], &vt[k].v[i * 6], 12), memcpy(&m.normals[i * 3], &vt[k].v[i * 6 + 3], 12);
+    UploadMesh(&m, false);
+    vg[nvg].m = m, vg[nvg].mt = mt, vg[nvg].far = far, vg[nvg].em = 0, vg[nvg++].c = c;
+}
 static void vg_build(void) {
     for (int i = 0; i < nvg; i++) UnloadMesh(vg[i].m);
     nvg = 0, vgMap = VG_KEY;
+    for (int i = 0; i < NT; i++) vt[i].n = 0;
     for (int i = 0; i < NG; i++) vgs[i].n = 0;
+    if (PAINT) dress();
     if (REAL) for (int i = 0; i < NMAP; i++) if ((MAP[i].k == MB_CRATE || MAP[i].k == MB_ROOF) && MAP[i].s.y >= 4) dt_wall(&MAP[i], i);
 #define PUT(G, ...) vg_put(G, blk_part(b, __VA_ARGS__))
     for (int i = 0; i < NMAP && MD->v; i++) {
@@ -1851,9 +1911,10 @@ static void vg_build(void) {
         if (b->k == MB_BARREL || b->k == MB_DOOR) continue; // real models, doors that turn: drawn on their own
         if (wall) {
             PUT(i < MD->nOut ? G_WALL : G_SIDE, o, z);
-            PUT(G_DARK, (Vector3){0, 0.2f - z.y / 2, 0}, (Vector3){z.x + 0.06f, 0.4f, z.z + 0.06f});
+            PUT(PAINT ? G_FOOT : G_DARK, (Vector3){0, 0.2f - z.y / 2, 0}, (Vector3){z.x + 0.06f, 0.4f, z.z + 0.06f});
             PUT(G_CAP, (Vector3){0, z.y / 2, 0}, (Vector3){z.x + 0.12f, 0.16f, z.z + 0.12f});
-            if (i >= MD->nOut) PUT(G_TRIM, (Vector3){0, 4.2f - z.y / 2, 0}, (Vector3){z.x + 0.05f, 0.22f, z.z + 0.05f}); // painted line round the buildings
+            if (PAINT && z.y > 5) PUT(G_BAND, (Vector3){0, 0.75f - z.y / 2, 0}, (Vector3){z.x + 0.04f, 1.1f, z.z + 0.04f}), PUT(G_TRIM, (Vector3){0, 1.34f - z.y / 2, 0}, (Vector3){z.x + 0.07f, 0.08f, z.z + 0.07f});
+            else if (i >= MD->nOut && !PAINT) PUT(G_TRIM, (Vector3){0, 4.2f - z.y / 2, 0}, (Vector3){z.x + 0.05f, 0.22f, z.z + 0.05f}); // painted line round the buildings
         } else if (b->k == MB_FLOOR && z.y > 0.75f && z.x > 1 && z.z > 1) { // raised floor: walls below, a slab on top
             PUT(G_SIDE, o, (Vector3){z.x, z.y - 0.02f, z.z});
             PUT(G_FLOOR, (Vector3){0, z.y / 2 - 0.08f, 0}, (Vector3){z.x + 0.04f, 0.16f, z.z + 0.04f});
@@ -1861,7 +1922,7 @@ static void vg_build(void) {
         else if (b->k == MB_ROOF) PUT(G_SIDE, o, z);
         else if (b->k == MB_LOW) PUT(G_SIDE, o, z), PUT(G_CAP, (Vector3){0, z.y / 2 - 0.04f, 0}, (Vector3){z.x + 0.08f, 0.1f, z.z + 0.08f});
         else {
-            PUT(small && b->k == MB_CRATE ? G_CRATE : G_CONT, o, z);
+            PUT(small && b->k == MB_CRATE ? PAINT && i * 7 % 5 < 2 ? G_GLOW : G_CRATE : G_CONT, o, z);
             for (int e = 0; e < 12; e++) { // a beam along every edge
                 int a = e / 4, u = (a + 1) % 3, v = (a + 2) % 3;
                 float d[3], q[3] = {0.14f, 0.14f, 0.14f}, zz[3] = {z.x, z.y, z.z};
@@ -1874,8 +1935,25 @@ static void vg_build(void) {
 #define VG(G, ...) vg_add(vgs[G].b, vgs[G].n, __VA_ARGS__)
     Color tn = MD->tint;
     int wood = MD->mWall == MT_SANDBLK || MD->mSide == MT_SANDBLK;
+    if (PAINT) {
+        const Pal *P = PAL;
+        const float w = MD->v ? 1024 * MD->v->s : 0;
+        VG(G_STONE, MT_CONCRETE, ColorBrightness(P->wall, 0.35f)), VG(G_FRAME, MT_WOOD, P->wood), VG(G_GLASS, -2, (Color){58, 104, 128, 255}), VG(G_LIT, -3, (Color){255, 196, 120, 255});
+        VG(G_SHUT, MT_WOOD, P->roof), VG(G_METAL, -1, P_FRAME), VG(G_AC, -1, (Color){214, 220, 222, 255}), VG(G_PIPE, -1, P->trim), VG(G_DARK, -1, MD->v ? P_FRAME : (Color){62, 66, 78, 255});
+        vt_add(T_ROOF, MT_CONT, P->roof, 0), vt_add(T_UNDER, -1, ColorBrightness(P->wood, -0.35f), 0), vt_add(T_BRACE, -1, P_FRAME, 0), vt_add(T_SIGN, -1, (Color){250, 244, 228, 255}, 0), vt_add(T_SIGN1, -1, ColorBrightness(P->band, -0.15f), 0), vt_add(T_AWN, -1, P->trim, 0), vt_add(T_AWN1, -1, ColorBrightness(P->trim, 0.55f), 0);
+        vt_add(T_LEAF, -1, (Color){54, 104, 52, 255}, 0), vt_add(T_LEAF1, -1, (Color){96, 152, 58, 255}, 0), vt_add(T_LEAF2, -1, (Color){158, 198, 74, 255}, 0);
+        vt_add(T_FAR, MT_PLASTER, P->wall, 1), vt_add(T_FAR1, MT_PLASTER, P->side, 1), vt_add(T_FARROOF, MT_CONT, P->roof, 1);
+        VG(G_ROLL, MT_CONT, ColorLerp(P->band, (Color){190, 196, 196, 255}, 0.35f));
+        if (!MD->v) return;
+        vg_put(G_FLOOR, (Blk){{0, -0.05f, 0}, {w, 0.1f, w}});
+        VG(G_FLOOR, MD->mFloor, P->floor), VG(G_WALL, MD->mWall, P->wall), VG(G_SIDE, MD->mSide, P->side), VG(G_CRATE, MT_WOOD, P->wood), VG(G_CONT, MT_CONT, P->band), VG(G_CAP, MT_CONCRETE, ColorBrightness(P->wall, 0.2f)), VG(G_TRIM, -1, P->trim), VG(G_BAND, MT_CONCRETE, P->band), VG(G_FOOT, MT_CONCRETE, ColorBrightness(P->floor, -0.2f));
+        VG(G_GLOW, MT_CONCRETE, P_MINT);
+        if (vgs[G_GLOW].n) vg[nvg - 1].em = 0.35f;
+        vg_radar();
+        return;
+    }
     VG(G_STONE, MT_CONCRETE, tn), VG(G_FRAME, -1, wood ? (Color){84, 58, 38, 255} : MD->mWall == MT_CONCRETE ? (Color){52, 56, 60, 255} : (Color){206, 202, 190, 255}), VG(G_GLASS, -2, (Color){40, 46, 50, 255}), VG(G_LIT, -3, (Color){255, 196, 120, 255});
-    VG(G_SHUT, MT_WOOD, wood ? (Color){104, 140, 150, 255} : (Color){120, 150, 122, 255}), VG(G_METAL, -1, (Color){104, 106, 106, 255});
+    VG(G_SHUT, MT_WOOD, wood ? (Color){104, 140, 150, 255} : (Color){120, 150, 122, 255}), VG(G_METAL, -1, (Color){104, 106, 106, 255}), VG(G_PIPE, -1, (Color){104, 106, 106, 255});
     VG(G_AC, -1, (Color){196, 194, 186, 255});
     if (!MD->v) { VG(G_DARK, -1, (Color){40, 40, 42, 255}); return; }
     int flat = REAL ? MT_CONCRETE : -1;
@@ -1884,17 +1962,11 @@ static void vg_build(void) {
     vg_put(G_FLOOR, (Blk){{0, -0.05f, 0}, {w, 0.1f, w}});
     VG(G_FLOOR, MD->mFloor, MD->v->floor), VG(G_WALL, MD->mWall, MD->v->wall), VG(G_SIDE, MD->mSide, MD->v->side), VG(G_CRATE, MT_WOOD, tn), VG(G_CONT, MT_CONT, ColorLerp(tr, tn, 0.35f));
     VG(G_DARK, flat, ColorBrightness(tn, REAL ? -0.4f : -0.62f)), VG(G_CAP, flat, ColorBrightness(tn, -0.12f)), VG(G_TRIM, -1, tr);
-    Image im = GenImageColor(256, 256, BLANK); // radar: the ground inside the outlines, heavens brighter
-    for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) {
-        float px = y * 4 + 2, py = 1022 - x * 4;
-        if (in_vmap(MD->v, px, py)) ImageDrawPixel(&im, x, y, floor_h((x - 127.5f) * 4 * MD->v->s, (y - 127.5f) * 4 * MD->v->s) > 2 ? (Color){88, 104, 122, 200} : (Color){34, 46, 60, 170});
-    }
-    if (radarT.id) UnloadTexture(radarT);
-    radarT = LoadTextureFromImage(im), UnloadImage(im), SetTextureFilter(radarT, TEXTURE_FILTER_BILINEAR);
+    vg_radar();
 }
 static void a_door(const Blk *b, Vector3 off, Vector3 s, Color c, int mt) { // a box on a turned block
     Blk p = blk_part(b, off, s);
-    float a = mt < 0 ? 0 : MT_TILE[mt];
+    float a = mt < 0 ? 0 : MT_TILE(mt);
     SetShaderValue(sh, albLoc, &a, SHADER_UNIFORM_FLOAT);
     DrawModelEx(mt < 0 ? cube : matCube[mt], p.c, (Vector3){0, 1, 0}, b->yaw * RAD2DEG, p.s, c), a = 0;
     SetShaderValue(sh, albLoc, &a, SHADER_UNIFORM_FLOAT);
@@ -1903,15 +1975,15 @@ static Color barrel_col(int k) { return REAL ? (Color[]){{74, 90, 104, 255}, {12
 static void draw_vmap(void) {
     if (vgMap != VG_KEY) vg_build();
     for (int i = 0; i < nvg; i++) {
-        if (vg[i].mt < -1 && shadowPass) continue;
-        float a = vg[i].mt < 0 ? 0 : MT_TILE[vg[i].mt], gl = vg[i].mt == -2 ? -1 : 0;
+        if ((vg[i].mt < -1 || vg[i].far) && shadowPass) continue;
+        float a = vg[i].mt < 0 ? 0 : MT_TILE(vg[i].mt), gl = vg[i].mt == -2 ? -1 : 0;
         if (REAL) SetShaderValue(sh, camoLoc, &gl, SHADER_UNIFORM_FLOAT); // below 0: glass
-        if (vg[i].mt == -3) set_em(0.9f);
+        if (vg[i].em) set_em(vg[i].em);
         Material m = vg[i].mt < 0 ? cube.materials[0] : matCube[vg[i].mt].materials[0];
         Color keep = m.maps[MATERIAL_MAP_ALBEDO].color;
         SetShaderValue(sh, albLoc, &a, SHADER_UNIFORM_FLOAT);
         m.maps[MATERIAL_MAP_ALBEDO].color = vg[i].c, DrawMesh(vg[i].m, m, MatrixIdentity()), m.maps[MATERIAL_MAP_ALBEDO].color = keep;
-        if (vg[i].mt == -3) set_em(0);
+        if (vg[i].em) set_em(0);
     }
     float z = 0;
     SetShaderValue(sh, albLoc, &z, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, camoLoc, &z, SHADER_UNIFORM_FLOAT);
@@ -1931,7 +2003,7 @@ static void draw_vmap(void) {
 static void draw_map(const Theme *T) {
     set_em(0), set_surf(1);
     if (mapLive) { set_surf(0), DrawModel(cmap, (Vector3){0, 0, 0}, 1, (Color){215, 215, 220, 255}); return; }
-    if (!FNITE) box((Vector3){0, -0.05f, -2}, (Vector3){31, 0.1f, 41}, T->floor);
+    if (!FNITE && !MD->v) box((Vector3){0, -0.05f, -2}, (Vector3){31, 0.1f, 41}, T->floor);
     if (!T->line.a) { // built-in maps: open sky, photo materials, walls with a dark plinth and a cap, wooden crates with framed edges
         if (!shadowPass) { // sky dome round the map, drawn from inside
             float one = 1, zero = 0;
@@ -1967,7 +2039,7 @@ static void draw_map(const Theme *T) {
         Color tn = MD->tint, frame = ColorBrightness((Color){92, 62, 36, 255}, -0.1f), plinth = ColorBrightness(tn, -0.55f), cap = ColorBrightness(tn, -0.15f);
         static const Color CONT[4] = {{176, 64, 48, 255}, {52, 96, 156, 255}, {66, 128, 78, 255}, {206, 146, 56, 255}}; // container paint
         if (MD->v || REAL) draw_vmap();
-        if (!MD->v && !shadowPass) mbox((Vector3){0, -0.05f, -2}, (Vector3){31, 0.1f, 41}, tn, MD->mFloor);
+        if (!MD->v && !shadowPass) mbox((Vector3){0, -0.05f, -2}, (Vector3){31, 0.1f, 41}, PAINT ? PAL->floor : tn, MD->mFloor);
         for (int i = 0; i < NMAP && !MD->v; i++) {
             Vector3 c = MAP[i].c, z = MAP[i].s;
             if (MAP[i].k == 2) { // barrels: real models in a grid over the footprint
@@ -1993,25 +2065,26 @@ static void draw_map(const Theme *T) {
                 continue;
             }
             if (z.y < 4 && MAP[i].k != 3) { // crate: planks plus 12 edge beams
-                mbox(c, z, tn, MT_WOOD);
+                mbox(c, z, PAINT ? PAL->wood : tn, MT_WOOD);
                 for (int a = 0; a < 3; a++)
                     for (int u = -1; u <= 1; u += 2)
                         for (int v = -1; v <= 1; v += 2) {
                             Vector3 o = c, sz = {0.14f, 0.14f, 0.14f};
                             float *op = &o.x, *sp = &sz.x, *zp = &z.x;
                             sp[a] = zp[a] + 0.02f, op[(a + 1) % 3] += u * zp[(a + 1) % 3] / 2, op[(a + 2) % 3] += v * zp[(a + 2) % 3] / 2;
-                            box(o, sz, ColorTint(frame, tn));
+                            box(o, sz, PAINT ? P_FRAME : ColorTint(frame, tn));
                         }
                 continue;
             }
-            mbox(c, z, tn, i < 4 ? MD->mWall : MD->mSide);
+            mbox(c, z, !PAINT ? tn : i < 4 ? PAL->wall : PAL->side, i < 4 ? MD->mWall : MD->mSide);
             Vector3 p1 = {c.x, 0.2f, c.z}, s1 = {z.x + 0.06f, 0.4f, z.z + 0.06f}, p2 = {c.x, c.y + z.y / 2, c.z}, s2 = {z.x + 0.12f, 0.16f, z.z + 0.12f};
-            if (REAL) mbox(p1, s1, ColorBrightness(plinth, 0.2f), MT_CONCRETE), mbox(p2, s2, cap, MT_CONCRETE);
+            if (PAINT) mbox(p1, s1, PAL->band, MT_CONCRETE), mbox(p2, s2, ColorBrightness(PAL->wall, 0.2f), MT_CONCRETE);
+            else if (REAL) mbox(p1, s1, ColorBrightness(plinth, 0.2f), MT_CONCRETE), mbox(p2, s2, cap, MT_CONCRETE);
             else box(p1, s1, plinth), box(p2, s2, cap);
         }
         set_surf(0);
         if (shadowPass) return;
-        Color paint = {196, 70, 40, 255}; // bomb site marking on the floor
+        Color paint = PAINT ? (Color){240, 228, 190, 255} : (Color){196, 70, 40, 255}; // bomb site marking on the floor
         for (int i = 0; i < NSITE; i++) {
             Rectangle q = site_rc(i);
             float x = q.x + q.width / 2, z = q.y + q.height / 2;
@@ -3548,7 +3621,7 @@ static void draw_hand(const Grip *g, int left) { // in the weapon frame
         Mesh *ms = &handM.meshes[m];
         for (int k = 0; k < 17; k++) ms->boneMatrices[k] = MatrixMultiply(MatrixMultiply(MatrixTranslate(-b[k].translation.x, -b[k].translation.y, -b[k].translation.z), QuaternionToMatrix(q[k])), MatrixTranslate(t[k].x, t[k].y, t[k].z));
         Material mt = handM.materials[handM.meshMaterial[m]];
-        mt.maps[MATERIAL_MAP_ALBEDO].color = S.hands == 2 && m ? (Color){70, 54, 36, 255} : (Color){32, 32, 32, 255}; // 32 = as painted
+        mt.maps[MATERIAL_MAP_ALBEDO].color = S.hands == 2 && m ? (Color){70, 54, 36, 255} : PAINT && ONMAP ? m ? (Color){58, 60, 66, 255} : (Color){66, 68, 74, 255} : (Color){32, 32, 32, 255}; // 32 = as painted
         DrawMesh(*ms, mt, MatrixIdentity());
     }
     set_nrm(0), set_bones(0);
@@ -3758,15 +3831,22 @@ static void draw_gear(Color vest, float flash) {
     }
     set_rough(0.6f);
 }
+static int fitI; // Valorant style: which outfit the next soldier wears, 0 .. 4 friends, 5 .. enemies
 static void draw_soldier(Color suit, float flash, int legs) { // meshes: shirt, trousers, vest, helmet, gloves, boots, hood, gear, lens. legs: only what you see of yourself
-    Color cloth = ColorLerp(ColorLerp(suit, (Color){104, 102, 92, 255}, 0.6f), WHITE, flash), vest = ColorLerp(ColorBrightness(ColorLerp(suit, (Color){84, 78, 66, 255}, 0.45f), -0.15f), WHITE, flash);
+    Color cloth = ColorLerp(ColorLerp(suit, (Color){104, 102, 92, 255}, 0.6f), WHITE, flash), vest = ColorLerp(ColorBrightness(ColorLerp(suit, (Color){84, 78, 66, 255}, 0.45f), -0.15f), WHITE, flash), legsC = cloth;
+    if (PAINT) { // clear plain colours, a different agent every time: top, trousers, vest and helmet
+        static const Color FIT[2][5][3] = {{{{226, 232, 234}, {58, 72, 92}, {40, 150, 160}}, {{70, 120, 168}, {52, 58, 72}, {232, 226, 210}}, {{46, 62, 86}, {150, 140, 124}, {86, 190, 176}}, {{120, 176, 184}, {60, 66, 86}, {48, 78, 122}}, {{212, 196, 168}, {54, 82, 98}, {60, 112, 146}}},
+                                           {{{236, 226, 214}, {66, 58, 72}, {202, 62, 64}}, {{92, 60, 118}, {48, 46, 60}, {236, 168, 66}}, {{52, 50, 62}, {166, 130, 100}, {214, 92, 52}}, {{198, 92, 70}, {74, 64, 70}, {70, 66, 84}}, {{226, 178, 96}, {84, 52, 62}, {130, 56, 92}}}};
+        const Color *f = FIT[fitI > 4][fitI % 5];
+        cloth = ColorLerp(f[0], WHITE, flash), legsC = ColorLerp(f[1], WHITE, flash), vest = ColorLerp(ROUNDS || fitI < 5 ? f[2] : ColorLerp(f[2], RED, Clamp((suit.r - 58) / 92.0f, 0, 1)), WHITE, flash), cloth.a = legsC.a = vest.a = 255; // vest turns red while it aims at you
+    }
     set_bones(1), set_nrm(3), set_em(0);
     for (int m = 0; m < solM.meshCount; m++) {
         if (legs && m != 1 && m != 5) continue;
         Material mt = solM.materials[solM.meshMaterial[m]];
-        float c = m < 2 ? 1 : m < 4 ? 0.5f : 0;
+        float c = m < 2 && !PAINT ? 1 : m < 4 ? 0.5f : 0;
         SetShaderValue(sh, camoLoc, &c, SHADER_UNIFORM_FLOAT);
-        mt.maps[MATERIAL_MAP_ALBEDO].color = m < 2 ? cloth : m < 4 ? vest : WHITE;
+        mt.maps[MATERIAL_MAP_ALBEDO].color = !m ? cloth : m < 2 ? legsC : m < 4 ? vest : WHITE;
         DrawMesh(solM.meshes[m], mt, solM.transform);
     }
     float z = 0;
@@ -4067,9 +4147,20 @@ static void ctxt(const char *s, float cx, float y, float size, Color c) { txt(s,
 static int clicked(Rectangle r) { return LPRESS && CheckCollisionPointRec(GetMousePosition(), r); }
 
 // Apple-style kit: radii in pixels, dark "material" panels, pill buttons, iOS switches, segmented controls.
-static void rrect(Rectangle r, float rad, Color c) { DrawRectangleRounded(r, fminf(1, 2 * rad / fminf(r.width, r.height)), 16, c); }
-static void rline(Rectangle r, float rad, float th, Color c) { DrawRectangleRoundedLinesEx(r, fminf(1, 2 * rad / fminf(r.width, r.height)), 16, th, c); }
-static const Color C_GLASS = {28, 28, 32, 255};
+static void quad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color col) { DrawTriangle(a, d, c, col), DrawTriangle(a, c, b, col); } // clockwise from top left
+#define CUT(r, rad) (rad >= 12 * U && r.height >= 40 * U ? fminf(rad, 14 * U) : 0) // Valorant style: square corners, big plates lose their lower right one
+static void rrect(Rectangle r, float rad, Color c) {
+    float k = CUT(r, rad), x = r.x + r.width, y = r.y + r.height;
+    if (VHUD) { DrawRectangleRec((Rectangle){r.x, r.y, r.width, r.height - k}, c); if (k) quad((Vector2){r.x, y - k}, (Vector2){x, y - k}, (Vector2){x - k, y}, (Vector2){r.x, y}, c); return; }
+    DrawRectangleRounded(r, fminf(1, 2 * rad / fminf(r.width, r.height)), 16, c);
+}
+static void rline(Rectangle r, float rad, float th, Color c) {
+    float k = CUT(r, rad), x = r.x + r.width, y = r.y + r.height;
+    if (VHUD) { Vector2 p[6] = {{r.x, r.y}, {x, r.y}, {x, y - k}, {x - k, y}, {r.x, y}, {r.x, r.y}}; for (int i = 0; i < 5; i++) DrawLineEx(p[i], p[i + 1], th, c); return; }
+    DrawRectangleRoundedLinesEx(r, fminf(1, 2 * rad / fminf(r.width, r.height)), 16, th, c);
+}
+#define C_GLASS (VHUD ? (Color){17, 29, 41, 255} : (Color){28, 28, 32, 255})
+#define C_MAIN (VHUD ? (Color){255, 70, 85, 255} : C_ACCENT) // the button that starts something
 static void panel(Rectangle r, float alpha) {
     rrect(r, 18 * U, Fade(C_GLASS, alpha));
     rline(r, 18 * U, 1, Fade(WHITE, 0.08f));
@@ -4088,7 +4179,7 @@ static int button(int id, const char *label, float x, float y, float w, int prim
     int over = hover_track(id, r);
     float h = hov[id], s = over && IsMouseButtonDown(MOUSE_BUTTON_LEFT) ? 0.97f : 1; // press-in
     Rectangle rr = {r.x + r.width * (1 - s) / 2, r.y + r.height * (1 - s) / 2, r.width * s, r.height * s};
-    rrect(rr, rr.height / 2, primary ? ColorBrightness(C_ACCENT, 0.15f * h) : Fade(WHITE, 0.1f + 0.07f * h));
+    rrect(rr, rr.height / 2, primary ? ColorBrightness(C_MAIN, 0.15f * h) : Fade(WHITE, 0.1f + 0.07f * h));
     ctxt(label, rr.x + rr.width / 2, rr.y + 13 * U, 30, WHITE);
     if (over && LPRESS) { ui(sTick); return 1; }
     return 0;
@@ -4187,8 +4278,8 @@ static int toggle(int id, Rectangle row, const char *label, const char *hint, in
     Rectangle sw = {row.x + row.width - 20 * U - 58 * U, row.y + row.height / 2 - 17 * U, 58 * U, 34 * U};
     rrect(sw, sw.height / 2, ColorLerp(Fade(WHITE, 0.18f), (Color){48, 209, 88, 255}, knob[id]));
     Vector2 k = {sw.x + 17 * U + knob[id] * 24 * U, sw.y + 17 * U};
-    DrawCircleV((Vector2){k.x, k.y + 1.5f * U}, 14 * U, Fade(BLACK, 0.25f));
-    DrawCircleV(k, 14 * U, WHITE);
+    if (VHUD) DrawRectangleRec((Rectangle){k.x - 13 * U, k.y - 13 * U, 26 * U, 26 * U}, WHITE);
+    else DrawCircleV((Vector2){k.x, k.y + 1.5f * U}, 14 * U, Fade(BLACK, 0.25f)), DrawCircleV(k, 14 * U, WHITE);
     return changed;
 }
 
@@ -4920,7 +5011,7 @@ static void render_mode_art(int m, int camLoc, int pw, int ph) { // the soldiers
         if (A[i].m != m) continue;
         Vector3 p = {A[i].x, 0, A[i].z};
         Body b = {p, Vector3Scale(forward_dir(A[i].yaw, 0), A[i].run * 4.0f), {p.x, EYE * (1 - 0.28f * A[i].duck), p.z}, A[i].yaw, 0, A[i].duck, 2 + i, A[i].wep, 0, 2, {92, 98, 112, 255}, MODES[m].b};
-        draw_body(&b, 0.3f * i, 2);
+        fitI = i, draw_body(&b, 0.3f * i, 2), fitI = 0;
     }
     if (m == LINEUP) for (int i = 0; i < 14; i++) ball((Vector3){-0.1f - 0.13f * i, 1.75f + 0.17f * i - 0.0135f * i * i, 0.7f}, i == 13 ? 0.13f : 0.035f, i == 13 ? MODES[m].b : WHITE); // the path of a throw
     if (m == PEEK) box((Vector3){-1.35f, 1.5f, 0.6f}, (Vector3){2.2f, 3.6f, 0.5f}, (Color){70, 78, 96, 255}); // steps out from behind a wall
@@ -4939,9 +5030,9 @@ static int pill(int id, const char *label, float x, float y, int primary, int pl
     Rectangle r = {x, y, w, 64 * U};
     int over = hover_track(id, r);
     float h = hov[id];
-    Color bg = FNITE ? (Color){255, 214, 10, 255} : C_ACCENT;
-    DrawRectangleRounded(r, 1, 16, primary ? ColorBrightness(bg, 0.15f * h) : Fade(WHITE, 0.12f + 0.1f * h));
-    Color tc = primary && (VAL || FNITE) ? (Color){10, 10, 14, 255} : C_TEXT;
+    Color bg = FNITE ? (Color){255, 214, 10, 255} : C_MAIN;
+    rrect(r, r.height / 2, primary ? ColorBrightness(bg, 0.15f * h) : Fade(WHITE, 0.12f + 0.1f * h));
+    Color tc = primary && FNITE ? (Color){10, 10, 14, 255} : C_TEXT;
     float tx = r.x + 32 * U;
     if (play) DrawTriangle((Vector2){tx, r.y + 20 * U}, (Vector2){tx, r.y + 44 * U}, (Vector2){tx + 20 * U, r.y + 32 * U}, tc), tx += 34 * U;
     txt(label, tx, r.y + 15 * U, 30, tc);
@@ -5343,7 +5434,7 @@ static int menu_screen(int W, int H) { // returns 1 to quit
         }
     }
     float whl = GetMouseWheelMove();
-    int free = typeId < 0; // not while typing the 1v1 address
+    int free = typeId < 0 && state == MENU; // not while typing the 1v1 address, nor in the frame a click started a round
     int step = !free ? 0 : IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D) || whl < 0 ? 1 : IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A) || whl > 0 ? -1 : rows > 1 && (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_W) || IsKeyPressed(KEY_S)) ? cols : 0;
     if (step) select_mode(list[(at + nl + step) % nl]);
     if (step || (was >= 0 && !Vector2Length(GetMouseDelta()) && seen == S.mode)) hovM = was == hovM && !step ? hovM : -1; // the keyboard takes the title back from a resting mouse
@@ -6063,16 +6154,24 @@ static int selftest(void) {
         if (got != 7) printf("bomb test %d: rotators at bomb mask %d/7\n", m, got);
         ok &= got == 7;
     }
-    int q0 = S.quality;
+    int q0 = S.quality, st0 = S.style;
     S.mode = SITE, S.quality = 4;
-    for (S.siteMap = 0; S.siteMap < NMAPS; S.siteMap++) { // Realistic: windows on every map, each one in the open and none beside a wall it should be on
+    for (S.style = 0; S.style < 2; S.style++) for (S.siteMap = 0; S.siteMap < NMAPS; S.siteMap++) { // Realistic: windows on every map, each one in the open and none beside a wall it should be on
         for (int i = 0; i < NG; i++) vgs[i].n = 0;
+        if (PAINT) { // the painted style: a letter for every site, no broken face, roof tiles look up
+            int sg = 0, wrong = 0;
+            for (int i = 0; i < NT; i++) vt[i].n = 0;
+            dress();
+            for (int i = 0; i < NMAP; i++) for (int k = 4; k < 8; k++) sg += dtTaken[i] >> k & 1;
+            for (int k = 0; k < NT; k++) for (int i = 0; i < vt[k].n; i += 6) { const float *v = &vt[k].v[i]; wrong += !(fabsf(v[3] * v[3] + v[4] * v[4] + v[5] * v[5] - 1) < 0.01f && v[1] > -0.1f && v[1] < 40) || (k == T_ROOF && v[4] < 0.3f); }
+            if (wrong || sg != (MD->v ? NSITE : 0) || NMAP > NA(dtTaken) || !vt[T_LEAF1].n || !vt[T_ROOF].n) printf("painted map %d: %d letters, %d bad corners\n", S.siteMap, sg, wrong), ok = 0;
+        }
         for (int i = 0; i < NMAP; i++) if (MAP[i].k == MB_CRATE && MAP[i].s.y >= 4) dt_wall(&MAP[i], i);
         int gl = 0, bad = !open_at((Vector3){SITE_SPAWN.x, SITE_SPAWN.y + 1, SITE_SPAWN.z}) || open_at(MAP[0].c);
         for (int g = G_GLASS; g <= G_LIT; g++) for (int i = 0; i < vgs[g].n; i++) gl++, bad += !open_at(vgs[g].b[i].c);
-        if (bad || gl < 10) printf("windows map %d: %d, %d bad\n", S.siteMap, gl, bad), ok = 0;
+        if (bad || gl < (S.style ? 1 : 10)) printf("windows map %d: %d, %d bad\n", S.siteMap, gl, bad), ok = 0;
     }
-    S.siteMap = 0, S.mode = 0, S.quality = q0, bombT = 0;
+    S.siteMap = 0, S.mode = 0, S.quality = q0, S.style = st0, bombT = 0;
     ok &= !memcmp(md_soldier, "glTF", 4) && NA(SKIES) == NA(SKY_WET) && fabsf(Vector3Length((Vector3){SKIES[5].dir[0], SKIES[5].dir[1], SKIES[5].dir[2]}) - 1) < 1e-3f;
     printf(ok ? "selftest ok\n" : "selftest FAIL\n");
     return !ok;
@@ -6773,7 +6872,6 @@ static void hbox(Rectangle r, float a) { // HUD backing: Valorant sharp navy, CS
     if (VAL) DrawRectangleRec(r, Fade(V_NAVY, a)), DrawRectangleRec((Rectangle){r.x, r.y, 3 * U, r.height}, Fade(V_CREAM, a));
     else rrect(r, 6 * U, Fade(BLACK, a));
 }
-static void quad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color col) { DrawTriangle(a, d, c, col), DrawTriangle(a, c, b, col); } // clockwise from top left
 static float gun_icon(int w, float x, float y, float h, Color c) { // silhouette with its right edge at x, returns the width
     float f = w == 1 || w == 2 ? 0.5f : 1, tw4 = (float)iconT[w].texture.width; // pistol and knife fill half the picture
     DrawTexturePro(iconT[w].texture, (Rectangle){tw4 * (1 - f) / 2, 0, tw4 * f, -(float)iconT[w].texture.height}, (Rectangle){x - h * 4 * f, y, h * 4 * f, h}, (Vector2){0, 0}, 0, c);
@@ -6783,6 +6881,10 @@ static void shield_icon(float x, float y, float r, Color c) { DrawRectangleRec((
 static void head_icon(float x, float y, Color c) { // head shot: a head with the bullet going through
     DrawCircleV((Vector2){x, y - 2 * U}, 7 * U, c), DrawRectangleRec((Rectangle){x - 4 * U, y + 3 * U, 8 * U, 7 * U}, c);
     DrawLineEx((Vector2){x - 14 * U, y - 2 * U}, (Vector2){x + 14 * U, y - 2 * U}, 2.5f * U, C_RED);
+}
+static void strip(float cx, float y, float w, float h, Color c) { // band of colour that fades out to both sides
+    Color z = Fade(c, 0);
+    DrawRectangleGradientH((int)(cx - w / 2), (int)y, (int)(w / 4), (int)h, z, c), DrawRectangleRec((Rectangle){(float)(int)(cx - w / 2) + (int)(w / 4), (float)(int)y, w / 2, (float)(int)h}, c), DrawRectangleGradientH((int)(cx - w / 2) + (int)(w / 4) + (int)(w / 2), (int)y, (int)(w / 4), (int)h, c, z);
 }
 static Color tac_col(int t) { return t ? C_RED : VAL ? C_ACCENT : (Color){90, 160, 245, 255}; }
 static void tac_hud(int W, int H, float now, Camera3D cam) { // 5v5: what to do, the bomb, your mates' names, who you watch
@@ -6796,8 +6898,10 @@ static void tac_hud(int W, int H, float now, Camera3D cam) { // 5v5: what to do,
     else if (c == ME) snprintf(s, sizeof s, "You have the bomb, the team goes to %c. Hold %s on a site to plant", 'A' + side[0].site, use);
     else if (c < 0) snprintf(s, sizeof s, "The bomb is on the ground. Walk over it");
     else snprintf(s, sizeof s, "%s has the bomb and goes to %c", tac_name(c), 'A' + side[0].site);
-    if (!mt.over) ctxt(s, cx, (bombT ? 146 : 112) * U, 22, C_TEXT);
-    if (bombT && !mt.over) ctxt(TextFormat("BOMB  %.1f", fmaxf(0, 40 - (now - bombT))), cx, 108 * U, 30, C_RED);
+    if (VAL && now < tac.live) strip(cx, 118 * U, 520 * U, 62 * U, Fade(V_NAVY, 0.5f)), ctxt("BUY PHASE", cx, 116 * U, 44, V_CREAM), snprintf(s, sizeof s, "PRESS %s TO BUY", key_name(S.bind[B_BUY])), strip(cx, 184 * U, 300 * U, 28 * U, Fade(V_CREAM, 0.9f)), ctxt(s, cx, 187 * U, 20, V_NAVY);
+    else if (VAL && bombT && now - bombT < 3 && !mt.over) strip(cx, 118 * U, 560 * U, 42 * U, Fade(C_RED, 0.55f)), ctxt("BOMB PLANTED", cx, 121 * U, 32, V_CREAM);
+    else if (!mt.over) ctxt(s, cx, (bombT && !VAL ? 146 : 112) * U, 22, C_TEXT);
+    if (bombT && !mt.over && !VAL) ctxt(TextFormat("BOMB  %.1f", fmaxf(0, 40 - (now - bombT))), cx, 108 * U, 30, C_RED);
     if (tac.who >= 0 && !TEAM(tac.who) && tac.prog > 0) { // you or a mate at the bomb
         Rectangle b = {cx - 150 * U, H * 0.7f, 300 * U, 10 * U};
         rrect(b, 5 * U, Fade(BLACK, 0.6f)), rrect((Rectangle){b.x, b.y, b.width * tac.prog, b.height}, 5 * U, bombT ? C_ACCENT : C_GOLD);
@@ -6946,6 +7050,13 @@ static void hud_top(int W, const char *ll, const char *lv, const char *mid, cons
             plate(fminf(a, b), fmaxf(a, b), y0, y1, Fade((Color){150, 160, 168, 255}, 0.4f)), plate(fminf(b, e), fmaxf(b, e), y0, y1, Fade(d < 0 ? (Color){52, 158, 130, 255} : (Color){214, 74, 84, 255}, 0.75f));
             ctxt(d < 0 ? lv : rv, x + d * 178 * U, 31 * U, 38, WHITE);
             txt(d < 0 ? ll : rl, d < 0 ? b - 26 * U - tw(ll, 17) : b + 26 * U, 41 * U, 17, WHITE);
+        }
+        if (ROUNDS && bombT) { // planted: no clock any more, a warning sign that blinks with the beeps
+            float p = 0.75f + 0.25f * sinf((float)GetTime() * 9), r = 46 * U, cy = 44 * U;
+            Color c = Fade((Color){235, 32, 44, 255}, p);
+            DrawTriangle((Vector2){x - r, cy - 26 * U}, (Vector2){x, cy + 44 * U}, (Vector2){x + r, cy - 26 * U}, c);
+            DrawRectangleRec((Rectangle){x - 13 * U, cy - 14 * U, 26 * U, 20 * U}, V_CREAM), DrawRectangleRec((Rectangle){x - 7 * U, cy - 9 * U, 14 * U, 6 * U}, c), DrawLineEx((Vector2){x + 8 * U, cy - 14 * U}, (Vector2){x + 14 * U, cy - 22 * U}, 3 * U, V_CREAM);
+            return;
         }
         plate(x - 92 * U, x + 92 * U, y0, y1, Fade((Color){150, 160, 168, 255}, 0.45f)), ctxt(mid, x, 28 * U, 44, hurry ? C_RED : WHITE);
         if (u >= 0) DrawRectangleRec((Rectangle){x - 70 * U * u, y1 + 3 * U, 140 * U * u, 3 * U}, hurry ? C_RED : Fade(WHITE, 0.8f));
@@ -7201,7 +7312,7 @@ int main(int argc, char **argv) {
     emLoc = GetShaderLocation(sh, "emissive"), albLoc = GetShaderLocation(sh, "alb"), growLoc = GetShaderLocation(sh, "grow"), skyLoc = GetShaderLocation(sh, "sky"), sunLoc = GetShaderLocation(sh, "sunCol");
     int lvpLoc = GetShaderLocation(sh, "lightVP"), smLoc = GetShaderLocation(sh, "shadowMap");
     shOnLoc = GetShaderLocation(sh, "shOn");
-    camoLoc = GetShaderLocation(sh, "camo"), realLoc = GetShaderLocation(sh, "real"), sunDLoc = GetShaderLocation(sh, "sunD"), sunELoc = GetShaderLocation(sh, "sunE"), shcLoc = GetShaderLocation(sh, "shc"), wetLoc = GetShaderLocation(sh, "wet"), skyTLoc = GetShaderLocation(sh, "skyT"), noiseLoc = GetShaderLocation(sh, "noiseT"), expoLoc = GetShaderLocation(sh, "expo");
+    camoLoc = GetShaderLocation(sh, "camo"), realLoc = GetShaderLocation(sh, "real"), pntLoc = GetShaderLocation(sh, "pnt"), sunDLoc = GetShaderLocation(sh, "sunD"), sunELoc = GetShaderLocation(sh, "sunE"), shcLoc = GetShaderLocation(sh, "shc"), wetLoc = GetShaderLocation(sh, "wet"), skyTLoc = GetShaderLocation(sh, "skyT"), noiseLoc = GetShaderLocation(sh, "noiseT"), expoLoc = GetShaderLocation(sh, "expo");
     RenderTexture2D smRT = {0};
     make_sprites();
     int fxLoc = GetShaderLocation(sh, "fx"), timeLoc = GetShaderLocation(sh, "time"), nbLoc = GetShaderLocation(sh, "nb"), bcLoc = GetShaderLocation(sh, "bc"), bsLoc = GetShaderLocation(sh, "bs"), tg3Loc = GetShaderLocation(sh, "tg3"), tgcLoc = GetShaderLocation(sh, "tgCol"), neonLoc = GetShaderLocation(sh, "neonCol");
@@ -7716,7 +7827,7 @@ int main(int argc, char **argv) {
         BeginDrawing();
         if (post) { float one = 1; SetShaderValue(sh, hdrLoc, &one, SHADER_UNIFORM_FLOAT), BeginTextureMode(msRT); }
         else if (stretch) BeginTextureMode(rt);
-        ClearBackground(T->clear);
+        ClearBackground(T->clear), fitI = 0;
         BeginMode3D(cam);
         draw_room();
         if (inMenu && FNITE) { Body b = demo_body(); draw_body(&b, now, 2); }
@@ -7792,6 +7903,7 @@ int main(int argc, char **argv) {
             float ph = now * 1.7f + b->phase, mv = b->hp > 0 && (FOE ? oppSpd > 0.8f : b->walk ? b->moving : fabsf(1.6f * sinf(ph)) < 1) ? 1 : 0; // moving between the strafe pauses
             float step = sinf(now * 12 + b->phase) * mv, br = sinf(now * 2.2f + b->phase) * 0.015f, fl = b->hitT ? 1 - Clamp((now - b->hitT) / 0.25f, 0, 1) : 0;
             Color body = ColorLerp((Color){58, 62, 74, 255}, (Color){150, 40, 50, 255}, aim), dark = {40, 42, 50, 255}, tc = TG_COLORS[S.targetColor];
+            fitI = i + 5 * !(S.mode == TAC && !TEAM(i));
             rlPushMatrix();
             rlTranslatef(h.x, b->p.y - sink * 3.5f, h.z);                // sinks into the floor once down
             rlRotatef(FOE ? 180 - oppYaw : S.mode == TAC ? 180 - pl[i].yaw : atan2f(eye.x - h.x, eye.z - h.z) * RAD2DEG, 0, 1, 0); // opponent faces where they look
@@ -7801,14 +7913,14 @@ int main(int argc, char **argv) {
                 Body ob = S.mode == TAC ? tac_body(i, now) : match_body(i, now, eye);
                 ob.suit = ColorLerp(own ? (Color){44, 92, 132, 255} : (Color){150, 46, 52, 255}, WHITE, fl * 0.6f), ob.joint = own ? (Color){90, 220, 200, 255} : ColorLerp(tc, RED, S.mode == TAC && pl[i].tgt != ME ? 0 : aim);
                 if (S.mode == TAC && tac.carry == i) rlPushMatrix(), rlTranslatef(b->p.x, b->p.y + 1.22f * EYE / 1.6f, b->p.z), rlRotatef(-pl[i].yaw, 0, 1, 0), box((Vector3){0, 0, 0.26f}, (Vector3){0.3f, 0.4f, 0.14f}, (Color){72, 68, 52, 255}), set_em(1), ball((Vector3){0.08f, 0.1f, 0.34f}, 0.03f, C_GOLD), set_em(0), rlPopMatrix(); // the bomb on its back
-                if (VAL && !REAL && !own) outline(1, W, H), draw_body(&ob, now, 2), outline(0, W, H);
+                if (EDGE && !own) outline(1, W, H), draw_body(&ob, now, 2), outline(0, W, H);
                 draw_body(&ob, now, 2);
                 continue;
             }
             if (FOE && i == 0 && b->hp > 0 && botAN && botM.meshCount) { // 1v1 opponent: same body as yours, their crouch, jump, legs and weapon
                 rlPopMatrix();
                 Body ob = {b->p, oppVel, h, oppYaw, oppPitch, oppDuck, oppPh, oppWep, b->p.y > 0.05f, -1, ColorLerp((Color){150, 46, 52, 255}, WHITE, fl * 0.6f), tc};
-                if (VAL && !REAL) outline(1, W, H), draw_body(&ob, now, 2), outline(0, W, H);
+                if (EDGE) outline(1, W, H), draw_body(&ob, now, 2), outline(0, W, H);
                 draw_body(&ob, now, 2);
                 continue;
             }
@@ -7838,7 +7950,7 @@ int main(int argc, char **argv) {
                 }
                 bot_bones();
                 rlScalef(sc, sc, sc);
-                for (int edge = VAL && !REAL && b->hp > 0; edge >= 0; edge--) {
+                for (int edge = EDGE && b->hp > 0; edge >= 0; edge--) {
                 if (edge) outline(1, W, H);
                 if (SOLDIER) draw_soldier(body, fl * 0.35f, 0);
                 else set_bones(1);
@@ -8109,7 +8221,8 @@ int main(int argc, char **argv) {
             hud_top(W, S.mode == ARENA || S.mode == BOXF || S.mode == MATCH ? "YOU" : S.mode == TAC ? "YOUR TEAM" : S.mode == LINEUP ? "THROWN" : S.mode == EDSH ? "HITS" : S.mode == SPRAY ? "SPRAYS" : S.mode == COURSE ? "WALLS" : S.mode == CLIMB ? "LEVEL" : FNITE ? "PIECES" : "KILLS", ls, S.mode == ARENA ? "1V1" : S.mode == CREATIVE ? "BUILD" : S.mode == LINEUP ? "PRACTICE" : TextFormat("%d:%04.1f", (int)left / 60, fmodf(left, 60)), S.mode == ARENA ? "ENEMY" : S.mode == BOXF ? "BOT" : S.mode == MATCH ? "BOTS" : S.mode == TAC ? "ENEMIES" : S.mode == CREATIVE ? "HEIGHT" : S.mode == LINEUP ? "ON SPOT" : FNITE ? "AVERAGE" : "ACCURACY", rs, untimed ? -1 : left / full, !untimed && left < 10);
             for (int i = 0; S.mode == MATCH && i < mt.nb; i++) DrawPoly((Vector2){W / 2.0f + (VAL ? 356 + 28 * i : 248 + 22 * i) * U, (VAL ? 50 : 34) * U}, 4, 8 * U, 0, VAL && bots[i].hp > 0 ? V_CREAM : bots[i].hp > 0 ? C_RED : Fade(C_MUTED, 0.4f));
             for (int i = 0; S.mode == TAC && i < 10; i++) { int t = TEAM(i), k = t ? i - 4 : i == ME ? 4 : i; DrawPoly((Vector2){W / 2.0f + (t ? 1 : -1) * (VAL ? 356 + 28 * k : 248 + 22 * k) * U, (VAL ? 50 : 34) * U}, 4, 8 * U, 0, pl[i].up ? VAL ? V_CREAM : tac_col(t) : Fade(C_MUTED, 0.4f)); }
-            if (ROUNDS && mt.over && !kcam) ctxt(mt.won ? "ROUND WON" : "ROUND LOST", W / 2.0f, H * 0.2f, 72, mt.won ? C_ACCENT : C_RED), ctxt(TextFormat("%s     %d : %d", mt.why, mt.you, mt.them), W / 2.0f, H * 0.2f + 84 * U, 30, C_TEXT);
+            if (ROUNDS && mt.over && !kcam && VAL) strip(W / 2.0f, H * 0.2f - 8 * U, 900 * U, 92 * U, Fade(mt.won ? (Color){34, 132, 116, 255} : (Color){170, 44, 54, 255}, 0.62f));
+            if (ROUNDS && mt.over && !kcam) ctxt(mt.won ? "ROUND WON" : "ROUND LOST", W / 2.0f, H * 0.2f, 72, VAL ? V_CREAM : mt.won ? C_ACCENT : C_RED), ctxt(TextFormat("%s     %d : %d", mt.why, mt.you, mt.them), W / 2.0f, H * 0.2f + 84 * U, 30, C_TEXT);
             float sy = 0; // score box moves under the radar
             if (ONMAP && !CUSTOM && S.mode != SOUND && !FNITE) { // top left. CS2: round, turns with you, 36 m across. Valorant: the whole map, fixed. Enemies show while in sight or just after they fire
                 float R0 = (MD->v ? 340 : VAL ? 270 : 240) * U, k = R0 / (VAL ? MD->v ? 1000 * MD->v->s : 42 : 36), ang = VAL ? 0 : yaw, yr = ang * DEG2RAD;
@@ -8156,7 +8269,7 @@ int main(int argc, char **argv) {
                 for (int i = 0; i < NSITE; i++) {
                     Rectangle z = site_rc(i);
                     Vector2 sq = RP(z.x + z.width / 2, z.y + z.height / 2);
-                    DrawRectanglePro((Rectangle){sq.x, sq.y, z.width * k, z.height * k}, (Vector2){z.width * k / 2, z.height * k / 2}, -ang, Fade(C_RED, 0.25f)); // bomb site
+                    DrawRectanglePro((Rectangle){sq.x, sq.y, z.width * k, z.height * k}, (Vector2){z.width * k / 2, z.height * k / 2}, -ang, VAL ? (Color){196, 190, 108, 120} : Fade(C_RED, 0.25f)); // bomb site
                     if (MD->v) ctxt((const char *[]){"A", "B", "C"}[i], sq.x, sq.y - 11 * U, 22, V_CREAM);
                 }
                 if (BUYS && bombT) DrawCircleV(RP(bombP.x, bombP.z), 5 * U, fmodf(now * 2, 1) < 0.5f ? C_RED : C_GOLD);

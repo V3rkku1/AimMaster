@@ -22,6 +22,15 @@ Kills on the map modes show a banner (Valorant style; the CS2 style shows a card
 HUD on the map modes: health, ammo with auto reload and R to reload early, and silhouettes of what you carry (layout per game style, see v4.4). Muzzle flashes light up the room on High.
 Sounds: real CC0 gunshot recordings (AK-47, Walther PPQ, Mosin-Nagant from The Free Firearm Sound Library), CC0 reload and bolt sounds, concrete footsteps (CC-BY 3.0). The opponent's shots and steps in the 1v1 arena get louder as they get closer and pan to their side.
 
+New in v5.8: **the Valorant style looks like Valorant**. Colour, light and surfaces were measured in about 150 frames of the recordings (list under "Movement and shooting") and matched on all nine Valorant layouts at quality "Realistic".
+- **Painted surfaces** instead of scanned ones: stone, brick, plaster, panels, planks and paving with broad strokes, light upper edges and little grain. Bricks show only in places, the rest of a wall is plain.
+- **Light**: two clean tones, warm sun, bright coloured shade, tinted corners, light blue sky with brushed clouds, no dark screen edges. Mean over the nine layouts against the recordings: mid brightness 0.44 (0.37 to 0.41), saturation 0.32 (0.25 to 0.43), red / green / blue of the shade 1.15 / 0.98 / 0.87 (1.14 / 0.99 / 0.85 on the sunny map).
+- **A palette per map**, also for Dust, Night Yard, Harbor and Old Town in this style. Round the walls: tiled eaves, ivy, grass, doors, shutters with awnings, painted bands, yellow and red pipes, glowing green crates with braces, a big letter at every site, houses and trees behind the walls.
+- **Players** wear clear colours, five outfits a side, and enemies have the red edge at this quality too.
+- **Interface**: navy plates with square, cut corners and red main buttons, light grey map, "BUY PHASE" and round banners. A planted bomb replaces the clock with a red sign, so listen to the beeps as in the game.
+- Fixed: a mode key pressed in the same frame as Play or Warm-up started that mode without its spawn, in the middle of a wall.
+- Shortcuts: eaves, awnings, ivy and doors are only drawn, bullets go through them. The four levels below "Realistic" keep the simple flat look. All pictures are my own (`assets/real/paint.py`; the clouds are brushed over one CC0 sky photo), nothing comes from Riot's files. The CS2 style and the Fortnite modes look as before.
+
 New in v5.7: **the Valorant style, copied from recordings of the game**. Four public recordings were measured frame by frame (list under "Movement and shooting"), then this game was filmed and measured the same way.
 - **Shot**: the view jumps up in one frame and is back before the next bullet: 0.74 degrees for 0.09 s (Vandal), 0.71 (Hush), 1.16 for 0.15 s (Moth). It starts over with every bullet and never moves where they go. In the aim drills it is a third of that.
 - **Gun**: it hardly moves on screen (about 7 pixels at 1080p, before: a visible jump). The slide and the bolt do the work: back at once, home after 85 ms. The flash is a small flame for four frames, no star. The gun sits higher and closer.
@@ -154,7 +163,7 @@ New in v4.4: **two complete game styles**, switched on the home screen (CS2 | VA
 
 | | CS2 | Valorant |
 |---|---|---|
-| Look | Realistic textures, warm sun, blood | Flat painted surfaces, teal shade, a red edge round every enemy, teal tracers, no blood |
+| Look | Realistic textures, warm sun, blood | Painted surfaces, clear colours, bright shade (see v5.8), a red edge round every enemy, teal tracers, no blood |
 | HUD | Round turning radar, health and Kevlar bottom left, ammo bottom right, kill feed with a red frame, a card per kill | Fixed map of the whole level in a ring, health, shields, grenades and ammo along the bottom centre, teal and red kill feed, kill banner with a crest (see v5.7) |
 | Movement | Source: air strafes, bunny hops, a landing slows you. AK 215 u/s, M4 225, pistol 240, AWP 200, knife 250 | No speed gain in the air, quick start and stop. Rifle 5.4 m/s, pistol 5.74, sniper 5.13, knife 6.75 |
 | Rifle | AK-47 (or M4 pattern): 30 rounds, 600 rpm, fixed pattern to learn; the view shows 45% of the kick | Vandal: 25 rounds, 9.75 shots/s, head 160, body 40, legs 34. Hush (the Phantom's numbers): 30 rounds, 11 shots/s, head 156 (140 past 15 m). Climbs, then wanders left and right at random; right click aims down the sights |

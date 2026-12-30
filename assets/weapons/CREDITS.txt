@@ -60,6 +60,7 @@ real/sky2.jpg    sunflowers_puresky                     Jarod Guest, Sergej Majb
 real/sky3.jpg    kloofendal_overcast_puresky            Greg Zaal
 real/sky4.jpg    table_mountain_1_puresky               Greg Zaal, Jarod Guest
 real/sky5.jpg    kloppenheim_02_puresky                 Greg Zaal, Jarod Guest
+real/p*.jpg      painted by ../real/paint.py, own work; psky.jpg takes the cloud shapes from sky1.jpg
 
 models/soldier.glb  put together by ../real/soldier.py on the skeleton of models/bot.glb. Hood, helmet, goggles and headset are made there.
 Body: MakeHuman base mesh hm08, targets and rig (CC0, as for hands.glb). Clothes from the MakeHuman community asset packs
