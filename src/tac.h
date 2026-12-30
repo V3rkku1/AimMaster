@@ -13,7 +13,6 @@ static int dropN;
 static struct { int who, type, k, site; Vector3 to; float best, by, bp; } lob[2] = {{-1}, {-1}}; // a throw each team is working out, who: -1 none
 
 static Vector3 on_floor(Vector2 q) { return (Vector3){q.x, floor_h(q.x, q.y), q.y}; }
-static Vector3 up_eye(Vector3 p) { return (Vector3){p.x, p.y + EYE, p.z}; }
 static float steps_m(int f, Vector3 p) { int d = navD[f][nav_cell(p.x, p.z)]; return d == 65535 ? 1e6f : d * NVC; } // metres to walk
 static Vector2 tac_open(float x, float z) { // the nearest place to it that can be walked to
     int c = nav_cell(x, z), g = c;
@@ -225,7 +224,7 @@ static void tac_dead(int v, int by, int gun, int head, float now) { // gun: weap
     for (int k = 0; k < ME; k++) if (by != v && gun < 5 && k != v && TEAM(k) == TEAM(v) && !bots[k].seen && Vector3Distance(tac_feet(k), at) < 25) pl[k].look = pl[by].eye, pl[k].lookT = now + 2; // the mates turn to the one who did it
     if (by != v) { pl[by].k++, pl[v].seenT = -99; if (by != ME) tac_pay(by, VAL ? 200 : 300); pl[by].at = tac_feet(by), pl[by].seenT = now; }
     if (g != 1) drops[dropN++ % 12] = (typeof(drops[0])){at, g, now};
-    p->gun = 1, p->armor = 0, memset(p->nade, 0, sizeof p->nade), p->hurt = 0;
+    p->gun = 1, p->armor = p->shots = 0, p->loadT = 0, memset(p->nade, 0, sizeof p->nade), p->hurt = 0;
     if (v == ME) own_none(), tac.specT = now + (by == ME ? 1.6f : 1.6f + KILLCAM), tac.by = by, tac.gun = gun;
     if (tac.carry == v) { tac.carry = -1, tac.dropT = now, bombP = (Vector3){at.x, at.y + 0.05f, at.z}, nav_to(NAV_BOMB, at.x, at.z); if (!tac.atk) msg = "The bomb is on the ground", msgT = now; }
     memmove(feed + 1, feed, 3 * sizeof(Feed)), feed[0] = (Feed){now, 0, head, gun, by, v}, nfeed += nfeed < 4;
@@ -359,7 +358,7 @@ static void tac_round(float now) { // both teams at their start, everyone buys
 }
 
 // ---------- one bot ----------
-#define SWING_RT 0.65f // Valorant style: who comes round the corner sees first. Keeps the sides even: the defenders have 30 s to get ready
+#define SWING_RT 0.75f // Valorant style: who comes round the corner sees first. Keeps the sides even: the defenders have 30 s to get ready
 static int tac_spots(int i, int j, float now) { // i sees j: nothing between them, in front of it or right beside it, not blind
     if (!tac.los[i][j] || !pl[j].up || !pl[i].up) return 0;
     if (i == ME) return 1;
@@ -738,19 +737,21 @@ static int tac_test(void) { // every big map: ways into the sites, room for ten.
         }
     }
     S.siteMap = 10, memset(&mt, 0, sizeof mt), doors_reset(), money = 800, php = 100, tac_next(now);
-    int atk = tac.atk, c = atk ? 5 : 1, foe = atk ? 1 : 5, jumpy = 0;
+    int atk = tac.atk, c = atk ? 5 : 1, foe = atk ? 1 : 5, jumpy = 0, loads = 0;
     Vector3 p0[ME] = {0}, v0[ME] = {0};
     while (mt.you + mt.them < 3 && now < 900) { // you stand at your start all the time
         int was = bombT > 0;
         for (int i = 0; mt.you + mt.them == 2 && !mt.over && i < ME; i++) bots[i].blindT = now + 9, tac.carry = tac.carry == ME ? 0 : tac.carry;
         for (int i = 0; i < NNADE; i++) if (now - areas[i].t > 15) areas[i].t = 0; // the smokes are on the clock of the window
         now += dt, eye = up_eye(pos), tac_tick(now, dt, &eye), bots_tick(now, dt, eye), nades_tick(now, eye), plants += bombT && !was;
-        for (int i = 0; i < ME; i++) CK(isfinite(bots[i].p.x + bots[i].p.y + bots[i].p.z + pl[i].yaw)), blocked += bots[i].hp > 0 && bots[i].iwp < bots[i].nwp && navH[nav_cell(bots[i].p.x, bots[i].p.z)] < 0;
+        for (int i = 0; i < ME; i++) CK(isfinite(bots[i].p.x + bots[i].p.y + bots[i].p.z + pl[i].yaw)), loads += pl[i].loadT > now, CK(pl[i].shots < BG[pl[i].gun].mag), blocked += bots[i].hp > 0 && bots[i].iwp < bots[i].nwp && navH[nav_cell(bots[i].p.x, bots[i].p.z)] < 0;
         for (int i = 0; i < ME; i++) {
             Vector3 v = Vector3Scale(Vector3Subtract(bots[i].p, p0[i]), 1 / dt);
             v.y = 0, jumpy += bots[i].hp > 0 && Vector3Length(v) < 9 && Vector3Distance(v, v0[i]) > 2.5f, p0[i] = bots[i].p, v0[i] = v;
         }
-    } // blocked: stuck on the way. Standing right against a wall is fine. jumpy: at another speed from one step to the next, not sped up or slowed down
+    }
+    CK(loads > 0); // they run dry and reload
+    // blocked: stuck on the way. Standing right against a wall is fine. jumpy: at another speed from one step to the next, not sped up or slowed down
     if (mt.you + mt.them != 3 || !plants || strcmp(mt.why, "Bomb defused") || nadeIdx == thrown || blocked > 60 || jumpy > 150 || tac.atk != atk) printf("5v5: %d:%d %s, plants %d grenades %d blocked %d jumpy %d\n", mt.you, mt.them, mt.why, plants, nadeIdx - thrown, blocked, jumpy), ok = 0;
     deadUntil = 0, php = 100, mt.you = mt.them = HALF / 2, mt.over = now, money = 5000, tac_tick(now, dt, &eye);
     CK(tac.atk != atk && money == 800 && gun_price(pl[2].gun) <= 800 && pl[2].money <= 800 && ownGun < 0), tac.live = now;

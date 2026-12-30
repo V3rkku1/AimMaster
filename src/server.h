@@ -3,7 +3,7 @@
 // Arena: rounds without coming back. A team that is down gives the other one a point, then everybody starts on the other side.
 // shortcut: each game decides its own hits (as in the old 1v1), so nothing stops a cheater. Play with people you trust; the host would have to check every shot to change that.
 #define NPL 10
-#define MAGIC "AM70" // another number when the packets change
+#define MAGIC "AM72" // another number when the packets or the maps change
 #define MATCH_T 600.0f
 #define ROUND_L 100.0f // seconds of an arena round
 #define LAG 0.05f // others are shown this far in the past, so that there is always a packet to move them toward

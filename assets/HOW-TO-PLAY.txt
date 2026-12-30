@@ -32,6 +32,7 @@ Split: press Use (E) at a rope, forward and back climb, jump lets go. Vane: pres
 
 5V5 (Combat tab)
 You and four bots against five. First to 13 with a lead of two, sides change after 12 rounds. Guns and grenades only, no abilities.
+Bots easy, normal or hard: in the lobby under the map, or on the Modes page.
 Buy: B in the first 20 s of a round. Attack: hold E on a site for 3.2 s to plant, then keep them off the bomb for 40 s. Defend: kill them, hold out for 100 s, or hold E at the bomb for 5 s.
 Valorant style: 30 s buy phase behind barriers, 4 s to plant, 45 s to the bang, 7 s to defuse, light and heavy shields. A short match to 5: Settings > Training.
 One player carries the bomb. If it lies on the ground, walk over it. E also swaps your weapon for one on the ground.

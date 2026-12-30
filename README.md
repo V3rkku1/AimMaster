@@ -22,6 +22,15 @@ Kills on the map modes show a banner (Valorant style; the CS2 style shows a card
 HUD on the map modes: health, ammo with auto reload and R to reload early, and silhouettes of what you carry (layout per game style, see v4.4). Muzzle flashes light up the room on High.
 Sounds: every gun has its own shots, made by `assets/sfx/make.py` from CC0 recordings (The Free Firearm Sound Library). Hits, kills, casings, bullets flying by, rounds and menus are synthesized by the same script. `src/snd.h` mixes them: see New in v7.0.
 
+New in v7.2: **smarter bots, even maps, easier menus**.
+- **Bots** have magazines and have to reload, turn to whoever shot a mate, keep looking at the place where they lost you, and defenders read where the bomb goes.
+- **Maps**: Split and Corrode no longer favour the attackers (74% and 72% of the rounds before). No start sees the other start any more on Sunkeep, Relay and Vane. About 280 flickering faces are gone, and the bomb can no longer be planted behind a wall on Split. In 8,640 test rounds with bots only (four against four) the attackers won 51%: Sunkeep 43%, Relay 43%, Terrace 47%, Ironyard 51%, Corrode 52%, Split 53%, Saltworks 56%, Vane 57%, Haven 57%.
+- **Faster**: walls near you come from a grid instead of a list of all, a bot costs less than half the time, and enemies behind walls are not drawn.
+- **Menus**: bot difficulty in the lobby and on the Modes page, arrows in the lobby step through the modes of a tab, small text is larger.
+- **Code**: `src/main.c` is split up: `pieces.h` (building), `nav.h` (map collision, way finding), `mapdraw.h`, `menu.h`, `hud.h`, `boxfight.h`, `test.h`.
+- Servers of v7.1 and v7.2 do not see each other, because the maps differ.
+- Shortcut: bots do not hear you run in 5v5, it made no difference in test rounds.
+
 New in v7.1: **smooth movement**.
 - **Other players and bots**: feet stay where they come down instead of sliding, hips and shoulders turn with a start and an end, a stop ends in a real step, and a change of direction no longer snaps. The walking and running clips are filtered and played between their stored frames.
 - **Bots** speed up, slow down and turn with a weight and walk straight lines instead of going from cell to cell.
