@@ -150,7 +150,7 @@ static const float SENS_K[3] = {1, CS_SENS, FN_SENS}; // by S.sensCs
 #define VM_FOV 74.0f // horizontal view-model FOV
 #define CD (warm >= 0 ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
-#define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
+#define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
 #define VERSION "v5.8"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
@@ -159,7 +159,7 @@ static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}
 #define C_BG (VAL ? C_BGV : C_BG0) // near black, or navy for the Valorant style
 
 // ---------- playlist ----------
-#define NM 29
+#define NM 30
 #define SITE 6 // site-clear mode: walk a map, bots hold angles
 #define ARENA 11 // 1v1 over the network on the site map
 #define NET_PORT 27015
@@ -180,6 +180,8 @@ static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}
 #define LINEUP 26 // Grenade Practice: an empty map, flight paths, saved throws
 #define MATCH 27 // Match: rounds against a bot team that works together, first to 13
 #define TAC 28 // 5v5: four bots with you, five against, see tac.h
+#define RANGE 29 // Skill Test: thirty bots one after another, each gone after RANGE_UP seconds
+#define RANGE_UP (S.botLevel == 2 ? 0.8f : S.botLevel ? 1.5f : 3.0f)
 #define ROUNDS (S.mode == MATCH || S.mode == TAC) // a score of rounds, first to 13
 #define WINS (S.shortM && S.mode == TAC ? 5 : 13) // rounds to win; 5v5 has a short match
 #define HALF (WINS - 1) // rounds before the sides change
@@ -192,7 +194,7 @@ static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}
 #define FNM(m) ((m) == CREATIVE || ((m) >= COURSE && (m) <= EDSH)) // Fortnite tab: building, edits, third person
 #define FOE (S.mode == ARENA || S.mode == BOXF || S.mode == EDSH) // bots[0] is one whole player: drawn and hit as they stand, crouch and look
 #define FNITE FNM(S.mode)
-#define MAPMODE(m) ((m) == SITE || (m) == LINEUP || (m) == MATCH || (m) == TAC || (m) == ARENA || ((m) >= DM && (m) <= PREFIRE) || FNM(m))
+#define MAPMODE(m) ((m) == SITE || (m) == LINEUP || (m) == MATCH || (m) == TAC || (m) == RANGE || (m) == ARENA || ((m) >= DM && (m) <= PREFIRE) || FNM(m))
 #define ONMAP MAPMODE(S.mode)
 #define BOTS (ONMAP && S.mode != ARENA && !FNITE) // bot modes on the map
 #define TRACKING (S.mode == 4 || S.mode == 7)
@@ -231,6 +233,7 @@ static const Mode MODES[NM] = {
     {"Grenade Practice", "LINEUPS", "See where a grenade flies before you throw it. Save the good ones, go straight back to try again.", 0, 0.3f, {60, 70, 110, 255}, {255, 200, 90, 255}},
     {"Match", "VS BOT TEAM", "Rounds against a bot team: plant or clear the site, buy with what you earn. They push together, flash and save.", 0, 0.3f, {120, 40, 60, 255}, {255, 190, 120, 255}},
     {"5v5", "ATTACK AND DEFEND", "You and four bots against five: money, smokes, flashes, a bomb. Sides change after 12 rounds.", 0, 0.3f, {20, 70, 110, 255}, {110, 220, 255, 255}},
+    {"Skill Test", "30 BOTS", "Thirty bots, one at a time, gone in a moment. Bot difficulty sets how long: 3, 1.5 or 0.8 s.", 0, 0.3f, {30, 100, 90, 255}, {120, 240, 200, 255}},
 };
 static int warm = -1; // warm-up routine: drill running now, NWARM = report, -1 off
 
@@ -251,7 +254,7 @@ typedef struct {
 enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_PING, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, B_THIRD, B_RELOAD, B_WALL, B_FLOOR, B_RAMP, B_CONE, B_EDIT, NB };
 static const char *BIND_NAMES[NB] = {"Forward", "Back", "Left", "Right", "Jump", "Jump (second key)", "Crouch", "Walk (Creative: sprint)", "Primary weapon", "Pistol", "Knife", "Ping (5v5)", "Last weapon", "Inspect", "Restart round", "Scoreboard", "Use / plant", "Throw grenade", "Next grenade", "Buy menu", "Third person", "Reload", "Build wall", "Build floor", "Build ramp", "Build cone", "Edit piece"};
 #define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .chCol = {255, 136, 0}, .w = 0, .h = 0, \
-                  .fullscreen = 2, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 4, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .shotHint = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .pistolModel = 1, .recoil = 1, .editRelease = 1, .sensB = 1, .sensE = 1, .killCam = 1, .speedGraph = 0, \
+                  .fullscreen = 2, .charm = 1, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 4, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .shotHint = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .pistolModel = 1, .recoil = 1, .editRelease = 1, .sensB = 1, .sensE = 1, .killCam = 1, .speedGraph = 0, \
                   .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, KEY_Z, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B, KEY_F5, KEY_R, KEY_Q, KEY_E, KEY_C, KEY_V, KEY_G}}
 #define NMAPS 13
 #define VMAPS 4 // the first big layout
@@ -337,7 +340,7 @@ static void load_settings(void) {
     S.fov = Clamp(S.fov, 70, 130);
     S.dpi = Clamp(S.dpi, 100, 32000);
     for (int i = 0; i < 3; i++) S.chCol[i] = Clamp(roundf(S.chCol[i]), 0, 255);
-    S.chColor = abs(S.chColor) % 7, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 5, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % 5, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 3, S.hands = abs(S.hands) % 3, S.recoil = abs(S.recoil) % 2, S.rifleModel = abs(S.rifleModel) % 5, S.sniperModel = abs(S.sniperModel) % 3, S.shortM = !!S.shortM, S.edgeCol = abs(S.edgeCol) % 3, S.charm = !!S.charm;
+    S.chColor = abs(S.chColor) % 7, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 5, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % 5, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 3, S.hands = abs(S.hands) % 3, S.recoil = abs(S.recoil) % 2, S.rifleModel = abs(S.rifleModel) % 5, S.sniperModel = abs(S.sniperModel) % 3, S.shortM = !!S.shortM, S.edgeCol = abs(S.edgeCol) % 3, S.charm = abs(S.charm) % 4;
     S.mapScale = Clamp(S.mapScale, 0.25f, 4), S.sensB = Clamp(S.sensB, 0.1f, 3), S.sensE = Clamp(S.sensE, 0.1f, 3);
     if (S.movement == 2) S.style = 1; // before v4.4 this was the Valorant movement preset
     S.movement = !!S.movement, S.style = !!S.style;
@@ -369,7 +372,7 @@ static Vector3 forward_dir(float yaw, float pitch) { // yaw + = right, pitch + =
     return (Vector3){sinf(y) * cosf(p), sinf(p), -cosf(y) * cosf(p)};
 }
 // shortcut: points-per-second for the top rank are estimates from the scoring formula, tune them once real scores come in
-static const float RANK_REF[NM] = {800, 400, 350, 800, 900, 180, 200, 900, 600, 350, 700, 0, 100, 60, 200, 120, 100, 800, 0, 230, 150, 150, 25, 130, 60, 130, 0, 0, 0};
+static const float RANK_REF[NM] = {800, 400, 350, 800, 900, 180, 200, 900, 600, 350, 700, 0, 100, 60, 200, 120, 100, 800, 0, 230, 150, 150, 25, 130, 60, 130, 0, 0, 0, 110};
 static const char *RANKS[18] = {"Bronze I", "Bronze II", "Bronze III", "Silver I", "Silver II", "Silver III", "Gold I", "Gold II", "Gold III",
                                 "Platinum I", "Platinum II", "Platinum III", "Diamond I", "Diamond II", "Diamond III", "Master", "Grandmaster", "Legend"};
 static const char *rank_name(int mode, int score); // below RLEN
@@ -526,7 +529,7 @@ static const char *VS =
     " wp=vec3(matModel*vec4(vp,1.0)); n=normalize(vec3(matNormal*vec4(vn,0.0))); tg=vec4(vec3(matModel*vec4(vt.xyz,0.0)),vt.w);"
     " gl_Position=mvp*vec4(vp,1.0); if(ol.x>0.0){ vec2 d=(mvp*vec4(vn,0.0)).xy; gl_Position.xy+=normalize(d+1e-6)*ol*gl_Position.w; } }\n"; // ol: outline pass, the shape swells by that many pixels (clip space)
 static const char *FS =
-    "#version 330\nin vec3 op; in vec3 n; in vec3 wp; in vec2 uv; in vec4 tg; in vec4 vc; uniform sampler2D texture0; uniform sampler2D texture1; uniform sampler2D texture2; uniform float rough; uniform float wpn; uniform vec4 paint; uniform vec3 paint2; uniform float nrm; uniform float grid; uniform vec4 colDiffuse; uniform vec3 camPos; uniform float emissive; uniform float fx; uniform float surf; uniform vec3 lineCol; uniform vec3 fogCol; uniform float site; uniform float headLine; uniform vec4 flash; uniform float alb; uniform mat4 lightVP; uniform sampler2D shadowMap; uniform float shOn; uniform float val; uniform vec2 ol; uniform float sky; uniform vec3 sunCol; uniform float hdr; uniform float time; uniform int nb; uniform vec3 bc[24]; uniform vec3 bs[24]; uniform vec4 tg3[6]; uniform vec3 tgCol; uniform vec3 neonCol; out vec4 o;\n"
+    "#version 330\nin vec3 op; in vec3 n; in vec3 wp; in vec2 uv; in vec4 tg; in vec4 vc; uniform sampler2D texture0; uniform sampler2D texture1; uniform sampler2D texture2; uniform float rough; uniform float wpn; uniform vec4 paint; uniform vec3 paint2; uniform float nrm; uniform float grid; uniform vec4 colDiffuse; uniform vec3 camPos; uniform float emissive; uniform float fx; uniform float surf; uniform vec3 lineCol; uniform vec3 fogCol; uniform float site; uniform float headLine; uniform vec4 flash; uniform float alb; uniform mat4 lightVP; uniform sampler2D shadowMap; uniform float shOn; uniform float val; uniform vec2 ol; uniform vec3 olCol; uniform float sky; uniform vec3 sunCol; uniform float hdr; uniform float time; uniform int nb; uniform vec3 bc[24]; uniform vec3 bs[24]; uniform vec4 tg3[6]; uniform vec3 tgCol; uniform vec3 neonCol; out vec4 o;\n"
     "float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }"
     " float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }"
     " float fbm(vec2 p){ float s=0.0,a=0.5; for(int i=0;i<5;i++){ s+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=0.5; } return s; }"
@@ -539,7 +542,7 @@ static const char *FS =
     "  for(int x=-2;x<=2;x++) for(int y=-2;y<=2;y++) sum+=(x==-2?1.0-f.x:x==2?f.x:1.0)*(y==-2?1.0-f.y:y==2?f.y:1.0)*step(q.z-0.0006,texture(shadowMap,b+vec2(x,y)*ts).r);"
     "  return mix(1.0,sum/16.0,smoothstep(0.0,0.15,dot(N,L)+0.1)); }"
     REAL_FN
-    "void main(){ if(ol.x!=0.0){ o=ol.x>0.0?vec4(1.25,0.16,0.2,1.0):vec4(1.0); return; } vec3 L=normalize(vec3(0.55,0.8,0.3));"
+    "void main(){ if(ol.x!=0.0){ o=vec4(ol.x>0.0?olCol:vec3(1.0),1.0); return; } vec3 L=normalize(vec3(0.55,0.8,0.3));"
     " if(sky>0.5&&real>0.5){ vec3 c=skyL(normalize(wp-camPos),0.0); o=vec4(tone(c)*(1.0+hdr*min(max(c.g-2.5,0.0)*0.03,1.0)),1.0); return; }"
     " if(sky>0.5){ vec3 v=normalize(wp-camPos); float h=clamp(v.y,0.0,1.0); vec3 c=mix(fogCol,colDiffuse.rgb,pow(h,0.45)); float sd=max(dot(v,L),0.0);"  // sky dome: haze at the horizon, deeper overhead, sun disc and glow
     "  float cl=0.0; if(fx>1.5&&v.y>0.0){ float day=smoothstep(0.1,0.4,dot(fogCol,vec3(0.33))); vec2 p=v.xz/(v.y+0.12)*1.3+time*0.006; float n=fbm(p);"  // drifting clouds, lit from the sun side; stars at night
@@ -705,10 +708,11 @@ static void streak3(Vector3 a, Vector3 b, float w, Color c) { // soft line of li
 
 static int shadowPass, skyLoc, sunLoc; // shadowPass: drawing the depth map from the sun, skip what casts nothing
 static int flashLoc, surfLoc, lineLoc, fogLoc, siteLoc, shOnLoc, headLoc, roughLoc, wpnLoc, paintLoc, paint2Loc, nrmLoc, gridLoc;
-static int olLoc, valLoc;
+static int olLoc, olColLoc, valLoc;
 static void outline(int on, int W, int H) { // Valorant style: enemies get a red edge. Draw them once with this on: only the back faces, swollen by 2 px
     Vector2 o = {on ? 4.0f / W : 0, on ? 4.0f / H : 0};
-    SetShaderValue(sh, olLoc, &o, SHADER_UNIFORM_VEC2);
+    static const Vector3 EC[3] = {{1.25f, 0.16f, 0.2f}, {0.95f, 0.22f, 1.35f}, {1.3f, 1.15f, 0.1f}}; // red, purple, yellow
+    SetShaderValue(sh, olLoc, &o, SHADER_UNIFORM_VEC2), SetShaderValue(sh, olColLoc, &EC[S.edgeCol], SHADER_UNIFORM_VEC3);
     rlDrawRenderBatchActive(), rlSetCullFace(on ? RL_CULL_FACE_FRONT : RL_CULL_FACE_BACK);
     if (on) rlDisableDepthMask(); // so the body then covers every inner edge and only the outer one stays
     else rlEnableDepthMask();
@@ -948,13 +952,12 @@ static float gx0, gz0;
 static RayCollision grid_ray(Ray r, float maxd) {
     RayCollision best = {0};
     best.distance = maxd;
-    float hl = sqrtf(r.direction.x * r.direction.x + r.direction.z * r.direction.z), step = hl > 1e-4f ? GC * 0.25f / hl : 1e9f;
-    int last = -1;
-    for (float t = 0; t <= best.distance + GC; t += step) { // march the cells under the ray, nearest hit wins
+    for (float t = 0; t <= best.distance + GC;) { // from cell to cell under the ray, nearest hit wins
         Vector3 p = Vector3Add(r.position, Vector3Scale(r.direction, t));
         int cx = (int)floorf((p.x - gx0) / GC), cz = (int)floorf((p.z - gz0) / GC), c = cz * gw + cx;
-        if (cx < 0 || cz < 0 || cx >= gw || cz >= gh || c == last) continue;
-        last = c;
+        float dx = r.direction.x, dz = r.direction.z, ex = fabsf(dx) > 1e-6f ? (gx0 + (cx + (dx > 0)) * GC - r.position.x) / dx : 1e9f, ez = fabsf(dz) > 1e-6f ? (gz0 + (cz + (dz > 0)) * GC - r.position.z) / dz : 1e9f;
+        t = fmaxf(t, fminf(ex, ez)) + 5e-4f; // just into the next one. The triangles overlap their cells by more than that
+        if (cx < 0 || cz < 0 || cx >= gw || cz >= gh) continue;
         for (int k = cellStart[c]; k < cellStart[c + 1]; k++) {
             Vector3 *v = &mtri[3 * cellTri[k]];
             RayCollision rc = GetRayCollisionTriangle(r, v[0], v[1], v[2]);
@@ -975,8 +978,9 @@ static void build_grid(Vector3 *t, int n) { // takes ownership of t
     for (int pass = 0; pass < 2; pass++) { // count per cell, then fill (CSR layout)
         for (int i = 0; i < n; i++) {
             Vector3 *v = &t[3 * i];
-            int ax = (int)((fminf(fminf(v[0].x, v[1].x), v[2].x) - gx0) / GC), bx = (int)((fmaxf(fmaxf(v[0].x, v[1].x), v[2].x) - gx0) / GC);
-            int az = (int)((fminf(fminf(v[0].z, v[1].z), v[2].z) - gz0) / GC), bz = (int)((fmaxf(fmaxf(v[0].z, v[1].z), v[2].z) - gz0) / GC);
+            float o = 2e-3f;
+            int ax = (int)fmaxf((fminf(fminf(v[0].x, v[1].x), v[2].x) - o - gx0) / GC, 0), bx = (int)fminf((fmaxf(fmaxf(v[0].x, v[1].x), v[2].x) + o - gx0) / GC, gw - 1);
+            int az = (int)fmaxf((fminf(fminf(v[0].z, v[1].z), v[2].z) - o - gz0) / GC, 0), bz = (int)fminf((fmaxf(fmaxf(v[0].z, v[1].z), v[2].z) + o - gz0) / GC, gh - 1);
             for (int z = az; z <= bz; z++)
                 for (int x = ax; x <= bx; x++) {
                     if (pass == 0) cellStart[z * gw + x + 1]++;
@@ -2513,6 +2517,31 @@ static float vstop(float f, int counter) { // Valorant: how fast you lose speed 
     return V[counter][f > 0.61f ? 0 : f > 0.25f ? 1 : 2];
 }
 static float eye_y(void) { return EYE * (1 - 0.28f * duck) + pos.y - (VAL || FNITE ? 0.05f : 0.02f) * land_dip() - stepLag; } // CS2 dips the view by angle instead, see cs_landed
+static int ropeOn; // 1 + the rope you hang on
+static int rope_near(void) { // the rope in reach, -1 none
+    for (int i = 0; i < 2 && ONMAP && MD->v && !FNITE && !CUSTOM; i++) {
+        const short *r = MD->v->rope[i];
+        if (r[2] && pos.y < r[2] / 100.0f - 0.6f && Vector2Distance((Vector2){pos.x, pos.z}, vm_at(MD->v, r[0], r[1])) < 1.4f) return i;
+    }
+    return -1;
+}
+static int rope_move(float dt, int up, int grab, int jump, int quiet) { // Use: hold on. Forward and back climb, jump lets go. 1: you hang
+    int n = ropeOn ? ropeOn - 1 : grab ? rope_near() : -1;
+    if (n < 0 || !MD->v || !MD->v->rope[n][2]) return ropeOn = 0;
+    const short *r = MD->v->rope[n];
+    Vector2 q = vm_at(MD->v, r[0], r[1]), l = Vector2Normalize(Vector2Subtract(vm_at(MD->v, r[0], r[1] + r[3]), q)), at = Vector2Subtract(q, Vector2Scale(l, 0.5f)); // l: towards the ledge
+    float top = r[2] / 100.0f, fl = floor_h(at.x, at.y);
+    if (Vector2Distance((Vector2){pos.x, pos.z}, at) > 3) return ropeOn = 0; // moved elsewhere: a new round
+    if (!ropeOn) step_sound();
+    ropeOn = n + 1, stepLag = 0;
+    if (jump) { Vector3 f = forward_dir(yaw, 0); vel = (Vector3){f.x * 4, 2.5f, f.z * 4}; return ropeOn = 0; }
+    at = Vector2MoveTowards((Vector2){pos.x, pos.z}, at, dt * 6);
+    vel = (Vector3){0, up * (quiet ? 2.4f : 4.3f), 0}, pos = (Vector3){at.x, pos.y + vel.y * dt, at.y};
+    if (up && !quiet && (footT += dt * 4.3f / 1.3f) > 1) footT = 0, step_sound();
+    if (pos.y >= top) { pos.y = top, vel = (Vector3){l.x * 4.5f, 3, l.y * 4.5f}; return ropeOn = 0; } // over the edge
+    if (pos.y <= fl) { pos.y = fl, vel.y = 0; if (up < 0) return ropeOn = 0; }
+    return 1;
+}
 static void move_player(float dt) {
     if (BUILDER) { move_builder(dt); return; }
     const Move *mv = &MOVES[MV];
@@ -2527,6 +2556,10 @@ static void move_player(float dt) {
         duckSp = fminf(duckSp + 3 * dt, 8);
     }
     duck = Clamp(duck + (crouch ? dt * (cs ? duckSp : 3.7f) : -dt * (cs ? 8 : 3.7f)), 0, 1); // Valorant 0.27 s, measured from footage
+    if (rope_move(dt, BDOWN(B_FWD) - BDOWN(B_BACK), BPRESS(B_USE), pressed, walk)) {
+        airborne = vel.y != 0, moveFrac = fabsf(vel.y) / mv->maxSpeed, jumpH = 0, vmTilt *= expf(-8 * dt); // climbing you miss, hanging still you do not
+        return;
+    }
     if (pressed) { // a fresh press only: holding jump never hops again. CS2: a press within 1/64 s of the last one is ignored (sv_jump_spam_penalty_time)
         if (!cs || mvT - pressT > 1 / 64.0f) jumpBuf = mvT;
         else pressed = 0;
@@ -3151,6 +3184,7 @@ static int tac_test(void);
 
 static float bot_strafe(const Bot *b, float now) {
     if (b->deadT || b->walk) return 0;
+    if (S.mode == RANGE) return 0;
     if (S.mode == PEEK) { // 3.2 s cycle per bot: a jiggle (two quick short peeks) or a wide swing that holds
         float c = fmodf(now + b->phase * 2, 3.2f), wide = sinf(b->phase * 7 + floorf((now + b->phase * 2) / 3.2f)) > 0;
         if (wide) return c < 0.25f ? -1.3f + 2.6f * c / 0.25f : c < 1.4f ? 1.3f : c < 1.65f ? 1.3f - 2.6f * (c - 1.4f) / 0.25f : -1.3f;
@@ -3250,6 +3284,40 @@ static void match_tick(float now) {
     else if (!up) round_over(1, "Site cleared", now);
     else if (!bombT && now - roundT > ROUND_T) round_over(0, "Out of time", now);
 }
+static int rangeN, rangeUp; // Skill Test: bots so far, one is up now
+static float rangeT; // when it came up or went away
+static char rangeHit[30];
+static void range_start(void) { // the spot with the widest view over the map, always the same one
+    float best = -1;
+    memset(rangeHit, 0, sizeof rangeHit), rangeN = rangeUp = 0, rangeT = (float)GetTime() + CD;
+    for (int i = 0; i < NSPOTS; i++) {
+        Vector3 p = spot_at(i), e = {p.x, p.y + EYE, p.z};
+        float d[24];
+        for (int k = 0; k < 24; k++) d[k] = fminf(map_ray_to((Ray){e, forward_dir(k * 15, 0)}, 30).distance, 30);
+        for (int k = 0; k < 24; k++) {
+            float s = 0;
+            for (int j = -3; j <= 3; j++) s += d[(k + j + 24) % 24];
+            if (s > best + 0.01f) best = s, pos = p, yaw = k * 15;
+        }
+    }
+    vel = (Vector3){0}, pitch = 0, lastKill = (float)GetTime();
+}
+static void range_tick(float now) {
+    static float yaw0;
+    Bot *b = &bots[rangeN % 4]; // a slot of its own, so the last ones still fall
+    if (!rangeN && !rangeUp) yaw0 = yaw;
+    if (rangeUp && b->hp <= 0) rangeHit[rangeN - 1] = 1, rangeUp = 0, rangeT = now;
+    else if (rangeUp && now - rangeT > RANGE_UP) *b = (Bot){0}, streak = 0, rangeUp = 0, rangeT = now;
+    if (rangeUp || now - rangeT < 0.5f) return;
+    if (rangeN == 30) { t0 = now - RLEN; return; } // all gone: round over
+    Vector3 e = {pos.x, pos.y + EYE, pos.z}, p = pos;
+    for (int t = 0; t < 400; t++) { // in the open in front of you, further round if there is no room
+        float a = (yaw0 + (frand() - 0.5f) * (t < 200 ? 80 : 360)) * DEG2RAD, r = (t < 200 ? 8 : 3) + 20 * frand();
+        p = (Vector3){pos.x + sinf(a) * r, 0, pos.z - cosf(a) * r}, p.y = MD->v ? floor_h(p.x, p.z) : 0;
+        if (!in_block(p.x, p.z, 0.45f) && clear_line(e, (Vector3){p.x, p.y + EYE, p.z}) && clear_line(e, (Vector3){p.x, p.y + 0.6f, p.z})) break;
+    }
+    bots[++rangeN % 4] = (Bot){p, 100, 0, 0, frand() * 6}, bots[rangeN % 4].seen = now, rangeUp = 1, rangeT = now;
+}
 static void site_reset(void) { // player back to spawn, bots on random distinct spots (count and behavior per mode)
     if (BUYS && VAL && ownArmor) ownArmor = (int)parmor; // what the last round left of it
     clearAt = 0, php = 100, parmor = ARMOR0;
@@ -3274,6 +3342,7 @@ static void site_reset(void) { // player back to spawn, bots on random distinct 
         yaw = atan2f(c.x - sp.x, -(c.z - sp.z)) * RAD2DEG; // face the bots' side of the map
         return;
     }
+    if (S.mode == RANGE) { memset(bots, 0, sizeof bots), bombT = plantP = 0, range_start(); return; }
     if (S.mode == TAC) {
         if (S.siteMap < VMAPS) S.siteMap = VAL ? 10 : 7; // ten players need a big map
         bombT = plantP = 0, tac_round((float)GetTime());
@@ -3324,7 +3393,7 @@ static const char *rank_name(int mode, int score) {
 // skill profile: six skills, each a moving average over every round ever played (history.csv)
 #define NSK 6
 static const char *SK_NAMES[NSK] = {"Flicking", "Precision", "Tracking", "Switching", "Reaction", "Combat"};
-static const int SK_OF[NM] = {0, 0, 1, 0, 2, 4, 5, 2, 1, 1, 0, -1, 5, 5, 5, 5, 5, 0, -1, 3, -1, -1, 5, -1, 5, 5, -1, -1, -1}, SK_DRILL[NSK] = {0, 2, 4, SWITCHM, 5, SITE}; // skill a mode trains; the drill to practice a skill with
+static const int SK_OF[NM] = {0, 0, 1, 0, 2, 4, 5, 2, 1, 1, 0, -1, 5, 5, 5, 5, 5, 0, -1, 3, -1, -1, 5, -1, 5, 5, -1, -1, -1, 4}, SK_DRILL[NSK] = {0, 2, 4, SWITCHM, 5, SITE}; // skill a mode trains; the drill to practice a skill with
 static float skill[NSK]; // level 0..100, 0 = no rounds yet
 #define NWARM 6
 static const int WARM[NWARM] = {0, 4, 2, SWITCHM, 5, 1};
@@ -3985,6 +4054,41 @@ static void slash_trail(Matrix vm, Vector3 mid, Vector3 tip, float t) { // ribbo
     }
     rlEnd(), sprites(0, 1), rlPopMatrix();
 }
+static void draw_charm(int mi, Vector3 at, float t) { // a pendulum on the left of the gun: gravity, the string and whatever the gun does move it
+    static Vector3 p, v, a0;
+    static float ct;
+    static const float L = 0.034f;
+    Matrix gm = rlGetMatrixTransform();
+    Vector3 side = Vector3Normalize((Vector3){-gm.m0, -gm.m1, -gm.m2}), a = Vector3Subtract(Vector3Transform(wep == 1 ? (Vector3){-0.034f, 0.042f, 0.012f} : wep == 3 ? (Vector3){-0.045f, 0.045f, -0.15f} : wep == 4 ? (Vector3){-0.05f, 0.04f, -0.13f} : (Vector3){-0.045f, 0.055f, 0.02f}, gm), at); // seen from the eye: running does not drag it behind
+    float dt = t - ct;
+    ct = t;
+    if (dt < 0 || dt > 0.1f || Vector3Distance(a, a0) > 0.3f) p = (Vector3){a.x, a.y - L, a.z}, v = (Vector3){0}, dt = 0;
+    int n = (int)ceilf(dt * 400);
+    for (int i = 1; i <= n; i++) {
+        float h = dt / n;
+        Vector3 q = Vector3Lerp(a0, a, (float)i / n), o = p;
+        v = Vector3Scale(v, expf(-2.5f * h)), v.y -= 9.8f * h, p = Vector3Add(p, Vector3Scale(v, h));
+        float in = 0.007f - Vector3DotProduct(Vector3Subtract(p, q), side);
+        if (in > 0) p = Vector3Add(p, Vector3Scale(side, in)), o = Vector3Add(o, Vector3Scale(side, in)); // lies against the gun, not in it
+        p = Vector3Add(q, Vector3Scale(Vector3Normalize(Vector3Subtract(p, q)), L)), v = Vector3Scale(Vector3Subtract(p, o), 1 / h);
+    }
+    a0 = a;
+    Vector3 y = Vector3Normalize(Vector3Subtract(a, p)), z = Vector3Normalize(Vector3CrossProduct(forward_dir(yaw + 90 - 25, 0), y)), x = Vector3CrossProduct(y, z), w = Vector3Add(at, p); // turned a little towards you
+    rlPushMatrix(), rlLoadIdentity(), set_em(0), set_nrm(0), set_rough(0.35f);
+    Matrix m = {x.x, y.x, z.x, w.x, x.y, y.y, z.y, w.y, x.z, y.z, z.z, w.z, 0, 0, 0, 1};
+    rlMultMatrixf(MatrixToFloat(m)), rlScalef(0.8f, 0.8f, 0.8f);
+    caps((Vector3){0, L / 0.8f, 0}, (Vector3){0, 0.004f, 0}, 0.0011f, (Color){40, 42, 48, 255});
+    if (S.charm == 1) { // rubber duck
+        Color d = {255, 206, 40, 255};
+        blob(0, -0.012f, 0, 0.0105f, 0.0085f, 0.0125f, d), ball((Vector3){0, 0, 0.005f}, 0.0072f, d), blob(0, -0.0085f, -0.0125f, 0.004f, 0.003f, 0.005f, d);
+        blob(0, -0.0012f, 0.0125f, 0.0036f, 0.0016f, 0.0036f, (Color){255, 120, 30, 255});
+        for (int s = -1; s <= 1; s += 2) ball((Vector3){s * 0.0044f, 0.0022f, 0.0102f}, 0.0014f, (Color){20, 20, 24, 255}), blob(s * 0.0098f, -0.011f, -0.001f, 0.002f, 0.0045f, 0.007f, (Color){240, 180, 24, 255});
+    } else if (S.charm == 2) { // die: 5, 3 and 1 up
+        box((Vector3){0, -0.008f, 0}, (Vector3){0.017f, 0.017f, 0.017f}, (Color){236, 238, 242, 255});
+        for (int s = -1; s <= 1; s += 2) for (int i = -2; i <= 2; i++) if (s < 0 || !(i % 2)) ball((Vector3){(i % 2 ? i : i / 2) * 0.0045f, -0.008f + (i % 2 ? -i : i / 2) * 0.0045f, s * 0.0085f}, 0.0016f, C_RED), ball((Vector3){s * 0.0085f, -0.008f + (i % 2 ? -i : i / 2) * 0.0045f, (i % 2 ? i : i / 2) * 0.0045f}, 0.0016f, (Color){30, 32, 40, 255});
+    } else for (int i = 0; i < 4; i++) blob(0, -0.009f, 0, 0.0125f - 0.0032f * i, 0.0125f - 0.0032f * i, 0.002f + 0.0006f * i, i % 2 ? WHITE : C_RED); // target
+    set_rough(0.6f), rlPopMatrix();
+}
 static void draw_gun(Vector3 at, float t, int flash) {
     rlPushMatrix();
     rlTranslatef(at.x, at.y, at.z);
@@ -4085,6 +4189,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
         if (!preview && !swingHeavy && t - swingT < 0.35f) slash_trail(vm, Vector3Transform(half, km), Vector3Transform(tip, km), t);
         rlPopMatrix();
     } else guns_and_hands(mi, t);
+    if (VAL && !FNITE && S.charm && !knife && !custom && !preview) draw_charm(mi, at, t);
     if (flash) { // muzzle flash: a star across the bore, two crossed tongues along it and a soft glow, turned and sized differently each shot
         float k = kick * kick, r = (silenced || mi == WP_HUSH || mi == WP_WASP ? 0.05f : sniper || wep == 4 ? 0.26f : rifle ? 0.17f : 0.12f) * k * (0.85f + 0.3f * fabsf(kickSide)), an = kickSide * PI, ln = r * 1.7f;
         float muzzle = wpBox[mi][silenced || mi == WP_ANVIL ? 2 : 0].min.z - 0.01f;
@@ -4621,7 +4726,7 @@ static void settings_screen(int W, int H) {
         if (toggle(47, ROW(3), "VSync", "Smoother, no tearing. Off = lowest input delay", &S.vsync)) apply_vsync();
         toggle(6, ROW(4), "Show FPS", "Also the average and the slowest frame, in milliseconds", &S.showFps);
     } else if (tab == T_GFX) {
-        group(cx, ry, rw, 7, rh);
+        rh = 60 * U, group(cx, ry, rw, 9, rh);
         const char *q[5] = {"Minimal", "Low", "Medium", "High", "Realistic"};
         const char *qh[5] = {"Flat colors, no room, no effects", "Lit room, no extras", "Sun shadows, glow, smooth edges, particles, bullet holes", "Floor reflections and corner shading too", "Scanned surfaces, real skies and light. Needs a good graphics card"};
         seg(31, ROW(0), "Quality", qh[S.quality], q, &S.quality, 5);
@@ -4633,6 +4738,9 @@ static void settings_screen(int W, int H) {
         toggle(49, ROW(4), "Points popup", "+points next to the crosshair", &S.pointsPopup);
         toggle(50, ROW(5), "Score counter", "Score box in the top left while playing", &S.scoreHud);
         toggle(57, ROW(6), "Head-height line", "Gold line on the walls at your eye level, on the maps", &S.headLine);
+        const char *ec[3] = {"Red", "Purple", "Yellow"}, *cn[4] = {"Off", "Duck", "Die", "Target"};
+        seg(HSET + 28, ROW(7), "Enemy edge", "Valorant style: colour of the line around enemies", ec, &S.edgeCol, 3);
+        seg(HSET + 29, ROW(8), "Gun charm", "Valorant style: hangs from your gun and swings as you move", cn, &S.charm, 4);
     } else if (tab == T_AUDIO) {
         group(cx, ry, rw, 6, rh);
         slider(7, ROW(0), "Master volume", NULL, &S.volume, 0, 100, 1, "%.0f");
@@ -5046,7 +5154,7 @@ static void render_mode_art(int m, int camLoc, int pw, int ph) { // the soldiers
     modeRT[m] = LoadRenderTexture(pw, ph), SetTextureFilter(modeRT[m].texture, TEXTURE_FILTER_BILINEAR);
     static const struct { int m; float x, z, yaw, duck; int wep, run; } A[] = {
         {SITE, 0, 0, 158, 0, 0, 0}, {ARENA, -0.55f, 0.3f, 128, 0, 1, 0}, {ARENA, 0.7f, -1.6f, 215, 0, 1, 0}, {DM, 0, 0.4f, 170, 0, 0, 1}, {DM, -0.95f, -2, 150, 0, 0, 1}, {DM, 1, -2.6f, 200, 0, 0, 1},
-        {BOMB, 0, 0.2f, 150, 1, 0, 0}, {PEEK, 0.35f, 0, 176, 0, 0, 0}, {SOUND, 0, 0, 35, 0, 2, 1}, {PREFIRE, 0, 0, 178, 0, 3, 0}, {LINEUP, 0.2f, 0.1f, 205, 0, 1, 0}, {MATCH, -0.75f, 0.3f, 165, 0, 0, 1}, {MATCH, 0.1f, -0.9f, 180, 0, 0, 1}, {MATCH, 0.95f, 0.2f, 195, 0, 1, 1},
+        {BOMB, 0, 0.2f, 150, 1, 0, 0}, {PEEK, 0.35f, 0, 176, 0, 0, 0}, {SOUND, 0, 0, 35, 0, 2, 1}, {PREFIRE, 0, 0, 178, 0, 3, 0}, {LINEUP, 0.2f, 0.1f, 205, 0, 1, 0}, {RANGE, 0, 0.3f, 180, 0, 2, 0}, {RANGE, -1.1f, -2, 172, 0, 2, 0}, {RANGE, 1.2f, -3.2f, 188, 0, 2, 0}, {MATCH, -0.75f, 0.3f, 165, 0, 0, 1}, {MATCH, 0.1f, -0.9f, 180, 0, 0, 1}, {MATCH, 0.95f, 0.2f, 195, 0, 1, 1},
         {TAC, 0, 0.9f, 180, 0, 0, 1}, {TAC, -0.8f, 0, 172, 0, 0, 1}, {TAC, 0.8f, 0, 188, 0, 3, 1}, {TAC, -1.6f, -1, 165, 0, 1, 1}, {TAC, 1.6f, -1, 195, 0, 0, 1}};
     float zero = 0, f4[4] = {0};
     SetShaderValue(sh, siteLoc, &zero, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, shOnLoc, &zero, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, headLoc, &zero, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, flashLoc, f4, SHADER_UNIFORM_VEC4);
@@ -5929,6 +6037,27 @@ static int feel_test(int show) { // the published numbers of both games, measure
     S.style = st, S.recoilPat = pat, S.mode = md, S.movement = mo, still(0), testKeys = 0;
     return ok;
 }
+static int range_test(void) { // Skill Test on every map and speed: thirty bots in the open, you hit every other one
+    int ok = 1, lv = S.botLevel;
+    S.mode = RANGE;
+    for (S.siteMap = 0; S.siteMap < NMAPS; S.siteMap++) for (S.botLevel = 0; S.botLevel < 3; S.botLevel += 2) {
+        site_reset(), t0 = (float)GetTime() + CD, kills = 0;
+        float now = t0, end = t0 + RLEN;
+        for (int seen = 0; now < end + 1 && !(rangeN == 30 && !rangeUp && now - t0 > RLEN - 0.01f); now += 1 / 60.0f) {
+            range_tick(now);
+            Bot *b = &bots[rangeN % 4];
+            if (!rangeUp || seen == rangeN) continue;
+            seen = rangeN;
+            ok &= clear_line((Vector3){pos.x, pos.y + EYE, pos.z}, bot_head(b, now)) && Vector3Distance(b->p, pos) > 2.5f;
+            if (seen % 2) b->hp = 0;
+        }
+        for (int i = 0; i < 30; i++) kills += rangeHit[i];
+        if (rangeN != 30 || kills != 15 || now > end) printf("skill test, map %d: %d bots, %d hit\n", S.siteMap, rangeN, kills), ok = 0;
+    }
+    S.mode = S.siteMap = kills = streak = 0, S.botLevel = lv, memset(bots, 0, sizeof bots);
+    if (!ok) printf("skill test\n");
+    return ok;
+}
 static int aim_drill_test(void) { // Spray Control: following the pattern is a perfect spray, doing nothing is not. Counter-Strafe: late, early, without a run
     int ok = 1, st = S.style;
     Vector3 e = {0, EYE, 0};
@@ -6102,7 +6231,7 @@ static int selftest(void) {
         if (!c) printf("crosshair codes\n"), ok = 0;
         S = k;
     }
-    ok &= drill_test(), ok &= box_test(), ok &= feel_test(0), ok &= aim_drill_test(), ok &= lineup_test(), ok &= match_test(), ok &= tac_test();
+    ok &= drill_test(), ok &= box_test(), ok &= feel_test(0), ok &= aim_drill_test(), ok &= range_test(), ok &= lineup_test(), ok &= match_test(), ok &= tac_test();
     int fs0 = S.fullscreen, w0 = S.w, h0 = S.h; // CS2 FOV: 90 across 4:3, 106.26 across 16:9
     S.fullscreen = 2, S.w = 1440, S.h = 1080, ok &= fabsf(cs_fov() - 90) < 0.01f, S.w = 1920, ok &= fabsf(cs_fov() - 106.26f) < 0.01f;
     S.fullscreen = fs0, S.w = w0, S.h = h0, S.mode = 0;
@@ -6150,6 +6279,18 @@ static int selftest(void) {
     for (S.siteMap = VMAPS; S.siteMap < NMAPS; S.siteMap++) { // gates take you to the other side once, a shut door stops you, an open one doesn't
         S.mode = SITE, doors_reset(), php = 100, deadUntil = 0;
         const short *g = MD->v->gate;
+        for (int i = 0; i < 2 && MD->v->rope[i][2]; i++) { // up the rope, over the edge onto the ledge, and off half way
+            Vector2 q = vm_at(MD->v, MD->v->rope[i][0], MD->v->rope[i][1]);
+            for (int off = 0; off < 2; off++) {
+                pos = (Vector3){q.x, 0, q.y}, vel = (Vector3){0}, ropeOn = airborne = 0;
+                int hung = 0;
+                for (int k = 0; k < 128 * 3; k++) {
+                    if (rope_move(1 / 128.0f, 1, !k, off && pos.y > 2, 0)) hung++;
+                    else move_player(1 / 128.0f);
+                }
+                if (hung < 40 || ropeOn || fabsf(pos.y - floor_h(pos.x, pos.z)) > 0.1f || (off ? pos.y > 1 : pos.y < 4) || in_block(pos.x, pos.z, 0.3f)) ok = 0, printf("map %d: rope %d ends at %.1f %.1f %.1f, hung %d\n", S.siteMap, i, pos.x, pos.y, pos.z, hung);
+            }
+        }
         for (int i = 0; i < 2 && g[0]; i++) {
             Vector2 p = vm_at(MD->v, g[3 * i], g[3 * i + 1]), q = vm_at(MD->v, g[3 - 3 * i], g[4 - 3 * i]);
             pos = (Vector3){p.x, 0, p.y}, gateIn = 0, gates_doors(1), gates_doors(1);
@@ -6179,9 +6320,9 @@ static int selftest(void) {
     memcpy(bl, MAP, NMAP * sizeof(Blk)), bl[NMAP] = (Blk){{0, -0.05f, -2}, {31, 0.1f, 41}}; // + floor
     build_grid(box_tris(bl, NMAP + 1), (NMAP + 1) * 12);
     S.mode = SITE, S.customMap = 0;
-    for (int i = 0; i < 300; i++) {
+    for (int i = 0; i < 100000; i++) {
         Ray r = {{(frand() * 2 - 1) * 14, 0.2f + frand() * 5, -21 + frand() * 38}, Vector3Normalize((Vector3){frand() * 2 - 1, frand() * 0.3f, frand() * 2 - 1})}; // level or up: the box test has no floor
-        if (in_block(r.position.x, r.position.z, 0)) continue;
+        if (in_block(r.position.x, r.position.z, 0.01f)) continue;
         RayCollision g = grid_ray(r, 400);
         float bx = map_hit(r);
         ok &= g.hit ? fabsf(g.distance - bx) < 0.01f : bx > 399;
@@ -6934,7 +7075,7 @@ static void buy_menu(int W, int H, float now) {
     for (int c = 0; c < nc; c++) {
         int n = 0;
         while (i + n < NSHOP && SHOP[i + n].col == c) n++;
-        float cx = x0 + c * (cw + gap), rh = v ? (ht - 3 * gap) / 4 : (ht - (n - 1) * gap) / n;
+        float cx = x0 + c * (cw + gap), rh = v ? (ht - 3 * gap) / 4 : n < 2 ? (ht - gap) / 2 : (ht - (n - 1) * gap) / n;
         txt(COL[v][c], cx, top - 34 * U, 22, C_MUTED);
         for (int k = 0; k < n; k++, i++) {
             const Ware *w = &SHOP[i];
@@ -7406,7 +7547,7 @@ int main(int argc, char **argv) {
     clipSh = LoadShaderFromMemory(NULL, "#version 330\nin vec2 fragTexCoord; in vec4 fragColor; uniform sampler2D texture0; uniform vec3 clip; out vec4 o; void main(){ o=texture(texture0,fragTexCoord)*fragColor; o.a*=clamp(clip.z-distance(gl_FragCoord.xy,clip.xy),0.0,1.0); }");
     clipLoc = GetShaderLocation(clipSh, "clip");
     int camLoc = GetShaderLocation(sh, "camPos");
-    olLoc = GetShaderLocation(sh, "ol"), valLoc = GetShaderLocation(sh, "val");
+    olLoc = GetShaderLocation(sh, "ol"), olColLoc = GetShaderLocation(sh, "olCol"), valLoc = GetShaderLocation(sh, "val");
     emLoc = GetShaderLocation(sh, "emissive"), albLoc = GetShaderLocation(sh, "alb"), growLoc = GetShaderLocation(sh, "grow"), skyLoc = GetShaderLocation(sh, "sky"), sunLoc = GetShaderLocation(sh, "sunCol");
     int lvpLoc = GetShaderLocation(sh, "lightVP"), smLoc = GetShaderLocation(sh, "shadowMap");
     shOnLoc = GetShaderLocation(sh, "shOn");
@@ -7560,6 +7701,7 @@ int main(int argc, char **argv) {
             if (BOTS) { // bots shoot you once they have seen you for their reaction time
                 int left = deadUntil ? -1 : 0; // dead: death cam, then respawn
                 if (S.mode == TAC) tac_tick(now, dt, &eye), left = -1;
+                else if (S.mode == RANGE) deadUntil = 0, range_tick(now), left = -1; // they do not shoot
                 else if (S.mode == MATCH) match_tick(now), team_tick(now);
                 else if (deadUntil && now >= deadUntil) deadUntil = 0, S.mode == DM ? dm_respawn() : (S.mode == BOMB ? bomb_round(0) : (void)0, site_reset());
                 bots_tick(now, dt, eye);
@@ -8138,6 +8280,16 @@ int main(int argc, char **argv) {
             if (a->type == 2 && VAL) set_em(0.8f), DrawModel(smokeBall, a->p, a->r * g, (Color){88, 104, 146, 255}), set_em(0); // Valorant style: one solid ball (dark when you stand in it, see the HUD)
         }
         if (S.mode == TAC && !inMenu) bars_draw(now, eye);
+        for (int i = 0; i < 2 && ONMAP && !FNITE && !CUSTOM && MD->v && MD->v->rope[i][2]; i++) { // ropes
+            const short *r = MD->v->rope[i];
+            Vector2 q = vm_at(MD->v, r[0], r[1]), l = Vector2Normalize(Vector2Subtract(vm_at(MD->v, r[0], r[1] + r[3]), q));
+            float t = r[2] / 100.0f + 0.9f;
+            caps((Vector3){q.x, 0.02f, q.y}, (Vector3){q.x, t, q.y}, 0.03f, (Color){52, 56, 66, 255});
+            caps((Vector3){q.x, t, q.y}, (Vector3){q.x + l.x * 1.6f, t, q.y + l.y * 1.6f}, 0.045f, (Color){90, 96, 108, 255}), caps((Vector3){q.x + l.x * 1.6f, t, q.y + l.y * 1.6f}, (Vector3){q.x + l.x * 1.6f, r[2] / 100.0f - 0.4f, q.y + l.y * 1.6f}, 0.045f, (Color){90, 96, 108, 255});
+            set_em(0.9f);
+            for (float y = 0.4f; y < t; y += 0.8f) DrawModelEx(cyl, (Vector3){q.x, y, q.y}, (Vector3){0, 1, 0}, 0, (Vector3){0.042f, 0.09f, 0.042f}, MD->v->trim);
+            set_em(0);
+        }
         for (int i = 0; i < 2 && ONMAP && !FNITE && !CUSTOM && MD->v && MD->v->gate[0]; i++) { // gates: a lit disc, sparks winding up from it
             Vector2 q = vm_at(MD->v, MD->v->gate[3 * i], MD->v->gate[3 * i + 1]);
             Color gc = MD->v->trim;
@@ -8265,6 +8417,7 @@ int main(int argc, char **argv) {
                     if (BOTS && S.mode != TAC) ctxt(TextFormat("Respawn in %.1f", fmaxf(0, deadUntil - now)), W / 2.0f, H * 0.62f + 50 * U, 24, Fade(C_TEXT, dead));
                 }
                 if (ma > 0) ctxt(msg, W / 2.0f, H * 0.3f, 34, Fade(WHITE, ma));
+                if (!deadUntil && (ropeOn || rope_near() >= 0)) ctxt(ropeOn ? TextFormat("%s   let go", key_name(S.bind[B_JUMP])) : TextFormat("%s   climb", key_name(S.bind[B_USE])), W / 2.0f, H * 0.62f, 26, C_TEXT);
                 if (now - doorNear < 0.1f) ctxt(TextFormat("%s   turn the door", key_name(S.bind[B_USE])), W / 2.0f, H * 0.62f, 26, C_TEXT);
                 int left = 0;
                 for (int i = 0; i < NBOT; i++) left += bots[i].hp > 0;
@@ -8273,6 +8426,11 @@ int main(int argc, char **argv) {
                     const char *bl = TextFormat("%d LEFT", left);
                     float bx = W / 2.0f - (tw(bl, 22) + 22 * U) / 2;
                     DrawPoly((Vector2){bx + 7 * U, (VAL ? 122 : 96) * U}, 4, 7 * U, 0, left ? C_RED : C_MUTED), txt(bl, bx + 22 * U, (VAL ? 110 : 84) * U, 22, C_TEXT);
+                }
+                else if (S.mode == RANGE) { // one mark per bot: teal hit, red missed
+                    float bw = 18 * U, bx = W / 2.0f - 15 * bw, by = (VAL ? 122 : 96) * U;
+                    for (int i = 0; i < 30; i++) DrawRectangleRec((Rectangle){bx + i * bw, by, bw - 4 * U, 8 * U}, rangeHit[i] ? C_ACCENT : i < rangeN - rangeUp ? C_RED : Fade(WHITE, i < rangeN ? 0.9f : 0.25f));
+                    ctxt(TextFormat("%d / 30", kills), W / 2.0f, by + 14 * U, 22, C_TEXT);
                 }
                 else if (S.mode == TAC) {
                     tac_hud(W, H, now, cam);
@@ -8334,7 +8492,7 @@ int main(int argc, char **argv) {
             else if (ROUNDS && mt.over && !kcam && VAL) strip(W / 2.0f, H * 0.2f - 8 * U, 900 * U, 92 * U, Fade(mt.won ? (Color){34, 132, 116, 255} : (Color){170, 44, 54, 255}, 0.62f));
             if (ROUNDS && mt.over && !kcam && !(S.mode == TAC && VAL)) ctxt(mt.won ? "ROUND WON" : "ROUND LOST", W / 2.0f, H * 0.2f, 72, VAL ? V_CREAM : mt.won ? C_ACCENT : C_RED), ctxt(TextFormat("%s     %d : %d", mt.why, mt.you, mt.them), W / 2.0f, H * 0.2f + 84 * U, 30, C_TEXT);
             float sy = 0; // score box moves under the radar
-            if (ONMAP && !CUSTOM && S.mode != SOUND && !FNITE) { // top left. CS2: round, turns with you, 36 m across. Valorant: the whole map, fixed. Enemies show while in sight or just after they fire
+            if (ONMAP && !CUSTOM && S.mode != SOUND && S.mode != RANGE && !FNITE) { // top left. CS2: round, turns with you, 36 m across. Valorant: the whole map, fixed. Enemies show while in sight or just after they fire
                 float R0 = (MD->v ? 340 : VAL ? 270 : 240) * U, k = R0 / (VAL ? MD->v ? 1000 * MD->v->s : 42 : 36), ang = VAL ? 0 : yaw, yr = ang * DEG2RAD;
                 Vector2 c = VAL ? (Vector2){228 * U, 250 * U} : (Vector2){24 * U + R0 / 2, 16 * U + R0 / 2}, fw = {sinf(yr), -cosf(yr)}, rg = {cosf(yr), sinf(yr)}, at = VAL ? (Vector2){0, MD->v ? 0 : -2} : (Vector2){pos.x, pos.z}; // at: the spot in the middle
 #define RP(PX, PZ) ((Vector2){c.x + (((PX) - at.x) * rg.x + ((PZ) - at.y) * rg.y) * k, c.y - (((PX) - at.x) * fw.x + ((PZ) - at.y) * fw.y) * k})
@@ -8515,6 +8673,7 @@ int main(int argc, char **argv) {
             if (S.mode == SITE || ROUNDS) snprintf(val[3], 24, "%d", deaths), snprintf(val[4], 24, "%.0f%%", kills ? 100.0f * heads / kills : 0);
             if (S.mode == SPRAY) lab[0] = "Sprays", lab[1] = "On the spot", lab[2] = "Avg error", lab[3] = "Best spray", lab[4] = "Longest streak", snprintf(val[2], 24, "%.2f deg", kills ? spr.all / kills : 0), snprintf(val[3], 24, "%.2f deg", spr.best), snprintf(val[4], 24, "%d", bestStreak);
             if (S.mode == COUNTER) lab[2] = "Avg timing", lab[3] = "Within 100 ms", lab[4] = "Too early", snprintf(val[2], 24, "%.0f ms", cst.n ? cst.sum / cst.n * 1000 : 0), snprintf(val[3], 24, "%.0f%%", cst.n ? 100.0f * cst.good / cst.n : 0), snprintf(val[4], 24, "%.0f%%", cst.n ? 100.0f * cst.early / cst.n : 0);
+            if (S.mode == RANGE) lab[0] = "Bots hit", lab[4] = "Headshots", snprintf(val[0], 24, "%d / 30", kills), snprintf(val[4], 24, "%.0f%%", kills ? 100.0f * heads / kills : 0);
             if (S.mode == BOXF) lab[3] = "Deaths", lab[4] = "Headshots", snprintf(val[3], 24, "%d", deaths), snprintf(val[4], 24, "%.0f%%", kills ? 100.0f * heads / kills : 0);
             else if (S.mode == EDSH) lab[0] = "Hits", lab[2] = "Avg time to hit", lab[3] = "Fastest cycle", lab[4] = "Avg to close", snprintf(val[3], 24, "%.2f s", drillBest), snprintf(val[4], 24, "%.2f s", drillC ? closeSum / drillC : 0);
             else if (FNITE) {

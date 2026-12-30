@@ -377,7 +377,7 @@ static void tac_shoot(int i, int j, float now) {
     float d = Vector3Distance(p->eye, pl[j].eye), run = fminf(Vector3Length(pl[j].v) / 5, 1), own = fminf(Vector3Length(p->v) / 5, 1), h = BG[g].hit * LV[S.botLevel] * (1 - 0.25f * run) * (1 - 0.6f * own) * (1 - 0.08f * p->burst) * (j != ME && pl[j].post && THERE(j) && d > 6 ? 0.5f : 1) / (1 + d * d / BG[g].far); // worse from afar, on a runner, on the run, late in a burst, at one behind the cover of its post
     int hit = frand() < h, head = hit && w < 3 && frand() < 0.2f;
     p->burst++, bots[i].shotT = now;
-    p->fireT = now + (BG[g].gap > 0.2f || p->burst < 3 + (d < 14) * 2 + GetRandomValue(0, 1) ? BG[g].gap + BG[g].rnd * frand() : 0.3f + 0.3f * frand());
+    p->fireT = now + (BG[g].gap > 0.2f || p->burst < 3 + (d < 14) * 2 + GetRandomValue(0, 1) ? BG[g].gap + (BG[g].rnd > 0 ? BG[g].rnd * frand() : 0) : 0.3f + 0.3f * frand());
     if (p->fireT > now + 0.2f) p->burst = 0;
     Vector3 to = Vector3Add(pl[j].eye, hit ? (Vector3){0, head ? 0 : -0.6f, 0} : (Vector3){(frand() - 0.5f) * 1.4f, frand() * 1.2f - 0.8f, (frand() - 0.5f) * 1.4f}), f = Vector3Normalize(Vector3Subtract(to, p->eye));
     if (w) play_at(rShot[w > 2 ? 2 : 1], p->eye); else bot_shot(p->eye);
