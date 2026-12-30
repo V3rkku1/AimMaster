@@ -546,11 +546,23 @@ static int selftest(void) {
         S.style = st, S.mode = m, S.recoilPat = g, S.sniperModel = sn, wep = w, scope = sc, S.sensA = a, S.sensS = b;
     }
     { // viewmodel: every reload and inspect starts and ends at rest, the support hand comes home, a held magazine carries the hand
-        const Key *tr[] = {RL_AK.gun, RL_AK.mag, RL_BOX.gun, RL_BOX.mag, RL_AWP.gun, RL_AWP.mag, RL_PISTOL.gun, RL_PISTOL.mag, INSPECT, PI_INSPECT, RL_PUMP.gun, RL_PUMP.mag, RL_REV.gun, RL_REV.mag};
-        for (int i = 0; i < 12; i++) {
+        const Key *tr[] = {RL_AK.gun, RL_AK.mag, RL_BOX.gun, RL_BOX.mag, RL_AWP.gun, RL_AWP.mag, RL_PISTOL.gun, RL_PISTOL.mag, INSPECT, PI_INSPECT, RL_PUMP.gun, RL_PUMP.mag, RL_REV.gun}; // the speedloader of the revolver comes and goes out of view
+        for (int i = 0; i < (int)(sizeof tr / sizeof *tr); i++) {
             float o[6];
             for (int k = 1; tr[i][k - 1].t < 1; k++) ok &= tr[i][k].t > tr[i][k - 1].t;
             for (int e = 0; e < 2; e++) { track(tr[i], e, o); for (int c = 0; c < 6; c++) ok &= fabsf(o[c]) < 1e-5f; }
+        }
+        for (int i = 0; i < 16; i++) { // knives: every move ends at rest (whole turns count), a look and the first slash start there, a draw starts below the screen, the butterfly folds between open and shut
+            const Trick *m = i < 5 ? &KDRAW[i] : i < 10 ? &KLOOK[i - 5] : &KSWING[(i - 10) / 3][(i - 10) % 3];
+            float h[6], k[6];
+            for (int e = 1; m->hand[e - 1].t < 1; e++) ok &= m->hand[e].t > m->hand[e - 1].t;
+            for (int e = 1; m->kn[e - 1].t < 1; e++) ok &= m->kn[e].t > m->kn[e - 1].t;
+            for (int e = i < 5 || i == 11 || i == 14; e < 2; e++) {
+                track(m->hand, e, h), track(m->kn, e, k);
+                for (int c = 0; c < 6; c++) ok &= fabsf(c < 3 ? h[c] : remainderf(h[c], 360)) < 1e-3f && fabsf(c ? k[c] : remainderf(k[c], 360)) < 1e-3f;
+            }
+            if (i < 5) track(m->hand, 0, h), ok &= h[1] < -0.2f;
+            for (float u = 0; u <= 1; u += 0.01f) track(m->kn, u, k), ok &= k[1] >= 0 && k[1] <= 180 && k[2] >= 0 && k[2] <= 180;
         }
         const Reload *rl[WP_KNIFE] = {&RL_PISTOL, &RL_AK, &RL_BOX, &RL_AWP, &RL_BOX, &RL_BOX, &RL_PISTOL, &RL_AWP, &RL_PUMP, &RL_REV, &RL_BOX, &RL_AWP, &RL_BOX, &RL_PISTOL}; // by weapon
         for (int m = 0; m < WP_KNIFE; m++) {

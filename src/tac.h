@@ -59,7 +59,7 @@ static void ways_find(void) { // walk to the site, remember where its guards com
     }
 }
 // ---------- barriers: the Valorant buy phase is played inside your own part of the map ----------
-static struct { Vector2 a, b, n; float y; int def; } bars[24]; // wall to wall; n: across it, out of the area it closes; def: the defenders' side
+static struct { Vector2 a, b, n, w[2]; float y; int def; } bars[24]; // wall to wall, w: on from a and b to something tall; n: across it, out of the area it closes; def: the defenders' side
 static int nbar, barMap = -1;
 static float bar_len(Vector2 p, float an, Vector2 *a, Vector2 *b) { // the straight line through p between two walls
     Vector2 d = {cosf(an), sinf(an)}, e[2] = {p, p};
@@ -122,8 +122,18 @@ static void bars_find(void) { // once a map. No barriers where that leaves a sit
     }
     memcpy(navH, keep, sizeof navH);
     if (!ok) nbar = 0;
+    for (int i = 0; i < nbar; i++) for (int e = 0; e < 2; e++) { // over crates and round corners to the nearest tall wall: no looking past the end
+        Vector2 p = e ? bars[i].b : bars[i].a, d = Vector2Normalize(Vector2Subtract(p, e ? bars[i].a : bars[i].b));
+        float best = 1e9f;
+        for (int q = -6; q <= 6; q++) {
+            Vector2 g = Vector2Rotate(d, q * PI / 12);
+            float l = map_hit((Ray){{p.x, bars[i].y + 3, p.y}, {g.x, 0, g.y}});
+            if (l * (1 + 0.1f * abs(q)) < best) best = l * (1 + 0.1f * abs(q)), bars[i].w[e] = Vector2Add(p, Vector2Scale(g, l + 0.2f));
+        }
+    }
 }
 #define PREP (VAL && now < tac.live) // the buy phase with barriers up
+#define HIDDEN(i) (S.mode == TAC && PREP && TEAM(i)) // behind a barrier: neither the enemy nor its shadow is drawn, not even over the top
 static int bar_stop(Vector3 *p, int def) { // nobody leaves the own part of the map
     int hit = 0;
     for (int i = 0; i < nbar; i++) if (bars[i].def == def) {
@@ -664,7 +674,7 @@ static void tac_tick(float now, float dt, Vector3 *eye) {
     for (int k = 0; k < 25; k++) if (k % 3 == turn) { // a third of the lines a frame; nobody makes out a head beyond 75 m
         int a = k / 5 == 4 ? ME : k / 5, b = 4 + k % 5;
         tac.los[a][b] = tac.los[b][a] = pl[a].up && pl[b].up && Vector3Distance(pl[a].eye, pl[b].eye) < 75 && bot_sees(pl[a].eye, pl[b].eye);
-        if (a == ME && tac_spots(ME, b, now)) pl[b].at = bots[b].p, pl[b].seenT = now;
+        if (a == ME && !PREP && tac_spots(ME, b, now)) pl[b].at = bots[b].p, pl[b].seenT = now;
     }
     for (int i = 0; i < ME; i++) {
         pl[i].up = bots[i].hp > 0;
@@ -697,22 +707,30 @@ static void tac_tick(float now, float dt, Vector3 *eye) {
         }
     } else tac.spec = -1;
 }
-static void bars_draw(float now, Vector3 eye) { // see-through walls with bands of light running up; they fade when the round starts
+static void bars_draw(float now, Vector3 eye) { // solid walls of light, nobody to be seen through them, bands running up; they fade when the round starts
     float a = VAL ? Clamp(1 - (now - tac.live) / 0.7f, 0, 1) : 0;
     if (a <= 0) return;
-    sprites(1, 0), rlSetTexture(0), rlBegin(RL_QUADS);
-    for (int i = 0; i < nbar; i++) {
-        float d = Vector2Distance(Vector2Scale(Vector2Add(bars[i].a, bars[i].b), 0.5f), (Vector2){eye.x, eye.z}), k = a * Clamp(1.25f - d / 90, 0, 1), h = 4.5f * (0.3f + 0.7f * a);
-        Color c = bars[i].def == tac.atk ? C_ACCENT : C_RED;
-        for (int b = -1; b < 5; b++) { // the wall, then the bands
-            float u = b < 0 ? 0 : fmodf(b * 0.2f + now * 0.06f, 1), y0 = bars[i].y + (b < 0 ? 0 : u * h), y1 = b < 0 ? bars[i].y + h : y0 + 0.07f;
-            Color lo = Fade(c, k * (b < 0 ? 0.42f : 0.55f * (1 - u))), hi = b < 0 ? Fade(c, k * 0.08f) : lo;
-            Vector2 o = Vector2Scale(Vector2Normalize(Vector2Subtract(bars[i].b, bars[i].a)), 0.7f), p = Vector2Subtract(bars[i].a, o), q = Vector2Add(bars[i].b, o); // into the walls: walking keeps clear of them
-            rlColor4ub(lo.r, lo.g, lo.b, lo.a), rlVertex3f(p.x, y0, p.y), rlVertex3f(q.x, y0, q.y);
-            rlColor4ub(hi.r, hi.g, hi.b, hi.a), rlVertex3f(q.x, y1, q.y), rlVertex3f(p.x, y1, p.y);
+    sprites(1, 0), rlSetTexture(0);
+    for (int pass = 0; pass < 2; pass++) { // the walls write depth, so a farther one does not shine through; then the bands and the upper edge
+        if (!pass) rlEnableDepthMask();
+        rlBegin(RL_QUADS);
+        for (int i = 0; i < nbar; i++) {
+            float d = Vector2Distance(Vector2Scale(Vector2Add(bars[i].a, bars[i].b), 0.5f), (Vector2){eye.x, eye.z}), k = a * Clamp(1.25f - d / 90, 0, 1), h = 4.5f * (0.3f + 0.7f * a);
+            Color c = bars[i].def == tac.atk ? C_ACCENT : C_RED;
+            for (int e = 0; e < 3; e++) {
+                Vector2 p = e ? e == 1 ? bars[i].a : bars[i].b : bars[i].w[0], q = e ? e == 1 ? bars[i].b : bars[i].w[1] : bars[i].a, o = Vector2Normalize(Vector2Subtract(q, p)), n = {-o.y, o.x};
+                if (pass) n = Vector2Scale(n, (eye.x - p.x) * n.x + (eye.z - p.y) * n.y > 0 ? 0.03f : -0.03f), p = Vector2Add(p, n), q = Vector2Add(q, n); // just in front
+                for (int b = pass ? 0 : -1; b < (pass ? 6 : 0); b++) {
+                    float u = b < 0 || b == 5 ? 0 : fmodf(b * 0.2f + now * 0.06f, 1), y0 = bars[i].y + (b < 0 ? 0 : b == 5 ? h - 0.05f : u * h), y1 = b < 0 ? bars[i].y + h : y0 + 0.07f;
+                    Color lo = b < 0 ? Fade(ColorLerp(c, (Color){22, 30, 48, 255}, 0.45f), a) : Fade(ColorLerp(c, WHITE, 0.35f), k * 0.6f * (1 - u)), hi = b < 0 ? Fade(ColorLerp(c, (Color){22, 30, 48, 255}, 0.75f), a) : lo;
+                    rlColor4ub(lo.r, lo.g, lo.b, lo.a), rlVertex3f(p.x, y0, p.y), rlVertex3f(q.x, y0, q.y);
+                    rlColor4ub(hi.r, hi.g, hi.b, hi.a), rlVertex3f(q.x, y1, q.y), rlVertex3f(p.x, y1, p.y);
+                }
+            }
         }
+        rlEnd(), rlDrawRenderBatchActive(), rlDisableDepthMask();
     }
-    rlEnd(), sprites(0, 0);
+    sprites(0, 0);
 }
 static Body tac_body(int i, float now) {
     Bot *b = &bots[i];
@@ -730,6 +748,7 @@ static int tac_test(void) { // every big map: ways into the sites, room for ten.
         for (int a = 0; a < 10; a++) for (int b = 0; b < a; b++) CK(TEAM(a) != TEAM(b) || Vector3Distance(tac_feet(a), tac_feet(b)) > 1.5f);
         for (int s = 0; s < NSITE; s++) CK(way[s].n && steps_m(NAV_S(s), tac_spawn(1)) < 250 && steps_m(NAV_S(s), tac_spawn(0)) < 250);
         bars_find(), CK(nbar >= 4); // the buy phase: every map can be closed, and nobody gets out
+        for (int i = 0; i < nbar; i++) CK(Vector2Distance(bars[i].a, bars[i].w[0]) < 9 && Vector2Distance(bars[i].b, bars[i].w[1]) < 9); // and nobody looks past an end
         for (int i = 0; i < nbar; i++) {
             Vector2 m = Vector2Add(Vector2Scale(Vector2Add(bars[i].a, bars[i].b), 0.5f), Vector2Scale(bars[i].n, 0.5f));
             Vector3 p = {m.x, 0, m.y};

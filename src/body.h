@@ -369,7 +369,7 @@ static void draw_body(const Body *B, float now, int mode) { // mode 0: shadow (w
         float bz = boltZ, br = boltR;
         magOff = a->mag, magRot = a->magR, boltZ = a->bolt, boltR = 0, cylO = a->cyl;
         int fin = B->skin ? B->skin - 1 : S.gunSkin;
-        if (mi == WP_KNIFE + 1) draw_balisong(1, fin);
+        if (mi == WP_KNIFE + 1) draw_balisong(0, 0, fin);
         else draw_wp(mi, a->parts, fin);
         cylO = 0, magOff = mo, magRot = mr, boltZ = bz, boltR = br;
         rlPopMatrix();

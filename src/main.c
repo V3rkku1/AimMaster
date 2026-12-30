@@ -165,7 +165,7 @@ static const float SENS_K[3] = {1, CS_SENS, FN_SENS}; // by S.sensCs
 #define CD (warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v7.4"
+#define VERSION "v7.5"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -1043,7 +1043,7 @@ static int alive[6], thp[6], kills, streak, bestStreak, spiderOut, score, hits, 
 void raw_mouse_grab(void *hwnd); // net.c: Windows raw mouse counts (exact sensitivity, no pointer acceleration)
 int raw_mouse_take(float *x, float *y);
 static void grab_mouse(void) { DisableCursor(), raw_mouse_grab(GetWindowHandle()); }
-static int wep, lastWep = 1, swingHeavy, swingSide = 1; // weapon: 0 AK, 1 pistol, 2 knife, 3 AWP, 4 shotgun. Slots: 1 primary (AK or AWP), 2 pistol (Fortnite: shotgun), 3 knife
+static int wep, lastWep = 1, swingHeavy, swingSide = 1; // swingSide 1: from the right. weapon: 0 AK, 1 pistol, 2 knife, 3 AWP, 4 shotgun. Slots: 1 primary (AK or AWP), 2 pistol (Fortnite: shotgun), 3 knife
 #define SLOT2 (FNITE ? 4 : 1) // what slot 2 holds
 static int scope, sprayN, ammo[5]; // scope: 0 off, 1 / 2 zoom levels
 static float boltT, reloadT, lastShotT = -9, fireT, zoomFov; // boltT: sniper, shotgun ready again; reloadT: 0 = not reloading
@@ -1073,6 +1073,8 @@ static float bloom; // pistol: spread grows with fast follow-up shots
 #define SCOPED (wep == 3 && scope && (gkind(3) || GetTime() >= boltT)) // the Kestrel stays at your eye between shots
 #define BOLT (VAL ? 1 / (VLW->rate * (gkind(3) && scope ? 0.8f : 1)) : 1.455f) // sniper: seconds a shot, Operator 0.6 a second, AWP 41 a minute
 static float drawT = -9, swingT = -9; // last weapon switch, last knife attack
+#define SWAP 0.06f // Valorant cuts from one weapon to the next and has the new one up within a tenth of a second; here the old one drops out of view in that gap. Firing waits for DEPLOY as before
+static float swapT = -9, dropK; // when the old weapon began to drop; how far it is while it is drawn
 static float inspT = -9, errSum, aimYaw, aimPitch; // inspect start; pre-aim error sum; view at last kill
 static int errN, missN, overN, missR, missLo; // miss analysis
 static float yaw, pitch, t0, lastKill, ttkSum, kick, kickSide, hitT = -9, dispScore, spawnT[6], nextT, turnT, fadeT, pausedAt, resultT;
@@ -2740,39 +2742,43 @@ static void guns_and_hands(int mi, float t) { // t: seconds
 
 // Knives, knife frame: pommel behind the fist (+z), blade forward (-z), edge down.
 static const char *KNIFE_NAMES[5] = {"Karambit", "Butterfly", "M9 Bayonet", "Dagger", "Kukri"};
-static void draw_balisong(float a, int finish) { // a: 1 open, 0 closed, blade lying between the handles
-    float th, tb, pin = 0.0063f; // safe handle and blade angle; the tang pins sit this far off the blade's middle
-    if (a < 0.45f) { float u = a / 0.45f; th = 180 * u * u * (3 - 2 * u), tb = 180; } // the safe handle swings out first
-    else { float u = (a - 0.45f) / 0.55f; u = u * u * (3 - 2 * u); th = tb = 180 + 180 * u; } // then blade and handle come round together
+static void draw_balisong(float blade, float free, int finish) { // how far the blade is folded into the held handle, and the free handle onto the blade: 0 open .. 180, the two joints of the real thing
+    float pin = 0.0063f; // the tang pins sit this far off the blade's middle
     rlPushMatrix();
     rlTranslatef(0, -pin, 0); // on the pin of the held (bite) handle
     rlPushMatrix();
     rlRotatef(180, 0, 0, 1), draw_wp(WP_KNIFE + 1, 1, finish); // its channel faces out when open, the blade when closed
-    rlTranslatef(0, 0.0055f, 0.13f), rlRotatef(35 + 80 * sinf(Clamp(a, 0, 1) * PI), 1, 0, 0), draw_wp(WP_KNIFE + 1, 4, finish); // latch dangles
+    rlTranslatef(0, 0.0055f, 0.13f), rlRotatef(35 + 80 * fabsf(sinf(free * DEG2RAD)), 1, 0, 0), draw_wp(WP_KNIFE + 1, 4, finish); // latch dangles
     rlPopMatrix();
-    rlRotatef(tb, 1, 0, 0), rlTranslatef(0, pin, 0), draw_wp(WP_KNIFE + 1, 2, finish);
-    rlTranslatef(0, pin, 0), rlRotatef(th - tb, 1, 0, 0), draw_wp(WP_KNIFE + 1, 1, finish);
+    rlRotatef(-blade, 1, 0, 0), rlTranslatef(0, pin, 0), draw_wp(WP_KNIFE + 1, 2, finish);
+    rlTranslatef(0, pin, 0), rlRotatef(-free, 1, 0, 0), draw_wp(WP_KNIFE + 1, 1, finish);
     rlPopMatrix();
 }
-static void draw_knife(float a, float roll, float open) { // open: fingers loosen for tricks, 0..1
-    int fin = skin_of(WP_KNIFE + S.knife);
+// Knife moves. Timing and shape follow Riot's own first-person clips of a butterfly knife, a karambit and two daggers, watched frame by frame; the moves are put together anew.
+// hand: view space, from the resting pose. kn: turn round the finger, blade and free handle folded (butterfly), thrown up (m), twist along the blade
+typedef struct { float len; Key hand[16], kn[24]; } Trick;
+#include "knives.h"
+static void draw_knife(const float *k) { // k: a point of a kn track
+    int fin = skin_of(WP_KNIFE + S.knife), kb = S.knife == 0;
     if (preview) { // the bare knife, side on
-        if (S.knife == 1) draw_balisong(1, fin);
+        if (S.knife == 1) draw_balisong(0, 0, fin);
         else draw_wp(WP_KNIFE + S.knife, 1, fin);
         return;
     }
     // Hammer grip like a real arm: forearm comes in from the lower right, knuckles up, blade across the screen to the upper left.
-    int kb = S.knife == 0; // karambit: reverse claw grip, index through the ring, blade out past the pinky, tip up
+    // karambit: reverse claw grip, index through the ring, blade out past the pinky, tip up
     Vector3 gy = Vector3Normalize(kb ? (Vector3){0.78f, 0.4f, 0.25f} : (Vector3){-0.85f, 0.4f, -0.33f}), f = Vector3Normalize((Vector3){0.5f, -0.6f, 0.62f}); // where the blade and the elbow point
     Vector3 gx = Vector3Normalize(Vector3CrossProduct(gy, f)), gz = Vector3CrossProduct(gx, gy);
     if (kb) gx = Vector3Negate(gx), gz = Vector3Negate(gz);
     Matrix km = {gx.x, gz.x, -gy.x, 0, gx.y, gz.y, -gy.y, 0, gx.z, gz.z, -gy.z, 0, 0, 0, 0, 1};
     rlMultMatrixf(MatrixToFloat(km));
     Grip g = GRIPS[WP_KNIFE + S.knife][R_GRIP];
-    for (int i = kb ? 8 : 0; i < 20; i++) if (i % 4 != 3) g.a[i] *= 1 - 0.55f * open; // the karambit stays on the index finger
+    float open = fminf(1, 1.6f * (fabsf(sinf(k[0] * DEG2RAD / 2)) + fabsf(sinf((k[1] + k[2]) * DEG2RAD / 2)) + fabsf(sinf(k[4] * DEG2RAD / 2)) + k[3] * 20)); // the fingers let go of whatever leaves the palm
+    for (int i = 0; i < 20; i++) if (i % 4 != 3 && !(kb && i / 4 == 1)) g.a[i] *= 1 - 0.7f * open; // the karambit stays on the index finger
     draw_hand(&g, 0);
-    if (kb) rlRotatef(roll, 1, 0, 0), draw_wp(WP_KNIFE, 1, fin); // twirls round the finger in the ring
-    else if (rlRotatef(roll, 0, 0, 1), S.knife == 1) draw_balisong(a, fin);
+    const Vector3 pv = {0, 0, kb ? 0 : S.knife == 1 ? 0.012f : 0.05f}; // what it turns about: the ring, the pins, the balance point
+    rlTranslatef(pv.x, pv.y + k[3], pv.z), rlRotatef(k[0], 1, 0, 0), rlRotatef(k[4], 0, 0, 1), rlTranslatef(-pv.x, -pv.y, -pv.z);
+    if (S.knife == 1) draw_balisong(k[1], k[2], fin);
     else draw_wp(WP_KNIFE + S.knife, 1, fin);
 }
 
@@ -2839,26 +2845,33 @@ static const Color TG_COLORS[6] = {{0, 212, 255, 255}, {255, 70, 80, 255}, {255,
 static Body self_body(Vector3 eye, float now) { return (Body){pos, vel, eye, yaw, pitch, duck, walkPh, GID(wep), airborne, S.knife, {70, 78, 64, 255}, {40, 150, 255, 255}, 1 + skin_of(wp_of(GID(wep), S.knife)), BID_ME, lastShotT, .throwT = nadeT, .rel = reloadT ? 1 - (reloadT - now) / RELOAD(wep) : 0, .swingT = swingT}; } // olive suit, blue joints: not a bot
 static Body opp_body(int i, float now) { Opp *o = &opp[i]; return (Body){bots[i].p, o->vel, bot_head(&bots[i], now), o->yaw, o->pitch, o->duck, o->ph, o->wep, bots[i].p.y - (MD->v && !FNITE ? floor_h(bots[i].p.x, bots[i].p.z) : 0) > 0.05f + 0.25f * !!MD->v, -1, WHITE, WHITE, S.mode == ARENA ? 1 + o->skin : 0, .rel = o->rel, .throwT = o->throwT, .swingT = (o->wep & 7) == 2 ? bots[i].shotT : 0}; }
 static Body recB[128];
-static struct { Vector3 a, b; float t; } trail[32]; // where the outer blade (middle, tip) was, newest first
-static void slash_trail(Matrix vm, Vector3 mid, Vector3 tip, float t) { // ribbon swept by the blade
+static struct { Vector3 a, b; float t; } trails[2][32]; // where the outer blade (middle, tip) and the free handle of the butterfly were, newest first
+static void slash_trail(int id, Matrix vm, Vector3 mid, Vector3 tip, float t, float since, float life) { // ribbon swept by the blade
+    typeof(&trails[0][0]) trail = trails[id];
     if (t - trail[0].t > 1 / 250.0f || t < trail[0].t) {
         Matrix inv = MatrixInvert(vm);
-        memmove(trail + 1, trail, sizeof trail - sizeof *trail);
+        memmove(trail + 1, trail, sizeof trails[0] - sizeof *trail);
         trail[0].a = Vector3Transform(mid, inv), trail[0].b = Vector3Transform(tip, inv), trail[0].t = t;
     }
     rlPushMatrix(), rlLoadIdentity(), rlMultMatrixf(MatrixToFloat(vm)), sprites(1, 1);
     rlBegin(RL_TRIANGLES);
-    for (int i = 0; i < 31 && trail[i + 1].t >= swingT && t - trail[i + 1].t < 0.11f; i++) {
-        Vector3 q[4] = {trail[i].a, trail[i].b, trail[i + 1].b, trail[i + 1].a};
-        for (int k = 0; k < 6; k++) {
-            int c = (int[]){0, 1, 2, 0, 2, 3}[k];
-            float al = 1 - (t - trail[c < 2 ? i : i + 1].t) / 0.11f;
-            rlColor4f(0.85f, 0.93f, 1, c == 1 || c == 2 ? 0.5f * fmaxf(al, 0) : 0), rlVertex3f(q[c].x, q[c].y, q[c].z); // bright at the tip, nothing at the middle
+    for (int i = 0; i < 30 && trail[i + 1].t >= since && t - trail[i + 1].t < life; i++) {
+        Vector3 p[3][2]; // round between two frames, not a corner
+        for (int e = 0; e < 2; e++) {
+            Vector3 q0 = e ? trail[i].b : trail[i].a, q1 = e ? trail[i + 1].b : trail[i + 1].a, q2 = e ? trail[i + 2].b : trail[i + 2].a, q9 = !i ? q0 : e ? trail[i - 1].b : trail[i - 1].a;
+            Vector3 d0 = i ? Vector3Scale(Vector3Subtract(q1, q9), 0.5f) : Vector3Subtract(q1, q0), d1 = trail[i + 2].t >= since ? Vector3Scale(Vector3Subtract(q2, q0), 0.5f) : Vector3Subtract(q1, q0);
+            p[0][e] = q0, p[1][e] = Vector3CubicHermite(q0, d0, q1, d1, 0.5f), p[2][e] = q1;
+        }
+        float dt = trail[i].t - trail[i + 1].t, fast = Clamp(Vector3Distance(trail[i].b, trail[i + 1].b) / fmaxf(dt, 1e-4f) / 1.2f - 0.4f, 0, 1); // nothing behind a slow blade
+        for (int m = 0; m < 2; m++) for (int k = 0; k < 6; k++) {
+            int c = (int[]){0, 1, 2, 0, 2, 3}[k], far = m + (c > 1), tipv = c == 1 || c == 2;
+            float al = fast * (1 - (t - trail[i].t + dt * far / 2) / life);
+            rlColor4f(0.85f, 0.93f, 1, tipv ? 0.5f * fmaxf(al, 0) : 0), rlVertex3f(p[far][tipv].x, p[far][tipv].y, p[far][tipv].z); // bright at the tip, nothing at the middle
         }
     }
     rlEnd(), sprites(0, 1), rlPopMatrix();
 }
-static void draw_charm(int mi, Vector3 at, float t) { // a pendulum on the left of the gun: gravity, the string and whatever the gun does move it
+static void draw_charm(int mi, Vector3 at, float t) { // a pendulum on the left of the gun: gravity and the string. In recordings of Valorant it hangs almost still: it rides along with the gun and only feels a fifth of its moves
     static Vector3 p, v, a0;
     static float ct;
     static const float L = 0.034f;
@@ -2870,8 +2883,8 @@ static void draw_charm(int mi, Vector3 at, float t) { // a pendulum on the left 
     int n = (int)ceilf(dt * 400);
     for (int i = 1; i <= n; i++) {
         float h = dt / n;
-        Vector3 q = Vector3Lerp(a0, a, (float)i / n), o = p;
-        v = Vector3Scale(v, expf(-2.5f * h)), v.y -= 9.8f * h, p = Vector3Add(p, Vector3Scale(v, h));
+        Vector3 q = Vector3Lerp(a0, a, (float)i / n), o = p = Vector3Add(p, Vector3Scale(Vector3Subtract(a, a0), 0.8f / n));
+        v = Vector3Scale(v, expf(-12 * h)), v.y -= 9.8f * h, p = Vector3Add(p, Vector3Scale(v, h));
         float in = 0.007f - Vector3DotProduct(Vector3Subtract(p, q), side);
         if (in > 0) p = Vector3Add(p, Vector3Scale(side, in)), o = Vector3Add(o, Vector3Scale(side, in)); // lies against the gun, not in it
         p = Vector3Add(q, Vector3Scale(Vector3Normalize(Vector3Subtract(p, q)), L)), v = Vector3Scale(Vector3Subtract(p, o), 1 / h);
@@ -2905,18 +2918,18 @@ static void draw_gun(Vector3 at, float t, int flash) {
     int silenced = QUIET && wep == 1, mi = wp_of(GID(wep), S.knife);
     int rifle = wep == 0 || wep > 2; // long guns share the rifle position
     if (custom || knife) flash = 0; // shortcut: muzzle position of a custom model is unknown, so no flash
-    float dk = Clamp((t - drawT) / (knife ? 0.5f : VSTILL ? 0.24f : fmaxf(0.4f, DEPLOY * 0.85f)), 0, 1), de = 1 - (1 - dk) * (1 - dk) * (1 - dk); // deploy: comes up from below the screen
+    float dk = Clamp((t - drawT - SWAP / 2) / (VHUD ? 0.21f : fmaxf(0.37f, DEPLOY * 0.85f)), 0, 1), low = (knife ? 0 : powf(1 - dk, VHUD ? 3 : 5)) + dropK; // how far below its place: comes up when drawn (a knife has its own track), drops when put away
     float bx = knife ? 0.12f : custom ? 0.21f : sniper ? 0.19f : rifle ? 0.17f : 0.12f, by = knife ? -0.09f : custom ? -0.21f : sniper ? -0.18f : rifle ? -0.165f : -0.12f, bz = knife ? -0.4f : custom ? -0.56f : sniper ? -0.45f : rifle ? -0.51f : -0.47f; // low-right and held out at arm's length like CS2, so the gun takes less of the screen
     if (VSTILL && !knife && !custom) bx = rifle ? 0.135f : 0.115f, by = rifle ? -0.1f : -0.08f, bz = rifle ? -0.33f : -0.35f; // Valorant: higher and closer
-    float ik = (t - inspT) / (knife || custom ? 2.2f : 3), ie = (knife || custom) && ik < 1 ? sinf(ik * PI) : 0, o[6]; // inspect: turn the gun to show its side, then back
+    float ik = (t - inspT) / (custom ? 2.2f : 3), ie = custom && ik < 1 ? sinf(ik * PI) : 0, o[6]; // inspect: turn the gun to show its side, then back
     Vector3 mid = Vector3Scale(Vector3Add(wp_box().min, wp_box().max), 0.3f); // 0.6 scale / 2
     if (preview) rlRotatef(vmSpin, 0, 1, 0), rlRotatef(-8, 0, 0, 1), rlTranslatef(0, custom ? 0 : -mid.y, custom ? 0.08f : -mid.z); // inventory: turn on the spot about the middle of the weapon
     else {
     float ads = 1 - adsK, wb = walkPh * (VAL || FNITE ? 1 : 0.78f), top = -wp_box().max.y * 0.6f - (mi == WP_HUSH ? 0.02f : 0.036f); // wb: CS2 bobs once in 0.98 s at full speed. top: Valorant holds the sights a tenth of the screen under the crosshair, the frame of light is on it (hud_ads)
     bx *= ads, by = Lerp(by, top, adsK), bz = Lerp(bz, -0.26f, adsK);
     float mb = bobK * (1 - 0.5f * duck) * (VAL ? 0.75f : 1) * (0.25f + 0.75f * ads), jv = airV; // CS2-style figure-8 bob; jv: +1 takeoff .. -1 falling
-    rlTranslatef(bx + sway.x + sinf(wb) * 0.011f * mb - tiltK * 0.012f * ads, by + sinf(t * 1.6f) * 0.004f + sway.y - sinf(wb) * sinf(wb) * 0.014f * mb - jv * 0.025f - jumpH * 0.012f - land_dip() * 0.035f - (1 - de) * 0.2f, bz + kick * (VSTILL ? kick * 0.006f : 0.02f) + vmK * 0.07f + fabsf(jv) * 0.012f);
-    rlRotatef(-(1 - de) * 40, 1, 0, 0);
+    rlTranslatef(bx + sway.x + sinf(wb) * 0.011f * mb - tiltK * 0.012f * ads, by + sinf(t * 1.6f) * 0.004f + sway.y - sinf(wb) * sinf(wb) * 0.014f * mb - jv * 0.025f - jumpH * 0.012f - land_dip() * 0.035f - low * 0.2f, bz + kick * (VSTILL ? kick * 0.006f : 0.02f) + vmK * 0.07f + fabsf(jv) * 0.012f);
+    rlRotatef(-low * 40, 1, 0, 0);
     if (!FNITE) rlRotatef(rc.y * (1 - RVIEW), 1, 0, 0), rlRotatef(-rc.x * (1 - RVIEW), 0, 1, 0); // the barrel points where the bullets go
     rlRotatef(-tiltK * 6 * ads + sinf(wb) * 1.6f * mb, 0, 0, 1), rlRotatef(land_dip() * 6 + jv * 5, 1, 0, 0); // lean into strafes and steps; gun lags down on takeoff, lifts while falling, nods on landing
     rlRotatef(vmK * (wep > 2 ? 14 : rifle ? 8 : 16) + kick * (VSTILL ? 0.3f : 2) + sway.y * 120, 1, 0, 0);
@@ -2936,40 +2949,34 @@ static void draw_gun(Vector3 at, float t, int flash) {
         rlTranslatef(o[0], o[1], o[2]), rlRotatef(o[4], 0, 1, 0), rlRotatef(o[3], 1, 0, 0), rlRotatef(o[5], 0, 0, 1);
     }
     }
-    float roll = 0, flip = 1, open = 0, toss = 0, tilt = 0; // toss: knife thrown up (m); tilt: turned to show the edge (deg)
-    if (knife) {
-        float s = (t - swingT) / (swingHeavy ? 0.7f : 0.35f);
-        if (s >= 0 && s < 1 && !swingHeavy) { // slash: sweep across, alternating sides
-            float ev = sstep(0, 0.12f, s) * (1 - sstep(0.5f, 1, s)), w = sstep(0.08f, 0.45f, s); // wind up, cut right across the view, come back
-            rlTranslatef((swingSide * (0.1f - 0.2f * w) - 0.05f) * ev, 0.05f * ev, -0.08f * ev);
-            rlRotatef(swingSide * (100 * w - 40) * ev, 0, 1, 0), rlRotatef(swingSide * (15 - 40 * w) * ev, 0, 0, 1);
-        } else if (s >= 0 && s < 1) { // heavy: pull back, then stab forward
-            float z = s < 0.3f ? 0.06f * s / 0.3f : s < 0.45f ? 0.06f - 0.2f * (s - 0.3f) / 0.15f : -0.14f * (1 - (s - 0.45f) / 0.55f);
-            rlTranslatef(-0.03f * fmaxf(-z, 0) / 0.14f, 0.04f * fmaxf(-z, 0) / 0.14f, z);
-            rlRotatef(-20 * fmaxf(-z, 0) / 0.14f, 1, 0, 0);
+    static float kn[6]; // turn, blade, handle, toss, twist, see Trick
+    float move = 0; // seconds into a move of the knife
+    if (knife && (preview || iconPass)) memset(kn, 0, sizeof kn);
+    else if (knife) {
+        static Vector3 p, p0; // where the hand is, and where it was when this move began: any move can be cut short
+        static Quaternion q = {0, 0, 0, 1}, q0;
+        static float at, from, in; // in: how far the free hand is in view
+        const Trick *m = &KSWING[!S.knife][swingHeavy ? 2 : swingSide < 0];
+        float begun = swingT, u = (t - begun) / m->len;
+        if (u >= 1 && swingT < drawT) m = &KDRAW[S.knife], begun = drawT + SWAP / 2, u = fmaxf(0, t - begun) / m->len;
+        if (u >= 1) m = &KLOOK[S.knife], begun = inspT, u = (t - begun) / m->len;
+        int swing = begun == swingT, draw = m == &KDRAW[S.knife];
+        if (!dropK) { // put away: it stays as it is
+            if (at != begun) at = begun, from = t, p0 = p, q0 = q;
+            memset(o, 0, sizeof o), memset(kn, 0, sizeof kn);
+            if (u >= 0 && u < 1) track(m->hand, u, o), track(m->kn, u, kn), move = u * m->len;
+            in = u >= 1 || u < 0 || swing ? 1 : draw ? sstep(0.6f, 1, u) : 1 - sstep(0, 0.1f, u) + sstep(0.9f, 1, u);
+            float b = draw ? 1 : sstep(0, 0.05f, t - from);
+            p = Vector3Lerp(p0, (Vector3){o[0], o[1], o[2]}, b);
+            q = QuaternionSlerp(q0, QuaternionFromMatrix(MatrixMultiply(MatrixMultiply(MatrixRotateX(o[3] * DEG2RAD), MatrixRotateY(o[4] * DEG2RAD)), MatrixRotateZ(o[5] * DEG2RAD))), b);
         }
-        if (dk < 1) roll = S.knife == 1 ? 0 : (S.knife ? -360 : -720) * (1 - de), flip = dk, open = 1 - de; // draw: spin in / butterfly flips open from closed
-        else if (ik >= 0 && ik < 1) {
-            float sm = Clamp((ik - 0.25f) / 0.5f, 0, 1);
-            if (S.knife == 1) { // butterfly: close, open again, then toss it up for an aerial spin and catch
-                float c = Clamp((ik - 0.1f) / 0.22f, 0, 1), o = Clamp((ik - 0.34f) / 0.24f, 0, 1), ar = Clamp((ik - 0.62f) / 0.28f, 0, 1);
-                flip = ik < 0.34f ? 1 - c : o, toss = 0.16f * sinf(ar * PI), roll = 720 * ar * ar * (3 - 2 * ar);
-            }
-            else if (S.knife == 2) { // bayonet: toss it up, one flip in the air, catch
-                float a = Clamp((ik - 0.15f) / 0.55f, 0, 1);
-                toss = 0.11f * sinf(a * PI), roll = 360 * a * a * (3 - 2 * a);
-            } else if (S.knife == 3) { // dagger: flip into a reverse grip, hold it, flip back
-                float a1 = Clamp((ik - 0.15f) / 0.2f, 0, 1), a2 = Clamp((ik - 0.7f) / 0.2f, 0, 1);
-                roll = 180 * a1 * a1 * (3 - 2 * a1) - 180 * a2 * a2 * (3 - 2 * a2), toss = 0.03f * (sinf(a1 * PI) + sinf(a2 * PI));
-            } else if (S.knife == 4) { // kukri: slow turn to run the light along the edge, then a short twist back
-                tilt = 70 * sm * (1 - Clamp((ik - 0.8f) / 0.2f, 0, 1)), roll = 30 * sinf(Clamp((ik - 0.2f) / 0.6f, 0, 1) * PI);
-            }
-            else { // karambit: two spins round the index finger, a catch, then one back the other way
-                float a1 = Clamp((ik - 0.12f) / 0.4f, 0, 1), a2 = Clamp((ik - 0.6f) / 0.25f, 0, 1);
-                roll = 720 * a1 * a1 * (3 - 2 * a1) - 360 * a2 * a2 * (3 - 2 * a2);
-            }
-            open = sinf(Clamp((ik - 0.15f) / 0.7f, 0, 1) * PI); // fingers loosen to let it turn
+        if (VHUD) { // Valorant: the free hand waits open on the left. It comes in once the knife has settled and is out of the way while you look at the knife
+            static const Grip REST = {{0}, {0, 0, 0, 1}, {4, 8, 8, 0, 6, 14, 12, 6, 12, 20, 14, 2, 18, 24, 16, -2, 22, 26, 18, -6}};
+            elbow[1] = Vector3Transform((Vector3){-0.40f, -0.40f, -0.02f}, vm);
+            rlPushMatrix(), rlTranslatef(-0.30f - 0.05f * (1 - in), -0.03f - 0.17f * (1 - in), 0.02f), rlRotatef(-38, 0, 1, 0), rlRotatef(8, 1, 0, 0), rlRotatef(20, 0, 0, 1), rlScalef(0.6f, 0.6f, 0.6f), draw_hand(&REST, 1), rlPopMatrix();
         }
+        elbow[0] = Vector3Transform((Vector3){0.42f + 0.6f * p.x, -0.45f + 0.4f * p.y, -0.03f + 0.6f * p.z}, vm);
+        rlTranslatef(p.x, p.y, p.z), rlMultMatrixf(MatrixToFloat(QuaternionToMatrix(q)));
     }
     rlScalef(0.6f, 0.6f, 0.6f);
     if (custom) {
@@ -2985,12 +2992,16 @@ static void draw_gun(Vector3 at, float t, int flash) {
                 DrawMesh(cm->meshes[i], cm->materials[m], tf);
             }
     } else if (knife) {
-        rlPushMatrix(), rlTranslatef(0, toss, 0), rlRotatef(tilt, 0, 1, 0);
-        draw_knife(flip, roll, open);
+        rlPushMatrix(), draw_knife(kn);
         static const Vector2 TIP[5] = {{0.07f, 0.184f}, {-0.002f, -0.137f}, {-0.003f, -0.205f}, {0, -0.208f}, {-0.061f, -0.246f}}; // y, z in the model
         Matrix km = rlGetMatrixTransform();
         Vector3 tip = {0, TIP[S.knife].x, TIP[S.knife].y}, half = {0, tip.y * 0.3f, S.knife ? tip.z * 0.35f : 0.12f};
-        if (!preview && !swingHeavy && t - swingT < 0.35f) slash_trail(vm, Vector3Transform(half, km), Vector3Transform(tip, km), t);
+        if (S.knife == 1) { // the joints, see draw_balisong
+            Matrix up = MatrixTranslate(0, 0.0063f, 0), dn = MatrixTranslate(0, -0.0063f, 0), bm = MatrixMultiply(MatrixMultiply(MatrixMultiply(up, MatrixRotateX(-kn[1] * DEG2RAD)), dn), km), hm = MatrixMultiply(MatrixMultiply(MatrixRotateX(-kn[2] * DEG2RAD), up), bm);
+            if (move) slash_trail(1, vm, Vector3Transform((Vector3){0, 0, 0.05f}, hm), Vector3Transform((Vector3){0, 0, 0.125f}, hm), t, t - move, 0.06f);
+            km = bm;
+        }
+        if (move) slash_trail(0, vm, Vector3Transform(half, km), Vector3Transform(tip, km), t, t - swingT < 0.4f ? swingT + 0.06f : t - move, t - swingT < 0.4f ? 0.11f : 0.06f); // an attack leaves none while it winds up
         rlPopMatrix();
     } else guns_and_hands(mi, t);
     if (VAL && !FNITE && S.charm && !knife && !custom && !preview) draw_charm(mi, at, t);
@@ -3652,7 +3663,7 @@ int main(int argc, char **argv) {
             if (FNITE && (BPRESS(B_RIFLE) || BPRESS(B_PISTOL) || BPRESS(B_KNIFE) || (BPRESS(B_LAST) && !cr_key(B_LAST)) || wh)) buildP = editI = -1; // weapon keys put the piece away
             if (ONMAP && !FNITE && !deadUntil && BPRESS(B_NADE) && !cr_key(B_NADE) && now - nadeT > 0.8f && !(S.mode == TAC && now < tac.live) && (!BUYS || nadeCnt[nadeType] > 0)) nadeCnt[nadeType] -= BUYS, throw_nade(eye, now);
             if (BPRESS(B_NEXTNADE)) nadeType = (nadeType + 1) % 4, play(fxS[FX_TICK]);
-            if (nw != wep) lastWep = wep, wep = nw, gun_reset(), drawT = now, inspT = swingT = -9, scope = 0, reloadT = 0, play_me(wep == 2 ? sShing : fxS[FX_EQUIP], 1, 1);
+            if (nw != wep) lastWep = wep, wep = nw, gun_reset(), drawT = swapT = now, inspT = swingT = -9, scope = 0, reloadT = 0, play_me(wep == 2 ? sShing : fxS[FX_EQUIP], 1, 1);
         } else if (state == PAUSE && IsKeyPressed(KEY_ESCAPE)) resume();
         static float airVV, bobV, tiltV;
         airV = spring(airV, airborne ? Clamp(vel.y / 7.67f, -1, 1) : 0, &airVV, 20, dt), bobK = spring(bobK, fminf(moveFrac, 1), &bobV, 14, dt), tiltK = spring(tiltK, vmTilt, &tiltV, 20, dt);
@@ -3731,7 +3742,7 @@ int main(int argc, char **argv) {
             if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) clickHold = 0;
             int kn = wep == 2 && !building && !deadUntil && !buyOpen && !clickHold && now - drawT > 0.3f ? IsMouseButtonPressed(MOUSE_BUTTON_LEFT) ? 1 : IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) ? 2 : 0 : 0;
             if (kn && now - swingT > (swingHeavy ? 0.9f : 0.4f)) { // knife: left slash 55, right stab 200, reach 2.2 m
-                swingT = now, swingHeavy = kn == 2, swingSide = -swingSide, inspT = -9;
+                swingSide = now - swingT < 0.6f && !swingHeavy ? -swingSide : 1, swingT = now, swingHeavy = kn == 2, inspT = -9; // back and forth while you go on
                 play_me(kn == 2 ? sStab : swingSide > 0 ? sWhoosh : sWhoosh2, 1, 1), shotCnt += S.mode == ARENA;
                 Bot *hb = 0;
                 float hd = 2.2f;
@@ -4050,7 +4061,7 @@ int main(int argc, char **argv) {
             BeginMode3D(lc);
             Matrix lvp = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
             shadowPass = 1, draw_map(T), shadowPass = 0;
-            for (int i = 0; !inMenu && i < NBOT; i++) if (bots[i].hp > 0 || bots[i].deadT) {
+            for (int i = 0; !inMenu && i < NBOT; i++) if ((bots[i].hp > 0 || bots[i].deadT) && !HIDDEN(i)) {
                 Vector3 q = Vector3Transform(bots[i].p, lvp);
                 if (fabsf(q.x) > 1.1f || fabsf(q.y) > 1.1f) continue; // its shadow falls outside the map
                 Body ob = bot_body(i, now, eye);
@@ -4140,7 +4151,7 @@ int main(int argc, char **argv) {
         }
         for (int i = 0; ONMAP && !inMenu && i < NBOT; i++) { // bots, drawn in their own frame: +z faces you
             Bot *b = &bots[i];
-            if (b->hp <= 0 && !b->deadT) continue;
+            if ((b->hp <= 0 && !b->deadT) || HIDDEN(i)) continue;
             Body ob = bot_body(i, now, eye);
             if (ob.p.y <= b->p.y - 1.8f) continue; // sunk
             Vector3 h = bot_head(b, now);
@@ -4272,7 +4283,11 @@ int main(int argc, char **argv) {
             vm.fovy = 2 * atanf(tanf(VM_FOV * DEG2RAD / 2) / ((float)W / H)) * RAD2DEG;
             BeginMode3D(vm);
             if (VAL) { float no = 0; SetShaderValue(sh, shOnLoc, &no, SHADER_UNIFORM_FLOAT); } // the gun in your hands stays clear in the shade
-            draw_gun(eye, now, kick > (VSTILL ? 0.4f : 0.6f)); // four frames at 60, as in recordings of Valorant
+            if (now >= swapT && now - swapT < SWAP) { // the old weapon, on its way down
+                int w = wep;
+                float d = drawT;
+                wep = lastWep, drawT = -9, dropK = 1e-3f + (now - swapT) * (now - swapT) / SWAP / SWAP, draw_gun(eye, now, 0), wep = w, drawT = d, dropK = 0;
+            } else draw_gun(eye, now, kick > (VSTILL ? 0.4f : 0.6f)); // four frames at 60, as in recordings of Valorant
             EndMode3D();
         }
         if (post) {
