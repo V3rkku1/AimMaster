@@ -181,7 +181,7 @@ static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}
 #define MATCH 27 // Match: rounds against a bot team that works together, first to 13
 #define TAC 28 // 5v5: four bots with you, five against, see tac.h
 #define ROUNDS (S.mode == MATCH || S.mode == TAC) // a score of rounds, first to 13
-#define WINS 13
+#define WINS (S.shortM && S.mode == TAC ? 5 : 13) // rounds to win; 5v5 has a short match
 #define HALF (WINS - 1) // rounds before the sides change
 #define ROUND_T 100.0f // seconds to plant or clear the site
 #define PLANT_T (VAL ? 4.0f : 3.2f)
@@ -241,7 +241,7 @@ typedef struct {
     int quality, gun, gunSound, hitSound, uiSounds, targetColor; // quality: 0 minimal, 1 low, 2 medium, 3 high, 4 realistic
     int vsync, hitMarker, pointsPopup, scoreHud, editRelease, shotHint; // sounds: 3 = off, 4 = custom file
     float musicVol, trained, sensB, sensE; // trained = seconds played in total; sensB / sensE: times the sensitivity while building / editing
-    int shuffle, plays[NM], env, movement, gunSkin, customMap, countdown, roundLen, botLevel, headLine, knife, pistolModel, hands, recoil, rifleModel, sniperModel; // rifleModel 0 M4 (Valorant: Hush), 1 AK-47 (Valorant: Vandal), 2 custom file; pistolModel 0 silenced, 1 plain; sniperModel 0 AWP, 1 custom file; env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
+    int shuffle, plays[NM], env, movement, gunSkin, customMap, countdown, roundLen, botLevel, headLine, knife, pistolModel, hands, recoil, rifleModel, sniperModel, shortM, edgeCol, charm; // shortM 5v5 to 5 rounds, edgeCol enemies' edge red, purple, yellow;  rifleModel 0 M4 (Valorant: Hush), 1 AK-47 (Valorant: Vandal), 2 custom file; pistolModel 0 silenced, 1 plain; sniperModel 0 AWP, 1 custom file; env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
     float cScale, cX, cY, cZ, cRot, mapScale; // custom gun model transform; mapScale multiplies the auto map size
     int style; // the game this plays and looks like: 0 CS2, 1 Valorant
     int siteMap, dailyDay, dailyBest, recoilPat, recoilXh, bindVer, sensCs; // siteMap: see MAP_NAMES; recoilPat 0 AK, 1 M4; recoilXh: crosshair follows the spray; bindVer: settings file already has the v3.9 keys; sensCs: the game whose sensitivity numbers show: 0 Valorant, 1 CS2, 2 Fortnite
@@ -289,7 +289,7 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"ui_sounds", 0, &S.uiSounds}, {"target_color", 0, &S.targetColor}, {"custom_scale", &S.cScale, 0},
     {"custom_x", &S.cX, 0}, {"custom_y", &S.cY, 0}, {"custom_z", &S.cZ, 0}, {"custom_rotation", &S.cRot, 0},
     {"vsync", 0, &S.vsync}, {"hit_marker", 0, &S.hitMarker}, {"points_popup", 0, &S.pointsPopup}, {"score_hud", 0, &S.scoreHud}, {"shot_hint", 0, &S.shotHint},
-    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"gun_skin", 0, &S.gunSkin}, {"custom_map", 0, &S.customMap}, {"countdown", 0, &S.countdown}, {"round_length", 0, &S.roundLen}, {"bot_level", 0, &S.botLevel}, {"head_line", 0, &S.headLine}, {"knife", 0, &S.knife}, {"pistol_model", 0, &S.pistolModel}, {"hand_color", 0, &S.hands}, {"recoil", 0, &S.recoil}, {"rifle_model", 0, &S.rifleModel}, {"sniper_model", 0, &S.sniperModel}, {"map_scale", &S.mapScale, 0}, {"trained_seconds", &S.trained, 0},
+    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"gun_skin", 0, &S.gunSkin}, {"custom_map", 0, &S.customMap}, {"countdown", 0, &S.countdown}, {"round_length", 0, &S.roundLen}, {"bot_level", 0, &S.botLevel}, {"head_line", 0, &S.headLine}, {"knife", 0, &S.knife}, {"pistol_model", 0, &S.pistolModel}, {"hand_color", 0, &S.hands}, {"recoil", 0, &S.recoil}, {"rifle_model", 0, &S.rifleModel}, {"sniper_model", 0, &S.sniperModel}, {"short_match", 0, &S.shortM}, {"edge_color", 0, &S.edgeCol}, {"gun_charm", 0, &S.charm}, {"map_scale", &S.mapScale, 0}, {"trained_seconds", &S.trained, 0},
     {"key_forward", 0, &S.bind[0]}, {"key_back", 0, &S.bind[1]}, {"key_left", 0, &S.bind[2]}, {"key_right", 0, &S.bind[3]}, {"key_jump", 0, &S.bind[4]}, {"key_jump2", 0, &S.bind[5]},
     {"key_crouch", 0, &S.bind[6]}, {"key_walk", 0, &S.bind[7]}, {"key_primary", 0, &S.bind[8]}, {"key_pistol", 0, &S.bind[9]}, {"key_knife", 0, &S.bind[10]}, {"key_sniper", 0, &S.bind[11]},
     {"key_last_weapon", 0, &S.bind[12]}, {"key_inspect", 0, &S.bind[13]}, {"key_restart", 0, &S.bind[14]}, {"key_scoreboard", 0, &S.bind[15]}, {"key_use", 0, &S.bind[16]}, {"key_grenade", 0, &S.bind[17]}, {"key_next_grenade", 0, &S.bind[18]}, {"key_buy", 0, &S.bind[19]}, {"key_third_person", 0, &S.bind[20]}, {"key_reload", 0, &S.bind[21]}, {"key_build_wall", 0, &S.bind[22]}, {"key_build_floor", 0, &S.bind[23]}, {"key_build_ramp", 0, &S.bind[24]}, {"key_build_cone", 0, &S.bind[25]}, {"key_edit", 0, &S.bind[26]},
@@ -337,7 +337,7 @@ static void load_settings(void) {
     S.fov = Clamp(S.fov, 70, 130);
     S.dpi = Clamp(S.dpi, 100, 32000);
     for (int i = 0; i < 3; i++) S.chCol[i] = Clamp(roundf(S.chCol[i]), 0, 255);
-    S.chColor = abs(S.chColor) % 7, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 5, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % 5, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 3, S.hands = abs(S.hands) % 3, S.recoil = abs(S.recoil) % 2, S.rifleModel = abs(S.rifleModel) % 5, S.sniperModel = abs(S.sniperModel) % 3;
+    S.chColor = abs(S.chColor) % 7, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 5, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % 5, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 3, S.hands = abs(S.hands) % 3, S.recoil = abs(S.recoil) % 2, S.rifleModel = abs(S.rifleModel) % 5, S.sniperModel = abs(S.sniperModel) % 3, S.shortM = !!S.shortM, S.edgeCol = abs(S.edgeCol) % 3, S.charm = !!S.charm;
     S.mapScale = Clamp(S.mapScale, 0.25f, 4), S.sensB = Clamp(S.sensB, 0.1f, 3), S.sensE = Clamp(S.sensE, 0.1f, 3);
     if (S.movement == 2) S.style = 1; // before v4.4 this was the Valorant movement preset
     S.movement = !!S.movement, S.style = !!S.style;
@@ -3141,7 +3141,7 @@ typedef struct {
     int up, gun, armor, nade[4], money, k, d, a, hurt, tgt, burst, job, stand, miss, post; // gun: weapon number. hurt: a bit for everyone who hit it (assists). job: attack: which way in, defence: which site. miss: grenades it found no throw for
 } Plr;
 static Plr pl[10];
-static struct { int atk, carry, who, on, half, spec, shots, pick, by, gun, lost[2]; float live, prog, dropT, beep, specT, steps; char los[10][10]; } tac; // atk: the attacking team. carry: who has the bomb, -1 nobody. who: plants or defuses, prog 0..1. live: the round starts. spec: the mate you watch. pick: weapon at your feet. by, gun: what killed you
+static struct { int atk, carry, who, on, half, spec, shots, pick, by, gun, lost[2]; float live, prog, dropT, beep, specT, steps; int bars; char los[10][10]; } tac; // bars: the barriers of the buy phase stand. atk: the attacking team. carry: who has the bomb, -1 nobody. who: plants or defuses, prog 0..1. live: the round starts. spec: the mate you watch. pick: weapon at your feet. by, gun: what killed you
 #define SPEC (S.mode == TAC && tac.spec >= 0) // you watch a mate: the view, the health and the weapon are theirs
 static struct { int site, st; float go, util, think; } side[2]; // what each team is up to, see tac.h
 static int killGun = -1; // what the feed shows for a kill by a grenade: 5 HE, 6 fire
@@ -4596,8 +4596,8 @@ static void settings_screen(int W, int H) {
         txt("Jump on WHEEL DOWN makes bunny hops possible: press jump the moment you land.", cx, ry + 11 * krh + 40 * U, 20, C_MUTED);
     } else if (tab == T_TRAIN) {
         rh = 58 * U;
-        group(cx, ry, rw, 9, rh);
-        const char *cd[4] = {"0", "1", "2", "3"}, *rl[3] = {"30 s", "60 s", "120 s"}, *bl[3] = {"Easy", "Normal", "Hard"};
+        group(cx, ry, rw, 10, rh);
+        const char *ml[2] = {"First to 13", "First to 5"}, *cd[4] = {"0", "1", "2", "3"}, *rl[3] = {"30 s", "60 s", "120 s"}, *bl[3] = {"Easy", "Normal", "Hard"};
         seg(54, ROW(0), "Countdown", "Seconds before a round starts", cd, &S.countdown, 4);
         seg(55, ROW(1), "Round length", "All modes. Best scores are kept per mode, not per length", rl, &S.roundLen, 3);
         seg(56, ROW(2), "Bot difficulty", "How fast bots react", bl, &S.botLevel, 3);
@@ -4606,6 +4606,7 @@ static void settings_screen(int W, int H) {
         slider(58, ROW(5), "Custom map scale", "Multiplies the auto size. Applies on restart", &S.mapScale, 0.25f, 4, 0.05f, "%.2f");
         toggle(68, ROW(6), "Warn about moving shots", "Says under the crosshair how fast you ran when a shot was off because of it", &S.shotHint);
         toggle(HSET + 24, ROW(7), "Speed graph", "Your speed over the last 4 seconds, and which shots were exact. Always on in Counter-Strafe", &S.speedGraph);
+        seg(HSET + 27, ROW(9), "5v5 match length", "First to 5: sides change after 4 rounds, about 10 minutes", ml, &S.shortM, 2);
         toggle(HSET + 25, ROW(8), "Bullet camera", "Slow motion along the shot that wins a round against bots", &S.killCam);
     } else if (tab == T_DISP) {
         group(cx, ry, rw, 5, rh);
@@ -6247,6 +6248,7 @@ static int tac_soak(Plr *p, int dmg, int head) { // what gets through the shield
     return p->armor -= a, dmg - a;
 }
 static void bot_hit(Bot *b, int dmg, int kind, Vector3 at, Vector3 eye, float now) { // kind: 0 body, 1 head, 2 knife
+    if (S.mode == TAC && VAL && now < tac.live) return; // not through the barriers
     hitT = now;
     play_hit(hits);
     if (S.quality >= 2) burst(at, kind == 1 ? WHITE : VAL ? (Color){120, 240, 220, 255} : (Color){255, 90, 90, 255}, kind ? 14 : 6, 4);
@@ -6622,7 +6624,7 @@ static void gates_doors(float now) { // walk into a gate: out of the other one. 
     if (nd >= 0 && BPRESS(B_USE) && !deadUntil) door_turn_v(nd, now);
     doors_set(now);
     const short *g = MD->v ? MD->v->gate : 0;
-    if (!g || !g[0] || CUSTOM) return;
+    if (!g || !g[0] || CUSTOM || (S.mode == TAC && now < tac.live)) return;
     int in = 0;
     for (int i = 0; i < 2; i++) {
         Vector2 p = vm_at(MD->v, g[3 * i], g[3 * i + 1]), q = vm_at(MD->v, g[3 - 3 * i], g[4 - 3 * i]);
@@ -6682,7 +6684,7 @@ static void team_tick(float now) {
             for (int i = 0; i < mt.nb; i++) if (bots[i].hp > 0 && !bots[i].plan && (k < 0 || Vector3Distance(bots[i].p, tm.at) < Vector3Distance(bots[k].p, tm.at))) k = i;
             if (k < 0) break;
             tm_send(k, 1, bombT ? bombP : tm.at);
-            if (bombT && navD[k][nav_cell(bots[k].p.x, bots[k].p.z)] * NVC / 4.4f + 5.5f > BLAST - (now - bombT)) bots[k].walk = 0, bots[k].plan = -1; // too late to defuse: it stays away and keeps its rifle
+            if (bombT && navD[k][nav_cell(bots[k].p.x, bots[k].p.z)] * NVC / 4.4f + DEFUSE_T + 0.5f > BLAST - (now - bombT)) bots[k].walk = 0, bots[k].plan = -1; // too late to defuse: it stays away and keeps its rifle
         }
         tm.st = 1, tm.go = now + (bombT ? 12 : 7);
     } else if (tm.st == 1) {
@@ -6728,8 +6730,9 @@ static void bot_goal(Bot *b) { // roamers: a new spot to walk to
     b->wp[0] = (Vector2){s.x, s.z}, b->nwp = 1, b->iwp = 0;
 }
 #define NAV (MD->v || ROUNDS) // bots find their way on the grid; elsewhere they walk straight at their goal
+static int bar_stop(Vector3 *p, int def);
 static void bots_tick(float now, float dt, Vector3 eye) { // walking, deathmatch respawns, the bomb
-    if (S.mode == TAC && now < tac.live) return;
+    if (S.mode == TAC && now < tac.live && !tac.bars) return;
     for (int i = 0; i < NBOT; i++) {
         Bot *b = &bots[i];
         b->moving = 0;
@@ -6747,6 +6750,8 @@ static void bots_tick(float now, float dt, Vector3 eye) { // walking, deathmatch
         b->face = atan2f(d.x, d.y);
         float nx = b->p.x + d.x / l * st, nz = b->p.z + d.y / l * st;
         if (S.mode == TAC && tac_fire((Vector3){nx, b->p.y, nz}, now) > 0 && tac_fire(b->p, now) <= 0) continue; // waits for the fire to burn out
+        Vector3 to = {nx, b->p.y, nz};
+        if (S.mode == TAC && now < tac.live && bar_stop(&to, TEAM(i) != tac.atk)) { b->p.x = to.x, b->p.z = to.z; continue; } // waits at the barrier
         if (NAV) b->p.x = nx, b->p.z = nz; // the grid already keeps clear of the walls
         else {
         if (!in_block(nx, b->p.z, 0.35f)) b->p.x = nx; // slide along blocks
@@ -6765,12 +6770,12 @@ static void bots_tick(float now, float dt, Vector3 eye) { // walking, deathmatch
         if (plantP >= 1) bomb_plant(now, pos);
         return;
     }
-    for (int i = 0; i < NBOT; i++) { // a bot on the bomb defuses it in 5 s unless it dies
+    for (int i = 0; i < NBOT; i++) { // a bot on the bomb defuses it unless it dies
         Bot *b = &bots[i];
         if (b->hp > 0 && Vector2Distance((Vector2){b->p.x, b->p.z}, (Vector2){bombP.x, bombP.z}) < (S.mode == MATCH ? 2.4f : 1.5f)) b->defuse += dt;
-        if (b->defuse >= 5) { round_over(0, S.mode == MATCH ? "Bomb defused" : "Bomb defused  +$1900", now); return; }
+        if (b->defuse >= DEFUSE_T) { round_over(0, S.mode == MATCH ? "Bomb defused" : "Bomb defused  +$1900", now); return; }
     }
-    if (now - bombT >= 40) { // held: the bomb goes off
+    if (now - bombT >= BLAST) { // held: the bomb goes off
         lastPts = 1000, score += 1000;
         burst(Vector3Add(bombP, (Vector3){0, 1, 0}), (Color){255, 160, 60, 255}, 40, 9);
         round_over(1, S.mode == MATCH ? "The bomb went off" : "Bomb exploded  +1000  +$3500", now);
@@ -6990,7 +6995,7 @@ static void tac_hud(int W, int H, float now, Camera3D cam) { // 5v5: what to do,
     else if (c == ME) snprintf(s, sizeof s, "You have the bomb, the team goes to %c. Hold %s on a site to plant", 'A' + side[0].site, use);
     else if (c < 0) snprintf(s, sizeof s, "The bomb is on the ground. Walk over it");
     else snprintf(s, sizeof s, "%s has the bomb and goes to %c", tac_name(c), 'A' + side[0].site);
-    if (VAL && now < tac.live) strip(cx, 118 * U, 520 * U, 62 * U, Fade(V_NAVY, 0.5f)), ctxt("BUY PHASE", cx, 116 * U, 44, V_CREAM), snprintf(s, sizeof s, "PRESS %s TO BUY", key_name(S.bind[B_BUY])), strip(cx, 184 * U, 300 * U, 28 * U, Fade(V_CREAM, 0.9f)), ctxt(s, cx, 187 * U, 20, V_NAVY);
+    if (VAL && now < tac.live) strip(cx, 118 * U, 520 * U, 62 * U, Fade(V_NAVY, 0.5f)), ctxt("BUY PHASE", cx, 116 * U, 44, V_CREAM), snprintf(s, sizeof s, tac.live - now > 3 ? "%s  BUY      ENTER  READY" : "GET READY", key_name(S.bind[B_BUY])), strip(cx, 184 * U, 380 * U, 28 * U, Fade(V_CREAM, 0.9f)), ctxt(s, cx, 187 * U, 20, V_NAVY);
     else if (VAL && bombT && now - bombT < 3 && !mt.over) strip(cx, 118 * U, 560 * U, 42 * U, Fade(C_RED, 0.55f)), ctxt("BOMB PLANTED", cx, 121 * U, 32, V_CREAM);
     else if (!mt.over) ctxt(s, cx, (bombT && !VAL ? 146 : 112) * U, 22, C_TEXT);
     if (bombT && !mt.over && !VAL) ctxt(TextFormat("BOMB  %.1f", fmaxf(0, BLAST - (now - bombT))), cx, 108 * U, 30, C_RED);
@@ -7481,7 +7486,7 @@ int main(int argc, char **argv) {
             if (buyOpen) md = (Vector2){0, 0};
             if ((IsKeyPressed(KEY_ESCAPE) && !buyOpen) || !IsWindowFocused()) pausedFrom = state, pausedAt = now, buyOpen = 0, EnableCursor(), go(PAUSE);
             else if (BPRESS(B_RESTART) && !(AMMO && S.bind[B_RESTART] == S.bind[B_RELOAD])) start_round(); // same key: reloads on maps (CS2), restarts elsewhere
-            else if (MV && !deadUntil && !(S.mode == TAC && now < tac.live)) {
+            else if (MV && !deadUntil && !(S.mode == TAC && now < tac.live && !tac.bars)) {
                 jumpHit |= BPRESS(B_JUMP) || BPRESS(B_JUMP2);
                 int n = (int)ceilf(dt * 512); // steps of 2 ms or less: same accel, friction and jump at any frame rate
                 for (int i = 0; i < n; i++) move_player(dt / n);
@@ -7494,6 +7499,7 @@ int main(int argc, char **argv) {
             for (int i = 0; i < NB; i++) wb |= S.bind[i] == (wh > 0 ? 500 : 501);
             if (wb) wh = 0;
             if (buyOpen && IsKeyPressed(KEY_ESCAPE)) buyOpen = 0; // ESC closes the buy menu first, like CS2
+            else if (S.mode == TAC && VAL && IsKeyPressed(KEY_ENTER) && now < tac.live) tac_ready(now);
             else if (BUYS && BPRESS(B_BUY)) buyOpen = !buyOpen && now - roundT < BUY_T && !bombT, PlaySound(sTick);
             if (buyOpen && (now - roundT >= BUY_T || bombT)) buyOpen = 0;
             if (buyOpen) for (int i = 0; i < 9; i++) if (IsKeyPressed(KEY_ONE + i)) buy_item(i, now); // number keys buy while the menu is open (clicks: buy_menu)
@@ -8122,6 +8128,7 @@ int main(int argc, char **argv) {
             sprites(0, a->type == 3);
             if (a->type == 2 && VAL) set_em(0.8f), DrawModel(smokeBall, a->p, a->r * g, (Color){88, 104, 146, 255}), set_em(0); // Valorant style: one solid ball (dark when you stand in it, see the HUD)
         }
+        if (S.mode == TAC && !inMenu) bars_draw(now, eye);
         for (int i = 0; i < 2 && ONMAP && !FNITE && !CUSTOM && MD->v && MD->v->gate[0]; i++) { // gates: a lit disc, sparks winding up from it
             Vector2 q = vm_at(MD->v, MD->v->gate[3 * i], MD->v->gate[3 * i + 1]);
             Color gc = MD->v->trim;

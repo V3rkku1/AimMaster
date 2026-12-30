@@ -59,6 +59,81 @@ static void ways_find(void) { // walk to the site, remember where its guards com
         nav_to(NAV_S(s), c.x, c.y);
     }
 }
+// ---------- barriers: the Valorant buy phase is played inside your own part of the map ----------
+static struct { Vector2 a, b, n; float y; int def; } bars[24]; // wall to wall; n: across it, out of the area it closes; def: the defenders' side
+static int nbar, barMap = -1;
+static float bar_len(Vector2 p, float an, Vector2 *a, Vector2 *b) { // the straight line through p between two walls
+    Vector2 d = {cosf(an), sinf(an)}, e[2] = {p, p};
+    for (int s = 0; s < 2; s++) for (int k = 0; k < 40 && navH[nav_cell(e[s].x, e[s].y)] >= 0; k++) e[s] = Vector2Add(e[s], Vector2Scale(d, s ? 0.4f : -0.4f));
+    *a = e[0], *b = e[1];
+    return Vector2Distance(e[0], e[1]);
+}
+static float bar_at(Vector2 p) { int c = nav_cell(p.x, p.y), a = navD[NAV_ATK][c], d = navD[NAV_DEF][c]; return (float)a / (a + d + 1); } // 0 at the attackers' start, 1 at the defenders'
+static int bar_shut(Vector3 from, Vector2 to, float lo, float hi, int def) { // closes every way between the two at its narrowest place in the band lo..hi of bar_at. 1: shut
+    for (;;) {
+        static Vector2 way[900];
+        Vector2 p = {from.x, from.z}, a, b;
+        int n = 0;
+        nav_to(NAV_BOMB, to.x, to.y);
+        if (navD[NAV_BOMB][nav_cell(p.x, p.y)] == 65535) return 1;
+        while (n < 900 && navD[NAV_BOMB][nav_cell(p.x, p.y)]) way[n++] = p, p = nav_next(NAV_BOMB, p.x, p.y);
+        float best = 1e9f, y = 1e9f;
+        if (nbar == 24) return 0;
+        for (int k = 3; k < n - 3; k++) if (bar_at(way[k]) >= lo && bar_at(way[k]) <= hi) for (int q = 0; q < 16; q++) {
+            Vector2 go = Vector2Subtract(way[k + 3], way[k - 3]);
+            float l = bar_len(way[k], q * PI / 16, &a, &b);
+            if (l < best && fabsf(Vector2DotProduct(go, Vector2Subtract(b, a))) < 0.5f * l * Vector2Length(go)) best = l, bars[nbar].a = a, bars[nbar].b = b, bars[nbar].n = go; // across the way, not along it
+        }
+        if (best > 40) return 0;
+        a = bars[nbar].a, b = bars[nbar].b;
+        Vector2 d = Vector2Normalize(Vector2Subtract(b, a)), m = {-d.y, d.x};
+        bars[nbar].n = Vector2DotProduct(m, bars[nbar].n) * (def ? -1 : 1) < 0 ? Vector2Negate(m) : m, bars[nbar].def = def;
+        for (int k = 0; k < NVN * NVN; k++) { // walking stops here
+            Vector2 c = Vector2Subtract(nav_at(k), a);
+            float u = Vector2DotProduct(c, d);
+            if (fabsf(Vector2DotProduct(c, m)) < 0.72f * NVC && u > -NVC && u < best + NVC) { if (navH[k] >= 0) y = fminf(y, navH[k]); navH[k] = -1; }
+        }
+        bars[nbar++].y = y;
+    }
+}
+static void bars_find(void) { // once a map. No barriers where that leaves a site cut off from its defenders: there everybody waits at the start
+    static float keep[NVN * NVN];
+    Vector3 a = tac_spawn(1), d = tac_spawn(0);
+    Vector2 c[4];
+    float hi = 1;
+    int ok = 1;
+    memcpy(keep, navH, sizeof navH), nbar = 0, barMap = S.siteMap;
+    for (int k = NVN; k < NVN * (NVN - 1); k++) if (navH[k] == -1) { // the lines go from wall to wall, not from crate to crate: open floor where something small stands
+        static int q[NVN * NVN];
+        int n = 0;
+        q[n++] = k, navH[k] = -2;
+        for (int j = 0; j < n; j++) for (int e = 0; e < 9; e++) { int t = q[j] + e % 3 - 1 + (e / 3 - 1) * NVN; if (t >= 0 && t < NVN * NVN && navH[t] == -1) navH[t] = -2, q[n++] = t; }
+        for (int j = 0; j < n && n < 45; j++) navH[q[j]] = navH[k - 1];
+    }
+    static float open[NVN * NVN];
+    memcpy(open, navH, sizeof navH);
+    for (int s = 0; s < NSITE; s++) { Rectangle z = site_rc(s); c[s] = tac_open(z.x + z.width / 2, z.y + z.height / 2), hi = fminf(hi, bar_at(c[s]) - 0.05f); }
+    for (int def = 0; def < 2; def++) {
+        float h = def ? hi : hi - 0.13f;
+        ok &= bar_shut(a, (Vector2){d.x, d.z}, h - 0.11f, h, def);
+        for (int s = 0; s < NSITE; s++) ok &= bar_shut(a, c[s], h - 0.11f, h, def);
+        nav_to(NAV_BOMB, d.x, d.z);
+        for (int s = 0; s < NSITE; s++) ok &= navD[NAV_BOMB][nav_cell(c[s].x, c[s].y)] != 65535;
+        memcpy(navH, open, sizeof navH);
+    }
+    memcpy(navH, keep, sizeof navH);
+    if (!ok) nbar = 0;
+}
+#define PREP (VAL && now < tac.live) // the buy phase with barriers up
+static int bar_stop(Vector3 *p, int def) { // nobody leaves the own part of the map
+    int hit = 0;
+    for (int i = 0; i < nbar; i++) if (bars[i].def == def) {
+        Vector2 d = Vector2Subtract(bars[i].b, bars[i].a), c = {p->x - bars[i].a.x, p->z - bars[i].a.y};
+        float l = Vector2Length(d), u = Vector2DotProduct(c, d) / l, s = Vector2DotProduct(c, bars[i].n) + 0.45f;
+        if (u > -0.6f && u < l + 0.6f && s > 0 && s < 2) p->x -= bars[i].n.x * s, p->z -= bars[i].n.y * s, hit = 1;
+    }
+    return hit;
+}
 static Vector3 tac_watch(Vector3 p, int f) { // the furthest point in view from p along the way to f: where they will come from
     Vector3 e = up_eye(p), best = Vector3Add(e, forward_dir(f == NAV_ATK ? 180 : 0, 0));
     Vector2 q = {p.x, p.z};
@@ -76,6 +151,10 @@ static Vector3 tac_feet(int i) { return i == ME ? pos : bots[i].p; }
 static float tac_fire(Vector3 p, float now) { // how deep in a fire it stands, 0 outside
     for (int i = 0; i < NNADE; i++) if (areas[i].type == 3 && area_on(&areas[i], now) && fabsf(areas[i].p.y - p.y) < 2) { float d = areas[i].r + 0.3f - hypotf(areas[i].p.x - p.x, areas[i].p.z - p.z); if (d > 0) return d; }
     return 0;
+}
+static void tac_ready(float now) { // no need for more time: live in three seconds
+    float d = tac.live - 3 - now;
+    if (d > 0) tac.live -= d, roundT -= d, side[0].go -= d, side[1].go -= d, side[0].util -= d, side[1].util -= d, PlaySound(sTick);
 }
 static void tac_shift(float d) { // the clock was stopped for d seconds
     tac.live += d, tac.beep += d, tac.specT += d;
@@ -164,6 +243,7 @@ static void tac_guard(int i, int s, int w, int quiet) { // a place on site s wit
 static void tac_round(float now) { // both teams at their start, everyone buys
     int rd = mt.you + mt.them;
     if (!rd || wayMap != S.siteMap) ways_find(); // the settings can change the map in the middle of a match
+    if (VAL && barMap != S.siteMap) bars_find();
     if (!rd) memset(pl, 0, sizeof pl), memset(&tac, 0, sizeof tac), tac.atk = GetRandomValue(0, 1);
     if (!rd || rd == HALF || rd >= 2 * HALF) { // sides change at half time, then every round of overtime
         if (rd) tac.atk = !tac.atk;
@@ -174,7 +254,7 @@ static void tac_round(float now) { // both teams at their start, everyone buys
     memset(bots, 0, sizeof bots), memset(drops, 0, sizeof drops), memset(tac.los, 0, sizeof tac.los);
     for (int i = 0; i < 5; i++) ammo[i] = mag(i);
     jumpH = airborne = stepLag = duck = reloadT = scope = 0;
-    roundT = now, tac.live = now + FREEZE, bombT = plantP = tac.prog = 0, tac.who = tac.spec = tac.pick = lob[0].who = lob[1].who = -1;
+    roundT = now, tac.live = now + FREEZE, tac.bars = VAL && nbar, bombT = plantP = tac.prog = 0, tac.who = tac.spec = tac.pick = lob[0].who = lob[1].who = -1;
     for (int t = 0; t < 2; t++) {
         int atk = t == tac.atk, n = 0, f = atk ? NAV_ATK : NAV_DEF;
         Vector3 c = tac_spawn(atk);
@@ -194,7 +274,7 @@ static void tac_round(float now) { // both teams at their start, everyone buys
             else bots[i] = (Bot){p, 100, 0, bot_rt(), frand() * 6};
         }
         tac_buy(t);
-        side[t] = (typeof(side[0])){.site = GetRandomValue(0, NSITE - 1), .go = tac.live + 38, .util = tac.live};
+        side[t] = (typeof(side[0])){.site = GetRandomValue(0, NSITE - 1), .go = tac.live + (VAL && nbar ? 26 : 38), .util = tac.live};
         int s = side[t].site, nw = way[s].n, w = GetRandomValue(0, nw - 1), w2 = (w + (nw > 1 && frand() < 0.75f)) % nw, q[2] = {0, 0}; // one way in, or three and two
         for (int i = 0, k = 0; i < ME; i++) {
             if (TEAM(i) != t) continue;
@@ -215,6 +295,7 @@ static void tac_round(float now) { // both teams at their start, everyone buys
 }
 
 // ---------- one bot ----------
+#define SWING_RT 0.65f // Valorant style: who comes round the corner sees first. Keeps the sides even: the defenders have 30 s to get ready
 static int tac_spots(int i, int j, float now) { // i sees j: nothing between them, in front of it or right beside it, not blind
     if (!tac.los[i][j] || !pl[j].up || !pl[i].up) return 0;
     if (i == ME) return 1;
@@ -251,15 +332,15 @@ static void tac_bot(int i, float now, float dt) {
     int j = -1, t = TEAM(i);
     float bd = 1e9f;
     for (int k = 0; k < 10; k++) { // the nearest in view, but it stays with the one it has
-        if (TEAM(k) == t || !tac_spots(i, k, now)) continue;
+        if (PREP || TEAM(k) == t || !tac_spots(i, k, now)) continue;
         float d = Vector3Distance(p->eye, pl[k].eye) - (b->seen && k == p->tgt ? 1000 : 0);
         pl[k].at = tac_feet(k), pl[k].seenT = now;
         if (d < bd) bd = d, j = k;
     }
-    float held = 1; // an angle it was already aiming at
-    if (j >= 0) { Vector3 v = Vector3Subtract(pl[j].eye, p->eye); held = !b->moving && fabsf(remainderf(atan2f(v.x, -v.z) * RAD2DEG - p->yaw, 360)) < 12 ? 0.6f : 1; }
+    float held = 1; // an angle it was already aiming at. Not in the Valorant style: there the defenders all stand ready when the barriers fall, and won 6 rounds in 10 with it
+    if (j >= 0 && !VAL) { Vector3 v = Vector3Subtract(pl[j].eye, p->eye); held = !b->moving && fabsf(remainderf(atan2f(v.x, -v.z) * RAD2DEG - p->yaw, 360)) < 12 ? 0.6f : 1; }
     if (j < 0) { if (b->seen) p->look = up_eye(pl[p->tgt].at), p->lookT = now + 2.5f; b->seen = 0; }
-    else if (!b->seen || j != p->tgt) { b->react = bot_rt() * (b->seen ? 0.6f : held), b->seen = now, p->tgt = j, p->burst = 0; if (tac.los[i][ME]) b->err = ang_to(pl[ME].eye, p->eye); }
+    else if (!b->seen || j != p->tgt) { b->react = bot_rt() * (b->seen ? 0.6f : held) * (VAL && t == tac.atk && !bombT ? SWING_RT : 1), b->seen = now, p->tgt = j, p->burst = 0; if (tac.los[i][ME]) b->err = ang_to(pl[ME].eye, p->eye); }
     p->stand = b->seen && Vector3Distance(p->eye, pl[p->tgt].eye) < (BG[p->gun].far < 1000 ? 20 : 45) && now - b->seen < 3.5f; // stops to fight; a duel that goes nowhere is fought on the move
     int walks = b->walk && !THERE(i) && !p->stand;
     Vector3 to = b->seen ? pl[j].eye : now < p->lookT ? p->look : walks ? Vector3Add(p->eye, (Vector3){sinf(b->face), 0, cosf(b->face)}) : p->hold, d = Vector3Subtract(to, p->eye);
@@ -348,7 +429,7 @@ static void tac_attack(int t, float now) { // st 0: walk up, 1: grenades, 2: in,
     }
     if (near >= 0 && pl[near].goT != tac.dropT) pl[near].goT = tac.dropT, tac_send(near, bombP, 0); // somebody has to fetch it
     Rectangle z = site_rc(a->site);
-    if (a->st == 0 && up && (here == up || now >= a->go || (here >= 2 && here >= up - 1 && now > tac.live + 25))) a->st = 1, a->go = now + 4;
+    if (a->st == 0 && up && (here == up || now >= a->go || (here >= 2 && here >= up - 1 && now > tac.live + (VAL && nbar ? 14 : 25)))) a->st = 1, a->go = now + 4;
     else if (a->st == 1 && lob[t].who < 0) {
         for (int o = 0; o < 4 && now < a->go && now >= a->util; o++) for (int i = 0; i < ME; i++) if (TEAM(i) == t && lob_ask(i, (int[]){1, 2, 3, 0}[o], up_eye(on_floor(way[a->site].in[pl[i].job])), a->site)) { a->util = now + 0.35f; return; }
         if (now < a->util + 0.9f) return; // let them go off
@@ -497,11 +578,13 @@ static void tac_next(float now) { site_reset(), tac_shift(now - roundT), msgT +=
 static void tac_tick(float now, float dt, Vector3 *eye) {
     if (mt.over && now >= mt.over) {
         mt.over = 0, deadUntil = 0;
-        if ((mt.you >= WINS || mt.them >= WINS) && abs(mt.you - mt.them) > 1) mt.done = 1; else tac_next(now);
+        if ((mt.you >= WINS || mt.them >= WINS) && (S.shortM || abs(mt.you - mt.them) > 1)) mt.done = 1; else tac_next(now);
         *eye = up_eye(pos);
         return;
     }
     pl[ME].up = !deadUntil && php > 0;
+    if (tac.bars && now >= tac.live) tac.bars = 0, play_at(sWhoosh2, pos), PlaySound(sShing); // the barriers fall
+    if (PREP && pl[ME].up && bar_stop(&pos, tac.atk)) eye->x = pos.x, eye->z = pos.z;
     if (pl[ME].up) pl[ME].eye = *eye, pl[ME].v = vel, pl[ME].yaw = yaw, tac.steps = moveFrac > 0.6f && !airborne ? tac.steps + dt : 0;
     if (tac.steps > 0.4f) tac.steps = 0, tac_noise(ME, 9, now);
     if (shotCnt != tac.shots) tac.shots = shotCnt, tac_noise(ME, 22, now);
@@ -543,6 +626,23 @@ static void tac_tick(float now, float dt, Vector3 *eye) {
         }
     } else tac.spec = -1;
 }
+static void bars_draw(float now, Vector3 eye) { // see-through walls with bands of light running up; they fade when the round starts
+    float a = VAL ? Clamp(1 - (now - tac.live) / 0.7f, 0, 1) : 0;
+    if (a <= 0) return;
+    sprites(1, 0), rlSetTexture(0), rlBegin(RL_QUADS);
+    for (int i = 0; i < nbar; i++) {
+        float d = Vector2Distance(Vector2Scale(Vector2Add(bars[i].a, bars[i].b), 0.5f), (Vector2){eye.x, eye.z}), k = a * Clamp(1.25f - d / 90, 0, 1), h = 4.5f * (0.3f + 0.7f * a);
+        Color c = bars[i].def == tac.atk ? C_ACCENT : C_RED;
+        for (int b = -1; b < 5; b++) { // the wall, then the bands
+            float u = b < 0 ? 0 : fmodf(b * 0.2f + now * 0.06f, 1), y0 = bars[i].y + (b < 0 ? 0 : u * h), y1 = b < 0 ? bars[i].y + h : y0 + 0.07f;
+            Color lo = Fade(c, k * (b < 0 ? 0.42f : 0.55f * (1 - u))), hi = b < 0 ? Fade(c, k * 0.08f) : lo;
+            Vector2 o = Vector2Scale(Vector2Normalize(Vector2Subtract(bars[i].b, bars[i].a)), 0.7f), p = Vector2Subtract(bars[i].a, o), q = Vector2Add(bars[i].b, o); // into the walls: walking keeps clear of them
+            rlColor4ub(lo.r, lo.g, lo.b, lo.a), rlVertex3f(p.x, y0, p.y), rlVertex3f(q.x, y0, q.y);
+            rlColor4ub(hi.r, hi.g, hi.b, hi.a), rlVertex3f(q.x, y1, q.y), rlVertex3f(p.x, y1, p.y);
+        }
+    }
+    rlEnd(), sprites(0, 0);
+}
 static Body tac_body(int i, float now) {
     Bot *b = &bots[i];
     return (Body){b->p, pl[i].v, pl[i].eye, pl[i].yaw, pl[i].pitch, tac.who == i ? 1 : 0, b->walk ? b->ph : now * 2 + b->phase, pl[i].gun, 0, -1, WHITE, WHITE};
@@ -557,6 +657,12 @@ static int tac_test(void) { // every big map: ways into the sites, room for ten.
         memset(&mt, 0, sizeof mt), doors_reset(), money = 800, tac_next(now);
         for (int a = 0; a < 10; a++) for (int b = 0; b < a; b++) CK(TEAM(a) != TEAM(b) || Vector3Distance(tac_feet(a), tac_feet(b)) > 1.5f);
         for (int s = 0; s < NSITE; s++) CK(way[s].n && steps_m(NAV_S(s), tac_spawn(1)) < 250 && steps_m(NAV_S(s), tac_spawn(0)) < 250);
+        bars_find(), CK(nbar >= 4); // the buy phase: every map can be closed, and nobody gets out
+        for (int i = 0; i < nbar; i++) {
+            Vector2 m = Vector2Add(Vector2Scale(Vector2Add(bars[i].a, bars[i].b), 0.5f), Vector2Scale(bars[i].n, 0.5f));
+            Vector3 p = {m.x, 0, m.y};
+            CK(bar_stop(&p, bars[i].def) && Vector2DotProduct(Vector2Subtract((Vector2){p.x, p.z}, bars[i].a), bars[i].n) < -0.4f);
+        }
     }
     S.siteMap = 10, memset(&mt, 0, sizeof mt), doors_reset(), money = 800, php = 100, tac_next(now);
     int atk = tac.atk, c = atk ? 5 : 1, foe = atk ? 1 : 5;
