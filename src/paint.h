@@ -5,9 +5,9 @@ static const Pal PALS[NMAPS + 1] = { // order of MAPS
     {{160, 166, 210, 255}, {176, 150, 206, 255}, {120, 126, 158, 255}, {70, 74, 150, 255}, {255, 84, 168, 255}, {150, 122, 120, 255}, {58, 62, 112, 255}},      // Nightfall
     {{214, 218, 218, 255}, {204, 128, 100, 255}, {158, 164, 172, 255}, {64, 104, 134, 255}, {232, 112, 64, 255}, {190, 143, 95, 255}, {74, 98, 118, 255}},     // Drydock
     {{244, 206, 172, 255}, {232, 162, 132, 255}, {206, 194, 194, 255}, {134, 124, 152, 255}, {214, 92, 80, 255}, {180, 122, 88, 255}, {178, 82, 70, 255}},     // Campanile
-    {{226, 216, 202, 255}, {236, 186, 132, 255}, {162, 162, 168, 255}, {94, 154, 152, 255}, {244, 194, 77, 255}, {194, 137, 86, 255}, {66, 116, 126, 255}},   // Split
-    {{220, 200, 180, 255}, {206, 194, 186, 255}, {212, 182, 146, 255}, {181, 118, 91, 255}, {228, 152, 94, 255}, {186, 134, 88, 255}, {84, 108, 132, 255}},    // Corrode
-    {{244, 214, 160, 255}, {238, 172, 98, 255}, {184, 172, 158, 255}, {186, 114, 80, 255}, {232, 113, 70, 255}, {196, 121, 77, 255}, {112, 92, 92, 255}},       // Haven
+    {{224, 206, 178, 255}, {226, 164, 138, 255}, {158, 150, 152, 255}, {128, 134, 146, 255}, {110, 104, 98, 255}, {176, 124, 84, 255}, {78, 128, 96, 255}},   // Split
+    {{195, 189, 189, 255}, {221, 201, 168, 255}, {191, 181, 167, 255}, {184, 179, 180, 255}, {158, 148, 152, 255}, {186, 142, 100, 255}, {92, 118, 140, 255}},    // Corrode
+    {{228, 213, 186, 255}, {221, 203, 175, 255}, {168, 159, 149, 255}, {178, 167, 151, 255}, {132, 94, 68, 255}, {176, 132, 90, 255}, {150, 118, 88, 255}},       // Haven
     {{248, 242, 230, 255}, {164, 208, 228, 255}, {228, 212, 184, 255}, {100, 150, 193, 255}, {231, 203, 108, 255}, {202, 159, 108, 255}, {208, 94, 64, 255}},    // Saltworks
     {{212, 126, 94, 255}, {194, 204, 200, 255}, {166, 164, 168, 255}, {86, 122, 138, 255}, {232, 166, 86, 255}, {180, 130, 88, 255}, {82, 98, 112, 255}},      // Ironyard
     {{244, 208, 152, 255}, {234, 176, 118, 255}, {230, 198, 150, 255}, {95, 149, 139, 255}, {215, 96, 67, 255}, {200, 139, 86, 255}, {194, 86, 58, 255}},     // Sunkeep
@@ -19,9 +19,41 @@ static const Pal PALS[NMAPS + 1] = { // order of MAPS
     {{232, 226, 216, 255}, {150, 196, 204, 255}, {176, 176, 182, 255}, {84, 140, 150, 255}, {236, 124, 84, 255}, {198, 144, 92, 255}, {70, 104, 122, 255}},   // Pit
 };
 #define PAL (&PALS[S.siteMap])
+// Parts of a map that look different from the rest: the first that holds a point wins. x, y as in valmaps.h
+enum { UP_TIMBER = 1, UP_NEON = 2, UP_SALT = 4 }; // beams over the ground floor, a strip of light, drifts of salt at the foot of the walls
+static const struct Part { unsigned char map; short x0, y0, x1, y1; Pal p; unsigned char mw, ms, mf, up; } LOOKS[] = {
+    // Split: the new town of white plaster and dark steel, the shaft and the middle, the old town of pink plaster and wood
+    {4, 236, 290, 396, 428, {{216, 206, 198, 255}, {212, 200, 194, 255}, {126, 116, 116, 255}, {92, 112, 114, 255}, {190, 236, 246, 255}, {198, 150, 104, 255}, {66, 116, 100, 255}}, MT_CONCRETE, MT_CONCRETE, MT_WOOD, UP_NEON},
+    {4, 0, 0, 1024, 420, {{226, 212, 200, 255}, {222, 206, 194, 255}, {178, 174, 166, 255}, {88, 110, 112, 255}, {190, 236, 246, 255}, {198, 150, 104, 255}, {66, 116, 100, 255}}, MT_CONCRETE, MT_CONCRETE, MT_PAVE, UP_NEON},
+    {4, 322, 604, 552, 784, {{230, 166, 152, 255}, {230, 160, 146, 255}, {190, 116, 70, 255}, {222, 212, 204, 255}, {92, 108, 108, 255}, {170, 118, 76, 255}, {76, 124, 92, 255}}, MT_PLASTER, MT_PLASTER, MT_WOOD, 0},
+    {4, 352, 412, 716, 756, {{190, 178, 172, 255}, {212, 178, 166, 255}, {146, 138, 138, 255}, {88, 106, 108, 255}, {222, 174, 66, 255}, {150, 136, 122, 255}, {66, 116, 100, 255}}, MT_CONCRETE, MT_PLASTER, MT_PAVE, 0},
+    // Corrode: the lane of grey stone, sandstone by A, mid between grey walls and yellow arches, red brick by B
+    {5, 138, 120, 366, 420, {{184, 181, 181, 255}, {200, 189, 170, 255}, {166, 159, 151, 255}, {156, 151, 152, 255}, {132, 124, 128, 255}, {168, 134, 100, 255}, {92, 118, 140, 255}}, MT_SANDBLK, MT_SANDBLK, MT_PAVE, UP_SALT},
+    {5, 0, 0, 1024, 430, {{208, 157, 125, 255}, {221, 201, 165, 255}, {197, 183, 167, 255}, {200, 193, 188, 255}, {168, 158, 156, 255}, {186, 142, 100, 255}, {92, 118, 140, 255}}, MT_BRICK, MT_SANDBLK, MT_PAVE, UP_TIMBER | UP_SALT},
+    {5, 300, 430, 780, 610, {{196, 189, 192, 255}, {222, 201, 162, 255}, {198, 187, 171, 255}, {184, 179, 180, 255}, {158, 148, 152, 255}, {186, 142, 100, 255}, {92, 118, 140, 255}}, MT_SANDBLK, MT_SANDBLK, MT_PAVE, UP_SALT},
+    {5, 0, 610, 860, 1024, {{184, 115, 98, 255}, {210, 154, 126, 255}, {190, 177, 165, 255}, {203, 195, 191, 255}, {168, 158, 156, 255}, {186, 142, 100, 255}, {92, 118, 140, 255}}, MT_BRICK, MT_BRICK, MT_PAVE, UP_TIMBER | UP_SALT},
+    // Haven: sand on A long, the garage with its blue beams, the monastery of B, the white yard, grass on C long, concrete round C
+    {6, 536, 80, 692, 350, {{230, 217, 189, 255}, {225, 207, 179, 255}, {217, 194, 158, 255}, {180, 167, 150, 255}, {150, 126, 100, 255}, {176, 140, 96, 255}, {150, 118, 88, 255}}, MT_PLASTER, MT_PLASTER, MT_SAND, 0},
+    {6, 446, 596, 568, 696, {{216, 219, 206, 255}, {214, 218, 202, 255}, {128, 133, 138, 255}, {206, 209, 196, 255}, {186, 72, 48, 255}, {180, 110, 78, 255}, {150, 118, 88, 255}}, MT_PLASTER, MT_WOOD, MT_PAVE, 0},
+    {6, 276, 426, 486, 592, {{230, 215, 189, 255}, {223, 205, 177, 255}, {172, 143, 116, 255}, {160, 128, 102, 255}, {182, 70, 46, 255}, {176, 140, 96, 255}, {150, 118, 88, 255}}, MT_PLASTER, MT_PLASTER, MT_WOOD, UP_TIMBER},
+    {6, 486, 434, 742, 700, {{237, 232, 221, 255}, {234, 228, 215, 255}, {151, 156, 135, 255}, {218, 212, 199, 255}, {184, 68, 48, 255}, {190, 146, 98, 255}, {150, 118, 88, 255}}, MT_PLASTER, MT_SANDBLK, MT_PAVE, UP_TIMBER},
+    {6, 522, 700, 830, 930, {{232, 226, 205, 255}, {227, 220, 198, 255}, {151, 160, 117, 255}, {206, 200, 181, 255}, {150, 106, 70, 255}, {190, 146, 98, 255}, {150, 118, 88, 255}}, MT_PLASTER, MT_SANDBLK, MT_SAND, 0},
+    {6, 276, 690, 526, 948, {{206, 208, 206, 255}, {163, 161, 163, 255}, {183, 182, 180, 255}, {150, 148, 151, 255}, {126, 92, 74, 255}, {214, 140, 82, 255}, {150, 118, 88, 255}}, MT_CONCRETE, MT_CONCRETE, MT_CONCRETE, UP_TIMBER},
+};
+static const struct Part *part_n(int n) { // part n of this map, from 1, or 0
+    for (int i = 0; i < NA(LOOKS); i++) if (LOOKS[i].map == S.siteMap && !--n) return &LOOKS[i];
+    return 0;
+}
+static const struct Part *part_at(Vector3 p, int *n) { // n: which part of this map, 0 the rest
+    float x = 512 + p.z / MD->v->s, y = 512 - p.x / MD->v->s;
+    *n = 0;
+    for (int i = 0; i < NA(LOOKS); i++) if (LOOKS[i].map == S.siteMap) { ++*n; if (x >= LOOKS[i].x0 && x < LOOKS[i].x1 && y >= LOOKS[i].y0 && y < LOOKS[i].y1) return &LOOKS[i]; }
+    *n = 0;
+    return 0;
+}
 static const Color P_MINT = {84, 222, 168, 255}, P_FRAME = {84, 96, 110, 255};
 // loose faces, merged into one mesh per colour like the boxes
-enum { T_ROOF, T_UNDER, T_BRACE, T_LEAF, T_LEAF1, T_LEAF2, T_SIGN, T_FAR, T_FAR1, T_FARROOF, T_AWN, T_AWN1, T_SIGN1, T_STONE, T_HILL, T_HILL1, T_PANE, T_LIT, NT };
+enum { T_ROOF, T_UNDER, T_BRACE, T_LEAF, T_LEAF1, T_LEAF2, T_SIGN, T_FAR, T_FAR1, T_FARROOF, T_AWN, T_AWN1, T_SIGN1, T_STONE, T_HILL, T_HILL1, T_PANE, T_LIT, T_SALT, T_CRYST, NT };
 static struct { float *v; int n, cap; } vt[NT];
 static void vt_face(int k, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 out, int own) { // out: roughly where it looks; own: light it as if it looked exactly there
     Vector3 n = Vector3CrossProduct(Vector3Subtract(c, a), Vector3Subtract(d, b));
@@ -89,7 +121,7 @@ static void site_letters(void) { // each on the nearest wall that looks at its s
             float L = sd & 2 ? dtB->s.z : dtB->s.x;
             if (dtB->k != MB_CRATE || dtB->s.y < 5 || L < 3.4f) continue;
             for (float a = 1.7f - L / 2; a <= L / 2 - 1.6f; a += 0.8f) {
-                Vector3 d = Vector3Subtract(c, DP(a, 3, 0));
+                Vector3 d = Vector3Subtract(c, DP(a, 3 - dtB->f, 0));
                 float r = Vector3Length(d), f = Vector3DotProduct(d, dt_out());
                 if (r < best && r > 4 && f > 0.6f * r && dt_free(a, 3, 2.6f, 2.6f)) best = r, signs[s].b = i, signs[s].sd = sd, signs[s].a = a;
             }
@@ -199,7 +231,7 @@ static void block(Vector3 c, float w, float d, float h, int k) { // high-rise: b
     vt_face(T_STONE, AT(-w, h, -d), AT(w, h, -d), AT(w, h, d), AT(-w, h, d), (Vector3){0, 1, 0}, 0);
     prism(T_STONE, AT(0, h, 0), fminf(w, d) * 0.8f, fminf(w, d) * 0.7f, 2.4f, 4, SQ), beam(T_BRACE, AT(w * 0.5f, h, d * 0.4f), AT(w * 0.5f, h + 7, d * 0.4f), 0.2f);
 }
-enum { L_BELL = 1, L_LIGHT, L_CRANE, L_SHIP, L_BLOCK, L_DOMES, L_PAGODA, L_MILL, L_DISH, L_STACK, L_SHRINE, L_PALM, L_ROCK };
+enum { L_BELL = 1, L_LIGHT, L_CRANE, L_SHIP, L_BLOCK, L_DOMES, L_PAGODA, L_MILL, L_DISH, L_STACK, L_SHRINE, L_PALM, L_ROCK, L_CRYST };
 static void palm(Vector3 c, float h) {
     float lean = vr(0, 2 * PI);
     Vector3 p = c, q;
@@ -295,6 +327,9 @@ static void landmark(int kind, Vector3 c, float h) { // c: on the ground, h: hei
         vg_put(G_GLASS, (Blk){AT(0, h * 0.83f, 0), {h * 0.29f, h * 0.08f, h * 0.05f}}), vg_put(G_GLASS, (Blk){AT(0, h * 0.83f, 0), {h * 0.05f, h * 0.08f, h * 0.29f}});
         break;
     case L_PALM: palm(c, h); break;
+    case L_CRYST: // spikes that lean out of one foot
+        for (int i = 0; i < 7; i++) { float a = i * 0.9f + c.x, q = h * (1 - 0.11f * i), l = 0.05f + 0.06f * i, r = h * (0.075f - 0.006f * i); Vector3 t = AT(cosf(a) * q * l, q * 0.8f, sinf(a) * q * l), e = AT(cosf(a) * q * l * 1.3f, q, sinf(a) * q * l * 1.3f); for (int j = 0; j < 5; j++) { float u = j * 2 * PI / 5, v = u + 2 * PI / 5; Vector3 p0 = {cosf(u) * r, 0, sinf(u) * r}, p1 = {cosf(v) * r, 0, sinf(v) * r}, o = Vector3Add(p0, p1); vt_face(T_CRYST, Vector3Add(c, p0), Vector3Add(c, p1), Vector3Add(t, p1), Vector3Add(t, p0), o, 0), vt_face(T_CRYST, Vector3Add(t, p0), Vector3Add(t, p1), e, e, o, 0); } }
+        break;
     case L_ROCK: // needle of rock with green on it
         for (int i = 0; i < 3; i++) { float a = i * 2.2f, q = h * (0.55f + 0.225f * (2 - i)); Vector3 b = AT(cosf(a) * h * 0.12f * i, 0, sinf(a) * h * 0.12f * i); prism(T_HILL1, b, h * 0.17f, h * 0.12f, q * 0.6f, 7, a), b.y = q * 0.6f, prism(T_HILL1, b, h * 0.12f, h * 0.045f, q * 0.4f, 7, a), b.y = q, bush(b, h * 0.07f, h * 0.05f, 160, 1.2f); }
         break;
@@ -306,7 +341,7 @@ static const struct { unsigned char map, kind; short x, y, h; } MARKS[] = { // x
     {2, L_SHIP, 735, 512, 38}, {2, L_CRANE, 480, 512, 30}, {2, L_CRANE, 825, 310, 44}, {2, L_CRANE, 340, 330, 40}, {2, L_STACK, 840, 720, 38},
     {3, L_BELL, 560, 520, 46}, {3, L_DOMES, 380, 390, 34}, {3, L_DOMES, 360, 1030, 40}, {3, L_BELL, 1080, 300, 40},
     {4, L_BLOCK, 330, 560, 44}, {4, L_BLOCK, 610, 560, 52}, {4, L_PAGODA, 740, 560, 34}, {4, L_CRANE, 860, 250, 44},
-    {5, L_CRANE, 500, 625, 46}, {5, L_BELL, 300, 500, 36}, {5, L_STACK, 800, 560, 36},
+    {5, L_CRANE, 500, 625, 46}, {5, L_BELL, 300, 500, 36}, {5, L_CRYST, 800, 560, 30}, {5, L_CRYST, 1100, 200, 60}, {5, L_CRYST, 60, 60, 70}, {5, L_CRYST, 700, 1000, 48}, {5, L_CRYST, 120, 860, 40},
     {6, L_PAGODA, 520, 200, 42}, {6, L_PAGODA, 720, 760, 34}, {6, L_ROCK, 60, 200, 90}, {6, L_ROCK, 100, 860, 80},
     {7, L_LIGHT, 440, 390, 36}, {7, L_STACK, 860, 340, 34}, {7, L_DOMES, 1090, 700, 30},
     {8, L_STACK, 350, 380, 44}, {8, L_CRANE, 850, 640, 46}, {8, L_STACK, 750, 210, 38},
@@ -338,7 +373,7 @@ static void dress(void) { // everything round the walls
     if (MD->v) site_letters(), skyline();
     for (int i = 0; i < NMAP; i++) {
         const Blk *b = &MAP[i];
-        float top = b->c.y + b->s.y / 2, bot = b->c.y - b->s.y / 2;
+        float top = b->c.y + b->s.y / 2 - b->f, bot = b->c.y - b->s.y / 2 - b->f;
         for (int sd = 0; sd < 4; sd++) {
             dtB = b, dtSd = sd;
             float L = sd & 2 ? b->s.z : b->s.x;
@@ -355,32 +390,53 @@ static void dress(void) { // everything round the walls
                 continue;
             }
             if (b->k != MB_CRATE || b->s.y < 4) continue;
+            int z = 0, up = MD->v && part_at(DP(0, 0, 0.5f), &z) ? part_at(DP(0, 0, 0.5f), &z)->up : 0, nb = (int)fmaxf(1, L / 3.3f);
             int seen = open_at(DP(0, top - 0.6f, 0.5f)) || open_at(DP(0.4f * L, top - 0.6f, 0.5f)) || open_at(DP(-0.4f * L, top - 0.6f, 0.5f));
             if (seen && top > (MD->v ? 8 : 4.2f) && L > 0.8f) eave(L, top);
+            if (seen && up & UP_TIMBER && top > 8.5f && L > 1) { // light plaster between beams, the posts beside the windows
+                float w = L / nb, lo = 5, hi = top - 0.25f;
+                vg_put(G_STONE, dt_box(0, (lo + hi) / 2, L, hi - lo, 0, 0.008f)), vg_put(G_FRAME, dt_box(0, lo, L + 0.1f, 0.3f, 0, 0.16f)), vg_put(G_FRAME, dt_box(0, hi - 0.1f, L, 0.22f, 0, 0.1f));
+                for (int k = 0; k <= nb; k++) {
+                    float a = k * w - L / 2;
+                    vg_put(G_FRAME, dt_box(a, (lo + hi) / 2, 0.22f, hi - lo, 0, 0.1f));
+                    for (int s = -1; s <= 1; s += 2) if ((s < 0 ? k : nb - k) && w > 2.4f) vt_bar(T_UNDER, DP(a, lo + 1.1f, 0), DP(a + s * 0.75f, lo, 0), dt_out(), 0.17f, 0.07f);
+                }
+            }
+            if (seen && up & UP_NEON && top > 6) vg_put(G_DARK, dt_box(0, 4.75f, L, 0.34f, 0, 0.1f)), vg_put(G_NEON, dt_box(0, 4.6f, L, 0.07f, 0.1f, 0.14f));
+            if (up & UP_SALT && bot < 0.1f && L > 1.5f && open_at(DP(0, 0.5f, 0.3f)) && vr(0, 1) < 0.7f) {
+                int n = (int)(L / 0.8f) + 1;
+                Vector3 p0 = {0}, q0 = {0}, out = dt_out();
+                for (int k = 0; k <= n; k++) {
+                    float a = (k / (float)n - 0.5f) * L, h = k % n ? vr(0.08f, 0.4f) : 0, d = 0.05f + h * vr(1.6f, 3);
+                    Vector3 p1 = DP(a, h, 0), q1 = DP(a, 0.004f, d);
+                    if (k) vt_face(T_SALT, p0, p1, q1, q0, Vector3Add(out, (Vector3){0, 1, 0}), 0);
+                    p0 = p1, q0 = q1;
+                }
+            }
             if (bot < 0.1f && L > 3.4f && !(dtTaken[i] >> sd & 0x11) && vr(0, 1) < 0.4f) {
                 float a = vr(-0.5f, 0.5f) * (L - 3.4f);
-                int kind = vr(0, 1) > 0.5f;
+                int kind = vr(0, 1) > (up & UP_TIMBER ? 0.85f : 0.5f);
                 if (dt_free(a, 1.7f, 3.2f, 2.6f)) door(a, kind), dtTaken[i] |= 1 << sd;
             }
             if (seen && L > 2.5f && !(dtTaken[i] >> sd & 0x11) && vr(0, 1) < 0.35f) {
                 float w = vr(1.6f, fminf(L, 5)), a = vr(-0.5f, 0.5f) * (L - w), y = top > 8 && vr(0, 1) < 0.6f ? top - 0.3f : fminf(top, vr(4.6f, 6.4f)), h = vr(1.2f, fminf(3.6f, y - 2.3f));
                 if (dt_free(a, y - h / 2, w * 0.9f, h * 0.8f)) ivy(a, y, w, h);
             }
-            if (bot < 0.1f && L > 1.5f) for (int k = 0; k < (int)(L * 0.5f); k++) { // grass at the foot of the wall
+            if (bot < 0.1f && L > 1.5f && !(z && part_n(z)->mf == MT_WOOD)) for (int k = 0; k < (int)(L * 0.5f); k++) { // grass at the foot of the wall
                 float a = vr(-0.5f, 0.5f) * L;
                 if (vr(0, 1) < 0.55f || !open_at(DP(a, 0.3f, 0.2f))) continue;
                 for (int j = 0; j < 14; j++) {
-                    Vector3 p = DP(a + vr(-0.22f, 0.22f), 0, vr(0.04f, 0.2f)), n = dt_out(), t = {p.x + vr(-0.1f, 0.1f) + n.x * 0.08f, vr(0.1f, 0.32f), p.z + vr(-0.1f, 0.1f) + n.z * 0.08f}, r = Vector3Scale(Vector3CrossProduct(n, (Vector3){0, 1, 0}), 0.022f);
+                    Vector3 p = DP(a + vr(-0.22f, 0.22f), 0, vr(0.04f, 0.2f)), n = dt_out(), t = {p.x + vr(-0.1f, 0.1f) + n.x * 0.08f, p.y + vr(0.1f, 0.32f), p.z + vr(-0.1f, 0.1f) + n.z * 0.08f}, r = Vector3Scale(Vector3CrossProduct(n, (Vector3){0, 1, 0}), 0.022f);
                     vt_face(j % 3 ? T_LEAF1 : T_LEAF2, Vector3Add(p, r), Vector3Subtract(p, r), t, t, Vector3Add(n, (Vector3){0, 0.8f, 0}), 1);
                 }
             }
             if (MD->v && i < MD->nOut && L > 4 && out_at(DP(0, 0, 3)) && !seen) { // behind the outer walls: trees and houses that look over them
                 float r = vr(0, 1), w = vr(3.5f, 6), d = vr(3.5f, 6), off = d * 1.5f + 3;
-                Vector3 c = DP(vr(-0.3f, 0.3f) * L, 0, off);
+                Vector3 c = DP(vr(-0.3f, 0.3f) * L, -b->f, off);
                 int ok = 1;
                 for (int k = 0; k < 8; k++) ok &= out_at((Vector3){c.x + cosf(k * PI / 4) * 9, 0, c.z + sinf(k * PI / 4) * 9});
-                if (r < 0.45f && ok) house(c, w, d, vr(13, 20));
-                else if (r > 0.6f) { c = DP(vr(-0.4f, 0.4f) * L, vr(10.5f, 13.5f), 4); if (out_at(c)) bush(c, vr(2, 3.4f), vr(2, 3), 420, 0.75f); }
+                if (r < 0.45f && ok) house(c, w, d, vr(3, 10) + top + b->f);
+                else if (r > 0.6f) { c = DP(vr(-0.4f, 0.4f) * L, vr(0.5f, 3.5f) + top, 4); if (out_at(c)) bush(c, vr(2, 3.4f), vr(2, 3), 420, 0.75f); }
             }
         }
     }

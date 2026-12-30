@@ -789,6 +789,7 @@ static int selftest(void) {
                 nav_to(1, g.x, g.z), pos = st, vel = (Vector3){0};
                 for (int k = 0; k < 64 * 60 && hypotf(g.x - pos.x, g.z - pos.z) > 1; k++) {
                     Vector2 t = nav_next(1, pos.x, pos.z), d = Vector2Normalize((Vector2){t.x - pos.x, t.y - pos.z});
+                    if (floor_h(t.x, t.y) > pos.y + 1.2f && rope_move(1 / 64.0f, 1, 1, 0, 0)) continue;
                     vel.x = d.x * 5, vel.z = d.y * 5, move_player(1 / 64.0f);
                 }
                 if (hypotf(g.x - pos.x, g.z - pos.z) > 1 || fabsf(pos.y - g.y) > 0.5f) ok = 0, printf("map %d: walk to spot %d stuck at %.1f %.1f %.1f\n", S.siteMap, i, pos.x, pos.y, pos.z);
@@ -805,21 +806,22 @@ static int selftest(void) {
         S.mode = SITE, doors_reset(), php = 100, deadUntil = 0;
         for (int k = 0; k < 500; k++) { // the short list of blocks finds the same floor as all of them; a body that is not drawn has no head in view
             float x = 170 * frand() - 85, z = 170 * frand() - 85, y = 0;
-            for (int i = 0; i < NMAP; i++) { Vector2 q = blk_loc(&MAP[i], x, z); float t = MAP[i].c.y + MAP[i].s.y / 2; if (MAP[i].k == MB_FLOOR && t > y && t <= 9 && fabsf(q.x) <= MAP[i].s.x / 2 && fabsf(q.y) <= MAP[i].s.z / 2) y = t; }
+            for (int i = 0; i < NMAP; i++) { Vector2 q = blk_loc(&MAP[i], x, z); float t = MAP[i].c.y + MAP[i].s.y / 2; if (MAP[i].k == MB_FLOOR && t > y && fabsf(q.x) <= MAP[i].s.x / 2 && fabsf(q.y) <= MAP[i].s.z / 2) y = t; }
             Vector3 p = spot_at(GetRandomValue(0, NSPOTS - 1)), e = up_eye(spot_at(GetRandomValue(0, NSPOTS - 1)));
             if (y != floor_h(x, z) || (walled(e, p) && clear_line(e, up_eye(p)))) ok = 0, printf("%s: floor %.2f, not %.2f at %.1f %.1f, or a hidden head at %.1f %.1f\n", MAP_NAMES[S.siteMap], floor_h(x, z), y, x, z, p.x, p.z);
         }
         const short *g = MD->v->gate;
-        for (int i = 0; i < 2 && MD->v->rope[i][2]; i++) { // up the rope, over the edge onto the ledge, and off half way
-            Vector2 q = vm_at(MD->v, MD->v->rope[i][0], MD->v->rope[i][1]);
+        for (int i = 0; i < NROPE && MD->v->rope[i][2]; i++) { // up the rope, over the edge onto the ledge, and off half way
+            Vector2 q = vm_at(MD->v, MD->v->rope[i][0], MD->v->rope[i][1] - MD->v->rope[i][3]);
+            float y0 = floor_h(q.x, q.y);
             for (int off = 0; off < 2; off++) {
-                pos = (Vector3){q.x, 0, q.y}, vel = (Vector3){0}, ropeOn = airborne = 0;
+                pos = (Vector3){q.x, y0, q.y}, vel = (Vector3){0}, ropeOn = airborne = 0;
                 int hung = 0;
                 for (int k = 0; k < 128 * 3; k++) {
-                    if (rope_move(1 / 128.0f, 1, !k, off && pos.y > 2, 0)) hung++;
+                    if (rope_move(1 / 128.0f, 1, !k, off && pos.y > y0 + 2, 0)) hung++;
                     else move_player(1 / 128.0f);
                 }
-                if (hung < 40 || ropeOn || fabsf(pos.y - floor_h(pos.x, pos.z)) > 0.1f || (off ? pos.y > 1 : pos.y < 4) || in_block(pos.x, pos.z, 0.3f)) ok = 0, printf("map %d: rope %d ends at %.1f %.1f %.1f, hung %d\n", S.siteMap, i, pos.x, pos.y, pos.z, hung);
+                if (hung < 40 || ropeOn || fabsf(pos.y - floor_h(pos.x, pos.z)) > 0.1f || (off ? pos.y > y0 + 1.5f : pos.y < MD->v->rope[i][2] / 100.0f - 0.7f) || in_block(pos.x, pos.z, 0.3f)) ok = 0, printf("map %d: rope %d ends at %.1f %.1f %.1f, hung %d\n", S.siteMap, i, pos.x, pos.y, pos.z, hung);
             }
         }
         for (int i = 0; i < 2 && g[0]; i++) {
@@ -897,7 +899,7 @@ static int selftest(void) {
     int q0 = S.quality, st0 = S.style;
     S.mode = SITE, S.quality = 4;
     for (S.style = 0; S.style < 2; S.style++) for (S.siteMap = 0; S.siteMap < NMAPS; S.siteMap++) { // Realistic: windows on every map, each one in the open and none beside a wall it should be on
-        for (int i = 0; i < NG; i++) vgs[i].n = 0;
+        for (int i = 0; i < NA(vgs); i++) vgs[i].n = 0;
         if (PAINT) { // the painted style: a letter for every site, no broken face, roof tiles look up
             int sg = 0, wrong = 0;
             for (int i = 0; i < NT; i++) vt[i].n = 0;

@@ -433,7 +433,7 @@ static void tac_bot(int i, float now, float dt) {
     for (int k = 0; k < 10; k++) { Vector3 o = tac_feet(k); float l = hypotf(o.x - b->p.x, o.z - b->p.z), far = k == ME ? 1.3f : 0.9f; if (k != i && pl[k].up && l < far) m = Vector3Add(m, Vector3Scale((Vector3){b->p.x - o.x + 0.01f * (i - k), 0, b->p.z - o.z}, 1.5f / fmaxf(l, 0.1f))); }
     p->push = Vector3Lerp(p->push, m, 1 - expf(-dt * 12));
     Vector3 q = Vector3Add(b->p, Vector3Scale(p->push, dt));
-    if (navD[NAV_ATK][nav_cell(q.x, q.z)] != 65535 && nav_link(nav_cell(b->p.x, b->p.z), nav_cell(q.x, q.z))) b->p.x = q.x, b->p.z = q.z, b->p.y = Lerp(b->p.y, floor_h(q.x, q.z), Clamp(dt * 14, 0, 1));
+    if (navD[NAV_ATK][nav_cell(q.x, q.z)] != 65535 && nav_link(nav_cell(b->p.x, b->p.z), nav_cell(q.x, q.z))) bot_step(b, q.x, q.z, dt);
 }
 
 // ---------- grenades ----------

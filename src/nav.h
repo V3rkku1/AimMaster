@@ -52,7 +52,7 @@ static float top_at(float x, float z, float lim, int floors) { // highest top no
     }
     return y;
 }
-static float floor_h(float x, float z) { return top_at(x, z, 9, 1); }
+static float floor_h(float x, float z) { return top_at(x, z, 99, 1); }
 static float map_hit(Ray r) { // distance to the nearest wall/crate along the ray, 1e9 if none
     if (CUSTOM) { RayCollision rc = grid_ray(r, 400); return rc.hit ? rc.distance : 1e9f; }
     float d = 1e9f;
@@ -125,12 +125,14 @@ static void doors_find(void) {
 static void doors_set(float now) { for (int i = 0; i < nvd; i++) { float u = Clamp((now - vdT[i]) / 1.4f, 0, 1); u = u * u * (3 - 2 * u), vdoor[i]->yaw = PI / 2 * (vdOpen[i] ? u : 1 - u); } }
 #define NVC 0.8f // cell, m
 #define NVN 240
+#define NROPE 3
 static float navH[NVN * NVN]; // floor height, -1 blocked
 static unsigned short navD[NBOT][NVN * NVN]; // cells to bot i's goal
 static int navMap = -1;
 static int nav_cell(float x, float z) { return (int)Clamp(floorf(z / NVC) + NVN / 2, 1, NVN - 2) * NVN + (int)Clamp(floorf(x / NVC) + NVN / 2, 1, NVN - 2); }
 static Vector2 nav_at(int c) { return (Vector2){(c % NVN - NVN / 2 + 0.5f) * NVC, (c / NVN - NVN / 2 + 0.5f) * NVC}; }
-static int nav_link(int a, int b) { return navH[a] >= 0 && navH[b] >= 0 && fabsf(navH[a] - navH[b]) <= STEP_UP; }
+static unsigned char navR[NVN * NVN]; // a bit for each rope within reach
+static int nav_link(int a, int b) { return navH[a] >= 0 && navH[b] >= 0 && (navR[a] & navR[b] || fabsf(navH[a] - navH[b]) <= STEP_UP); }
 static void nav_to(int i, float x, float z) { // count from the goal
     static int q[NVN * NVN];
     unsigned short *D = navD[i];
@@ -142,6 +144,8 @@ static void nav_to(int i, float x, float z) { // count from the goal
         for (int k = 0; k < nvd; k++) dy[k] = vdoor[k]->yaw, vdoor[k]->yaw = PI / 2; // bots open the doors they come to
         for (int k = 0; k < NVN * NVN; k++) { Vector2 p = nav_at(k); int e = k % NVN < 1 || k % NVN > NVN - 2 || k < NVN || k >= NVN * (NVN - 1); navH[k] = e || in_block(p.x, p.y, 0.38f) ? -1 : floor_h(p.x, p.y); }
         for (int k = 0; k < nvd; k++) vdoor[k]->yaw = dy[k];
+        memset(navR, 0, sizeof navR);
+        for (int r = 0; r < NROPE && MD->v && MD->v->rope[r][2]; r++) for (int k = 0; k < NVN * NVN; k++) if (Vector2Distance(nav_at(k), vm_at(MD->v, MD->v->rope[r][0], MD->v->rope[r][1])) < 1.5f) navR[k] |= 1 << r;
     }
     memset(D, 255, sizeof navD[i]);
     for (int r = 1, g = c; r < 5 && navH[c] < 0; r++) for (int k = 0; k < (2 * r + 1) * (2 * r + 1) && navH[c] < 0; k++) { int t = g + k % (2 * r + 1) - r + (k / (2 * r + 1) - r) * NVN; if (t >= 0 && t < NVN * NVN && navH[t] >= 0) c = t; } // goal at a wall or on a crate: the nearest open cell
@@ -160,6 +164,11 @@ static Vector2 nav_next(int i, float x, float z) { // centre of the neighbour ce
         if (navD[i][t] < navD[i][b] && nav_ok(c, t)) b = t;
     }
     return nav_at(b);
+}
+static void bot_step(Bot *b, float x, float z, float dt) { // to a place beside it: up and down a rope first, then over the edge
+    float d = floor_h(x, z) - b->p.y, c = floor_h(b->p.x, b->p.z) - b->p.y;
+    if (d > 1.2f) { b->p.y += 4.3f * dt; return; }
+    b->p.x = x, b->p.z = z, b->p.y += c < -1.2f && d < -1.2f ? fmaxf(d, -6 * dt) : d * Clamp(dt * 14, 0, 1);
 }
 static Vector2 nav_lean(float x, float z) { // how far off the middle of its cell toward one that is blocked, on each axis: only the middles are sure to be clear of the walls
     int c = nav_cell(x, z), sx = 1, sz = NVN;

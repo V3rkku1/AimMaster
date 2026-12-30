@@ -280,7 +280,7 @@ static void draw_grid(const Piece *p, int mask, int hot, int bad, const int *pat
     rlDrawRenderBatchActive(), rlEnableDepthMask(), set_em(0);
 }
 // A Valorant layout is some 300 boxes: merged into one mesh per surface, so it costs a dozen draw calls
-static struct { Mesh m; int mt, far; Color c; float em; } vg[48]; // mt: map material, -1 plain colour, -2 window glass; em: glow; far: outside the walls, casts no shadow
+static struct { Mesh m; int mt, far; Color c; float em; } vg[256]; // mt: map material, -1 plain colour, -2 window glass; em: glow; far: outside the walls, casts no shadow
 static int nvg, vgMap = -1;
 static Texture2D radarT;
 static void vg_add(const Blk *b, int n, int mt, Color c) {
@@ -311,9 +311,12 @@ static Blk blk_part(const Blk *b, Vector3 off, Vector3 s) { // a box sitting on 
     o.c = Vector3Add(b->c, (Vector3){off.x * c + off.z * n, off.y, off.z * c - off.x * n}), o.s = s;
     return o;
 }
-enum { G_FLOOR, G_WALL, G_SIDE, G_CRATE, G_CONT, G_DARK, G_CAP, G_TRIM, G_STONE, G_FRAME, G_GLASS, G_LIT, G_SHUT, G_METAL, G_AC, G_BAND, G_PIPE, G_GLOW, G_FOOT, G_ROLL, NG };
-static struct { Blk *b; int n, cap; } vgs[NG];
+enum { G_FLOOR, G_WALL, G_SIDE, G_CRATE, G_CONT, G_DARK, G_CAP, G_TRIM, G_STONE, G_FRAME, G_GLASS, G_LIT, G_SHUT, G_METAL, G_AC, G_BAND, G_PIPE, G_GLOW, G_FOOT, G_ROLL, G_NEON, NG };
+#define NZONE 8 // parts of a map that can look different, see LOOKS
+static struct { Blk *b; int n, cap; } vgs[NG * NZONE];
+static int vg_zone(int k, Vector3 p);
 static void vg_put(int k, Blk b) {
+    k += NG * vg_zone(k, b.c);
     if (vgs[k].n == vgs[k].cap) vgs[k].b = realloc(vgs[k].b, (vgs[k].cap = vgs[k].cap * 2 + 64) * sizeof(Blk));
     vgs[k].b[vgs[k].n++] = b;
 }
@@ -342,9 +345,9 @@ static int open_at(Vector3 p) { // in the air inside the map
 // Quality "Realistic": windows, shutters, pipes, cables, air conditioners and lamps on the walls. Only drawn: flat, or above reach
 static const Blk *dtB;
 static int dtSd; // the wall and which of its four sides
-static Blk dt_box(float a, float y, float w, float h, float d0, float d1) { // a along the wall, y above ground, d0 to d1 in front of it
+static Blk dt_box(float a, float y, float w, float h, float d0, float d1) { // a along the wall, y above the ground there, d0 to d1 in front of it
     float o = (dtSd & 1 ? 1 : -1) * ((dtSd & 2 ? dtB->s.x : dtB->s.z) / 2 + (d0 + d1) / 2), t = d1 - d0;
-    y -= dtB->c.y;
+    y += dtB->f - dtB->c.y;
     return dtSd & 2 ? blk_part(dtB, (Vector3){o, y, a}, (Vector3){t, h, w}) : blk_part(dtB, (Vector3){a, y, o}, (Vector3){w, h, t});
 }
 static int dt_free(float a, float y, float w, float h) { // nothing in front of this part of the wall
@@ -355,8 +358,9 @@ static int dt_free(float a, float y, float w, float h) { // nothing in front of 
     return 1;
 }
 #include "paint.h"
+static int vg_zone(int k, Vector3 p) { int z = 0; if (PAINT && MD->v && k != G_GLASS && k != G_LIT) part_at(p, &z); return z; }
 static void dt_wall(const Blk *b, int id) {
-    float top = b->c.y + b->s.y / 2, bot = b->c.y - b->s.y / 2, row0 = top > 8 ? 5.75f : top - 1.5f;
+    float top = b->c.y + b->s.y / 2 - b->f, bot = b->c.y - b->s.y / 2 - b->f, row0 = top > 8 ? 5.75f : top - 1.5f;
     for (int sd = 0; sd < 4; sd++) {
         dtB = b, dtSd = sd;
         float L = sd & 2 ? b->s.z : b->s.x;
@@ -413,10 +417,14 @@ static void dt_wall(const Blk *b, int id) {
 #define VG_KEY (S.siteMap + (REAL + PAINT) * 100 + VAL * 1000) // the radar picture depends on the style too
 static void vg_radar(void) {
     static const Color RC[2][2] = {{{34, 46, 60, 170}, {88, 104, 122, 200}}, {{128, 132, 136, 215}, {176, 180, 182, 225}}};
-    Image im = GenImageColor(256, 256, BLANK); // radar: the ground inside the outlines, heavens brighter
+    Image im = GenImageColor(256, 256, BLANK); // radar: the ground inside the outlines, the higher the brighter
+    float hi = 0;
+    for (int i = 0; i < MD->v->ngnd; i++) hi = fmaxf(hi, VS_ * MD->v->gnd[i].h1);
     for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) {
         float px = y * 4 + 2, py = 1022 - x * 4;
-        if (in_vmap(MD->v, px, py)) ImageDrawPixel(&im, x, y, floor_h((x - 127.5f) * 4 * MD->v->s, (y - 127.5f) * 4 * MD->v->s) > 2 ? RC[VAL][1] : RC[VAL][0]);
+        if (!in_vmap(MD->v, px, py)) continue;
+        float h = floor_h((x - 127.5f) * 4 * MD->v->s, (y - 127.5f) * 4 * MD->v->s);
+        ImageDrawPixel(&im, x, y, ColorLerp(RC[VAL][0], RC[VAL][1], hi ? h / hi : h > 2));
     }
     if (radarT.id) UnloadTexture(radarT);
     radarT = LoadTextureFromImage(im), UnloadImage(im), SetTextureFilter(radarT, TEXTURE_FILTER_BILINEAR);
@@ -437,7 +445,7 @@ static void vg_build(void) {
     for (int i = 0; i < nvg; i++) UnloadMesh(vg[i].m);
     nvg = 0, vgMap = VG_KEY;
     for (int i = 0; i < NT; i++) vt[i].n = 0;
-    for (int i = 0; i < NG; i++) vgs[i].n = 0;
+    for (int i = 0; i < NA(vgs); i++) vgs[i].n = 0;
     if (PAINT) dress();
     else if (REAL && MD->v) vrS = 77, skyline();
     if (REAL) for (int i = 0; i < NMAP; i++) if ((MAP[i].k == MB_CRATE || MAP[i].k == MB_ROOF) && MAP[i].s.y >= 4) dt_wall(&MAP[i], i);
@@ -470,27 +478,38 @@ static void vg_build(void) {
         }
     }
 #undef PUT
-#define VG(G, ...) vg_add(vgs[G].b, vgs[G].n, __VA_ARGS__)
+#define VG(G, ...) vg_add(vgs[G + z * NG].b, vgs[G + z * NG].n, __VA_ARGS__)
+    int z = 0;
     Color tn = MD->tint;
     int wood = MD->mWall == MT_SANDBLK || MD->mSide == MT_SANDBLK;
     if (PAINT) {
         const Pal *P = PAL;
         const float w = MD->v ? 1024 * MD->v->s : 0;
-        VG(G_STONE, MT_CONCRETE, ColorBrightness(P->wall, 0.35f)), VG(G_FRAME, MT_WOOD, P->wood), VG(G_GLASS, -2, (Color){58, 104, 128, 255}), VG(G_LIT, -3, (Color){255, 196, 120, 255});
+        const struct Part *lk = 0;
+        for (z = 0; !z || (lk = part_n(z)); z++) {
+        P = z ? &lk->p : PAL;
+        VG(G_STONE, MT_CONCRETE, z && lk->up & UP_TIMBER ? (Color){236, 226, 208, 255} : ColorBrightness(P->wall, 0.35f)), VG(G_FRAME, MT_WOOD, P->wood), VG(G_GLASS, -2, (Color){58, 104, 128, 255}), VG(G_LIT, -3, (Color){255, 196, 120, 255});
         VG(G_SHUT, MT_WOOD, P->roof), VG(G_METAL, -1, P_FRAME), VG(G_AC, -1, (Color){214, 220, 222, 255}), VG(G_PIPE, -1, P->trim), VG(G_DARK, -1, MD->v ? P_FRAME : (Color){62, 66, 78, 255});
+        VG(G_ROLL, MT_CONT, ColorLerp(P->band, (Color){190, 196, 196, 255}, 0.35f)), VG(G_NEON, -3, P->trim);
+        }
+        z = 0, P = PAL;
         vt_add(T_ROOF, MT_CONT, P->roof, 0), vt_add(T_UNDER, -1, ColorBrightness(P->wood, -0.35f), 0), vt_add(T_BRACE, -1, P_FRAME, 0), vt_add(T_SIGN, -1, (Color){250, 244, 228, 255}, 0), vt_add(T_SIGN1, -1, ColorBrightness(P->band, -0.15f), 0), vt_add(T_AWN, -1, P->trim, 0), vt_add(T_AWN1, -1, ColorBrightness(P->trim, 0.55f), 0);
         vt_add(T_LEAF, -1, (Color){54, 104, 52, 255}, 0), vt_add(T_LEAF1, -1, (Color){96, 152, 58, 255}, 0), vt_add(T_LEAF2, -1, (Color){158, 198, 74, 255}, 0);
         vt_add(T_FAR, MT_PLASTER, P->wall, 1), vt_add(T_FAR1, MT_PLASTER, P->side, 1), vt_add(T_FARROOF, MT_CONT, P->roof, 1);
         const Color *sk = PSKY[MD->mood ? MD->mood : THEME->sky];
         vt_add(T_STONE, MT_CONCRETE, ColorLerp(P->wall, (Color){170, 172, 170, 255}, 0.5f), 0), vt_hills((Color){sk[4].r, sk[4].g, sk[4].b, 255});
-        VG(G_ROLL, MT_CONT, ColorLerp(P->band, (Color){190, 196, 196, 255}, 0.35f));
+        vt_add(T_SALT, MT_PLASTER, (Color){236, 226, 246, 255}, 0), vt_add(T_CRYST, -1, (Color){132, 64, 200, 255}, 1);
+        if (vt[T_CRYST].n) vg[nvg - 1].em = 0.3f;
         if (!MD->v) return;
         vg_put(G_FLOOR, (Blk){{0, -0.05f, 0}, {w, 0.1f, w}});
-        VG(G_FLOOR, MD->mFloor, P->floor), VG(G_WALL, MD->mWall, P->wall), VG(G_SIDE, MD->mSide, P->side), VG(G_CRATE, MT_WOOD, P->wood), VG(G_CONT, MT_CONT, P->band), VG(G_CAP, MT_CONCRETE, ColorBrightness(P->wall, 0.2f)), VG(G_BAND, MT_CONCRETE, P->band), VG(G_FOOT, MT_CONCRETE, ColorBrightness(P->floor, -0.2f));
+        for (z = 0; !z || (lk = part_n(z)); z++) {
+        P = z ? &lk->p : PAL;
+        VG(G_FLOOR, z ? lk->mf : MD->mFloor, P->floor), VG(G_WALL, z ? lk->mw : MD->mWall, P->wall), VG(G_SIDE, z ? lk->ms : MD->mSide, P->side), VG(G_CRATE, MT_WOOD, P->wood), VG(G_CONT, MT_CONT, P->band), VG(G_CAP, MT_CONCRETE, ColorBrightness(P->wall, 0.2f)), VG(G_BAND, MT_CONCRETE, P->band), VG(G_FOOT, MT_CONCRETE, ColorBrightness(P->floor, -0.2f));
         VG(G_TRIM, -1, P->trim);
-        if (THEME->sky == 5) vg[nvg - 1].em = 0.9f; // neon at night
+        if (THEME->sky == 5 && vgs[G_TRIM + z * NG].n) vg[nvg - 1].em = 0.9f; // neon at night
         VG(G_GLOW, MT_CONCRETE, P_MINT);
-        if (vgs[G_GLOW].n) vg[nvg - 1].em = 0.35f;
+        if (vgs[G_GLOW + z * NG].n) vg[nvg - 1].em = 0.35f;
+        }
         vg_radar();
         return;
     }
@@ -632,8 +651,8 @@ static void draw_map(const Theme *T) {
         Color paint = PAINT ? (Color){240, 228, 190, 255} : (Color){196, 70, 40, 255}; // bomb site marking on the floor
         for (int i = 0; i < NSITE; i++) {
             Rectangle q = site_rc(i);
-            float x = q.x + q.width / 2, z = q.y + q.height / 2;
-            for (int sd = -1; sd <= 1; sd += 2) box((Vector3){x + sd * q.width / 2, 0.012f, z}, (Vector3){0.18f, 0.02f, q.height}, paint), box((Vector3){x, 0.012f, z + sd * q.height / 2}, (Vector3){q.width, 0.02f, 0.18f}, paint);
+            float x = q.x + q.width / 2, z = q.y + q.height / 2, y = (MD->v ? vm_gnd(MD->v, 512 + z / MD->v->s, 512 - x / MD->v->s) : 0) + 0.012f;
+            for (int sd = -1; sd <= 1; sd += 2) box((Vector3){x + sd * q.width / 2, y, z}, (Vector3){0.18f, 0.02f, q.height}, paint), box((Vector3){x, y, z + sd * q.height / 2}, (Vector3){q.width, 0.02f, 0.18f}, paint);
         }
         return;
     }

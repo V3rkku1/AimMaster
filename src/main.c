@@ -720,7 +720,7 @@ static void cylz(float x, float y, float zFront, float len, float r, Color c) { 
 }
 
 // ---------- site map: original attack-site layout (meters), spawn south, site north through two doors ----------
-typedef struct { Vector3 c, s; int k; float yaw; } Blk; // center, size, kind: 0 wall (crate if under 4 m), 1 shipping container, 2 barrels, 3 low stone wall, 4 raised floor or step, 5 roof; yaw: turned about y, radians
+typedef struct { Vector3 c, s; int k; float yaw, f; } Blk; // center, size, kind: 0 wall (crate if under 4 m), 1 shipping container, 2 barrels, 3 low stone wall, 4 raised floor or step, 5 roof; yaw: turned about y, radians; f: height of the ground it stands on
 static const Blk MAP_PIT[] = { // "Pit": 1v1 to 2v2, 20 by 26 m. Both halves are the same, turned half round about (0, -2)
     {{-10.3f, 3, -2}, {0.6f, 6, 27.2f}}, {{10.3f, 3, -2}, {0.6f, 6, 27.2f}}, {{0, 3, 11.3f}, {21, 6, 0.6f}}, {{0, 3, -15.3f}, {21, 6, 0.6f}}, // outer walls
     {{0, 3, 5.6f}, {11, 6, 0.6f}}, {{0, 3, -9.6f}, {11, 6, 0.6f}}, // hides the start
@@ -860,6 +860,15 @@ static void real_frame(int on) { // once a frame: the right pictures on the map 
     rlEnableShader(sh.id), rlActiveTextureSlot(11), rlEnableTexture(skyTex.id), rlSetUniform(skyTLoc, &slot, SHADER_UNIFORM_INT, 1);
     rlActiveTextureSlot(12), rlEnableTexture(noiseTex.id), rlSetUniform(noiseLoc, &slotN, SHADER_UNIFORM_INT, 1), rlActiveTextureSlot(0);
 }
+static float vm_gnd(const VMap *v, float px, float py) { // height of the ground at a point of the minimap
+    float y = 0;
+    for (int i = 0; i < v->ngnd; i++) {
+        const Mb *g = &v->gnd[i];
+        if (px < g->x0 || px > g->x1 || py < g->y0 || py > g->y1) continue;
+        y = fmaxf(y, Lerp(g->h0, g->h1, g->k == MB_RAMPX ? (px - g->x0) / (g->x1 - g->x0) : g->k == MB_RAMPY ? (py - g->y0) / (g->y1 - g->y0) : 1));
+    }
+    return y * VS_;
+}
 static void vm_build(MapDef *m) { // outlines become walls, ramps become steps
     const VMap *v = m->v;
     const float T = 0.5f; // wall thickness
@@ -868,18 +877,35 @@ static void vm_build(MapDef *m) { // outlines become walls, ramps become steps
     for (const short *w = v->edge; *w != -2; w++, poly++) {
         int c = 0;
         while (w[2 * c] != -1) c++;
+        float hi = 0; // the highest ground along the walls. Every wall starts at its own ground: cut into pieces on a slope
+#define ALONG(p, q, t) vm_gnd(v, 512 + (Lerp(p.y, q.y, t) + d.x * 0.6f) / v->s, 512 - (Lerp(p.x, q.x, t) - d.y * 0.6f) / v->s)
+        for (int i = 0; poly && v->ngnd && i < c; i++) {
+            const short *a = &w[2 * i], *e = &w[2 * ((i + 1) % c)];
+            Vector2 p = vm_at(v, a[0], a[1]), q = vm_at(v, e[0], e[1]), d = Vector2Normalize(Vector2Subtract(q, p));
+            for (int k = 0; k <= 8; k++) hi = fmaxf(hi, ALONG(p, q, k / 8.0f));
+        }
         for (int i = 0; i < c && n < cap; i++) { // the solid side is on the left of every edge
             const short *o = &w[2 * ((i + c - 1) % c)], *a = &w[2 * i], *e = &w[2 * ((i + 1) % c)], *f = &w[2 * ((i + 2) % c)];
             Vector2 p = vm_at(v, a[0], a[1]), q = vm_at(v, e[0], e[1]), d = Vector2Normalize(Vector2Subtract(q, p)), s = {d.y * T / 2, -d.x * T / 2};
             if ((a[0] - o[0]) * (e[1] - a[1]) > (a[1] - o[1]) * (e[0] - a[0])) p = Vector2Subtract(p, Vector2Scale(d, T)); // inside corner: both walls run on to close it
             if ((e[0] - a[0]) * (f[1] - e[1]) > (e[1] - a[1]) * (f[0] - e[0])) q = Vector2Add(q, Vector2Scale(d, T));
-            b[n++] = vm_bar(Vector2Add(p, s), Vector2Add(q, s), T, 0, 10 + poly % 3 * 0.7f, v->steel >> poly & 1 ? MB_CONT : MB_CRATE);
+            int ns = v->ngnd ? (int)(Vector2Distance(p, q) / 0.4f) + 1 : 1, from = 0, k0 = v->steel >> poly & 1 ? MB_CONT : MB_CRATE;
+            float top = hi, lo = 1e9f, up = 0, y[200];
+            for (int k = 0; k < ns && k < 200; k++) y[k] = v->ngnd ? ALONG(p, q, (k + 0.5f) / ns) : 0, top = fmaxf(top, y[k]);
+            for (int k = 0; k <= ns && n < cap; k++) {
+                if (k < ns && (k == from || fmaxf(up, y[k]) - fminf(lo, y[k]) < 0.55f)) { lo = k == from ? y[k] : fminf(lo, y[k]), up = k == from ? y[k] : fmaxf(up, y[k]); continue; }
+                b[n] = vm_bar(Vector2Add(Vector2Lerp(p, q, (float)from / ns), s), Vector2Add(Vector2Lerp(p, q, (float)k / ns), s), T, lo, fmaxf(10 + lo, top > 0 ? top + 6.5f : 0) + poly % 3 * 0.7f, k0), b[n++].f = lo, from = k--;
+                if (from == ns) break;
+            }
         }
         w += 2 * c;
         if (!poly) m->nOut = n;
     }
-    for (int i = 0; i < v->nmb; i++) {
-        const Mb *k = &v->mb[i];
+    for (int i = -v->ngnd; i < v->nmb; i++) {
+        Mb k1 = i < 0 ? v->gnd[i + v->ngnd] : v->mb[i], *k = &k1;
+        float f = i < 0 ? 0 : vm_gnd(v, (k->x0 + k->x1) / 2.0f, (k->y0 + k->y1) / 2.0f), z = i < 0 ? VS_ : 1; // what stands on the ground goes up with it
+        k->h0 = k->h0 * z + f, k->h1 = k->h1 * z + f;
+        if (i < 0 && k->k == MB_FLOOR) k->h0 = -0.1f; // hills go down to the bottom
         int st = k->k >= MB_RAMPX ? (int)ceilf(fabsf(k->h1 - k->h0) / 0.25f) : 0;
         for (int j = 0; j < st && n < cap; j++) { // steps of 25 cm at most
             float f0 = (float)j / st, f1 = (j + 1.0f) / st, h = Lerp(k->h0, k->h1, (j + 0.5f) / st);
@@ -889,13 +915,14 @@ static void vm_build(MapDef *m) { // outlines become walls, ramps become steps
         }
         if (st || n >= cap) continue;
         Vector2 p = vm_at(v, k->x0, k->y0), q = vm_at(v, k->x1, k->y1);
-        b[n++] = k->w ? vm_bar(p, q, k->w * v->s, k->h0, k->h1, k->k) : (Blk){{(p.x + q.x) / 2, (k->h0 + k->h1) / 2, (p.y + q.y) / 2}, {fabsf(q.x - p.x), k->h1 - k->h0, fabsf(q.y - p.y)}, k->k};
+        b[n] = k->w ? vm_bar(p, q, k->w * v->s, k->h0, k->h1, k->k) : (Blk){{(p.x + q.x) / 2, (k->h0 + k->h1) / 2, (p.y + q.y) / 2}, {fabsf(q.x - p.x), k->h1 - k->h0, fabsf(q.y - p.y)}, k->k}, b[n++].f = f;
     }
     for (int i = 0; i < n; i++) { float g = b[i].k == MB_LOW ? 0.02f : b[i].k == MB_FLOOR || b[i].k == MB_ROOF ? 0.008f : 0; b[i].s.x += g, b[i].s.z += g; } // rails on stairs, floors on walls: faces in one plane would flicker
     float (*sp)[2] = malloc(v->nsp * sizeof *sp);
     for (int i = 0; i < v->nsp; i++) { Vector2 p = vm_at(v, v->sp[i][0], v->sp[i][1]); sp[i][0] = p.x, sp[i][1] = p.y; }
     Vector2 h = vm_at(v, v->duel[0], v->duel[1]), j = vm_at(v, v->duel[2], v->duel[3]);
-    m->b = b, m->n = n, m->sp = (const float (*)[2])sp, m->ns = v->nsp, m->spawn = (Vector3){h.x, 0, h.y}, m->spawn2 = (Vector3){j.x, 0, j.y};
+    m->b = b, m->n = n, m->sp = (const float (*)[2])sp, m->ns = v->nsp, m->spawn = (Vector3){h.x, vm_gnd(v, v->duel[0], v->duel[1]), h.y}, m->spawn2 = (Vector3){j.x, vm_gnd(v, v->duel[2], v->duel[3]), j.y};
+#undef ALONG
 }
 #define NSITE (MD->v ? MD->v->nst : 1)
 static Rectangle site_rc(int i) { // plant zone, on x and z
@@ -1440,7 +1467,7 @@ static float vstop(float f, int counter) { // Valorant: how fast you lose speed 
 static float eye_y(void) { return EYE_AT(duck) + pos.y - (VAL || FNITE ? 0.05f : 0.02f) * land_dip() - stepLag; } // CS2 dips the view by angle instead, see cs_landed
 static int ropeOn; // 1 + the rope you hang on
 static int rope_near(void) { // the rope in reach, -1 none
-    for (int i = 0; i < 2 && ONMAP && MD->v && !FNITE && !CUSTOM; i++) {
+    for (int i = 0; i < NROPE && ONMAP && MD->v && !FNITE && !CUSTOM; i++) {
         const short *r = MD->v->rope[i];
         if (r[2] && pos.y < r[2] / 100.0f - 0.6f && Vector2Distance((Vector2){pos.x, pos.z}, vm_at(MD->v, r[0], r[1])) < 1.4f) return i;
     }
@@ -3540,8 +3567,7 @@ static int bot_go(Bot *b, Vector2 want, float dt) { // speeds up, slows down and
         if (in_block(nx, b->p.z, 0.35f)) nx = b->p.x, b->v.x = 0, hit++;
         if (in_block(nx, nz, 0.35f)) nz = b->p.z, b->v.y = 0, hit++;
     }
-    b->p.x = nx, b->p.z = nz;
-    if (MD->v) b->p.y = Lerp(b->p.y, floor_h(nx, nz), Clamp(dt * 14, 0, 1)); // steps and ramps
+    if (MD->v) bot_step(b, nx, nz, dt); else b->p.x = nx, b->p.z = nz;
     return hit > 1;
 }
 static void bots_tick(float now, float dt, Vector3 eye) { // walking, deathmatch respawns, the bomb
@@ -4375,14 +4401,14 @@ int main(int argc, char **argv) {
         }
         if (!inMenu) draw_smokes(eye, now, T->clear);
         if (S.mode == TAC && !inMenu) bars_draw(now, eye);
-        for (int i = 0; i < 2 && ONMAP && !FNITE && !CUSTOM && MD->v && MD->v->rope[i][2]; i++) { // ropes
+        for (int i = 0; i < NROPE && ONMAP && !FNITE && !CUSTOM && MD->v && MD->v->rope[i][2]; i++) { // ropes
             const short *r = MD->v->rope[i];
             Vector2 q = vm_at(MD->v, r[0], r[1]), l = Vector2Normalize(Vector2Subtract(vm_at(MD->v, r[0], r[1] + r[3]), q));
-            float t = r[2] / 100.0f + 0.9f;
-            caps((Vector3){q.x, 0.02f, q.y}, (Vector3){q.x, t, q.y}, 0.03f, (Color){52, 56, 66, 255});
+            float t = r[2] / 100.0f + 0.9f, y0 = floor_h(q.x - l.x * 0.5f, q.y - l.y * 0.5f);
+            caps((Vector3){q.x, y0 + 0.02f, q.y}, (Vector3){q.x, t, q.y}, 0.03f, (Color){52, 56, 66, 255});
             caps((Vector3){q.x, t, q.y}, (Vector3){q.x + l.x * 1.6f, t, q.y + l.y * 1.6f}, 0.045f, (Color){90, 96, 108, 255}), caps((Vector3){q.x + l.x * 1.6f, t, q.y + l.y * 1.6f}, (Vector3){q.x + l.x * 1.6f, r[2] / 100.0f - 0.4f, q.y + l.y * 1.6f}, 0.045f, (Color){90, 96, 108, 255});
             set_em(0.9f);
-            for (float y = 0.4f; y < t; y += 0.8f) DrawModelEx(cyl, (Vector3){q.x, y, q.y}, (Vector3){0, 1, 0}, 0, (Vector3){0.042f, 0.09f, 0.042f}, MD->v->trim);
+            for (float y = y0 + 0.4f; y < t; y += 0.8f) DrawModelEx(cyl, (Vector3){q.x, y, q.y}, (Vector3){0, 1, 0}, 0, (Vector3){0.042f, 0.09f, 0.042f}, MD->v->trim);
             set_em(0);
         }
         for (int i = 0; i < 2 && ONMAP && !FNITE && !CUSTOM && MD->v && MD->v->gate[0]; i++) { // gates: a lit disc, sparks winding up from it
