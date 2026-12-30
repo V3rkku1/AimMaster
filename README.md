@@ -6,7 +6,7 @@ Tracking (moving target, hold fire), Reflex (0.9 s targets, scored by reaction t
 Strafe Track (ADAD target: bursts, stops, switches), Headshot Only (heads on bodies, a body hit is a miss),
 Precision (Spidershot, target shrinks with the streak), Timed Grid (targets expire, faster as the streak grows), Target Switch (4 moving targets, 5 hits each), Spray Control, Counter-Strafe, 1v1 Arena (online, below), 5v5 (you and four bots against five, attack and defend), Match (first to 13, you alone against a bot team), Grenade Practice, and the Fortnite modes Creative, Edit Course, 90s Climb, Box Fight, Edit and Shoot.
 
-Weapons like CS2 / Valorant: 1 rifle (or your custom gun), 2 pistol, 3 knife, 4 sniper; mouse wheel cycles, Q switches to the last one. Each switch plays a deploy animation, and you can fire after 0.25 s. Knife out = faster running (250 vs 215 u/s). Knives: Karambit (index finger through the ring, blade out past the pinky; spins round the finger on draw and F inspect), Butterfly (flip open, flip inspect), M9 Bayonet, Dagger and Kukri. Left click slashes (55 damage, alternating sides), right click stabs (200 = kill). Reach is 2.2 m, a knife kill gives +100 bonus and shows KNIFE in the kill feed. Pick models in the Inventory (below).
+Weapons like CS2 / Valorant: 1 rifle (or your custom gun), 2 pistol, 3 knife, 4 sniper; mouse wheel cycles, Q switches to the last one. Each switch plays a deploy animation, and you can fire once the gun is up (0.75 to 1.5 s by weapon, as in the two games; 0.25 s with recoil off). Knife out = faster running (250 vs 215 u/s). Knives: Karambit (index finger through the ring, blade out past the pinky; spins round the finger on draw and F inspect), Butterfly (flip open, flip inspect), M9 Bayonet, Dagger and Kukri. Left click slashes (55 damage, alternating sides), right click stabs (200 = kill). Reach is 2.2 m, a knife kill gives +100 bonus and shows KNIFE in the kill feed. Pick models in the Inventory (below).
 Hands are a rigged human hand and forearm (MakeHuman base mesh, CC0) with a sewn tactical glove, bare skin or tan glove, and a jacket sleeve. `assets/weapons/grips.py` fits every grip to the surface of the weapon, so the fingers close on it instead of passing through. Hand color: Gloves, Skin or Tan gloves (Loadout > Gloves). Slashes sweep across the view and leave a ribbon behind the blade.
 Weapon models are made by the script `assets/weapons/make.py` (Blender as a Python module): shapes, bevels, edge wear, a colour texture and a paint / roughness / metal mask. Only the shape of the AK-47 comes from outside (CC0, OpenGameArt). Knife sounds (slash, stab, draw, hit) are CC0 recordings from OpenGameArt. All embedded in the exe, credits in `assets/weapons/CREDITS.txt`. Clothes of the players on Realistic: "Tactical_Vest_male", "M_Trousers_01", "Shoes_Biker_Boots_male" by Mindfront and "mens_shirt_untuck" by Elvaerwyn, MakeHuman community, CC BY 4.0, changed.
 Graphics (High): sun and sky lighting with a filmic tone curve, matte normal-mapped skin, plaster and concrete detail on walls and floors. Arena "Dust" is a sunlit sand-plaster room with a sky, closest to CS maps.
@@ -16,11 +16,24 @@ Settings > Training: countdown 0-3 s, round length, bot difficulty, map, custom 
 Home screen: three tabs, Aim Drills, Combat and Fortnite (TAB switches). Click a card to play it, or pick one with the arrow keys and press Enter.
 Detailed rifle viewmodel with hands, synthesized sounds, modern menu, pause menu, hit markers/particles, tabbed settings (sens + cm/360, video, graphics quality MINIMAL/LOW/MEDIUM/HIGH/REALISTIC, gun model RIFLE/PISTOL/NONE, target color, gun/hit sounds, crosshair editor).
 
-Sniper (slot 4): a green-stocked bolt-action AWP with scope and folded bipod. Right click zooms (2 levels: 40 and 15 degrees), with a black scope overlay and scoped sensitivity matched to the zoom so the same mouse move covers the same distance on screen. No-scope shots spread 6 degrees. After a shot you unscope, work the bolt (1.5 s) and the scope comes back. One body shot kills in Site Clear.
-Recoil (Settings > Weapons > Recoil): the rifle goes full-auto at 600 rpm with a fixed spray pattern shaped like the AK one players learn in CS (first shots climb, then it swings left, right and left again). The view shows half the kick, bullets land at the full offset, and it recovers when you let go. The pattern is an approximation, not data from any game.
+Sniper (slot 4): a green-stocked bolt-action AWP with scope and folded bipod. Right click zooms (2 levels: 40 and 10 degrees in CS2, 2.5x and 5x in Valorant), with a black scope overlay. Scoped sensitivity follows the zoom as in each game. After a shot you unscope, work the bolt (1.46 s, Valorant 1.67 s) and the scope comes back. One body shot kills in Site Clear.
+Recoil (Settings > Weapons > Recoil): every gun kicks, spreads and recovers with the numbers of the game style you play, see "Movement and shooting" below. Off: aim drills shoot straight. In aim drills the first standing shot always goes exactly where you aim.
 Kills on the map modes show a banner (Valorant style; the CS2 style shows a card per kill): a diamond emblem pops in with a burst, one pip per kill in a chain (kills within 4 s, up to 5), the kill chime rises with the chain, gold for headshots, and the hit marker turns red. Guns sit closer and lower right so the barrel stays short of the crosshair.
 HUD on the map modes: health, ammo with auto reload and R to reload early, and silhouettes of what you carry (layout per game style, see v4.4). Muzzle flashes light up the room on High.
 Sounds: real CC0 gunshot recordings (AK-47, Walther PPQ, Mosin-Nagant from The Free Firearm Sound Library), CC0 reload and bolt sounds, concrete footsteps (CC-BY 3.0). The opponent's shots and steps in the 1v1 arena get louder as they get closer and pan to their side.
+
+New in v5.6: **movement and shooting rebuilt from the real numbers of both games**.
+- **CS2 movement**: speeds per weapon, acceleration, friction, jump and crouch from the console variables of the December 2026 build. The bunny hop rules are the ones since January 2026: jumping is free, a landing costs you a quarter of your speed, and a jump within 3.9 ms of the landing keeps it (up to 286 u/s).
+- **CS2 shooting**: the AK and M4 patterns come out of the game's own recoil steps and seeds. 30 AK bullets climb 11.1 degrees and wander 7.0 (measured in the game: 11.1 and 7.1). Spread builds and fades per weapon, for standing, crouching, moving, jumping and landing. The view shows 45% of the kick, the barrel and the crosshair show where the bullets go.
+- **Valorant movement**: stops as fast as Riot says: 0.16 s from a full run to standing with the opposite key, 0.17 s without. Shift walks at 56%, crouching at 33%. No gain in the air.
+- **Valorant shooting**: recoil and spread curves from the weapon files. The kick builds at 12 degrees a second, changes sides by chance after the 6th (Vandal) or 8th (Hush) bullet, and is gone 0.375 or 0.35 s after you let go. Walking, running, jumping and landing add their own spread.
+- **Aim down sights** (hold right click, Valorant rifles): 1.25x, slower fire, less kick, tighter first shot.
+- **Bullet camera**: the shot that wins a round in Match or 5v5 plays in slow motion, along the bullet. Click skips it. Settings > Training turns it off.
+- **Speed graph**: your speed over the last 4 seconds, the zone where shots are exact, every shot in green or red, and your last stop against the best possible one. Always on in Counter-Strafe, everywhere else in Settings > Training.
+- **F6** in Spray Control and Counter-Strafe changes between CS2 and Valorant, to feel the difference.
+- **Real spread crosshair** (Settings > Crosshair): opens up as far as the next bullet can miss. "Recoil crosshair" is on in the CS2 style now, as in the game.
+- `AimMaster.exe --feel` measures the running code against the published numbers. The self-test does the same.
+- Not published, so estimates: how much of Valorant's kick the view shows (60% here), how fast you speed up there, and how recovery time and tap efficiency combine. The knife and the Fortnite modes keep their old rules.
 
 New in v5.5: **realistic graphics**.
 - **Quality "Realistic"** (Settings > Graphics, now the default; an older "High" moves up once). The four levels below it look as before. It needs a real graphics card: go back to High or Medium if the frame rate drops.
@@ -134,14 +147,14 @@ New in v4.4: **two complete game styles**, switched on the home screen (CS2 | VA
 |---|---|---|
 | Look | Realistic textures, warm sun, blood | Flat painted surfaces, teal shade, a red edge round every enemy, teal tracers, no blood |
 | HUD | Round turning radar, health and Kevlar bottom left, ammo bottom right, kill feed with a red frame, a card per kill | Fixed map of the whole level, health, shields, abilities and ammo along the bottom centre, teal and red kill feed, diamond kill banner |
-| Movement | Source: air strafes, bunny hops, stamina. Rifle 215 u/s, knife 250 | No speed gain in the air, quick start and stop. Rifle 5.4 m/s, pistol 5.73, sniper 5.13, knife 6.75 |
-| Rifle | AK-47 (or M4 pattern): 30 rounds, 600 rpm, fixed pattern to learn; bullets land above the crosshair, the view shows half | Vandal: 25 rounds, 9.75 shots/s, head 160, body 40, legs 34. Hush (the Phantom's numbers): 30 rounds, 11 shots/s, head 156 (140 past 15 m). Climbs, then wanders left and right at random; the view follows every bullet |
-| Accuracy | Spread grows with speed, 34% of run speed is still accurate | Steps: walking 3 degrees, running 6, jumping 10. The first shot has 0.25 (Vandal) or 0.2 (Hush), more in long sprays |
-| Pistol, sniper | 12 rounds; AWP zooms to 40 and 15 degrees | Moth (the Ghost's numbers), 15 rounds, head 105, body 30; Heron (the Operator's numbers) zooms 2.5x and 5x, a leg shot does not kill |
+| Movement | Source: air strafes, bunny hops, a landing slows you. AK 215 u/s, M4 225, pistol 240, AWP 200, knife 250 | No speed gain in the air, quick start and stop. Rifle 5.4 m/s, pistol 5.74, sniper 5.13, knife 6.75 |
+| Rifle | AK-47 (or M4 pattern): 30 rounds, 600 rpm, fixed pattern to learn; the view shows 45% of the kick | Vandal: 25 rounds, 9.75 shots/s, head 160, body 40, legs 34. Hush (the Phantom's numbers): 30 rounds, 11 shots/s, head 156 (140 past 15 m). Climbs, then wanders left and right at random; right click aims down the sights |
+| Accuracy | Below 34% of the run speed you shoot as if standing, above it the spread opens at once | Steps: walking 3 degrees, running 6, jumping 13. The first shot has 0.25 (Vandal) or 0.2 (Hush), more in long sprays |
+| Pistol, sniper | 12 rounds; AWP zooms to 40 and 10 degrees | Moth (the Ghost's numbers), 15 rounds, head 105, body 30; Heron (the Operator's numbers) zooms 2.5x and 5x, a leg shot does not kill |
 | Armor, money | Kevlar takes 22%. Kill 300, win 3500, cap 16000 | 50 shields soak up 66% until gone. Kill 200, win 3000, cap 9000 |
 | Smoke | Drifting cloud | Solid ball, nearly blind inside |
 
-- Public numbers were used where found (Vandal, Phantom and Ghost magazines, fire rates and damage, walking and running spread since patch 9.10, 5.4, 5.73 and 6.75 m/s, prices). Approximations: Valorant acceleration, jump, kick size, spray growth, pistol and sniper moving spread, reload times, sniper speed, zoom and leg damage. Bots have 100 health; Valorant damage is scaled from 150.
+- Approximations: leg damage. Bots have 100 health; Valorant damage is scaled from 150. Where the other numbers come from: "Movement and shooting" below.
 - Settings > Weapons > Rifle picks Vandal or Hush (CS2 style: AK or M4 pattern). Settings > Gameplay > Movement in aim drills turns walking off for the drills; maps always move.
 - Shortcuts: both styles share the same bots, sounds and the knives (the Vandal and three maps came in v4.9, the other guns and three more maps in v5.3); the four grenades stand in for abilities. No files are taken from either game. In the 1v1 arena each player keeps their own style.
 
@@ -277,16 +290,17 @@ RAYLIB=path/to/raylib-5.5_win64_mingw-w64 ./build.sh
 ```
 Windows: same `gcc` command from `build.sh` inside w64devkit.
 GitHub: every push builds it (`.github/workflows/build.yml`) and puts the zip on the Releases page under "latest". Push a tag (`git tag v4.2 && git push origin v4.2`) to get a Release with the zip.
-Check: `AimMaster.exe --selftest`.
+Check: `AimMaster.exe --selftest`. Only the movement and shooting numbers: `AimMaster.exe --feel`.
 
 Font: Rajdhani (SIL Open Font License, see `assets/OFL-Rajdhani.txt`).
 
-## Movement (CS2 / Valorant)
-The game style (home screen or Settings > Aim) picks CS2 or Valorant movement; Settings > Aim > Movement in aim drills turns it off outside the maps. WASD move, Shift walk, Space jump.
-CS2 preset uses Source movement (215 u/s rifle speed, accelerate 5.5, friction 5.2, stopspeed 80, jump 302 u/s, gravity 800).
-Shots fired above 34% of max speed (or in the air) get random spread, so counter-strafe before shooting.
+## Movement and shooting (CS2 / Valorant)
+The game style (home screen or Settings > Aim) picks the numbers; Settings > Aim > Movement in aim drills turns walking off outside the maps. WASD move, Shift walk, Space jump. The code is in `src/feel.h` and `move_player` in `src/main.c`.
 Results show "Moving shots" (lower is better).
-The Valorant preset uses the known run speeds; acceleration, friction and jump are tuned by feel, not from official numbers.
+
+Where the numbers come from:
+- CS2 weapons and console variables: [GameTracking-CS2](https://github.com/SteamTracking/GameTracking-CS2) (`weapons.vdata`, `convars.txt`, build of 17 December 2026). Jumping and landing: [zer0k-z's analysis](https://github.com/zer0k-z/cs2-movement-issue-bhop). Recoil steps: [AltimorTASDK's table generator](https://gist.github.com/AltimorTASDK/20f923e438e7ff1c11b7).
+- Valorant weapon curves: valorant.gs ([Vandal](https://valorant.gs/weapons/vandal/), [Phantom](https://valorant.gs/weapons/phantom/)) and [valorant-api](https://valorant-api.com/v1/weapons), checked against UpForge's recorded shots ([Vandal](https://upforge.gg/valorant/spray-patterns/vandal), [Phantom](https://upforge.gg/valorant/spray-patterns/phantom)). Moving spread and recoil changes: Riot's patch notes [11.08](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-11-08/), [9.10](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-9-10/), [6.11](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-6-11/), [3.0](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-3-0/). Jump, crouch and walk: [measured from footage](https://raychil.jp/aim/valoaim/).
 
 ## Site Clear
 Original attack-site map: spawn in the south, two doors (main lane and mid) into a site with crates, a pillar and corner pockets. Four bots hold random angles each round. Pre-aim at head height: a headshot kills instantly, a body takes 3 hits. A bot that sees you for its reaction time (about 0.45-0.75 s, slower at long range) kills you and you respawn. Its visor turns red while it aims. Clear all four for +500 and a new setup. Each kill shows your pre-aim error (degrees between your crosshair and the head when the bot first saw you) in the kill feed; the results show the average. Bots strafe side to side across your line of sight (side-stepping legs), breathe, hold their rifle low and raise it as they aim, flinch on body hits and topple when killed. Your gun bobs with your steps, leans into strafes and dips with the camera when you land. Maps always use the movement of your game style.

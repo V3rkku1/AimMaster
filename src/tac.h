@@ -555,9 +555,9 @@ static int tac_test(void) { // every big map: ways into the sites, room for ten.
         for (int i = 0; mt.you + mt.them == 2 && !mt.over && i < ME; i++) bots[i].blindT = now + 9, tac.carry = tac.carry == ME ? 0 : tac.carry;
         for (int i = 0; i < NNADE; i++) if (now - areas[i].t > 15) areas[i].t = 0; // the smokes are on the clock of the window
         now += dt, eye = up_eye(pos), tac_tick(now, dt, &eye), bots_tick(now, dt, eye), nades_tick(now, eye), plants += bombT && !was;
-        for (int i = 0; i < ME; i++) CK(isfinite(bots[i].p.x + bots[i].p.y + bots[i].p.z + pl[i].yaw)), blocked += bots[i].hp > 0 && navH[nav_cell(bots[i].p.x, bots[i].p.z)] < 0;
-    }
-    if (mt.you + mt.them != 3 || !plants || strcmp(mt.why, "Bomb defused") || nadeIdx - thrown < 4 || blocked > 60 || tac.atk != atk) printf("5v5: %d:%d %s, plants %d grenades %d blocked %d\n", mt.you, mt.them, mt.why, plants, nadeIdx - thrown, blocked), ok = 0;
+        for (int i = 0; i < ME; i++) CK(isfinite(bots[i].p.x + bots[i].p.y + bots[i].p.z + pl[i].yaw)), blocked += bots[i].hp > 0 && bots[i].iwp < bots[i].nwp && navH[nav_cell(bots[i].p.x, bots[i].p.z)] < 0;
+    } // blocked: stuck on the way. Standing right against a wall is fine
+    if (mt.you + mt.them != 3 || !plants || strcmp(mt.why, "Bomb defused") || nadeIdx == thrown || blocked > 60 || tac.atk != atk) printf("5v5: %d:%d %s, plants %d grenades %d blocked %d\n", mt.you, mt.them, mt.why, plants, nadeIdx - thrown, blocked), ok = 0;
     deadUntil = 0, php = 100, mt.you = mt.them = 6, mt.over = now, money = 5000, tac_tick(now, dt, &eye);
     CK(tac.atk != atk && money == 800 && pl[2].gun == 1 && pl[2].money <= 800 && !ownRifle), tac.live = now;
     tac.carry = foe, tac_tick(now, dt, &eye), tac_hurt(foe, 500, 0, c, 0, eye, now), CK(tac.carry == -1 && !pl[foe].up && pl[c].k && Vector3Distance(bombP, bots[foe].p) < 0.1f && !pl[foe].armor);

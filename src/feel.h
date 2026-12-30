@@ -1,0 +1,170 @@
+// The feel of the two games: weapon numbers, recoil, spread, recovery. Included by main.c after the movement presets.
+// CS2: weapons.vdata and the console variables of the 17 December 2026 build. The recoil and accuracy steps are the ones CS:GO shipped with, which CS2 still follows.
+// Valorant: the curves in the weapon files (patch 13.x) and Riot's patch notes. README, "Where the numbers come from", has the links.
+typedef struct {
+    float cyc, speed, deploy, spread, crouch[2], stand[2], jump, jumpI, land[2], fire, move; // seconds, units a second; the rest as tangents. [1]: scoped
+    float recC, recS, recCF, recSF; int r0, r1; // time to lose 90 % of the spread, crouched / standing, for the first shots and (F) from shot r1 on
+    float ang, mag[2], magV[2]; int seed, full;
+} CsGun;
+static const CsGun CSG[4] = {
+    {0.1f, 215, 1, 0.0006f, {0.00481f, 0.00481f}, {0.00641f, 0.00641f}, 0.14076f, 0.10094f, {0.000242f, 0.000242f}, 0.0078f, 0.17506f, 0.305257f, 0.368f, 0.419728f, 0.506f, 2, 5, 70, {30, 30}, {0, 0}, 223, 1}, // AK-47
+    {0.09f, 225, 1.133333f, 0.0006f, {0.0041f, 0.0041f}, {0.0049f, 0.0049f}, 0.09727f, 0.09441f, {0.000192f, 0.000192f}, 0.007f, 0.13788f, 0.2421f, 0.338941f, 0.332888f, 0.466044f, 2, 5, 70, {23, 23}, {0, 0}, 38965, 1}, // M4A4
+    {0.17f, 240, 1, 0.0015f, {0.00368f, 0.00368f}, {0.0049f, 0.0049f}, 0.09448f, 0.0966f, {0.000198f, 0.000198f}, 0.052f, 0.01387f, 0.291277f, 0.349532f, 0.291277f, 0.349532f, 3, 10, 0, {23, 23}, {0, 0}, 5426, 0}, // USP-S
+    {1.455f, 200, 1.266667f, 0.0002f, {0.0606f, 0.0015f}, {0.0808f, 0.002f}, 0.13383f, 0.17286f, {0.000307f, 0.0001f}, 0.05385f, 0.17648f, 0.24671f, 0.34539f, 0.24671f, 0.34539f, 2, 5, 20, {78, 25}, {15, 2}, 4100, 0}, // AWP
+};
+typedef struct {
+    float rate, deploy, rec, eff, still, crouch, walk, run, air; // shots a second, recovery time, tap efficiency; still: exact below this part of the run speed; the rest degrees added while moving
+    int prot; // shots before the sideways kick may change sides
+    float spr[4][2], pit[11][2], yaw[8][2]; // shots in a row, degrees
+} ValGun;
+static const ValGun VG[4] = {
+    {9.75f, 1, 0.375f, 6, 0.28f, 0.8f, 3, 6, 13, 6, {{0, 0.25f}, {1, 0.3f}, {2, 0.35f}, {5, 1}}, // Vandal
+        {{0, 0}, {1, 0.4f}, {2, 0.9f}, {7, 7.6f}, {8.77f, 7.455f}, {10.49f, 8.084f}, {12.8f, 7.535f}, {14.87f, 8.163f}, {17.61f, 7.773f}, {19.82f, 8.362f}, {22.2f, 7.931f}},
+        {{0, 0}, {3, 0.15f}, {12.35f, 2}, {14.95f, 1.938f}, {17.17f, 2.081f}, {19.31f, 1.938f}, {21.81f, 2.119f}, {24.05f, 1.92f}}},
+    {11, 1, 0.35f, 4, 0.28f, 0.8f, 3, 6, 13, 8, {{0, 0.2f}, {1, 0.28f}, {2, 0.36f}, {4, 0.9f}}, // Phantom, here the Hush. Its last two sideways keys are left out: they repeat the wobble
+        {{0, 0}, {1, 0.3f}, {2, 0.7f}, {7, 6.4f}, {9.08f, 6.767f}, {12.3f, 6.474f}, {15.28f, 6.963f}, {18.2f, 6.673f}, {21.13f, 7.124f}, {24.75f, 6.705f}, {27.91f, 7.092f}},
+        {{0, 0}, {3.16f, 0.092f}, {13, 1.8f}, {15.56f, 1.737f}, {18.19f, 1.835f}, {20.34f, 1.703f}, {22.01f, 1.805f}, {24.02f, 1.699f}}},
+    {6.75f, 0.75f, 0.3f, 4, 0.28f, 0.5f, 1.1f, 2.3f, 7, 99, {{0, 0.3f}, {1, 0.65f}, {3, 1.65f}}, {{0, 0}, {5, 2}}, {{0, 0}}}, // Ghost
+    {0.6f, 1.5f, 0.375f, 1, 0.15f, 7.5f, 10, 15, 15, 99, {{0, 5}, {0.35f, 5.25f}}, {{0, 0}}, {{0, 0}}}, // Operator
+};
+#define GUN_I (wep == 3 ? 3 : wep == 1 ? 2 : S.recoilPat)
+#define CSW (&CSG[GUN_I])
+#define VLW (&VG[GUN_I])
+#define ADS (VAL && !FNITE && wep == 0 && scope) // Valorant rifles: right mouse button, 1.25x
+#define REALGUN (!FNITE && (ONMAP || S.mode == SPRAY || S.mode == COUNTER || (S.recoil && !HOLDFIRE))) // guns that kick as in the game
+#define EXACT (!ONMAP && S.mode != SPRAY && S.mode != COUNTER) // aim drills train the hand: the first standing shot goes exactly where you aim
+#define RVIEW (FNITE || ADS ? 1 : VAL ? 0.6f : 0.45f) // how much of the kick the view shows. CS2: view_recoil_tracking. shortcut: Valorant's share is not published, 0.6 is an estimate
+#define DEPLOY (!REALGUN || wep == 2 ? 0.25f : VAL ? VLW->deploy : CSW->deploy)
+#define SHOT_GAP (VAL ? 1 / (VLW->rate * (ADS ? 0.9f : 1)) : CSW->cyc)
+#define STILL (MV == 2 ? VLW->still : MOVES[MV].accurate) // part of the run speed below which moving costs no accuracy
+static const float BEST_STOP[4] = {0, 0.074f, 0.1f, 0}; // s from a full run to that, with the opposite key (rifles). The self-test measures it
+static Vector2 aimP, aimV, vpun; // CS2: aim punch (deg) and its speed, view punch
+static float apn, rIdx; // CS2: spread that builds up and fades (tangent), place in the recoil table
+static float stab, stab0, vSide = 1, vSideTo = 1; // Valorant: shots in a row, as recovery sees them (stab0, rc0: when you let go); which way the gun drifts, -1..1
+static Vector2 rc0;
+
+static float key_at(const float (*k)[2], int n, float x) { // straight lines between the keys; unused keys are zero
+    int i = 0;
+    while (i + 1 < n && k[i + 1][0] > k[i][0] && x > k[i + 1][0]) i++;
+    if (i + 1 >= n || k[i + 1][0] <= k[i][0]) return k[i][1];
+    return Lerp(k[i][1], k[i + 1][1], Clamp((x - k[i][0]) / (k[i + 1][0] - k[i][0]), 0, 1));
+}
+static int src_seed, src_iy, src_iv[32]; // the Source engine's random stream (ran1 of Numerical Recipes): the same seed gives the same spray
+static void src_step(void) { int k = src_seed / 127773; src_seed = 16807 * (src_seed - k * 127773) - 2836 * k; if (src_seed < 0) src_seed += 2147483647; }
+static void src_start(int seed) {
+    src_seed = seed;
+    for (int j = 39; j >= 0; j--) { src_step(); if (j < 32) src_iv[j] = src_seed; }
+    src_iy = src_iv[0];
+}
+static float src_float(void) { // -1..1
+    src_step();
+    int j = src_iy / (1 + 2147483646 / 32);
+    src_iy = src_iv[j], src_iv[j] = src_seed;
+    return 2 * fminf((float)(src_iy / 2147483647.0), 1 - 1.2e-7f) - 1;
+}
+static Vector2 cs_kick(int gun, int scoped, int shot) { // x: angle from straight up (deg), y: strength (deg/s)
+    static Vector2 tab[4][2][64];
+    static int made;
+    for (int g = 0; g < 4 && !made; g++) for (int m = 0; m < 2; m++) {
+        const CsGun *w = &CSG[g];
+        Vector2 last = {0, 0};
+        src_start(w->seed);
+        for (int i = 0; i < 64; i++) {
+            float a = src_float() * w->ang, f = w->mag[m] + src_float() * w->magV[m];
+            if (w->full && i) a = Lerp(last.x, a, 0.55f), f = Lerp(last.y, f, 0.55f);
+            if (w->full && i < 4) f *= Lerp(0.75f, 1, i / 4.0f);
+            tab[g][m][i] = last = (Vector2){a, f};
+        }
+    }
+    made = 1;
+    return tab[gun][scoped][shot & 63];
+}
+static void gun_reset(void) { rc = aimP = aimV = vpun = rc0 = (Vector2){0, 0}, apn = rIdx = stab = stab0 = 0, vSide = vSideTo = 1, sprayN = 0; }
+static void gun_kick(void) { // after a shot: what it does to the next one
+    sprayN++;
+    if (FNITE) { rc = (Vector2){Clamp(rc.x + (frand() - 0.5f) * 0.4f, -1, 1), fminf(rc.y + 0.35f, 3)}; return; } // a small climb, no pattern
+    if (VAL) {
+        stab = fminf(stab + 1, 28);
+        if (sprayN > VLW->prot && frand() < 0.1f) vSideTo = -vSideTo;
+        return;
+    }
+    Vector2 k = cs_kick(GUN_I, SCOPED, (int)rIdx);
+    k = (Vector2){sinf(k.x * DEG2RAD) * k.y, cosf(k.x * DEG2RAD) * k.y};
+    aimV = Vector2Add(aimV, k), vpun = Vector2Add(vpun, Vector2Scale(k, 0.055f)), apn += CSW->fire, rIdx++; // 0.055: weapon_recoil_view_punch_extra
+}
+static void gun_tick(float dt, float idle) { // idle: seconds since the gun could have fired again
+    if (FNITE) { if (idle > 0.02f) rc = Vector2Scale(rc, expf(-dt * 7)); return; }
+    if (VAL) {
+        const ValGun *g = VLW;
+        float k = duck > 0.5f ? 0.85f : 1, u = Clamp(1 - idle / g->rec, 0, 1);
+        vSide += Clamp(vSideTo - vSide, -dt * 2 / 0.6f, dt * 2 / 0.6f); // 0.6 s from one side to the other
+        if (idle <= 0 && sprayN) { // the kick builds at 12 degrees a second towards the curve
+            float run = !airborne && moveFrac > 0.6f ? 1.8f : 1; // patch 6.11
+            k *= ADS ? 0.7f : 1;
+            rc0 = rc = Vector2MoveTowards(rc, (Vector2){key_at(g->yaw, 8, stab) * vSide * k, key_at(g->pit, 11, stab) * k * run}, 12 * run * dt), stab0 = stab;
+        } else stab = stab0 * powf(u, g->eff), rc = Vector2Scale(rc0, u * u); // shortcut: how recovery time and tap efficiency combine is Riot's description put into a formula, not their code
+        if (idle > g->rec) sprayN = 0, vSide = vSideTo = 1; // starts to the right again
+        return;
+    }
+    const CsGun *g = CSW;
+    int m = SCOPED, low = duck > 0.9f;
+    float base = low && !airborne ? g->crouch[m] : g->stand[m] + (airborne ? g->jump : 0), t = Clamp((rIdx - g->r0) / (g->r1 - g->r0), 0, 1);
+    float rec = airborne ? g->recS * 4 : low ? Lerp(g->recC, g->recCF, t) : Lerp(g->recS, g->recSF, t);
+    for (int n = (int)ceilf(dt * 512), i = 0; i < n; i++) {
+        float h = dt / n, l;
+        aimP = Vector2Scale(aimP, expf(-8 * h)), l = Vector2Length(aimP), aimP = l > 18 * h ? Vector2Scale(aimP, 1 - 18 * h / l) : (Vector2){0, 0};
+        aimP = Vector2Add(aimP, Vector2Scale(aimV, h / 2)), aimV = Vector2Scale(aimV, expf(-4.5f * h)), aimP = Vector2Add(aimP, Vector2Scale(aimV, h / 2));
+    }
+    rc = Vector2Scale(aimP, 2), vpun = Vector2Scale(vpun, expf(-18 * dt)); // weapon_recoil_scale 2, view_punch_decay 18
+    if (idle > g->cyc * 0.1f) rIdx *= expf(-4.605f * dt);
+    if (idle > 0.25f) sprayN = 0;
+    apn = base > apn ? base : Lerp(base, apn, expf(-2.302585f / rec * dt)); // ln 10: down to a tenth in the recovery time
+}
+static float cone(void) { // degrees: the next bullet lands somewhere in a circle of this radius
+    float f = hspeed() / (MOVES[MV].maxSpeed * wep_speed(SCOPED || ADS));
+    if (MV == 3) return airborne ? wep == 3 ? 12 : 7 : f > 0.3f ? (fminf(f, 1) - 0.3f) / 0.7f * (wep == 3 ? 14 : wep == 1 ? 4.5f : 9) : 0;
+    if (!MV) f = 0;
+    if (VAL) {
+        const ValGun *g = VLW;
+        float lk = ((float)GetTime() - landT) / 0.23f, s = key_at(g->spr, 4, stab) * (duck > 0.5f ? wep == 3 ? 0.9f : 0.85f : 1);
+        if (EXACT && wep != 3) s = fmaxf(s - g->spr[0][1], 0);
+        if (ADS) s = fmaxf(s * 1.15f - 0.13f, 0);
+        if (SCOPED) s = 0;
+        return s + (airborne ? g->air : f < g->still ? 0 : duck > 0.5f ? g->crouch : f < 0.6f ? g->walk : g->run) + (lk < 1 && landV > 0 ? 0.7f * (1 - lk) : 0);
+    }
+    const CsGun *g = CSW;
+    float r = EXACT ? fmaxf(apn - g->stand[wep == 3], 0) : apn, k = Clamp((f - 0.34f) / 0.61f, 0, 1); // counts from 34 % of the run speed, in full from 95 %
+    r += (BDOWN(B_WALK) || duck > 0.9f ? k : powf(k, 0.25f)) * g->move; // no slope to speak of unless you walk
+    if (airborne) r += g->jumpI * Clamp((sqrtf(fabsf(vel.y / 0.0254f)) / 17.378f - 0.25f) / 0.75f, 0, 2); // worst at takeoff and landing, least at the top of the jump. 17.378: root of the jump's 302
+    return atanf(fminf(r, 1)) * RAD2DEG + (EXACT ? 0 : g->spread * RAD2DEG);
+}
+static int shot_moving(void) { // this shot is off because you move, not because you spray
+    return MV && (airborne || (float)GetTime() - landT < 0.2f || hspeed() / (MOVES[MV].maxSpeed * wep_speed(SCOPED || ADS)) >= STILL);
+}
+static Vector2 miss_by(float r) { // where in the circle. Valorant spreads moving shots evenly and pulls the others to the middle; CS2 always pulls
+    float a = frand() * 2 * PI, u = frand();
+    r *= VAL && shot_moving() ? sqrtf(u) : u;
+    return (Vector2){cosf(a) * r, sinf(a) * r};
+}
+static const Vector2 *spray_path(int *n) { // where the bullets of a full magazine go if you do nothing: CS2 all 30, Valorant the ones that are the same every time
+    static Vector2 p[2][2][30];
+    static int made[2][2];
+    int v = VAL, g = S.recoilPat;
+    if (!made[v][g]) {
+        int w = wep, sc = scope, fn = sprayN, air = airborne;
+        float du = duck, mf = moveFrac, a = apn, ri = rIdx, s1 = stab, s0 = stab0, vs = vSide, vt = vSideTo;
+        Vector2 k[5] = {rc, aimP, aimV, vpun, rc0};
+        gun_reset(), wep = scope = airborne = 0, duck = moveFrac = 0, made[v][g] = 1;
+        for (int i = 0; i < 30; i++) {
+            p[v][g][i] = rc, gun_kick(), vSideTo = 1;
+            for (int j = 0; j < 16; j++) gun_tick(SHOT_GAP / 16, -1);
+        }
+        wep = w, scope = sc, sprayN = fn, airborne = air, duck = du, moveFrac = mf, apn = a, rIdx = ri, stab = s1, stab0 = s0, vSide = vs, vSideTo = vt, rc = k[0], aimP = k[1], aimV = k[2], vpun = k[3], rc0 = k[4];
+    }
+    *n = v ? VG[g].prot + 1 : 30;
+    return p[v][g];
+}
+static void cs_landed(float fall) { // CS2: a landing opens the spread and dips the view, both by how hard it was. fall: units a second
+    float p = fminf(CSW->land[SCOPED] * fall, 1);
+    apn = fminf(apn + p, 1), vpun.y -= asinf(p) * RAD2DEG * 0.2f;
+}

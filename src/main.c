@@ -128,7 +128,7 @@ static const float SENS_K[3] = {1, CS_SENS, FN_SENS}; // by S.sensCs
 #define CD (warm >= 0 ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v5.5"
+#define VERSION "v5.6"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -218,12 +218,13 @@ typedef struct {
     float cScale, cX, cY, cZ, cRot, mapScale; // custom gun model transform; mapScale multiplies the auto map size
     int style; // the game this plays and looks like: 0 CS2, 1 Valorant
     int siteMap, dailyDay, dailyBest, recoilPat, recoilXh, bindVer, sensCs; // siteMap: see MAP_NAMES; recoilPat 0 AK, 1 M4; recoilXh: crosshair follows the spray; bindVer: settings file already has the v3.9 keys; sensCs: the game whose sensitivity numbers show: 0 Valorant, 1 CS2, 2 Fortnite
+    int chDyn, killCam, speedGraph; // chDyn: the crosshair opens to the real spread; killCam: slow bullet camera on the last kill
     int bind[32]; // raylib key code, 400 + mouse button, 500 wheel up, 501 wheel down, 0 unbound
 } Settings;
 enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_SNIPER, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, B_THIRD, B_RELOAD, B_WALL, B_FLOOR, B_RAMP, B_CONE, B_EDIT, NB };
 static const char *BIND_NAMES[NB] = {"Forward", "Back", "Left", "Right", "Jump", "Jump (second key)", "Crouch", "Walk (Creative: sprint)", "Primary weapon", "Pistol", "Knife", "(unused)", "Last weapon", "Inspect", "Restart round", "Scoreboard", "Use / plant", "Throw grenade", "Next grenade", "Buy menu", "Third person", "Reload", "Build wall", "Build floor", "Build ramp", "Build cone", "Edit piece"};
 #define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .chCol = {255, 136, 0}, .w = 0, .h = 0, \
-                  .fullscreen = 2, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 4, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .shotHint = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .pistolModel = 1, .recoil = 1, .editRelease = 1, .sensB = 1, .sensE = 1, \
+                  .fullscreen = 2, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 4, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .shotHint = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .pistolModel = 1, .recoil = 1, .editRelease = 1, .sensB = 1, .sensE = 1, .killCam = 1, .speedGraph = 0, \
                   .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, 0, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B, KEY_F5, KEY_R, KEY_Q, KEY_E, KEY_C, KEY_V, KEY_G}}
 #define NMAPS 13
 #define VMAPS 4 // the first big layout
@@ -263,7 +264,7 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"key_forward", 0, &S.bind[0]}, {"key_back", 0, &S.bind[1]}, {"key_left", 0, &S.bind[2]}, {"key_right", 0, &S.bind[3]}, {"key_jump", 0, &S.bind[4]}, {"key_jump2", 0, &S.bind[5]},
     {"key_crouch", 0, &S.bind[6]}, {"key_walk", 0, &S.bind[7]}, {"key_primary", 0, &S.bind[8]}, {"key_pistol", 0, &S.bind[9]}, {"key_knife", 0, &S.bind[10]}, {"key_sniper", 0, &S.bind[11]},
     {"key_last_weapon", 0, &S.bind[12]}, {"key_inspect", 0, &S.bind[13]}, {"key_restart", 0, &S.bind[14]}, {"key_scoreboard", 0, &S.bind[15]}, {"key_use", 0, &S.bind[16]}, {"key_grenade", 0, &S.bind[17]}, {"key_next_grenade", 0, &S.bind[18]}, {"key_buy", 0, &S.bind[19]}, {"key_third_person", 0, &S.bind[20]}, {"key_reload", 0, &S.bind[21]}, {"key_build_wall", 0, &S.bind[22]}, {"key_build_floor", 0, &S.bind[23]}, {"key_build_ramp", 0, &S.bind[24]}, {"key_build_cone", 0, &S.bind[25]}, {"key_edit", 0, &S.bind[26]},
-    {"site_map", 0, &S.siteMap}, {"daily_day", 0, &S.dailyDay}, {"daily_best", 0, &S.dailyBest}, {"recoil_pattern", 0, &S.recoilPat}, {"recoil_crosshair", 0, &S.recoilXh}, {"binds_version", 0, &S.bindVer}, {"sens_cs2", 0, &S.sensCs}, {"style", 0, &S.style},
+    {"site_map", 0, &S.siteMap}, {"daily_day", 0, &S.dailyDay}, {"daily_best", 0, &S.dailyBest}, {"recoil_pattern", 0, &S.recoilPat}, {"recoil_crosshair", 0, &S.recoilXh}, {"binds_version", 0, &S.bindVer}, {"sens_cs2", 0, &S.sensCs}, {"crosshair_spread", 0, &S.chDyn}, {"bullet_cam", 0, &S.killCam}, {"speed_graph", 0, &S.speedGraph}, {"style", 0, &S.style},
 };
 #define NKEYS (int)(sizeof(KEYS) / sizeof(KEYS[0]))
 
@@ -321,8 +322,9 @@ static void load_settings(void) {
     if (S.bindVer < 43) for (int i = B_WALL; i < NB; i++) S.bind[i] = DEF.bind[i]; // v4.3: build keys Q E C V, edit G
     if (S.bindVer < 44 && VAL) S.siteMap = VMAPS; // v4.9: the Valorant style has its own maps
     if (S.bindVer < 55 && S.quality == 3) S.quality = 4; // v5.5: the new top level replaces "High" once
-    S.bindVer = 55;
-    S.siteMap = map_slot(VAL, S.siteMap) < 0 ? VAL ? VMAPS : 0 : S.siteMap, S.recoilPat = abs(S.recoilPat) % 2, S.recoilXh = !!S.recoilXh, S.sensCs = abs(S.sensCs) % 3;
+    if (S.bindVer < 56 && !VAL) S.recoilXh = 1; // v5.6: as in CS2 since September 2026
+    S.bindVer = 56;
+    S.siteMap = map_slot(VAL, S.siteMap) < 0 ? VAL ? VMAPS : 0 : S.siteMap, S.recoilPat = abs(S.recoilPat) % 2, S.recoilXh = !!S.recoilXh, S.chDyn = !!S.chDyn, S.killCam = !!S.killCam, S.speedGraph = !!S.speedGraph, S.sensCs = abs(S.sensCs) % 3;
     if (S.gun == 3) S.gun = 0, S.rifleModel = 2; // "Custom" start weapon moved to the inventory
     val_rifle();
     S.gun = abs(S.gun) % 3, S.gunSound = abs(S.gunSound) % 5, S.hitSound = abs(S.hitSound) % 5;
@@ -354,7 +356,9 @@ static int in_view(Vector3 c, float r, Vector3 p, Vector3 f, float tanX, float t
     return z > -r && fabsf(Vector3DotProduct(d, right)) < fmaxf(z, 0) * tanX + r * sqrtf(1 + tanX * tanX) && fabsf(Vector3DotProduct(d, up)) < fmaxf(z, 0) * tanY + r * sqrtf(1 + tanY * tanY);
 }
 static int today(void) { time_t t = time(0); struct tm *l = localtime(&t); return (l->tm_year + 1900) * 10000 + (l->tm_mon + 1) * 100 + l->tm_mday; }
+static int testKeys; // self-test: keys held down, a bit each
 static int bind_on(int a, int pressed) { // the wheel has no "held": a notch counts as both
+    if (testKeys >> a & 1) return !pressed;
     int k = S.bind[a];
     if (k >= 500) return k == 500 ? GetMouseWheelMove() > 0 : GetMouseWheelMove() < 0;
     if (k >= 400) return pressed ? IsMouseButtonPressed(k - 400) : IsMouseButtonDown(k - 400);
@@ -2074,35 +2078,22 @@ static int wep, lastWep = 1, swingHeavy, swingSide = 1; // weapon: 0 AK, 1 pisto
 #define SLOT2 (FNITE ? 4 : 1) // what slot 2 holds
 static int scope, sprayN, ammo[5]; // scope: 0 off, 1 / 2 zoom levels
 static float boltT, reloadT, lastShotT = -9, fireT, zoomFov; // boltT: sniper, shotgun ready again; reloadT: 0 = not reloading
-static Vector2 rc; // spray recoil in degrees (x right, y up): bullets go here, the view shows half
+static Vector2 rc; // recoil in degrees (x right, y up): bullets go here, the view shows a part of it (RVIEW)
 // Valorant rifle: Vandal, or Hush (the Phantom's numbers) when the second spray pattern is picked
 static int mag(int w) { return w > 2 ? 5 : w == 2 ? 0 : VAL ? w ? 15 : S.recoilPat ? 30 : 25 : w ? 12 : 30; }
-static const float RELOADS[2][5] = {{2.4f, 2.0f, 0, 3.6f, 4.2f}, {2.5f, 1.5f, 0, 3.7f, 4.2f}};
-#define RELOAD RELOADS[S.style]
+static const float RELOADS[3][5] = {{2.467f, 2.2f, 0, 3.667f, 4.2f}, {3.067f, 2.2f, 0, 3.667f, 4.2f}, {2.5f, 1.5f, 0, 3.7f, 4.2f}}; // AK, M4, Valorant
+#define RELOAD RELOADS[VAL ? 2 : S.recoilPat]
 #define ARMOR0 (VAL && !FNITE ? 50 : 100) // heavy shields / Kevlar + helmet / Fortnite shield
-#define RVIEW (VAL ? 1.0f : 0.5f) // how much of the spray the view shows: Valorant bullets land on the crosshair, CS2 bullets land above it
 static const char *gun_name(int w) { return w == 4 ? "BREAKER" : w == 3 ? VAL ? "HERON" : "AWP" : w == 1 ? VAL && !S.pistolModel ? "MOTH" : "PISTOL" : VAL ? S.recoilPat ? "HUSH" : "VANDAL" : S.rifleModel ? "AK-47" : "M4A1"; }
-static float scope_fov(void) { return VAL ? scope == 1 ? 53.4f : 28.2f : scope == 1 ? 40 : 15; } // Valorant's sniper: 2.5x and 5x of 103
-// shortcut: approximation of the well-known AK spray shape (up 9, hard left, right, left again), not data from any game
-static const float AKP[30][2] = {{0, 0}, {0, 0.35f}, {0.05f, 0.9f}, {-0.1f, 1.6f}, {0.1f, 2.4f}, {0.3f, 3.2f}, {0.2f, 4}, {0.1f, 4.7f}, {0, 5.2f}, {-0.5f, 5.6f},
-    {-1.3f, 5.8f}, {-2.1f, 5.9f}, {-2.6f, 6.1f}, {-3, 6}, {-2.4f, 6.1f}, {-1.4f, 6.3f}, {-0.4f, 6.3f}, {0.6f, 6.2f}, {1.6f, 6}, {2.4f, 6.2f},
-    {2.8f, 6.4f}, {2.2f, 6.6f}, {1.4f, 6.5f}, {0.6f, 6.6f}, {-0.2f, 6.8f}, {-0.8f, 6.7f}, {-0.4f, 6.9f}, {0.4f, 6.8f}, {1.2f, 6.9f}, {1.6f, 7}};
-// shortcut: a gentler M4-style shape (straight up, small right then left drift), made up, not game data
-static const float M4P[30][2] = {{0, 0}, {0, 0.3f}, {0, 0.75f}, {0.05f, 1.3f}, {0.1f, 1.9f}, {0.15f, 2.5f}, {0.1f, 3.1f}, {0.2f, 3.6f}, {0.4f, 4}, {0.6f, 4.3f},
-    {0.8f, 4.5f}, {0.9f, 4.6f}, {0.7f, 4.8f}, {0.3f, 4.9f}, {-0.2f, 5}, {-0.7f, 5}, {-1.1f, 5.1f}, {-1.3f, 5.2f}, {-1.1f, 5.3f}, {-0.6f, 5.3f},
-    {-0.1f, 5.4f}, {0.4f, 5.4f}, {0.8f, 5.5f}, {1.0f, 5.5f}, {0.7f, 5.6f}, {0.2f, 5.6f}, {-0.3f, 5.7f}, {-0.6f, 5.7f}, {-0.3f, 5.8f}, {0.2f, 5.8f}};
-static void spray_kick(void) { // where the next bullet of a spray goes
-    static int side = 1;
-    sprayN += sprayN < 29;
-    if (!VAL) { rc = S.recoilPat ? (Vector2){M4P[sprayN][0], M4P[sprayN][1]} : (Vector2){AKP[sprayN][0], AKP[sprayN][1]}; return; }
-    // Valorant: climbs for six shots, then wanders left and right at random. Nothing to learn by heart: burst, or pull down and follow
-    float k = S.recoilPat ? 0.8f : 1; // Hush kicks less
-    if (frand() < (sprayN == 1 ? 0.5f : sprayN > 6 ? 0.2f : 0)) side = -side;
-    rc = (Vector2){sprayN < 4 ? 0 : Clamp(rc.x + side * 0.35f * k, -2 * k, 2 * k), k * (sprayN < 7 ? 0.55f * sprayN : 3.3f + 0.05f * (sprayN - 6))};
+static float cs_fov(void);
+static float scope_fov(void) { // across the screen. Valorant: 2.5x and 5x of 103, rifles 1.25x. CS2: 40 and 10 degrees across a 4:3 frame
+    if (wep == 0) return 90.4f;
+    return VAL ? scope == 1 ? 53.4f : 28.2f : 2 * atanf(tanf(cs_fov() * DEG2RAD / 2) * tanf((scope == 1 ? 20 : 5) * DEG2RAD)) * RAD2DEG;
 }
 static float bloom; // pistol: spread grows with fast follow-up shots
 #define AMMO (ONMAP || S.mode == SPRAY)
 #define SCOPED (wep == 3 && scope && GetTime() >= boltT)
+#define BOLT (VAL ? 1.667f : 1.455f) // sniper: seconds a shot, Operator 0.6 a second, AWP 41 a minute
 static float drawT = -9, swingT = -9; // last weapon switch, last knife attack
 static float inspT = -9, errSum, aimYaw, aimPitch; // inspect start; pre-aim error sum; view at last kill
 static int errN, missN, overN, missR, missLo; // miss analysis
@@ -2122,25 +2113,39 @@ typedef struct { Vector3 a, b; float t; } Tracer;
 static Tracer tracers[8];
 static int tracerIdx;
 
-// ---------- movement: Source-style ground friction + acceleration, so counter-strafing works like in CS2 ----------
-// Meters (1 Source unit = 0.0254 m). CS2 rifle: 215 u/s, sv_accelerate 5.5, sv_friction 5.2, sv_stopspeed 80, jump 302 u/s, sv_gravity 800.
-// shortcut: Valorant's movement constants are not public; its preset is tuned by feel (snappier stop, lower jump).
+// ---------- movement ----------
+// Meters (1 Source unit = 0.0254 m). CS2: its console variables. AK 215 u/s, sv_accelerate 5.5, sv_friction 5.2, sv_stopspeed 80, sv_jump_impulse 301.99338, sv_gravity 800.
+// Valorant: run speed from the weapon files, stopping times published by Riot (VSTOP), jump 0.91 m high and 0.65 s long as measured from footage.
 #define MV (FNITE ? 3 : S.movement || ONMAP || S.mode == COUNTER ? 1 + S.style : 0) // maps always move; Creative: builder preset
 typedef struct { float maxSpeed, accel, friction, stopSpeed, jump, gravity, accurate; } Move; // accurate = fraction of max speed
-static const Move MOVES[4] = {{0}, {5.46f, 5.5f, 5.2f, 2.03f, 7.67f, 20.32f, 0.34f}, {5.4f, 12, 12, 3, 6.2f, 20, 0.3f},
+static const Move MOVES[4] = {{0}, {5.461f, 5.5f, 5.2f, 2.032f, 7.6706f, 20.32f, 0.34f}, {5.4f, 33.75f, 0, 0, 5.6f, 17.2f, 0.28f},
                                {7.31f, 18, 12, 4.9f, 12.2f, 32.5f, 0.3f}}; // builder (Creative): only maxSpeed and accurate are read here, the rest is move_builder
 #define BUILDER (MV == 3)
 static Vector3 pos, vel; // feet position (y = jump height) and velocity
 static float footT, moveFrac, jumpH, duck, walkPh, vmTilt, landT = -9, landV, stamina, jumpBuf = -9; // stamina: CS2 sv_stamina*, 0..80; jumpBuf: time of the last jump press
 // jumpH: feet above the floor; walkPh: step phase; vmTilt: strafe lean of the gun
 static int airborne;
-static float tag; // just shot: 1, back to 0 in half a second. Hits slow you down in both games
+static float tag; // just shot: 1, back to 0 in 0.25 s (Valorant) or 1.5 s (CS2). Hits slow you down in both games
+static float mvT, landAt, pressT = -9, duckT = -9, duckSp = 8; // the clock of move_player, and on it: the last landing, jump press and crouch press. duckSp: crouch spam gets slower
+static Vector2 landVel;
+static int jumpHit, ducked; // jump pressed since the last step; the crouch key is down and counts
 static int player_hurt(int dmg, Vector3 from, float now);
 static void box_reset(void), team_tick(float now), box_tick(float now, float dt, Vector3 eye), edsh_spawn(float now), bot_hit(Bot *b, int dmg, int kind, Vector3 at, Vector3 eye, float now), gates_doors(float now), site_reset(void), arena_reset(void), arena_start(const char *join), dm_respawn(void), bomb_plant(float now, Vector3 at), bots_tick(float now, float dt, Vector3 eye);
+static void cs_landed(float fall);
 static void land(float vy) {
-    stamina = fminf(stamina + 0.05f * -vy / 0.0254f, 80); // sv_staminalandcost 0.05 x fall speed in u/s
+    stamina = VAL ? 0 : fminf(0.05f * -vy / 0.0254f, 80), landAt = mvT, landVel = (Vector2){vel.x, vel.z}; // since January 2026 only the landing slows you, by how hard it was and how long ago; jumping costs nothing
+    if (!VAL && !FNITE && vy < -2) cs_landed(-vy / 0.0254f);
     if (vy < -3) landV = Clamp(-vy / 12, 0, 1), landT = (float)GetTime();
 }
+static float slowLost, slowK = 1; // slow motion: the game clock runs slowK as fast; slowLost: seconds it is behind
+#define GetTime() (GetTime() - slowLost)
+static struct { Vector3 a, b; float t; } bcam; // bullet camera on the kill that wins the round: along the bullet from a to b, t real seconds since the shot, 0 = off
+static int bcamHead;
+#define BCAM_FLY 0.9f
+#define BCAM_END 2.4f
+static struct { float v[256], top, stop; unsigned char on[256]; int n; } spd; // speed graph: share of the run speed, 64 a second. on: 1 shot, 2 shot while moving, 4 in the air; top: when you last ran at full speed, stop: how long the last stop took
+static Vector3 bcam_at(void) { return Vector3Lerp(bcam.a, bcam.b, sinf(fminf(bcam.t / BCAM_FLY, 1) * PI / 2)); }
+static float adsK; // 0 hip .. 1 looking down the sights
 static float land_dip(void) { float k = ((float)GetTime() - landT) / 0.28f; return k < 1 ? landV * sinf(k * PI) : 0; } // 0..1, down and back up
 // Builder movement (Creative). Tuning in cm and seconds
 #define MB_WALK UC(548) // run: measured (Fortnite Wiki)
@@ -2312,11 +2317,11 @@ static Sound sStep[6];
 static void doors_reset(void) { doors_find(), vdT[0] = vdT[1] = -9, doors_set(0); }
 static void step_sound(void) { Sound s = sStep[GetRandomValue(0, 5)]; SetSoundPitch(s, 0.9f + frand() * 0.2f), PlaySound(s); }
 static float hspeed(void) { return sqrtf(vel.x * vel.x + vel.z * vel.z); }
-static float wep_speed(int scoped) { // CS2 run speeds over the AK's 215 u/s: knife 250, pistol 240, AWP 200 (100 scoped)
-    if (MV == 2) return wep == 2 ? 1.25f : wep == 1 ? 1.061f : wep == 3 ? (scoped ? 0.72f : 0.95f) : 1; // Valorant over the rifle's 5.4 m/s: knife 6.75, pistol 5.73, Operator 5.13
+static float wep_speed(int scoped) { // CS2 run speeds over the AK's 215 u/s: knife 250, pistol 240, M4 225, AWP 200 (100 scoped)
+    if (MV == 2) return wep == 2 ? 1.25f : wep == 1 ? 1.0625f : wep == 3 ? (scoped ? 0.9f : 0.95f) : scoped ? 0.95f : 1; // Valorant over the rifle's 5.4 m/s (80 % of the knife's 6.75): Ghost 85 %, Operator 76 % (72 % scoped), rifles 76 % while aiming
     if (wep == 2) return 1.163f;
     if (MV != 1) return 1;
-    return wep == 1 ? 1.116f : wep == 3 ? (scoped ? 0.465f : 0.93f) : 1;
+    return wep == 1 ? 1.116f : wep == 3 ? (scoped ? 0.465f : 0.93f) : S.recoilPat ? 1.047f : 1;
 }
 static float sprintSt = 100, sprintT, hurdleT, hurdleL, hurdleY, fallTop, groundT = -9, splatT = -9;
 static int wasAir, chain; // chain: jumps in quick succession
@@ -2334,6 +2339,7 @@ static int try_hurdle(Vector3 f, float now) { // jump at a low wall, rail or win
     }
     return 0;
 }
+#include "feel.h"
 static void move_builder(float dt) {
     float now = (float)GetTime();
     Vector3 f = forward_dir(yaw, 0), rt = {-f.z, 0, f.x};
@@ -2405,38 +2411,65 @@ static void move_builder(float dt) {
     vmTilt = Lerp(vmTilt, (vel.x * rt.x + vel.z * rt.z) / MB_WALK, Clamp(dt * 8, 0, 1));
     if (!airborne && moveFrac > 0.6f && !sliding && (footT += dt * hs / 2.2f) > 1) footT = 0, step_sound();
 }
+static float vstop(float f, int counter) { // Valorant: how fast you lose speed at this part of the run speed (parts a second). Riot's times from a full run to 61 % / 25 % / standing: 55 / 104 / 160 ms with the opposite key, 65 / 110 / 170 without
+    static const float V[2][3] = {{6, 8, 4.167f}, {7.091f, 7.347f, 4.464f}};
+    return V[counter][f > 0.61f ? 0 : f > 0.25f ? 1 : 2];
+}
+static float eye_y(void) { return EYE * (1 - 0.28f * duck) + pos.y - (VAL || FNITE ? 0.05f : 0.02f) * land_dip() - stepLag; } // CS2 dips the view by angle instead, see cs_landed
 static void move_player(float dt) {
     if (BUILDER) { move_builder(dt); return; }
     const Move *mv = &MOVES[MV];
+    int cs = MV != 2, crouch = BDOWN(B_CROUCH), walk = BDOWN(B_WALK), pressed = jumpHit;
     Vector3 f = forward_dir(yaw, 0), rt = {-f.z, 0, f.x};
     Vector3 wish = Vector3Add(Vector3Scale(f, (float)(BDOWN(B_FWD) - BDOWN(B_BACK))), Vector3Scale(rt, (float)(BDOWN(B_RIGHT) - BDOWN(B_LEFT))));
-    duck = Clamp(duck + (BDOWN(B_CROUCH) ? dt : -dt) * 8, 0, 1); // crouch, ~0.12 s down
-    float now = (float)GetTime();
-    if (BPRESS(B_JUMP) || BPRESS(B_JUMP2)) jumpBuf = now; // a fresh press only: holding jump never hops again
+    mvT += dt, jumpHit = 0;
+    if (cs) { // sv_timebetweenducks 0.4; every crouch costs crouch speed, which comes back at 3 a second
+        if (!crouch) ducked = 0;
+        else if (!ducked && mvT - duckT < 0.4f) crouch = 0;
+        else if (!ducked) ducked = 1, duckT = mvT, duckSp = fmaxf(duckSp - 2, 1.5f);
+        duckSp = fminf(duckSp + 3 * dt, 8);
+    }
+    duck = Clamp(duck + (crouch ? dt * (cs ? duckSp : 3.7f) : -dt * (cs ? 8 : 3.7f)), 0, 1); // Valorant 0.27 s, measured from footage
+    if (pressed) { // a fresh press only: holding jump never hops again. CS2: a press within 1/64 s of the last one is ignored (sv_jump_spam_penalty_time)
+        if (!cs || mvT - pressT > 1 / 64.0f) jumpBuf = mvT;
+        else pressed = 0;
+        pressT = mvT;
+    }
     stamina = fmaxf(0, stamina - 60 * dt); // sv_staminarecoveryrate 60
     stepLag *= expf(-dt * 14);
-    float wl = Vector3Length(wish), wishSpeed = mv->maxSpeed * (BDOWN(B_WALK) ? 0.52f : 1) * wep_speed(SCOPED) * (1 - 0.66f * duck) * (1 - (VAL ? 0.725f : 0.5f) * tag); // shift = walk
-    tag = fmaxf(0, tag - 2 * dt);
+    float wl = Vector3Length(wish), top = mv->maxSpeed * wep_speed(SCOPED || ADS), mod = Lerp(walk ? cs ? 0.52f : 0.56f : 1, cs ? 0.34f : 0.33f, duck), slow = 1 - stamina / 100; // shift = walk; crouching overrides it
+    if (cs) top *= (1 - 0.6f * tag) * slow * slow; // a rifle hit leaves 40 % (m_flFlinchVelocityModifierLarge)
+    else if (tag > 0) top = Clamp((1 - tag) * 5, 0.15f * top, top); // the weapon files' tagging curve: up to 5 m/s within 0.25 s, never under 15 %
+    tag = fmaxf(0, tag - dt / (cs ? 1.5f : 0.25f));
     if (wl > 0) wish = Vector3Scale(wish, 1 / wl);
-    float fl = floor_at();
+    float fl = floor_at(), wishSpeed = top * mod;
+    if (cs && pressed && vel.y < 0 && pos.y > fl && pos.y - fl < 0.0508f) land(vel.y), pos.y = fl, vel.y = 0; // within 2 units of the floor counts as landed
     int ground = pos.y <= fl + 0.001f && vel.y <= 0;
-    if (ground && now - jumpBuf < 0.016f) { // jump. Pressed in the same ~1 tick as landing = bunny hop: no friction, no landing slowdown
-        vel.y = mv->jump * (1 - stamina / 100), ground = 0, jumpBuf = -9; // spamming jumps hops lower and lower
-        stamina = fminf(stamina + 0.08f * mv->jump / 0.0254f, 80); // sv_staminajumpcost 0.08 x jump speed
+    if (ground && jumpBuf > landAt - 0.0039f) { // sv_bhop_time_window: a press within 3.9 ms of a landing faster than your run speed is a bunny hop and keeps that speed. Any other waits for the next 1/64 s tick
+        int hop = cs && jumpBuf - landAt < 0.0039f && Vector2Length(landVel) > top;
+        if (hop) vel.x = landVel.x, vel.z = landVel.y;
+        if (hop || !cs || mvT - landAt >= 1 / 64.0f) {
+            vel.y = mv->jump * (cs ? 1 - stamina / 100 : 1), ground = 0, jumpBuf = -9;
+            float k = cs ? 7.264f / fmaxf(hspeed(), 0.01f) : 1; // never over 286 units a second out of a jump
+            if (k < 1) vel.x *= k, vel.z *= k;
+        }
     }
-    if (ground) {
-        float sp = hspeed(), ss = 1 - stamina / 100;
-        if (sp > 0) { float k = fmaxf(sp - fmaxf(sp, mv->stopSpeed) * mv->friction * dt, 0) / sp; vel.x *= k, vel.z *= k; }
-        if (stamina > 0) { float k = powf(ss * ss, dt * 64); vel.x *= k, vel.z *= k; } // CS:GO/CS2 landing slowdown (per 64-tick tick)
-    }
-    float cap = ground ? wishSpeed : fminf(wishSpeed, 0.76f), add = cap - (vel.x * wish.x + vel.z * wish.z); // air: wishspeed capped at 30 u/s
-    if (wl > 0 && add > 0) {
-        float as = fminf((ground ? mv->accel : 12) * dt * wishSpeed, add); // sv_airaccelerate 12
-        vel.x += as * wish.x, vel.z += as * wish.z;
-    }
-    if (MV == 2 && !ground) { // Valorant: strafing in the air steers, but never gains speed, so no bunny hopping
-        float k = mv->maxSpeed * wep_speed(0) / fmaxf(hspeed(), 0.01f);
-        if (k < 1) vel.x *= k, vel.z *= k;
+    if (ground && !cs) { // Valorant: towards the speed you ask for at a set rate, no slope to coast down
+        Vector2 v = {vel.x, vel.z}, to = {wish.x * wishSpeed * (wl > 0), wish.z * wishSpeed * (wl > 0)};
+        float run = mv->maxSpeed * wep_speed(SCOPED || ADS), sp = Vector2Length(v), along = v.x * to.x + v.y * to.y;
+        v = Vector2MoveTowards(v, to, dt * (wl > 0 && along >= 0 && sp <= wishSpeed + 0.01f ? mv->accel : run * vstop(sp / run, wl > 0 && along < 0))); // shortcut: Riot has not published how fast you speed up, this is as fast as the opposite key stops you
+        vel.x = v.x, vel.z = v.y;
+    } else {
+        float sp = hspeed();
+        if (ground && sp > 0) { float k = fmaxf(sp - fmaxf(sp, mv->stopSpeed) * mv->friction * dt, 0) / sp; vel.x *= k, vel.z *= k; }
+        float add = (ground ? wishSpeed : fminf(wishSpeed, 0.762f)) - (vel.x * wish.x + vel.z * wish.z); // air: wishspeed capped at 30 u/s
+        if (wl > 0 && add > 0) { // sv_airaccelerate 12. On the ground by the weapon's run speed; walking and crouching by a share of the knife's 250 u/s
+            float as = fminf((ground ? mv->accel * (mod < 1 ? 6.35f * mod : top) : 12 * wishSpeed) * dt, add);
+            vel.x += as * wish.x, vel.z += as * wish.z;
+        }
+        sp = hspeed();
+        float most = cs ? ground ? top : 1e9f : fmaxf(mv->maxSpeed * wep_speed(0), 0.01f); // Valorant: strafing in the air steers, but never gains speed, so no bunny hopping
+        if (sp > most) vel.x *= most / sp, vel.z *= most / sp;
     }
     if (!ground) {
         vel.y -= mv->gravity * dt, pos.y += vel.y * dt;
@@ -2455,7 +2488,7 @@ static void move_player(float dt) {
             }
         fl = floor_at();
         if (fl < -1e8f) { site_reset(); return; } // fell out of the map
-        if (vel.y <= 0 && pos.y - fl < 0.45f) { if (pos.y > fl) land(vel.y); pos.y = fl; } // follow steps, slopes and small drops
+        if (vel.y <= 0 && (ground ? pos.y - fl < 0.45f : pos.y <= fl)) { if (!ground) land(vel.y), vel.y = 0; pos.y = fl; } // follow steps, slopes and small drops
     } else if (ONMAP) { // push the 0.4 m player circle out of every block along the shallower axis (box-shaped corners: fine at this scale)
         for (int i = 0; i < NMAP; i++) { // circle vs box: push out along the contact normal, keep the speed along the wall so corners slide instead of stopping you dead
             const Blk *b = &MAP[i];
@@ -2474,7 +2507,7 @@ static void move_player(float dt) {
             if (vn < 0) vel.x -= nx * vn, vel.z -= nz * vn;
         }
         fl = floor_at();
-        if (vel.y <= 0 && pos.y - fl < 0.45f && pos.y != fl) { if (vel.y < -1) land(vel.y); else stepLag += fl - pos.y; pos.y = fl, vel.y = 0; } // up and down steps, the view eases after
+        if (vel.y <= 0 && (ground ? pos.y - fl < 0.45f : pos.y <= fl) && pos.y != fl) { if (!ground) land(vel.y); else stepLag += fl - pos.y; pos.y = fl, vel.y = 0; } // up and down steps, the view eases after
     } else {
         if (fabsf(pos.x) > 12) pos.x = Clamp(pos.x, -12, 12), vel.x = 0;
         if (pos.z < -6 || pos.z > 6) pos.z = Clamp(pos.z, -6, 6), vel.z = 0;
@@ -2483,7 +2516,7 @@ static void move_player(float dt) {
     moveFrac = hs / mv->maxSpeed, jumpH = pos.y - fl, airborne = jumpH > 0.001f;
     if (!airborne) walkPh += dt * hs * 1.5f; // bob only on the ground
     vmTilt = Lerp(vmTilt, (vel.x * rt.x + vel.z * rt.z) / mv->maxSpeed, Clamp(dt * 8, 0, 1));
-    if (!airborne && moveFrac > 0.6f && (footT += dt * hs / 2.2f) > 1) footT = 0, step_sound(); // walking (shift) is silent, like CS
+    if (!airborne && hs > 0.6f * mv->maxSpeed * wep_speed(SCOPED || ADS) && (footT += dt * hs / (cs ? 1.64f : 2.2f)) > 1) footT = 0, step_sound(); // walking (shift) is silent. CS2: a step every 0.3 s at full speed
 }
 // Weapon models, embedded in the exe. raylib has no load-from-memory for models, so its file callback serves the bytes.
 static Vector3 magOff, magRot; // reload pose: magazine offset, rotation (deg about its front lip); zero = in place
@@ -2584,17 +2617,6 @@ static void load_soldier(void) {
             if (t->id && t->id != rlGetTextureIdDefault()) GenTextureMipmaps(t), SetTextureFilter(*t, TEXTURE_FILTER_ANISOTROPIC_8X);
         }
     }
-}
-static float inaccuracy(void) { // degrees of random spread for the next shot
-    if (!MV) return 0;
-    if (MV == 2) { // Valorant: steps instead of a slope. Rifles since patch 9.10: walking 3, running 6 degrees
-        float f = hspeed() / (MOVES[2].maxSpeed * wep_speed(0));
-        return airborne ? 10 : f < MOVES[2].accurate ? 0 : (f < 0.6f ? 3 : 6) * (wep == 1 ? 0.5f : wep == 3 ? 2 : 1);
-    }
-    if (airborne) return wep == 3 ? 12 : 7; // jumping: CS2 air spread, worst with the sniper
-    float f = fminf(hspeed() / (MOVES[MV].maxSpeed * wep_speed(0)), 1), a = MOVES[MV].accurate, lk = ((float)GetTime() - landT) / 0.3f;
-    float run = wep == 3 ? 14 : wep == 1 ? 4.5f : 9; // degrees at full run speed: AWP worst, pistol forgiving
-    return fmaxf(f > a ? (f - a) / (1 - a) * run : 0, lk < 1 && landV > 0.2f ? 3 * (1 - lk) : 0); // still off for 0.3 s after a real landing
 }
 static void ring3d(Vector3 c, float r0, float r1, Color col) { // flat ring facing the player (+z)
     rlBegin(RL_TRIANGLES);
@@ -2981,7 +3003,7 @@ static void strafe_log(float t) { cst.last = t, cst.log[cst.n++ % 8] = t, cst.su
 static void strafe_tick(float now) {
     float f = hspeed() / (MOVES[MV].maxSpeed * wep_speed(0));
     if (f > 0.7f && !cst.pend) cst.run = 1, cst.stop = 0;
-    else if (f <= MOVES[MV].accurate && cst.run && !cst.stop) { cst.stop = now; if (cst.pend) strafe_log(cst.pend - now); }
+    else if (f <= STILL && cst.run && !cst.stop) { cst.stop = now; if (cst.pend) strafe_log(cst.pend - now); }
     if (cst.pend && now - cst.pend > 0.3f) strafe_log(-0.3f);
 }
 static void strafe_shot(float now) { if (!cst.run || cst.pend) cst.last = -9; else if (cst.stop) strafe_log(now - cst.stop); else cst.pend = now, cst.last = -0.3f; }
@@ -3252,7 +3274,7 @@ static void start_round(void) {
     memset(nades, 0, sizeof nades), memset(areas, 0, sizeof areas), flashT = dmgT = -9, parmor = ARMOR0, recN = 0;
     memset(parts, 0, sizeof parts), memset(decals, 0, sizeof decals), memset(pops, 0, sizeof pops), memset(tracers, 0, sizeof tracers), memset(shells, 0, sizeof shells), punch = punchV = (Vector2){0, 0}, vmK = vmKV = 0;
     pos = vel = (Vector3){0, 0, 0}, shotsMoving = 0, moveFrac = 0, jumpH = duck = stamina = deadUntil = hurdleT = sliding = 0, tag = 0, sprintSt = 100, airborne = 0, vmTilt = 0, landT = jumpBuf = splatT = -9, deaths = heads = 0, msgT = deathT = -9;
-    wep = BUYS ? 0 : PRIM, lastWep = SLOT2, drawT = now, swingT = -9, scope = sprayN = 0, boltT = reloadT = 0, rc = (Vector2){0, 0};
+    wep = BUYS ? 0 : PRIM, lastWep = SLOT2, drawT = now, swingT = -9, scope = 0, boltT = reloadT = 0, gun_reset(), memset(&spd, 0, sizeof spd), bcam.t = 0;
     for (int i = 0; i < 5; i++) ammo[i] = mag(i);
     if (S.mode == LINEUP) lus_load(), luBackOn = 0;
     if (BUYS) money = 800, ownRifle = ownSniper = ownArmor = 0, memset(nadeCnt, 0, sizeof nadeCnt), memset(&mt, 0, sizeof mt), memset(tb, 0, sizeof tb);
@@ -3843,18 +3865,21 @@ static void draw_gun(Vector3 at, float t, int flash) {
     int silenced = wep == 1 && !S.pistolModel, mi = wp_of(wep, S.knife);
     int rifle = wep == 0 || wep > 2; // long guns share the rifle position
     if (custom || knife) flash = 0; // shortcut: muzzle position of a custom model is unknown, so no flash
-    float dk = Clamp((t - drawT) / (knife ? 0.5f : 0.4f), 0, 1), de = 1 - (1 - dk) * (1 - dk) * (1 - dk); // deploy: comes up from below the screen
+    float dk = Clamp((t - drawT) / (knife ? 0.5f : fmaxf(0.4f, DEPLOY * 0.85f)), 0, 1), de = 1 - (1 - dk) * (1 - dk) * (1 - dk); // deploy: comes up from below the screen
     float bx = knife ? 0.12f : custom ? 0.21f : sniper ? 0.19f : rifle ? 0.17f : 0.12f, by = knife ? -0.09f : custom ? -0.21f : sniper ? -0.18f : rifle ? -0.165f : -0.12f, bz = knife ? -0.4f : custom ? -0.56f : sniper ? -0.45f : rifle ? -0.51f : -0.47f; // low-right and held out at arm's length like CS2, so the gun takes less of the screen
     float ik = (t - inspT) / (knife || custom ? 2.2f : 3), ie = (knife || custom) && ik < 1 ? sinf(ik * PI) : 0, o[6]; // inspect: turn the gun to show its side, then back
     Vector3 mid = Vector3Scale(Vector3Add(wp_box().min, wp_box().max), 0.3f); // 0.6 scale / 2
     if (preview) rlRotatef(vmSpin, 0, 1, 0), rlRotatef(-8, 0, 0, 1), rlTranslatef(0, custom ? 0 : -mid.y, custom ? 0.08f : -mid.z); // inventory: turn on the spot about the middle of the weapon
     else {
-    float mb = fminf(moveFrac, 1) * (1 - 0.5f * duck), jv = airborne ? Clamp(vel.y / 7.67f, -1, 1) : 0; // CS2-style figure-8 bob; jv: +1 takeoff .. -1 falling
-    rlTranslatef(bx + sway.x + sinf(walkPh) * 0.011f * mb - vmTilt * 0.012f, by + sinf(t * 1.6f) * 0.004f + sway.y - fabsf(sinf(walkPh)) * 0.014f * mb - jv * 0.025f - jumpH * 0.012f - land_dip() * 0.035f - (1 - de) * 0.2f, bz + kick * 0.02f + vmK * 0.07f + fabsf(jv) * 0.012f);
+    float ads = 1 - adsK, wb = walkPh * (VAL || FNITE ? 1 : 0.78f), top = -wp_box().max.y * 0.6f + (mi == WP_M4 || mi == WP_HUSH ? 0.027f : 0.009f); // wb: CS2 bobs once in 0.98 s at full speed. top: red dot or front post on the crosshair
+    bx *= ads, by = Lerp(by, top, adsK), bz = Lerp(bz, -0.4f, adsK);
+    float mb = fminf(moveFrac, 1) * (1 - 0.5f * duck) * (VAL ? 0.75f : 1) * (0.25f + 0.75f * ads), jv = airborne ? Clamp(vel.y / 7.67f, -1, 1) : 0; // CS2-style figure-8 bob; jv: +1 takeoff .. -1 falling
+    rlTranslatef(bx + sway.x + sinf(wb) * 0.011f * mb - vmTilt * 0.012f * ads, by + sinf(t * 1.6f) * 0.004f + sway.y - fabsf(sinf(wb)) * 0.014f * mb - jv * 0.025f - jumpH * 0.012f - land_dip() * 0.035f - (1 - de) * 0.2f, bz + kick * 0.02f + vmK * 0.07f + fabsf(jv) * 0.012f);
     rlRotatef(-(1 - de) * 40, 1, 0, 0);
-    rlRotatef(-vmTilt * 6 + sinf(walkPh) * 1.6f * mb, 0, 0, 1), rlRotatef(land_dip() * 6 + jv * 5, 1, 0, 0); // lean into strafes and steps; gun lags down on takeoff, lifts while falling, nods on landing
+    if (!FNITE) rlRotatef(rc.y * (1 - RVIEW), 1, 0, 0), rlRotatef(-rc.x * (1 - RVIEW), 0, 1, 0); // the barrel points where the bullets go
+    rlRotatef(-vmTilt * 6 * ads + sinf(wb) * 1.6f * mb, 0, 0, 1), rlRotatef(land_dip() * 6 + jv * 5, 1, 0, 0); // lean into strafes and steps; gun lags down on takeoff, lifts while falling, nods on landing
     rlRotatef(vmK * (wep > 2 ? 14 : rifle ? 8 : 16) + kick * 2 + sway.y * 120, 1, 0, 0);
-    float bk = sniper ? (t - boltT + 1.5f) / 1.5f : 1; // bolt cycle: roll the gun over and pull the bolt
+    float bk = sniper ? (t - boltT + BOLT) / BOLT : 1; // bolt cycle: roll the gun over and pull the bolt
     if (sniper && reloadT) bk = (1 - (reloadT - t) / RELOAD[3] - .54f) / .46f;
     if (bk > 0 && bk < 1) { // the bolt side turned up to you
         float e = sstep(.06f, .26f, bk) * (1 - sstep(.74f, .96f, bk)), pull = sstep(.33f, .43f, bk) - sstep(.54f, .64f, bk);
@@ -3862,7 +3887,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
     }
     rlRotatef(-sway.x * 120 + kickSide * kick * 2, 0, 1, 0);
     rlRotatef(ie * 42, 0, 1, 0), rlRotatef(ie * 25, 0, 0, 1), rlRotatef(-ie * 10, 1, 0, 0);
-    if (!custom) rlRotatef(rifle ? 4 : 3, 0, 1, 0), rlRotatef(rifle ? -5 : -3, 0, 0, 1); // cant: show the left side, like modern shooters
+    if (!custom) rlRotatef((rifle ? 4 : 3) * ads, 0, 1, 0), rlRotatef((rifle ? -5 : -3) * ads, 0, 0, 1); // cant: show the left side, like modern shooters
     if (!knife && (reloadT || (ik < 1 && !custom))) {
         track(reloadT ? reload_of(wep)->gun : rifle ? INSPECT : PI_INSPECT, reloadT ? 1 - (reloadT - t) / RELOAD[wep] : ik, o);
         rlTranslatef(o[0], o[1], o[2]), rlRotatef(o[4], 0, 1, 0), rlRotatef(o[3], 1, 0, 0), rlRotatef(o[5], 0, 0, 1);
@@ -4152,9 +4177,9 @@ static int toggle(int id, Rectangle row, const char *label, const char *hint, in
     return changed;
 }
 
-static void crosshair(float cx, float cy, float k) {
+static void crosshair(float cx, float cy, float k, float open) { // open: extra gap in pixels
     Color c = ch_col();
-    float t = roundf(S.chThick) * k, l = roundf(S.chLen) * k, g = roundf(S.chGap) * k;
+    float t = roundf(S.chThick) * k, l = roundf(S.chLen) * k, g = roundf(S.chGap) * k + roundf(open);
     cx = floorf(cx), cy = floorf(cy);
     Rectangle r[5];
     int n = 0;
@@ -4262,7 +4287,7 @@ static float cs_fov(void) { // CS2: 90 deg across a 4:3 frame, so wider screens 
 static void set_style(int st) { // look, HUD, movement and gunplay follow S.style; this also takes over that game's sensitivity unit and FOV
     if (!netOn && (S.siteMap < VMAPS ? st : map_slot(st, S.siteMap) < 0)) S.siteMap = MAP_ORDER[st][0]; // that game's maps
     S.style = st, val_rifle();
-    if (S.sensCs < 2) S.sensCs = !st, S.fov = st ? 103 : cs_fov(); // a Fortnite sensitivity and view stay
+    if (S.sensCs < 2) S.sensCs = !st, S.recoilXh = !st, S.fov = st ? 103 : cs_fov(); // a Fortnite sensitivity and view stay
     if (!S.env || S.env == (st ? 6 : 4)) S.env = st ? 4 : 6; // each style's own arena and gun finish, unless you picked another
     if (S.gunSkin == (st ? 0 : 4)) S.gunSkin = st ? 4 : 0;
     for (int i = 0; i < 5; i++) ammo[i] = mag(i);
@@ -4396,9 +4421,9 @@ static void settings_screen(int W, int H) {
         load_custom_gun(); // picks up a file dropped in while the game runs
         int cust = (S.rifleModel == 2 && customName) || (S.sniperModel == 1 && snName);
         group(cx, ry, rw, cust ? 9 : 4, rh);
-        seg(62, ROW(0), "Recoil", S.recoil ? "Spray pattern in every mode except hold-fire drills. Pull down to control it" : "Aim drills: full-auto with no kick. Map modes always kick", (const char *[]){"Off", "On"}, &S.recoil, 2);
+        seg(62, ROW(0), "Recoil", S.recoil ? "Every gun kicks and spreads like the real one, except in hold-fire drills" : "Aim drills: no kick, no spread. Map modes always have both", (const char *[]){"Off", "On"}, &S.recoil, 2);
         seg(64, ROW(1), VAL ? "Rifle" : "Spray pattern", VAL ? "Vandal: one-tap at any range, 25 rounds. Hush: faster, less kick, 30 rounds" : "The rifle's kick and speed", VAL ? (const char *[]){"Vandal", "Hush"} : (const char *[]){"AK", "M4"}, &S.recoilPat, 2), val_rifle();
-        toggle(65, ROW(2), "Recoil crosshair", "Crosshair follows where the spray lands", &S.recoilXh);
+        toggle(65, ROW(2), "Recoil crosshair", "Crosshair follows where the spray lands. On in today's CS2, not in Valorant", &S.recoilXh);
         Rectangle lr = ROW(3), lb = {lr.x + lr.width - 280 * U, lr.y + 13 * U, 260 * U, lr.height - 26 * U};
         row_base(lr, "Models, knife, gloves, finish", "Pick them with a preview in the Loadout");
         int over = hover_track(HSET + 23, lb);
@@ -4419,7 +4444,8 @@ static void settings_screen(int W, int H) {
         txt("Build keys are on the Fortnite tab.", cx, ry + 11 * krh + 14 * U, 20, C_MUTED);
         txt("Jump on WHEEL DOWN makes bunny hops possible: press jump the moment you land.", cx, ry + 11 * krh + 40 * U, 20, C_MUTED);
     } else if (tab == T_TRAIN) {
-        group(cx, ry, rw, 7, rh);
+        rh = 58 * U;
+        group(cx, ry, rw, 9, rh);
         const char *cd[4] = {"0", "1", "2", "3"}, *rl[3] = {"30 s", "60 s", "120 s"}, *bl[3] = {"Easy", "Normal", "Hard"};
         seg(54, ROW(0), "Countdown", "Seconds before a round starts", cd, &S.countdown, 4);
         seg(55, ROW(1), "Round length", "All modes. Best scores are kept per mode, not per length", rl, &S.roundLen, 3);
@@ -4428,6 +4454,8 @@ static void settings_screen(int W, int H) {
         toggle(53, ROW(4), "Custom map in Site Clear", cmapMsg, &S.customMap);
         slider(58, ROW(5), "Custom map scale", "Multiplies the auto size. Applies on restart", &S.mapScale, 0.25f, 4, 0.05f, "%.2f");
         toggle(68, ROW(6), "Warn about moving shots", "Says under the crosshair how fast you ran when a shot was off because of it", &S.shotHint);
+        toggle(HSET + 24, ROW(7), "Speed graph", "Your speed over the last 4 seconds, and which shots were exact. Always on in Counter-Strafe", &S.speedGraph);
+        toggle(HSET + 25, ROW(8), "Bullet camera", "Slow motion along the shot that wins a round against bots", &S.killCam);
     } else if (tab == T_DISP) {
         group(cx, ry, rw, 5, rh);
         const char *dm[3] = {"Windowed", "Fullscreen", "Borderless"}, *dh[3] = {"A normal window, shrunk to fit the screen", "Exclusive. Switches the monitor resolution, slower Alt-Tab", "Windowed fullscreen: instant Alt-Tab. Other resolutions stretch"};
@@ -4467,8 +4495,8 @@ static void settings_screen(int W, int H) {
         slider(44, ROW(4), "Music volume", songs.count ? TextFormat("%d songs in the music folder", songs.count) : "Put songs in a folder called music next to the exe", &S.musicVol, 0, 100, 1, "%.0f");
         toggle(45, ROW(5), "Shuffle", NULL, &S.shuffle);
     } else {
-        rh = 56 * U;
-        group(cx, ry, rw, 9, rh);
+        rh = 52 * U;
+        group(cx, ry, rw, 10, rh);
         cycler(8, ROW(0), "Color", NULL, CH_NAMES[S.chColor], &S.chColor, 7);
         Color c0 = ch_col();
         float rgb[3] = {c0.r, c0.g, c0.b};
@@ -4479,15 +4507,16 @@ static void settings_screen(int W, int H) {
         slider(11, ROW(6), "Line length", NULL, &S.chLen, 0, 20, 1, "%.0f");
         slider(12, ROW(7), "Gap", NULL, &S.chGap, 0, 20, 1, "%.0f");
         slider(13, ROW(8), "Thickness", NULL, &S.chThick, 1, 8, 1, "%.0f");
-        Rectangle pv = {cx + rw + 16 * U, ry, cw - rw - 16 * U, 9 * rh};
+        toggle(HSET + 26, ROW(9), "Show the real spread", "Opens up as shots get less exact", &S.chDyn);
+        Rectangle pv = {cx + rw + 16 * U, ry, cw - rw - 16 * U, 10 * rh};
         rrect(pv, 14 * U, (Color){44, 46, 54, 255});
         txt("Preview", pv.x + 20 * U, pv.y + 14 * U, 20, C_MUTED);
-        crosshair(pv.x + pv.width / 2, pv.y + pv.height * 0.38f, 4);
+        crosshair(pv.x + pv.width / 2, pv.y + pv.height * 0.38f, 4, 0);
         txt("Actual size", pv.x + 20 * U, pv.y + pv.height * 0.72f, 20, C_MUTED);
-        crosshair(pv.x + pv.width / 2, pv.y + pv.height * 0.86f, 1);
+        crosshair(pv.x + pv.width / 2, pv.y + pv.height * 0.86f, 1, 0);
         static float chMsgT = -9;
         static const char *chMsg = "";
-        float by = ry + 9 * rh + 24 * U;
+        float by = ry + 10 * rh + 24 * U;
         if (button(66, "Copy code", cx, by, 240 * U, 0)) SetClipboardText(ch_code()), chMsg = "Copied to clipboard", chMsgT = (float)GetTime();
         if (button(67, "Paste code", cx + 256 * U, by, 240 * U, 0)) chMsg = ch_paste(GetClipboardText(), H) ? "Crosshair loaded" : "No crosshair code in the clipboard", chMsgT = (float)GetTime();
         txt(GetTime() - chMsgT < 2.5f ? chMsg : TextFormat("Your code  %s", ch_code()), cx + 520 * U, by + 18 * U, 22, C_MUTED);
@@ -4921,7 +4950,7 @@ static void card(int i, Rectangle r, float f, int on) { // f = hover 0..1, on: t
         DrawCircleV(p, rad * 1.35f, Fade(WHITE, 0.16f));
         DrawCircleV(p, rad, Fade(WHITE, 0.92f));
     }
-    if (i == SPRAY) for (int j = 0; j < 30; j++) DrawCircleV((Vector2){o.x + AKP[j][0] * 9 * U, o.y + (3.5f - AKP[j][1]) * 9 * U}, 4.5f * U, Fade(WHITE, 0.95f - 0.02f * j));
+    if (i == SPRAY) { int n; const Vector2 *q = spray_path(&n); for (int j = 0; j < n; j++) DrawCircleV((Vector2){o.x + q[j].x * 5.5f * U, o.y + (5.8f - q[j].y) * 5.5f * U}, 4 * U, Fade(WHITE, 0.95f - 0.02f * j)); }
     if (FNM(i)) { // Fortnite: blueprints for art
         float k = fminf(r.height * 0.2f, r.width * 0.13f);
         o.x = r.x + r.width * (i == CREATIVE || i == CLIMB ? 0.6f : 0.68f);
@@ -5676,13 +5705,76 @@ static int box_test(void) { // Box Fight and Edit and Shoot
     S.mode = npc = nfix = kills = deaths = score = streak = hits = shotsFired = nfeed = heads = 0, ttkSum = 0, buildP = editI = -1, pos = vel = (Vector3){0}, memset(bots, 0, sizeof bots), memset(gone, 0, sizeof gone), php = 100, clearAt = deadUntil = 0, dmgT = deathT = -9, killFxT = -9;
     return ok;
 }
+static void still(int w) { wep = w, scope = testKeys = jumpHit = 0, pos = vel = (Vector3){0}, stamina = duck = tag = airborne = moveFrac = 0, landT = jumpBuf = pressT = -9, landAt = mvT - 1, yaw = 0, gun_reset(); }
+static void mv_run(float s) { for (int i = 0; i < (int)(s * 512 + 0.5f); i++) move_player(1 / 512.0f), pos.x = pos.z = 0; } // on the spot, or the room ends
+static float stop_time(int keys, float to) { // s from a full run to the right until this part of the run speed
+    still(0);
+    float top = MOVES[MV].maxSpeed * wep_speed(0), t = 0;
+    testKeys = 1 << B_RIGHT, mv_run(3), testKeys = keys;
+    for (; vel.x > to * top && t < 1; t += 1 / 512.0f) mv_run(1 / 512.0f);
+    return t;
+}
+static int near_to(const char *what, float got, float want, float tol, int show, int line) {
+    if (show) printf("%-46s %9.4f   want %9.4f\n", what, got, want);
+    if (fabsf(got - want) <= tol) return 1;
+    printf("feel, line %d: %s is %.4f, not %.4f\n", line, what, got, want);
+    return 0;
+}
+#define NEAR(what, want, tol) (ok &= near_to(#what, (float)(what), (float)(want), tol, show, __LINE__))
+static int feel_test(int show) { // the published numbers of both games, measured on the code you play with. show: ./AimMaster --feel
+    int ok = 1, st = S.style, pat = S.recoilPat, md = S.mode, mo = S.movement, L = 1 << B_LEFT, R = 1 << B_RIGHT, W = 1 << B_WALK, C = 1 << B_CROUCH, n;
+    float u = 1 / 0.0254f, hi, t;
+    S.mode = SPRAY, S.movement = 1, S.style = 0;
+    static const float SP[2][4] = {{215, 240, 250, 200}, {5.4f, 5.7375f, 6.75f, 5.13f}};
+    for (int v = 0; v < 2; v++) for (int w = 0; w < 4; w++) S.style = v, S.recoilPat = 0, still(w), testKeys = R, mv_run(3), NEAR(vel.x * (v ? 1 : u), SP[v][w], v ? 0.01f : 0.3f);
+    for (int v = 0; v < 2; v++) { // jump: how high, how long
+        S.style = v, still(0), jumpHit = 1, hi = t = 0;
+        do mv_run(1 / 512.0f), hi = fmaxf(hi, pos.y), t += 1 / 512.0f; while (airborne && t < 2);
+        NEAR(hi * (v ? 1 : u), v ? 0.91f : 57, v ? 0.01f : 0.4f), NEAR(t, v ? 0.651f : 0.755f, 0.006f);
+    }
+    S.style = 0;
+    still(0), testKeys = R | W, mv_run(3), NEAR(vel.x * u, 111.8f, 0.5f), still(0), testKeys = R | C, mv_run(3), NEAR(vel.x * u, 73.1f, 0.5f);
+    NEAR(stop_time(L, 0.34f), BEST_STOP[1], 0.003f), NEAR(stop_time(0, 0.34f), 0.21f, 0.02f);
+    still(2), vel.x = 275 / u, pos.y = 0.3f, vel.y = -302 / u; // a flat jump lands above the run speed: a press on the tick is a hop, a late one costs a quarter of it
+    while (pos.y > 0.051f || airborne == 0) { if (pos.y > 0.051f) move_player(1 / 512.0f); if (pos.y <= 0.051f) break; }
+    jumpHit = 1, mv_run(1 / 256.0f), NEAR(vel.x * u, 275, 3), CK(airborne && vel.y > 0), NEAR(vel.y * u, 302 * (1 - 0.151f), 12);
+    still(2), testKeys = R, vel.x = 275 / u, pos.y = 0.02f, vel.y = -302 / u, mv_run(0.02f), jumpHit = 1, mv_run(1 / 128.0f), CK(airborne), NEAR(vel.x * u, 189, 12);
+    S.style = 1; // Riot's stopping times
+    NEAR(stop_time(L, 0.61f), 0.055f, 0.004f), NEAR(stop_time(L, 0.25f), 0.104f, 0.004f), NEAR(stop_time(L, 0.001f), 0.16f, 0.005f);
+    NEAR(stop_time(0, 0.61f), 0.065f, 0.004f), NEAR(stop_time(0, 0.25f), 0.11f, 0.004f), NEAR(stop_time(0, 0.001f), 0.17f, 0.005f), NEAR(stop_time(L, 0.28f), BEST_STOP[2], 0.004f);
+    still(0), NEAR(cone(), 0.25f, 0.001f), vel.x = 0.27f * 5.4f, NEAR(cone(), 0.25f, 0.001f), vel.x = 0.5f * 5.4f, NEAR(cone(), 3.25f, 0.001f), vel.x = 5.4f, NEAR(cone(), 6.25f, 0.001f), airborne = 1, NEAR(cone(), 13.25f, 0.001f);
+    static const float CLIMB_V[9] = {0, 0.4f, 0.9f, 2.13f, 3.36f, 4.59f, 5.82f, 7.05f, 7.5f}; // UpForge: middle of 124,256 recorded shots, 0 .4 .9 2.1 3.4 4.6 5.9 6.8 7.2
+    const Vector2 *q = spray_path(&n);
+    for (int i = 0; i < 7; i++) NEAR(q[i].y, CLIMB_V[i], 0.12f);
+    for (int i = 0; i < 25; i++) { gun_kick(); for (int j = 0; j < 8; j++) gun_tick(SHOT_GAP / 8, -1); CK(fabsf(rc.x) < 2.2f && rc.y < 8.4f); }
+    gun_tick(0.01f, 0.19f), CK(rc.y > 1 && rc.y < 3), gun_tick(0.01f, 0.38f), CK(rc.y == 0 && stab == 0 && !sprayN);
+    S.style = 0;
+    for (int g = 0; g < 2; g++) { // CS2: how far 30 shots climb and wander. Published 11.06 / 7.14 and 9.06 / 6.29
+        float x0 = 0, x1 = 0, y1 = 0;
+        S.recoilPat = g, still(0), q = spray_path(&n), CK(n == 30);
+        for (int i = 0; i < 30; i++) x0 = fminf(x0, q[i].x), x1 = fmaxf(x1, q[i].x), y1 = fmaxf(y1, q[i].y);
+        NEAR(y1, g ? 9.06f : 11.06f, 0.9f), NEAR(x1 - x0, g ? 6.29f : 7.14f, 0.9f);
+        if (!g) CK(q[4].y > 1.5f && fabsf(q[4].x) < 1 && q[8].x < 0.1f && q[14].x > 2 && q[19].x < 0 && q[29].x > q[19].x); // up, right, left, right
+    }
+    for (S.style = 0; S.style < 2; S.style++) { // the same spray at 40 and at 640 frames a second
+        Vector2 e[2];
+        for (int k = 0; k < 2; k++) { still(0); for (int i = 0; i < 9; i++) { gun_kick(), vSideTo = 1; for (int j = 0; j < (k ? 64 : 4); j++) gun_tick(SHOT_GAP / (k ? 64 : 4), -1); } e[k] = rc; }
+        NEAR(Vector2Distance(e[0], e[1]), 0, 0.12f);
+    }
+    for (S.style = 0; S.style < 2; S.style++) S.mode = 0, still(0), gun_tick(0.01f, 1), NEAR(cone(), 0, 1e-6f), gun_kick(), gun_tick(0.01f, 0), CK(cone() > 0), S.mode = SPRAY, still(0), mv_run(0.1f), CK(!airborne); // aim drills: the first shot is exact. Nobody jumps by themselves
+    S.style = 0, S.recoilPat = 0, still(0), gun_tick(0.01f, 1), NEAR(tanf(cone() * DEG2RAD), 0.00641f + 0.0006f, 1e-4f), testKeys = C, duck = 1, apn = 0, gun_tick(0.01f, 1), NEAR(tanf(cone() * DEG2RAD), 0.00481f + 0.0006f, 1e-4f);
+    still(0), gun_tick(0.01f, 1), vel.x = 0.33f * 215 / u, NEAR(cone(), 0.4f, 0.01f), vel.x = 215 / u, NEAR(tanf((cone() - 0.0344f) * DEG2RAD), 0.00641f + 0.17506f, 1e-3f);
+    gun_kick(), NEAR(apn, 0.00641f + 0.0078f, 1e-4f), gun_tick(0.368f, 1), NEAR(apn, 0.00641f + 0.00078f, 1e-4f); // a tenth of it is left after the recovery time
+    S.style = st, S.recoilPat = pat, S.mode = md, S.movement = mo, still(0), testKeys = 0;
+    return ok;
+}
 static int aim_drill_test(void) { // Spray Control: following the pattern is a perfect spray, doing nothing is not. Counter-Strafe: late, early, without a run
     int ok = 1, st = S.style;
     Vector3 e = {0, EYE, 0};
     S.mode = SPRAY, S.style = 0, pos = vel = (Vector3){0};
     for (int pull = 0; pull < 2; pull++) {
-        kills = score = hits = sprayN = 0, rc = (Vector2){0}, memset(&spr, 0, sizeof spr);
-        for (int i = 0; i < 30; i++) { Vector2 r = rc; spray_kick(), spray_shot(e, (Ray){e, forward_dir(r.x * !pull, r.y * !pull)}, 5 + i * 0.1f); }
+        kills = score = hits = 0, gun_reset(), memset(&spr, 0, sizeof spr);
+        for (int i = 0; i < 30; i++) { Vector2 r = rc; gun_kick(), spray_shot(e, (Ray){e, forward_dir(r.x * !pull, r.y * !pull)}, 5 + i * 0.1f); for (int j = 0; j < 16; j++) gun_tick(SHOT_GAP / 16, -1); }
         lastShotT = 8, spray_tick(8.1f), CK(!kills), spray_tick(8.5f), spray_tick(9), CK(kills == 1 && spr.n == 30);
         CK(pull ? hits == 30 && spr.best < 0.05f && score > 500 : hits < 6 && spr.best > 3);
     }
@@ -5691,7 +5783,7 @@ static int aim_drill_test(void) { // Spray Control: following the pattern is a p
     vel.x = MOVES[1].maxSpeed, strafe_tick(2), vel.x = 0, strafe_tick(2.1f), strafe_shot(2.14f), CK(fabsf(cst.last - 0.04f) < 1e-3f && strafe_pts() == 200 && cst.good == 1);
     strafe_shot(2.2f), CK(cst.last == -9 && cst.n == 1);
     vel.x = MOVES[1].maxSpeed, strafe_tick(3), strafe_shot(3), CK(strafe_pts() == 20), vel.x = 0, strafe_tick(3.08f), CK(fabsf(cst.last + 0.08f) < 1e-3f && cst.early == 1 && cst.n == 2);
-    S.mode = kills = score = hits = sprayN = streak = bestStreak = 0, S.style = st, rc = (Vector2){0}, lastShotT = hitT = -9, memset(&spr, 0, sizeof spr), memset(&cst, 0, sizeof cst);
+    S.mode = kills = score = hits = streak = bestStreak = 0, S.style = st, gun_reset(), lastShotT = hitT = -9, memset(&spr, 0, sizeof spr), memset(&cst, 0, sizeof cst);
     return ok;
 }
 static int match_test(void) { // Match on every map: with nobody shooting back the team finds you, comes and wins 13 rounds; money, saving and gear add up
@@ -5774,24 +5866,12 @@ static int selftest(void) {
         if (!ok) printf("viewmodel\n");
     }
     { // Valorant style: spread in steps, no speed from air strafes, shields, shots to kill
-        S.style = 1, S.movement = 1, wep = 0, vel = (Vector3){5.4f, 0, 0}, ok &= inaccuracy() == 6, vel.x = 2.8f, ok &= inaccuracy() == 3, vel.x = 1, ok &= inaccuracy() == 0;
+        S.style = 1, S.movement = 1, wep = 0;
         vel = (Vector3){9, 3, 0}, pos = (Vector3){0, 1, 0}, move_player(1 / 128.0f), ok &= hspeed() < 5.41f;
         php = 100, parmor = ARMOR0, player_hurt(40, pos, 0), ok &= php == 86 && parmor == 24, php = 100;
         ok &= mag(0) == 25 && mag(1) == 15;
-        rc = (Vector2){0}, sprayN = 0;
-        for (int i = 0; i < 29; i++) spray_kick(), ok &= fabsf(rc.x) <= 2 && rc.y < 5;
-        ok &= rc.y > 3, rc = (Vector2){0}, sprayN = 0, vel = pos = (Vector3){0}, airborne = 0, dmgT = deathT = -9, landT = -9, stamina = 0, S.style = 0, ok &= mag(0) == 30 && ARMOR0 == 100;
+        vel = pos = (Vector3){0}, airborne = 0, dmgT = deathT = -9, landT = -9, stamina = 0, S.style = 0, ok &= mag(0) == 30 && ARMOR0 == 100;
     }
-    S.movement = 1, vel = (Vector3){MOVES[1].maxSpeed, 0, 0}; // CS2: releasing the key, still inaccurate after 0.1 s, stopped by 0.5 s
-    for (int i = 0; i < 64; i++) {
-        move_player(1 / 128.0f);
-        if (i == 12) ok &= inaccuracy() > 0;
-    }
-    ok &= hspeed() == 0 && inaccuracy() == 0;
-    vel = (Vector3){MOVES[1].maxSpeed, 0, 0}, landT = -9; // running shots: AK 9 degrees, pistol less, AWP more
-    float ia[4];
-    for (int w = 0; w < 4; w++) wep = w, ia[w] = inaccuracy();
-    ok &= fabsf(ia[0] - 9) < 0.01f && ia[1] < ia[0] && ia[3] > ia[0];
     wep = 0, vel = (Vector3){0};
     S.mode = 0, S.gun = 1, ok &= PRIM == 3; // slot 1 = the chosen primary; Bomb Plant: what you bought
     S.mode = 4, ok &= PRIM == 0, S.mode = 0; // hold-fire drills: always the AK
@@ -5815,14 +5895,7 @@ static int selftest(void) {
     ok &= media_parse("msedge.exe", "Song - YouTube Music - Microsoft Edge", mt, 128, ma, 32) && !strcmp(ma, "YouTube Music");
     ok &= media_parse("vlc.exe", "song.mp3 - VLC media player", mt, 128, ma, 32) && !strcmp(mt, "song.mp3");
     ok &= !media_parse("firefox.exe", "Inbox - Mozilla Firefox", mt, 128, ma, 32) && !media_parse("notepad.exe", "a - YouTube", mt, 128, ma, 32);
-    jumpBuf = (float)GetTime(), move_player(1 / 128.0f); // jump: in the air = inaccurate; jumping again right after landing hops lower (stamina)
-    ok &= airborne && inaccuracy() >= 7 && fabsf(vel.y - MOVES[1].jump) < 0.2f;
-    for (int i = 0; i < 400 && airborne; i++) move_player(1 / 128.0f);
-    jumpBuf = (float)GetTime(), move_player(1 / 128.0f);
-    ok &= !airborne ? 0 : vel.y < MOVES[1].jump * 0.95f && vel.y > MOVES[1].jump * 0.5f;
-    for (int i = 0; i < 400 && airborne; i++) move_player(1 / 128.0f);
-    stamina = 0, jumpBuf = landT = -9;
-    S.mode = SITE, S.siteMap = 0, pos = (Vector3){0, 0, 1.15f}, vel = (Vector3){3, 0, 3}, move_player(1 / 128.0f); // diagonal into the Dust divider (z 1.5..2.5): stopped at it, still sliding along it
+    tag = 0, S.mode = SITE, S.siteMap = 0, pos = (Vector3){0, 0, 1.15f}, vel = (Vector3){3, 0, 3}, move_player(1 / 128.0f); // diagonal into the Dust divider (z 1.5..2.5): stopped at it, still sliding along it
     ok &= fabsf(pos.z - 1.1f) < 0.01f && vel.z == 0 && vel.x > 2.5f;
     wep = 3, ok &= wep_speed(1) < 0.5f && wep_speed(0) > 0.9f, wep = 1, ok &= wep_speed(0) > 1.1f, wep = 0, pos = vel = (Vector3){0};
     ok &= creative_test();
@@ -5856,7 +5929,7 @@ static int selftest(void) {
         if (!c) printf("crosshair codes\n"), ok = 0;
         S = k;
     }
-    ok &= drill_test(), ok &= box_test(), ok &= aim_drill_test(), ok &= lineup_test(), ok &= match_test(), ok &= tac_test();
+    ok &= drill_test(), ok &= box_test(), ok &= feel_test(0), ok &= aim_drill_test(), ok &= lineup_test(), ok &= match_test(), ok &= tac_test();
     int fs0 = S.fullscreen, w0 = S.w, h0 = S.h; // CS2 FOV: 90 across 4:3, 106.26 across 16:9
     S.fullscreen = 2, S.w = 1440, S.h = 1080, ok &= fabsf(cs_fov() - 90) < 0.01f, S.w = 1920, ok &= fabsf(cs_fov() - 106.26f) < 0.01f;
     S.fullscreen = fs0, S.w = w0, S.h = h0, S.mode = 0;
@@ -6003,6 +6076,9 @@ static void bot_hit(Bot *b, int dmg, int kind, Vector3 at, Vector3 eye, float no
     float ttk = b->seen ? now - b->seen : 0.3f; // time from first contact
     kill_fx(kind, now);
     if (BUYS) money = (int)fminf(VAL ? 9000 : 16000, money + (VAL ? 200 : 300));
+    int left = 0;
+    for (int i = S.mode == TAC ? 4 : 0; i < (S.mode == TAC ? 9 : 3); i++) left += bots[i].hp > 0;
+    if (S.killCam && !left && (S.mode == MATCH || S.mode == TAC) && !bombT && kind != 2 && killGun < 0 && Vector3Distance(eye, at) > 5) bcam.a = Vector3Lerp(eye, at, 0.6f / Vector3Distance(eye, at)), bcam.b = at, bcam.t = 1e-3f, bcamHead = kind == 1;
     kills++, heads += kind == 1, streak++, bestStreak = streak > bestStreak ? streak : bestStreak, ttkSum += ttk;
     lastPts = kill_points(ttk, shotsFired ? (float)hits / shotsFired : 1) + 50 * kind, score += lastPts; // knife kill +100
     pops[popIdx++ % 8] = (Pop){bot_head(b, now), now, 0.3f};
@@ -6772,20 +6848,47 @@ static void hud_feed(int W, float now) {
         if (*deg) txt(deg, x + l + mid + 26 * U + tw(them, 22), y + 8 * U, 18, Fade(WHITE, 0.7f * a));
     }
 }
+static void spd_tick(float now) { // 64 times a second
+    static float next;
+    if (now < next && next - now < 0.1f) return;
+    next = now + 1 / 64.0f, spd.n++;
+    float f = MV ? hspeed() / (MOVES[MV].maxSpeed * wep_speed(SCOPED || ADS)) : 0;
+    spd.v[spd.n & 255] = f, spd.on[spd.n & 255] = airborne ? 4 : 0;
+    if (f > 0.95f) spd.top = now, spd.stop = 0;
+    else if (f < STILL && spd.top && !spd.stop) spd.stop = now - spd.top, spd.top = 0;
+}
+static void hud_speed(int W, int H) { // the last 4 seconds: your speed, where shots are exact, and the shots
+    Rectangle b = {W / 2.0f - 420 * U, H - 200 * U, 520 * U, 120 * U}; // left of the gun
+    float s = STILL, y0 = b.y + b.height - 6 * U, k = 66 * U;
+    if (!MV) return;
+    rrect(b, 8 * U, Fade(BLACK, 0.5f)), DrawRectangleRec((Rectangle){b.x, y0 - s * k, b.width, s * k}, Fade((Color){60, 200, 110, 255}, 0.18f));
+    for (int i = 1; i < 256; i++) { // oldest on the left
+        int j = (spd.n + 1 + i) & 255, p = (j + 255) & 255;
+        float x = b.x + b.width * i / 255;
+        Color c = spd.on[j] & 4 ? C_GOLD : spd.v[j] < s ? (Color){60, 220, 120, 255} : WHITE;
+        DrawLineEx((Vector2){x - b.width / 255, y0 - fminf(spd.v[p], 1.25f) * k}, (Vector2){x, y0 - fminf(spd.v[j], 1.25f) * k}, 2 * U, c);
+        if (spd.on[j] & 3) DrawCircleV((Vector2){x, y0 - fminf(spd.v[j], 1.25f) * k}, 5 * U, spd.on[j] & 2 ? C_RED : (Color){60, 220, 120, 255});
+    }
+    txt(VAL ? TextFormat("%.2f m/s", hspeed()) : TextFormat("%.0f u/s", hspeed() / 0.0254f), b.x + 12 * U, b.y + 6 * U, 20, C_TEXT);
+    if (spd.stop) { const char *t = TextFormat("stopped in %.0f ms, best possible %.0f", spd.stop * 1000, BEST_STOP[MV] * 1000); txt(t, b.x + b.width - tw(t, 20) - 12 * U, b.y + 6 * U, 20, spd.stop < BEST_STOP[MV] + 0.03f ? (Color){60, 220, 120, 255} : C_MUTED); }
+}
 static void hud_drill(int W, int H, float now) { // Spray Control: how the last magazine went. Counter-Strafe: when you shot, against the moment you had stopped
     float cx = W / 2.0f, y = H * 0.7f;
+    ctxt(VAL ? "Valorant     F6: feel it in CS2" : "CS2     F6: feel it in Valorant", cx, H * 0.11f, 20, C_MUTED);
     if (S.mode == SPRAY) {
         int on = 0;
         for (int i = 0; i < spr.n; i++) on += spr.err[i] < SPOT;
-        ctxt(!spr.n ? VAL ? "Hold fire and keep the crosshair on the spot" : "Hold fire and follow the gold ring with your crosshair" : TextFormat("%d / %d on the spot     %.2f deg off     best %.2f", on, spr.n, spr.sum / spr.n, spr.best), cx, y, 26, C_TEXT);
+        ctxt(!spr.n ? S.recoilXh ? "Hold fire and keep the crosshair on the spot" : "Hold fire and follow the gold ring with your crosshair" : TextFormat("%d / %d on the spot     %.2f deg off     best %.2f", on, spr.n, spr.sum / spr.n, spr.best), cx, y, 26, C_TEXT);
         if (ammo[0] < mag(0) && !reloadT) ctxt(TextFormat("%d", ammo[0]), cx, y + 36 * U, 22, C_MUTED);
         else if (reloadT) ctxt("Reloading", cx, y + 36 * U, 22, C_MUTED);
         Rectangle b = {40 * U, H / 2 - 250 * U, 340 * U, 400 * U}; // the same up close
-        float k = 34 * U, m = -WALL_Z * DEG2RAD;
+        float k = 24 * U, m = -WALL_Z * DEG2RAD;
         Vector2 c = {b.x + b.width / 2, b.y + b.height - 100 * U};
         panel(b, 0.7f), txt("LAST SPRAY", b.x + 20 * U, b.y + 14 * U, 17, C_MUTED);
         DrawCircleV(c, SPOT * k, Fade(TG_COLORS[S.targetColor], 0.3f)), DrawRing(c, 2 * SPOT * k, 2 * SPOT * k + 1.5f * U, 0, 360, 48, Fade(WHITE, 0.4f));
-        for (int i = 0; i < 30 && !VAL; i++) { const float *q = (S.recoilPat ? M4P : AKP)[i]; DrawRing((Vector2){c.x + q[0] * k, c.y - q[1] * k}, 4 * U, 5.5f * U, 0, 360, 20, Fade(WHITE, 0.45f)); }
+        int np;
+        const Vector2 *q = spray_path(&np);
+        for (int i = 0; i < np; i++) DrawRing((Vector2){c.x + q[i].x * k, c.y - q[i].y * k}, 4 * U, 5.5f * U, 0, 360, 20, Fade(WHITE, 0.45f));
         BeginScissorMode((int)b.x, (int)b.y, (int)b.width, (int)b.height);
         for (int i = 0; i < spr.n; i++) DrawCircleV((Vector2){c.x + spr.p[i].x / m * k, c.y - (spr.p[i].y - EYE) / m * k}, 6 * U, ColorLerp((Color){60, 220, 120, 255}, C_RED, Clamp(spr.err[i] / SPOT - 0.6f, 0, 1)));
         EndScissorMode();
@@ -6990,7 +7093,8 @@ static void hud_kill(int W, int H, float now) {
 
 int main(int argc, char **argv) {
     for (int i = VMAPS; i < NMAPS; i++) vm_build(&MAPS[i]);
-    if (argc > 1 && !strcmp(argv[1], "--selftest")) return selftest();
+    if (argc > 1 && !strcmp(argv[1], "--selftest")) { if (argc > 2) SetRandomSeed(atoi(argv[2])); return selftest(); } // --selftest 7: other dice. A few bot checks need normal luck and can fail then
+    if (argc > 1 && !strcmp(argv[1], "--feel")) return !feel_test(1);
     ChangeDirectory(GetApplicationDirectory()); // music/, downloads/ and your models are next to the exe, even from a shortcut
     data_init(), load_settings(), load_hist();
     SetConfigFlags(FLAG_MSAA_4X_HINT);
@@ -7085,7 +7189,14 @@ int main(int argc, char **argv) {
     while (!WindowShouldClose() && !quit) {
         uiEat = 0;
         if (typeId < 0) update_music();
-        float now = (float)GetTime(), dt = fminf(GetFrameTime(), 0.1f); // a hitch (loading, dragging the window) must not fling the springs or the player
+        float raw = fminf(GetFrameTime(), 0.1f);
+        slowK = 1;
+        if (bcam.t && state == PLAY) {
+            bcam.t += raw, slowK = bcam.t < BCAM_FLY ? 0.04f : Lerp(0.15f, 1, (bcam.t - BCAM_FLY) / (BCAM_END - BCAM_FLY));
+            if (bcam.t >= BCAM_END || (bcam.t > 0.5f && (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || BPRESS(B_JUMP)))) bcam.t = 0, clickHold = 1, slowK = 1;
+        }
+        slowLost += raw * (1 - slowK);
+        float now = (float)GetTime(), dt = raw * slowK; // a hitch (loading, dragging the window) must not fling the springs or the player
         if (netOn && state == MENU) net_shutdown(); // left the arena
         if (state == MENU) warm = -1;
         if (netOn) net_tick(now, dt);
@@ -7099,7 +7210,7 @@ int main(int argc, char **argv) {
         SetMouseScale(stretch ? (float)W / SW : 1, stretch ? (float)H / SH : 1); // UI clicks map into the render; aim uses raw delta
         U = fminf(H / 1080.0f, W / 1440.0f); // fits 4:3 and 5:4 as well as wide screens
         int inGame = state == PLAY || state == COUNTDOWN || state == PAUSE || (state == SETTINGS && settingsReturn == PAUSE);
-        Vector3 eye = inGame ? (Vector3){pos.x, EYE * (1 - 0.28f * duck) + pos.y - 0.12f * land_dip() - stepLag, pos.z} : (Vector3){0, EYE, 0};
+        Vector3 eye = inGame ? (Vector3){pos.x, eye_y(), pos.z} : (Vector3){0, EYE, 0};
         float menuYaw = 0;
         if (!inGame && ONMAP && MD->v) eye = Vector3Add(site_start(&menuYaw), (Vector3){0, EYE, 0}); // the menu looks into the layout
         if (!inGame && FNITE) { eye = DEMO_EYE; if (!demoB) demo_build(); }
@@ -7112,16 +7223,17 @@ int main(int argc, char **argv) {
             Vector2 rm;
             if (raw_mouse_take(&rm.x, &rm.y)) md = rm; // Windows: counts read from WM_INPUT ourselves
             if (skipDelta) skipDelta = 0, md = (Vector2){0, 0}; // first delta after grabbing the cursor is a jump
-            float deg = YAW_PER_COUNT * S.sens * (SCOPED ? tanf(scope_fov() * DEG2RAD / 2) / tanf(FOV * DEG2RAD / 2) : !FNITE ? 1 : editI >= 0 ? S.sensE : buildP >= 0 ? S.sensB : 1); // scoped: same distance on screen per count
+            float deg = YAW_PER_COUNT * S.sens * (SCOPED && !VAL && !FNITE ? scope == 1 ? 4 / 9.0f : 1 / 9.0f : SCOPED || ADS ? tanf(scope_fov() * DEG2RAD / 2) / tanf(FOV * DEG2RAD / 2) : !FNITE ? 1 : editI >= 0 ? S.sensE : buildP >= 0 ? S.sensB : 1); // scoped: CS2 by the zoom angle over 90 (zoom_sensitivity_ratio 1), else the same distance on screen per count
             yaw += md.x * deg;
             pitch = Clamp(pitch - md.y * deg, -89, 89);
             if (buyOpen) md = (Vector2){0, 0};
             if ((IsKeyPressed(KEY_ESCAPE) && !buyOpen) || !IsWindowFocused()) pausedFrom = state, pausedAt = now, buyOpen = 0, EnableCursor(), go(PAUSE);
             else if (BPRESS(B_RESTART) && !(AMMO && S.bind[B_RESTART] == S.bind[B_RELOAD])) start_round(); // same key: reloads on maps (CS2), restarts elsewhere
             else if (MV && !deadUntil && !(S.mode == TAC && now < tac.live)) {
+                jumpHit |= BPRESS(B_JUMP) || BPRESS(B_JUMP2);
                 int n = (int)ceilf(dt * 512); // steps of 2 ms or less: same accel, friction and jump at any frame rate
                 for (int i = 0; i < n; i++) move_player(dt / n);
-                eye = (Vector3){pos.x, EYE * (1 - 0.28f * duck) + pos.y - 0.12f * land_dip() - stepLag, pos.z};
+                eye = (Vector3){pos.x, eye_y(), pos.z};
             }
             if (BPRESS(B_INSPECT) && !cr_key(B_INSPECT) && !reloadT && S.mode != LINEUP) inspT = now; // inspect
             if (BPRESS(B_THIRD) && ONMAP) thirdP = !thirdP;
@@ -7142,7 +7254,7 @@ int main(int argc, char **argv) {
             if (FNITE && (BPRESS(B_RIFLE) || BPRESS(B_PISTOL) || BPRESS(B_KNIFE) || (BPRESS(B_LAST) && !cr_key(B_LAST)) || wh)) buildP = editI = -1; // weapon keys put the piece away
             if (ONMAP && !FNITE && !deadUntil && BPRESS(B_NADE) && !cr_key(B_NADE) && now - nadeT > 0.8f && !(S.mode == TAC && now < tac.live) && (!BUYS || nadeCnt[nadeType] > 0)) nadeCnt[nadeType] -= BUYS, throw_nade(eye, now);
             if (BPRESS(B_NEXTNADE)) nadeType = (nadeType + 1) % 4, PlaySound(sTick);
-            if (nw != wep) lastWep = wep, wep = nw, drawT = now, inspT = swingT = -9, scope = 0, reloadT = 0, PlaySound(wep == 2 ? sShing : hitS[2]);
+            if (nw != wep) lastWep = wep, wep = nw, gun_reset(), drawT = now, inspT = swingT = -9, scope = 0, reloadT = 0, PlaySound(wep == 2 ? sShing : hitS[2]);
         } else if (state == PAUSE && IsKeyPressed(KEY_ESCAPE)) resume();
         sway = Vector2Lerp(sway, (Vector2){Clamp(-md.x * 0.00025f, -0.025f, 0.025f), Clamp(md.y * 0.00025f, -0.02f, 0.02f)}, Clamp(dt * 8, 0, 1));
         if (state == COUNTDOWN && now - t0 >= CD) tac_shift(now - roundT), state = PLAY, t0 = lastKill = roundT = now, aimYaw = yaw, aimPitch = pitch;
@@ -7170,6 +7282,8 @@ int main(int argc, char **argv) {
             }
             if (S.mode == SPRAY) spray_tick(now);
             if (S.mode == COUNTER) strafe_tick(now);
+            spd_tick(now);
+            if ((S.mode == SPRAY || S.mode == COUNTER) && IsKeyPressed(KEY_F6)) set_style(!S.style), start_round(); // feel the difference
             if (S.mode == 10) // timed grid: an expired target is a miss
                 for (int i = 0; i < M->n; i++)
                     if (alive[i] && now - spawnT[i] > timed_life()) shotsFired++, streak = 0, spawn(i, now);
@@ -7227,9 +7341,10 @@ int main(int argc, char **argv) {
                 else if (hb) PlaySound(sKnHit), bot_hit(hb, kn == 2 ? 200 : 55, 2, Vector3Subtract(bot_head(hb, now), (Vector3){0, 0.6f, 0}), eye, now);
                 else if (npc) { RayCollision pr = pc_ray((Ray){eye, forward_dir(yaw, pitch)}, 2.6f); if (pr.hit) build_sound(pr.point), pc_damage(pcHit, kn == 2 ? 100 : 50, pr.point, now); } // knife breaks pieces
             }
-            if (wep == 3 && !building && now - drawT > 0.25f && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) scope = (scope + 1) % 3, PlaySound(sTick); // zoom 1, zoom 2, off
+            if (wep == 3 && !building && now - drawT > DEPLOY && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) scope = (scope + 1) % 3, PlaySound(sTick); // zoom 1, zoom 2, off
+            if (wep == 0) scope = VAL && !FNITE && !building && !deadUntil && !buyOpen && !reloadT && now - drawT > DEPLOY && IsMouseButtonDown(MOUSE_BUTTON_RIGHT) && S.rifleModel < 2; // held: Valorant rifles aim down the sights
             ammo[wep] = (int)fminf(ammo[wep], mag(wep)); // another game style or rifle picked while paused: a smaller magazine
-            if (AMMO && wep != 2 && (!ammo[wep] || (BPRESS(B_RELOAD) && !building && ammo[wep] < mag(wep) && !scope)) && !reloadT && (wep < 3 || now >= boltT)) reloadT = now + RELOAD[wep], inspT = -9;
+            if (AMMO && wep != 2 && (!ammo[wep] || (BPRESS(B_RELOAD) && !building && ammo[wep] < mag(wep) && (!scope || wep == 0))) && !reloadT && (wep < 3 || now >= boltT)) reloadT = now + RELOAD[wep], inspT = -9;
             if (reloadT) for (int k = 0; k < 3; k++) { // each sound on the frame its movement lands
                 float at = reloadT - RELOAD[wep] * (1 - reload_of(wep)->ev[k]);
                 if (now >= at && now - dt < at) PlaySound(k == 2 && wep > 2 ? sBolt : sRl[!wep][k]);
@@ -7238,32 +7353,29 @@ int main(int argc, char **argv) {
             if (wep > 2 && boltT - now < (wep == 3 ? 1.05f : 0.75f) && boltT - now > (wep == 3 ? 1.05f : 0.75f) - dt) PlaySound(sBolt); // bolt pulled 0.45 s after the shot, pump 0.25 s
             if (reloadT && now >= reloadT) ammo[wep] = mag(wep), reloadT = 0;
             int autoF = HOLDFIRE || wep == 0; // the AK is always full-auto
-            if (now - lastShotT > 0.12f) rc = Vector2Scale(rc, expf(-dt * 7)); // recovers once you let go
-            if (now - lastShotT > 0.35f) sprayN = 0;
-            int fire = wep != 2 && !building && !deadUntil && !buyOpen && !clickHold && now - drawT > 0.25f && (wep < 3 || now >= boltT) && !(AMMO && (!ammo[wep] || reloadT)) && (autoF ? IsMouseButtonDown(MOUSE_BUTTON_LEFT) && now >= fireT : IsMouseButtonPressed(MOUSE_BUTTON_LEFT)); // short deploy delay after a switch
+            gun_tick(dt, now - lastShotT - SHOT_GAP);
+            int fire = wep != 2 && !building && !deadUntil && !buyOpen && !clickHold && now - drawT > DEPLOY && (wep < 3 || now >= boltT) && !(AMMO && (!ammo[wep] || reloadT)) && (autoF ? IsMouseButtonDown(MOUSE_BUTTON_LEFT) && now >= fireT : IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && (!REALGUN || now - lastShotT >= SHOT_GAP)); // the time it takes to raise the gun after a switch; pistols no faster than the real ones
             if (fire) {
                 inspT = -9;
-                if (autoF) fireT = fmaxf(fireT, now - dt) + (VAL ? S.recoilPat ? 1 / 11.0f : 1 / 9.75f : S.recoilPat ? 0.09f : 0.1f); // AK 600 rpm, M4 666 rpm, Vandal 9.75 and Phantom 11 a second
+                if (autoF) fireT = fmaxf(fireT, now - dt) + (wep == 1 ? 0.1f : SHOT_GAP); // AK 600 rpm, M4 666 rpm, Vandal 9.75 and Phantom 11 a second
                 shotsFired++;
                 kick = 1, kickSide = frand() * 2 - 1;
-                punchV.y += wep > 2 ? 80 : wep == 1 ? 30 : VAL ? 8 : 18, punchV.x += (frand() * 2 - 1) * (wep > 2 ? 16 : 8); // deg/s kicks; small, as bullets still go where the crosshair was
+                if (VAL || !REALGUN) punchV.y += VAL ? wep > 2 ? 45 : wep == 1 ? 12 : 8 : wep > 2 ? 80 : wep == 1 ? 30 : 18, punchV.x += (frand() * 2 - 1) * (wep > 2 ? 16 : 8); // deg/s kicks; small, as bullets still go where the crosshair was. CS2 guns have their view punch in gun_kick
                 vmKV += wep > 2 ? 14 : wep == 1 ? 11 : 9;
                 play_gun(shotsFired);
-                bloom = wep == 1 ? HOLDFIRE ? 1.1f : fminf(4, bloom * expf(-(now - lastShotT) * 4) + 1.1f) : 0; // pistol spam spreads out
-                float sp = inaccuracy() + (wep == 3 && !SCOPED ? 6 : 0) + (wep == 1 ? bloom - 1.1f : 0); // sniper: no-scope is a gamble; first pistol shot is exact
-                if (inaccuracy() > 0) shotsMoving++, movT = now, movPct = airborne ? 0 : (int)(100 * hspeed() / (MOVES[MV].maxSpeed * wep_speed(0)));
-                if (VAL && ONMAP && wep == 0) sp += (S.recoilPat ? 0.2f : 0.25f) + 0.08f * fminf(sprayN, 10); // Valorant: even the first shot has some spread, long sprays more
-                int kicks = wep == 0 && (ONMAP || S.mode == SPRAY || (S.recoil && !HOLDFIRE)); // map modes always have the spray pattern; Recoil off: laser drills only
-                Vector2 rk = kicks ? rc : (Vector2){0, 0};
-                if (kicks) spray_kick();
-                if (wep > 2) boltT = now + (wep == 3 ? 1.5f : 1.0f);
+                bloom = wep == 1 && !REALGUN ? HOLDFIRE ? 1.1f : fminf(4, bloom * expf(-(now - lastShotT) * 4) + 1.1f) : 0; // pistol spam spreads out
+                Vector2 miss = miss_by(cone() + fmaxf(bloom - 1.1f, 0)), rk = rc; // drills: the first pistol shot is exact
+                if (shot_moving()) shotsMoving++, movT = now, movPct = airborne ? 0 : (int)(100 * hspeed() / (MOVES[MV].maxSpeed * wep_speed(SCOPED || ADS)));
+                if (REALGUN || (FNITE && wep == 0)) gun_kick(); // map modes always; Recoil off: aim drills shoot straight
+                if (wep > 2) boltT = now + (wep == 3 ? BOLT : 1.0f);
                 if (AMMO) ammo[wep]--;
                 shotCnt++;
                 lastShotT = now;
                 if (S.mode == COUNTER) strafe_shot(now);
+                spd.on[spd.n & 255] |= shot_moving() ? 2 : 1;
                 float ay = yaw, ap = pitch;
                 aim_angles(eye, now, &ay, &ap);
-                Ray ray = {eye, forward_dir(ay + rk.x + (frand() * 2 - 1) * sp, ap + rk.y + (frand() * 2 - 1) * sp)};
+                Ray ray = {eye, forward_dir(ay + rk.x + miss.x, ap + rk.y + miss.y)};
                 Vector3 f = forward_dir(yaw, pitch), rt = Vector3Normalize(Vector3CrossProduct(f, (Vector3){0, 1, 0}));
                 Vector3 muzzle = Vector3Add(Vector3Add(eye, Vector3Scale(f, 0.55f)), Vector3Add(Vector3Scale(rt, 0.12f), (Vector3){0, -0.1f, 0}));
                 for (int k = 0; k < 2; k++) { // smoke puff at the muzzle, then a casing (shortcut: AWP casing skipped, it would come out on the bolt pull)
@@ -7439,7 +7551,7 @@ int main(int argc, char **argv) {
         // ---------- 3D ----------
         int inMenu = state == MENU || (state == SETTINGS && settingsReturn == MENU);
         int showGun = state == PLAY || state == COUNTDOWN || state == PAUSE || (state == SETTINGS && settingsReturn == PAUSE);
-        Camera3D cam = {eye, Vector3Add(eye, forward_dir(yaw + rc.x * RVIEW + punch.x, pitch + rc.y * RVIEW + punch.y)), {0, 1, 0}, 0, CAMERA_PERSPECTIVE}; // the view follows the spray, plus the shot jolt
+        Camera3D cam = {eye, Vector3Add(eye, forward_dir(yaw + rc.x * RVIEW + punch.x + vpun.x, pitch + rc.y * RVIEW + punch.y + vpun.y)), {0, 1, 0}, 0, CAMERA_PERSPECTIVE}; // the view follows the spray, plus the shot jolt
         if (inMenu) cam.target = Vector3Add(eye, forward_dir(menuYaw + sinf(now * 0.12f) * (FNITE ? 2 : 6) - 16, FNITE ? DEMO_PITCH : sinf(now * 0.2f) * 3 + 2));
         float dead = deadUntil && ONMAP && !inMenu && !SPEC ? 1 - powf(1 - Clamp((now - deathT) / 0.7f, 0, 1), 2) : 0;
         float kc = dead > 0 ? now - deathT - 1.6f : -1; // killcam: 1.6 s after the death, replay your last 3 s from the killer's head
@@ -7460,7 +7572,16 @@ int main(int argc, char **argv) {
             cam.position = Vector3Subtract(view_ray(eye).position, Vector3Scale(forward_dir(yaw, pitch), camD)), cam.target = Vector3Add(cam.position, vd);
         }
         if (kcam) cam.position = killerP, cam.target = Vector3Add(recB[kr].p, (Vector3){0, EYE * 0.7f * (1 - 0.28f * recB[kr].duck), 0}), cam.up = (Vector3){0, 1, 0};
-        zoomFov = SCOPED && showGun ? Lerp(zoomFov ? zoomFov : FOV, scope_fov(), Clamp(dt * 25, 0, 1)) : tpv ? FOV : S.fov; // quick ease into the zoom
+        if (bcam.t && showGun) { // behind the bullet, then beside the one it hit
+            Vector3 d = Vector3Normalize(Vector3Subtract(bcam.b, bcam.a)), r = Vector3Normalize(Vector3CrossProduct(d, (Vector3){0, 1, 0})), q = bcam_at();
+            float L = Vector3Distance(bcam.a, bcam.b), s = Vector3Distance(bcam.a, q), e = sstep(BCAM_FLY - 0.15f, BCAM_END, bcam.t);
+            s = Lerp(fmaxf(s - 1.1f, 0), L - fminf(2.4f, L * 0.6f), e);
+            Vector3 l = Vector3Add(bcam.a, Vector3Scale(d, s)); // on the bullet's line, which is clear; the step to the side stops at a wall
+            cam.position = Vector3Add(l, Vector3Add(Vector3Scale(r, Clamp(map_hit((Ray){l, r}) - 0.12f, 0, 0.28f + 0.2f * e)), (Vector3){0, 0.1f + 0.15f * e, 0}));
+            cam.target = Vector3Add(q, Vector3Scale(d, 0.4f * (1 - e))), cam.target.y -= 0.7f * e, cam.up = (Vector3){0, 1, 0};
+        }
+        adsK = Lerp(adsK, ADS && showGun, Clamp(dt * 18, 0, 1));
+        zoomFov = bcam.t && showGun ? 62 : (SCOPED || ADS) && showGun ? Lerp(zoomFov ? zoomFov : FOV, scope_fov(), Clamp(dt * 25, 0, 1)) : tpv ? FOV : S.fov; // quick ease into the zoom
         cam.fovy = 2 * atanf(tanf(zoomFov * DEG2RAD / 2) / ((float)W / H)) * RAD2DEG; // fixed horizontal FOV like Valorant
         SetShaderValue(sh, camLoc, &eye, SHADER_UNIFORM_VEC3);
         float qf = (float)S.quality;
@@ -7543,7 +7664,7 @@ int main(int argc, char **argv) {
         draw_room();
         if (inMenu && FNITE) { Body b = demo_body(); draw_body(&b, now, 2); }
         if (kcam) draw_body(&recB[kr], recT[kr], 2); // you, as the killer saw you
-        if (ONMAP && !inMenu && !deadUntil && showGun && !kcam) { Body me = self_body(eye); draw_body(&me, now, thirdP && camD > 1.6f ? 2 : 1); } // camera pushed into your back by a wall: only the legs, not the inside of your head
+        if (ONMAP && !inMenu && !deadUntil && showGun && !kcam) { Body me = self_body(eye); draw_body(&me, now, bcam.t || (thirdP && camD > 1.6f) ? 2 : 1); } // camera pushed into your back by a wall: only the legs, not the inside of your head
         if (FNITE && !inMenu && !deadUntil && showGun) { // piece in hand as a see-through ghost; an edit shows its tiles (red = removed)
             if (editI >= 0) {
                 Ray vr = view_ray(eye);
@@ -7566,13 +7687,15 @@ int main(int argc, char **argv) {
         if (S.mode == SPRAY && !inMenu) { // the spot, the way your crosshair has to go for it, your bullets
             Vector3 c = {0, EYE, WALL_Z + 0.01f};
             float m = (WALL_Z - eye.z) * -DEG2RAD, v = 1 - RVIEW; // degrees to metres on the wall; the part of the kick the view does not show
+            int np;
+            const Vector2 *sp = spray_path(&np);
             ring3d(c, 0, SPOT * m, Fade(TG_COLORS[S.targetColor], 0.55f)), ring3d(c, 2 * SPOT * m, 2 * SPOT * m + 0.012f, Fade(WHITE, 0.5f));
-            for (int k = 0; k < 30 && !VAL; k++) { // CS2 patterns are always the same: the bullets if you do nothing, and the mirrored way
-                const float *q = (S.recoilPat ? M4P : AKP)[k];
-                ring3d((Vector3){q[0] * m, c.y + q[1] * m, c.z}, 0.022f, 0.03f, Fade(WHITE, 0.45f)), ring3d((Vector3){-q[0] * v * m, c.y - q[1] * v * m, c.z}, 0, 0.018f, Fade(C_GOLD, 0.6f));
+            for (int k = 0; k < np; k++) { // the bullets if you do nothing, and the mirrored way. CS2: the whole magazine is always the same, Valorant: only the first shots
+                Vector2 q = sp[k];
+                ring3d((Vector3){q.x * m, c.y + q.y * m, c.z}, 0.022f, 0.03f, Fade(WHITE, 0.45f)), ring3d((Vector3){-q.x * v * m, c.y - q.y * v * m, c.z}, 0, 0.018f, Fade(C_GOLD, 0.6f));
             }
             for (int k = 0; k < spr.n; k++) { Vector3 p = spr.p[k]; p.z = c.z + 0.01f + 0.0005f * k, ring3d(p, 0, 0.034f, ColorLerp((Color){60, 220, 120, 255}, C_RED, Clamp(spr.err[k] / SPOT - 0.6f, 0, 1))); }
-            ring3d((Vector3){-rc.x * v * m, c.y - rc.y * v * m, c.z + 0.03f}, 0.05f, 0.075f, C_GOLD); // the crosshair belongs here for the next bullet
+            if (!S.recoilXh) ring3d((Vector3){-rc.x * v * m, c.y - rc.y * v * m, c.z + 0.03f}, 0.05f, 0.075f, C_GOLD); // the crosshair belongs here for the next bullet
         }
         for (int i = 0; i < MODES[S.mode].n; i++) {
             if (!alive[i]) continue;
@@ -7634,7 +7757,7 @@ int main(int argc, char **argv) {
                 int shoot = now - b->shotT < 0.25f;
                 ModelAnimation *an = b->hp <= 0 ? bot_anim("Death") : fl > 0 ? bot_anim("Hit_Chest") : shoot ? bot_anim("Shoot") : aim > 0 && !(FOE && mv) ? bot_anim("Aim") : mv ? bot_anim("Walk") : bot_anim("Idle");
                 float at = b->hp <= 0 ? now - b->deadT : fl > 0 ? now - b->hitT : shoot ? now - b->shotT : now + b->phase;
-                int fr = (int)(at * 60), loop = b->hp > 0 && fl <= 0 && !shoot; // raylib samples glTF clips at 60 fps
+                int fr = (int)(fmaxf(at, 0) * 60), loop = b->hp > 0 && fl <= 0 && !shoot; // raylib samples glTF clips at 60 fps
                 fr = loop ? fr % an->frameCount : fr < an->frameCount ? fr : an->frameCount - 1;
                 if (b->walk && mv && aim <= 0 && b->iwp < b->nwp) rlRotatef((b->face - atan2f(eye.x - h.x, eye.z - h.z)) * RAD2DEG, 0, 1, 0); // roamers face the way they walk
                 else if (mv && aim <= 0 && b->hp > 0) rlRotatef(bot_strafe(b, now + 0.05f) > bot_strafe(b, now) ? -90 : 90, 0, 1, 0); // strafe offset grows toward local -x
@@ -7774,7 +7897,8 @@ int main(int argc, char **argv) {
             }
             for (int i = 0; !inMenu && S.quality >= 1 && i < 24; i++) // smoke wisp off the muzzle
                 if (!add && shells[i].smoke && shells[i].t > 0 && now - shells[i].t < 0.6f) { float a = now - shells[i].t; glow(shells[i].p, 0.05f + 0.35f * a, Fade((Color){200, 200, 196, 255}, 0.16f * (1 - a / 0.6f))); }
-            for (int i = 0; add && i < 8 && !inMenu; i++) { // bullet tracers: a short streak running down the line
+            if (add && bcam.t && bcam.t < BCAM_FLY && !inMenu) streak3(bcam.a, bcam_at(), 0.03f, (Color){255, 226, 180, 120}); // the air behind the bullet
+            for (int i = 0; add && i < 8 && !inMenu && !bcam.t; i++) { // bullet tracers: a short streak running down the line
                 float k = (now - tracers[i].t) / 0.08f;
                 if (tracers[i].t <= 0 || k >= 1) continue;
                 Vector3 a = Vector3Lerp(tracers[i].a, tracers[i].b, Clamp(k * 1.3f - 0.3f, 0, 1)), b = Vector3Lerp(tracers[i].a, tracers[i].b, Clamp(k * 1.3f + 0.15f, 0, 1));
@@ -7788,6 +7912,10 @@ int main(int argc, char **argv) {
             }
             sprites(0, add);
         }
+        if (bcam.t && bcam.t < BCAM_FLY && !inMenu) { // twice its real size, or you would hardly see it
+            Vector3 q = bcam_at(), d = Vector3Normalize(Vector3Subtract(bcam.b, bcam.a));
+            for (int i = 0; i < 4; i++) caps(Vector3Subtract(q, Vector3Scale(d, 0.045f - 0.012f * i)), Vector3Add(q, Vector3Scale(d, 0.009f * i)), 0.0075f - 0.0018f * i, (Color){150, 84, 40, 255}); // pointed at the front
+        }
         for (int i = 0; !inMenu && S.quality >= 1 && i < 24; i++) {
             Shell *c = &shells[i];
             float a = now - c->t;
@@ -7798,7 +7926,7 @@ int main(int argc, char **argv) {
             caps(Vector3Subtract(c->p, d), Vector3Add(c->p, d), 0.0045f, (Color){214, 168, 72, 255});
         }
         EndMode3D();
-        if (showGun && S.gun != 2 && !SCOPED && !dead && !(thirdP && ONMAP) && !BUILDING) { // own narrower FOV like CS2 viewmodel_fov, so the 103 world FOV doesn't stretch the gun
+        if (showGun && !bcam.t && S.gun != 2 && !SCOPED && !dead && !(thirdP && ONMAP) && !BUILDING) { // own narrower FOV like CS2 viewmodel_fov, so the 103 world FOV doesn't stretch the gun
             Camera3D vm = cam;
             vm.fovy = 2 * atanf(tanf(VM_FOV * DEG2RAD / 2) / ((float)W / H)) * RAD2DEG;
             BeginMode3D(vm);
@@ -7815,7 +7943,12 @@ int main(int argc, char **argv) {
         }
 
         // ---------- HUD ----------
-        if (showGun) {
+        if (showGun && bcam.t) { // letterbox, what it was and how far
+            float a = Clamp(bcam.t * 5, 0, 1) * Clamp((BCAM_END - bcam.t) * 5, 0, 1), h = 110 * U * a;
+            DrawRectangle(0, 0, W, (int)h, BLACK), DrawRectangle(0, H - (int)h, W, (int)h + 1, BLACK);
+            if (bcam.t > BCAM_FLY) ctxt("ROUND WON", W / 2.0f, 34 * U, 44, Fade(C_GOLD, a));
+            ctxt(TextFormat("%s     %.0f m     %s", gun_name(wep), Vector3Distance(bcam.a, bcam.b), bcamHead ? "headshot" : "body shot"), W / 2.0f, H - 74 * U, 28, Fade(C_TEXT, a));
+        } else if (showGun) {
             int cx = W / 2, cy = H / 2;
             for (int i = 0; VAL && i < NNADE; i++) { // inside a Valorant smoke: nearly blind
                 float in = areas[i].type == 2 && area_on(&areas[i], now) ? Clamp((areas[i].r - Vector3Distance(eye, areas[i].p)) / 0.3f, 0, 1) * Clamp((areas[i].t + 15 - now) / 1.5f, 0, 1) : 0;
@@ -7828,9 +7961,11 @@ int main(int argc, char **argv) {
                 DrawRectangleRec((Rectangle){0, cy - t / 2, (float)W, t}, BLACK), DrawRectangleRec((Rectangle){cx - t / 2, 0, t, (float)H}, BLACK);
                 if (VAL) DrawRing((Vector2){(float)cx, (float)cy}, R * 0.985f, R, 0, 360, 128, Fade(C_ACCENT, 0.5f)), DrawCircleV((Vector2){(float)cx, (float)cy}, 3 * U, C_RED); // fine lines and a red dot
                 else DrawRectangleRec((Rectangle){cx - R, cy - 2.5f * t, R * 0.55f, 5 * t}, BLACK), DrawRectangleRec((Rectangle){cx + R * 0.45f, cy - 2.5f * t, R * 0.55f, 5 * t}, BLACK), DrawRectangleRec((Rectangle){cx - 2.5f * t, cy + R * 0.45f, 5 * t, R * 0.55f}, BLACK);
-            } else if (!dead) { // recoil crosshair: sits where the spray lands (the view already shows half of it)
+            } else if (!dead) { // recoil crosshair: sits where the spray lands (the view already shows a part of it)
+                static float open; // the gap grows to the circle the next bullet can land in
                 float fo = (W / 2.0f) / tanf(zoomFov * DEG2RAD / 2), ox = S.recoilXh ? tanf(rc.x * (1 - RVIEW) * DEG2RAD) * fo : 0, oy = S.recoilXh ? -tanf(rc.y * (1 - RVIEW) * DEG2RAD) * fo : 0;
-                crosshair(cx + ox, cy + oy, 1);
+                open = Lerp(open, S.chDyn && !FNITE ? tanf(cone() * DEG2RAD) * fo : 0, Clamp(dt * 30, 0, 1));
+                crosshair(cx + ox, cy + oy, 1, open);
             }
             float ha = 1 - (now - hitT) / 0.18f;
             if (ha > 0 && state == PLAY && S.hitMarker) // hit marker
@@ -7882,6 +8017,7 @@ int main(int argc, char **argv) {
             }
             if (S.gun != 2 && !BUILDING && !SPEC) hud_weapons(W, H, now);
             if (S.mode == SPRAY || S.mode == COUNTER) hud_drill(W, H, now);
+            if ((S.speedGraph || S.mode == COUNTER) && !dead && !FNITE) hud_speed(W, H);
             if (S.mode == LINEUP) { // keys, and the saved throws you can see
                 static const char *NN[4] = {"HE", "FLASH", "SMOKE", "MOLOTOV"};
                 int n = 0, at = 0;

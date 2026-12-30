@@ -11,7 +11,7 @@ Open it: Settings > Open the settings folder. To reset, close the game and delet
 Coming from v5.1 or older: copy settings.txt and history.csv from the old folder next to the new AimMaster.exe before the first start.
 
 CONTROLS
-Mouse aim, left click shoot, right click scope / stab
+Mouse aim, left click shoot, right click scope / aim down sights (Valorant rifles, hold) / stab
 1 primary (AK-47 or AWP: main menu > Loadout > Primary), 2 pistol, 3 knife, Q last weapon, mouse wheel cycle
 WASD move, Space jump, Ctrl crouch, Shift walk, F inspect, R reload on the maps (restart round in the other modes), hold TAB scoreboard
 ESC pause (Alt-Tab also pauses), F11 windowed / borderless, F5 third person (map modes)
@@ -22,6 +22,7 @@ Loadout (main menu): pick primary, knife, gloves, models and finish. Maps: home 
 
 GAME STYLE
 Main menu, top left: CS2 or VALORANT. Changes the look, HUD, movement and gunplay, and sets that game's sensitivity unit and FOV.
+Speeds, stops, jumps, recoil and spread use the numbers of the real games.
 CS2: learn the fixed AK pattern, counter-strafe, bunny hop. Valorant: stop before you shoot, tap or short bursts, no bunny hops.
 CS2 maps: Saltworks, Ironyard, Sunkeep. Valorant maps: Relay, Vane, Terrace, Split, Corrode, Haven. Both: Dust, Night Yard, Harbor, Old Town.
 Valorant rifle: Settings > Weapons > Rifle, Vandal or Hush (silenced, faster, less kick).
@@ -41,7 +42,9 @@ GRENADE PRACTICE (Combat tab)
 The line shows where the grenade flies. G throw, X next grenade, B back, E save this throw, Q next saved throw, F path on or off, DELETE removes a saved one.
 
 TRAINING
-Spray Control (Aim Drills): hold fire and follow the dot. Counter-Strafe: run, stop, shoot; it shows how early or late you were.
+Spray Control (Aim Drills): hold fire and follow the dot. Counter-Strafe: run, stop, shoot; it shows how early or late you were. F6 in both: same drill in the other game.
+The graph shows your speed: a shot in the green zone is exact. Settings > Training > Speed graph shows it everywhere.
+The shot that wins a round plays in slow motion (click skips it, Settings > Training turns it off).
 Warm-up (main menu, next to Play): six drills of 30 s, then a level for each and a button to train the weakest one.
 Skill profile (main menu, right): your level per skill from all rounds. Click a skill to train it, "Progress per week" for the graphs.
 Low frame rate? Settings > Graphics > Quality: High, Medium or Low (Realistic needs a good graphics card). Settings > Display > Show FPS shows the slowest frame too.
