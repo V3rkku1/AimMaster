@@ -743,7 +743,7 @@ static int tac_test(void) { // every big map: ways into the sites, room for ten.
     float now = 5, dt = 1 / 30.0f;
     Vector3 eye;
     S.mode = TAC, S.botLevel = 1, deadUntil = 0;
-    for (S.siteMap = NMAPS - 1; S.siteMap >= VMAPS; S.siteMap--) {
+    for (S.siteMap = NMAPS - 1; S.siteMap >= 0; S.siteMap--) {
         memset(&mt, 0, sizeof mt), doors_reset(), money = 800, tac_next(now);
         for (int a = 0; a < 10; a++) for (int b = 0; b < a; b++) CK(TEAM(a) != TEAM(b) || Vector3Distance(tac_feet(a), tac_feet(b)) > 1.5f);
         for (int s = 0; s < NSITE; s++) CK(way[s].n && steps_m(NAV_S(s), tac_spawn(1)) < 250 && steps_m(NAV_S(s), tac_spawn(0)) < 250);

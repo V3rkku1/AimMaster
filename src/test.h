@@ -407,6 +407,16 @@ static int feel_test(int show) { // the published numbers of both games, measure
     gun_tick(0.01f, 0.19f), CK(rc.y > 1 && rc.y < 3), gun_tick(0.01f, 0.38f), CK(rc.y == 0 && stab == 0 && !sprayN);
     for (int w = 0; w < 4; w++) wep = w, CK(VLW->back < SHOT_GAP); // the view jolt of the recordings: home before the next bullet, nothing left after one shot
     still(0), val_jolt(0), NEAR(vpun.y, 0.74f, 0.01f), gun_tick(0.01f, 0.044f - SHOT_GAP), NEAR(vpun.y, 0.555f, 0.01f), gun_tick(0.01f, 0), NEAR(vpun.y, 0, 1e-6f), NEAR(rview(0.4f), 0, 1e-6f), NEAR(rview(3), 0.6f, 1e-6f);
+    { // the snipers' jolt as in Riot's clips: how high, which frame, where after 0.15 s, and home
+        int sm = S.sniperModel;
+        for (int m = 0; m < 2; m++) {
+            float top = 0, at = 0;
+            wep = 3, S.sniperModel = m * 2;
+            for (int i = 0; i < 30; i++) { val_jolt(i / 60.0f); if (vpun.y > top) top = vpun.y, at = i; }
+            CK(fabsf(top - (m ? 2.95f : 3.2f)) < 0.1f && (m ? at == 0 : at == 3)), val_jolt(0.15f), NEAR(vpun.y, m ? 1.84f : 1.9f, 0.1f), val_jolt(VLW->back), CK(vpun.y == 0 && VLW->back < SHOT_GAP);
+        }
+        wep = 0, S.sniperModel = sm, vpun = (Vector2){0};
+    }
     S.style = 0;
     for (int g = 0; g < 2; g++) { // CS2: how far 30 shots climb and wander. Published 11.06 / 7.14 and 9.06 / 6.29
         float x0 = 0, x1 = 0, y1 = 0;
@@ -501,7 +511,7 @@ static int match_test(void) { // Match on every map: with nobody shooting back t
 }
 static int lineup_test(void) { // Grenade Practice: the path shown is the path flown at any frame rate, a saved throw comes back exactly, broken lines in the file are skipped
     int ok = 1;
-    S.mode = LINEUP, S.siteMap = VMAPS, doors_reset(), pos = site_start(&yaw), vel = (Vector3){0}, pitch = 20, yaw += 0.123f;
+    S.mode = LINEUP, S.siteMap = 1, doors_reset(), pos = site_start(&yaw), vel = (Vector3){0}, pitch = 20, yaw += 0.123f;
     for (int ty = 0; ty < 4; ty++) for (int fps = 30; fps < 300; fps += 110) {
         Vector3 eye = {pos.x, pos.y + EYE, pos.z}, end = {0};
         nadeType = ty, luN = 0, lu_path(eye), CK(luN > 20 && luN <= 161), end = luPath[luN - 1];
@@ -510,11 +520,11 @@ static int lineup_test(void) { // Grenade Practice: the path shown is the path f
         CK(!nades[0].live && Vector3Distance(nades[0].p, end) < 1e-3f);
     }
     luFile = "lineups.test", nlu = 0;
-    for (int i = 0; i < 3; i++) lus[nlu++] = (Lineup){VMAPS + i, i, 1.5f + i, 0, -2, 30, 10, {4, 0, 5}};
+    for (int i = 0; i < 3; i++) lus[nlu++] = (Lineup){1 + i, i, 1.5f + i, 0, -2, 30, 10, {4, 0, 5}};
     lus_save();
     FILE *f = fopen(data_path(luFile), "a");
-    fprintf(f, "Dust,9,1,2,3,4,5,6,7,8\nNowhere,1,1,2,3,4,5,6,7,8\nDust,1,nan,2,3,4,5,6,7,8\nDust,1,1\nDust,1,1,2,3,4,5,6,7,8\n"), fclose(f);
-    lus_load(), CK(nlu == 4 && lus[2].map == VMAPS + 2 && lus[2].type == 2 && lus[2].x == 3.5f && lus[3].map == 0);
+    fprintf(f, "Lagoon,9,1,2,3,4,5,6,7,8\nNowhere,1,1,2,3,4,5,6,7,8\nLagoon,1,nan,2,3,4,5,6,7,8\nLagoon,1,1\nLagoon,1,1,2,3,4,5,6,7,8\n"), fclose(f);
+    lus_load(), CK(nlu == 4 && lus[2].map == 3 && lus[2].type == 2 && lus[2].x == 3.5f && lus[3].map == 0);
     lu_go(&lus[1]), CK(pos.x == 2.5f && yaw == 30 && nadeType == 1);
     remove(data_path(luFile)), luFile = "lineups.csv", nlu = luN = 0, luSel = -1, luBackOn = nadeType = nadeIdx = kills = hits = throwCnt = 0, nadeT = msgT = flashT = -9, S.siteMap = S.mode = 0, yaw = pitch = 0, pos = (Vector3){0}, memset(areas, 0, sizeof areas), memset(nades, 0, sizeof nades), boomT = -9;
     return ok;
@@ -546,11 +556,11 @@ static int selftest(void) {
         S.style = st, S.mode = m, S.recoilPat = g, S.sniperModel = sn, wep = w, scope = sc, S.sensA = a, S.sensS = b;
     }
     { // viewmodel: every reload and inspect starts and ends at rest, the support hand comes home, a held magazine carries the hand
-        const Key *tr[] = {RL_AK.gun, RL_AK.mag, RL_BOX.gun, RL_BOX.mag, RL_AWP.gun, RL_AWP.mag, RL_PISTOL.gun, RL_PISTOL.mag, INSPECT, PI_INSPECT, RL_PUMP.gun, RL_PUMP.mag, RL_REV.gun}; // the speedloader of the revolver comes and goes out of view
+        const Key *tr[] = {INSPECT, PI_INSPECT, RL_AK.gun, RL_BOX.gun, RL_VANDAL.gun, RL_AWP.gun, RL_PISTOL.gun, RL_PUMP.gun, RL_REV.gun, RL_AK.mag, RL_AWP.mag, RL_PUMP.mag, RL_BOX.mag, RL_VANDAL.mag, RL_PISTOL.mag, RL_REV.mag}; // the last four: a new magazine or the speedloader comes from out of view
         for (int i = 0; i < (int)(sizeof tr / sizeof *tr); i++) {
             float o[6];
             for (int k = 1; tr[i][k - 1].t < 1; k++) ok &= tr[i][k].t > tr[i][k - 1].t;
-            for (int e = 0; e < 2; e++) { track(tr[i], e, o); for (int c = 0; c < 6; c++) ok &= fabsf(o[c]) < 1e-5f; }
+            for (int e = i > 11; e < 2 - (i > 14); e++) { track(tr[i], e, o); for (int c = 0; c < 6; c++) ok &= fabsf(o[c]) < 1e-5f; }
         }
         for (int i = 0; i < 16; i++) { // knives: every move ends at rest (whole turns of the knife count), a look and the first slash start there, a draw starts below the screen, no joint goes further than a real one, the butterfly folds between open and shut
             const Trick *m = i < 5 ? &KDRAW[i] : i < 10 ? &KLOOK[i - 5] : &KSWING[(i - 10) / 3][(i - 10) % 3];
@@ -568,11 +578,14 @@ static int selftest(void) {
                 if (fabsf(r[3] + h[3]) > 55 || r[4] + h[4] < -31 || r[4] + h[4] > 20 || fabsf(r[5] + h[5]) > 90) printf("arm move %d at %.2f: %.0f %.0f %.0f\n", i, u, r[3] + h[3], r[4] + h[4], r[5] + h[5]), ok = 0;
             }
         }
-        const Reload *rl[WP_KNIFE] = {&RL_PISTOL, &RL_AK, &RL_BOX, &RL_AWP, &RL_BOX, &RL_BOX, &RL_PISTOL, &RL_AWP, &RL_PUMP, &RL_REV, &RL_BOX, &RL_AWP, &RL_BOX, &RL_PISTOL}; // by weapon
         for (int m = 0; m < WP_KNIFE; m++) {
-            for (const Hold *h = rl[m]->left; h->t1 > 0; h++) ok &= h->t1 > h->t0 && QuaternionLength(GRIPS[m][h->g].q) > 0.99f;
-            ok &= Vector3Distance(hand_at(m, rl[m]->left, 1, 1).p, GRIPS[m][L_FORE].p) < 1e-4f;
+            const Reload *r = reload_mi(m);
+            for (const Hold *h = r->left; h->t1 > 0; h++) ok &= h->t1 > h->t0 && (h->g == AWAY || QuaternionLength(GRIPS[m][h->g].q) > 0.99f);
+            for (const Hold *h = r->right; h->t1 > 0; h++) ok &= h->t1 > h->t0 && QuaternionLength(GRIPS[m][h->g].q) > 0.99f;
+            ok &= Vector3Distance(hand_at(m, r->left, 1, 1).p, GRIPS[m][L_FORE].p) < 1e-4f && Vector3Distance(hand_at(m, r->right, 1, 0).p, GRIPS[m][R_GRIP].p) < 1e-4f;
+            ok &= r->ev[0] < r->ev[1] && r->ev[1] < r->ev[2] && (!r->drop || (r->drop > 0.05f && r->drop <= r->ev[0] + 0.02f));
         }
+        for (int i = 0; i < NSKIN; i++) ok &= INV_FINISH[i].name && SKINS[i].c.a == 255 && (i < 5 || SKINS[i].rest.a == 255); // no finish without its name and colours
         for (int m = 0; m < NWP; m++) ok &= QuaternionLength(GRIPS[m][R_GRIP].q) > 0.99f;
         magOff = (Vector3){0.1f, -0.2f, 0.3f};
         ok &= Vector3Distance(hand_grip(WP_AK, L_MAG, 1).p, Vector3Add(GRIPS[WP_AK][L_MAG].p, (Vector3){-0.1f, -0.2f, 0.3f})) < 1e-4f, magOff = (Vector3){0}; // left hands live mirrored
@@ -619,8 +632,8 @@ static int selftest(void) {
     ok &= media_parse("msedge.exe", "Song - YouTube Music - Microsoft Edge", mt, 128, ma, 32) && !strcmp(ma, "YouTube Music");
     ok &= media_parse("vlc.exe", "song.mp3 - VLC media player", mt, 128, ma, 32) && !strcmp(mt, "song.mp3");
     ok &= !media_parse("firefox.exe", "Inbox - Mozilla Firefox", mt, 128, ma, 32) && !media_parse("notepad.exe", "a - YouTube", mt, 128, ma, 32);
-    tag = 0, S.mode = SITE, S.siteMap = 0, pos = (Vector3){0, 0, 1.15f}, vel = (Vector3){3, 0, 3}, move_player(1 / 128.0f); // diagonal into the Dust divider (z 1.5..2.5): stopped at it, still sliding along it
-    ok &= fabsf(pos.z - 1.1f) < 0.01f && vel.z == 0 && vel.x > 2.5f;
+    tag = 0, S.mode = SITE, S.siteMap = DUEL, pos = (Vector3){0, 0, 4.95f}, vel = (Vector3){3, 0, 3}, move_player(1 / 128.0f); // diagonal into a wall of the Pit (z 5.3): stopped at it, still sliding along it
+    ok &= fabsf(pos.z - 4.9f) < 0.01f && vel.z == 0 && vel.x > 2.5f, S.siteMap = 0;
     wep = 3, ok &= wep_speed(1) < 0.5f && wep_speed(0) > 0.9f, wep = 1, ok &= wep_speed(0) > 1.1f, wep = 0, pos = vel = (Vector3){0};
     ok &= creative_test();
     demo_build(); // home: nothing in the build behind the Fortnite tab floats or doubles; every mode has a card; 1 Valorant = 12.6 % Fortnite
@@ -713,7 +726,7 @@ static int selftest(void) {
         Vector3 p = {SITE_SPAWN.x - 4 + a * 0.4f, EYE, SITE_SPAWN.z + (a % 3 - 1) * 1.5f}, q = {MD->spawn2.x - 4 + b * 0.4f, EYE, MD->spawn2.z + (b % 3 - 1) * 1.5f};
         if (!in_block(p.x, p.z, 0.5f) && !in_block(q.x, q.z, 0.5f) && clear_line(p, q)) ok = 0, printf("duel starts %d and %d see each other\n", a, b);
     }
-    for (S.siteMap = VMAPS; S.siteMap < NMAPS; S.siteMap++) { // gates take you to the other side once, a shut door stops you, an open one doesn't
+    for (S.siteMap = 0; S.siteMap < NMAPS; S.siteMap++) { // gates take you to the other side once, a shut door stops you, an open one doesn't
         S.mode = SITE, doors_reset(), php = 100, deadUntil = 0;
         for (int k = 0; k < 500; k++) { // the short list of blocks finds the same floor as all of them; a body that is not drawn has no head in view
             float x = 170 * frand() - 85, z = 170 * frand() - 85, y = 0;
@@ -759,8 +772,9 @@ static int selftest(void) {
     for (int i = 0; i < 18; i++) r0 = !strcmp(rank_name(0, 100), RANKS[i]) ? i : r0, r1 = !strcmp(rank_name(0, 40000), RANKS[i]) ? i : r1;
     ok &= r0 < r1;
     // custom-map path on the built-in map turned into triangles: grid rays must match the box rays, walk graph must keep crate tops out
+    S.siteMap = DUEL;
     Blk bl[NMAP + 1];
-    memcpy(bl, MAP, NMAP * sizeof(Blk)), bl[NMAP] = (Blk){{0, -0.05f, -2}, {31, 0.1f, 41}}; // + floor
+    memcpy(bl, MAP, NMAP * sizeof(Blk)), bl[NMAP] = (Blk){{0, -0.05f, -2}, {21, 0.1f, 27}}; // + floor
     build_grid(box_tris(bl, NMAP + 1), (NMAP + 1) * 12);
     S.mode = SITE, S.customMap = 0;
     int graze = 0; // along an edge the two may differ, about one ray in millions
@@ -775,7 +789,7 @@ static int selftest(void) {
     build_spots(6);
     int nearSpawn = 0, high = 0;
     for (int i = 0; i < nspots; i++) nearSpawn |= fabsf(spots[i].x - SITE_SPAWN.x) < 1.3f && fabsf(spots[i].z - SITE_SPAWN.z) < 1.3f, high |= spots[i].y > 0.5f;
-    ok &= nearSpawn && !high && nspots > 300;
+    ok &= nearSpawn && !high && nspots > 200;
     Blk st[8] = {{{0, -0.05f, 0}, {20, 0.1f, 40}}, {{0, 1.5f, -9}, {4, 3, 6}}}; // floor, platform (top 3 m), six 0.5 m steps
     for (int i = 0; i < 6; i++) st[2 + i] = (Blk){{0, 0.25f * (i + 1), -i - 0.5f}, {4, 0.5f * (i + 1), 1}};
     build_grid(box_tris(st, 8), 8 * 12);
@@ -788,7 +802,7 @@ static int selftest(void) {
     pos = (Vector3){0, 0, -15};
     for (int i = 0; i < 200; i++) vel.z = 4, move_player(1 / 128.0f); // the platform's 3 m back wall stops you 0.45 m short
     ok &= pos.y < 0.01f && fabsf(pos.z + 12.45f) < 0.05f;
-    cmapOk = S.customMap = 0, S.mode = BOMB;
+    cmapOk = S.customMap = S.siteMap = 0, S.mode = BOMB;
     for (int m = 0; m < 15 * NMAPS; m++) { // after a plant (site center and 4 inner corners) on every map, all 3 rotators walk from spawn to the bomb within 30 s
         S.siteMap = m % NMAPS, memset(bots, 0, sizeof bots), bombT = 0;
         if (m / NMAPS / 5 >= NSITE) continue;
@@ -812,9 +826,9 @@ static int selftest(void) {
         if (PAINT) { // the painted style: a letter for every site, no broken face, roof tiles look up
             int sg = 0, wrong = 0;
             for (int i = 0; i < NT; i++) vt[i].n = 0;
-            dress();
+            dress(), vgs[G_GLASS].n = vgs[G_LIT].n = 0; // those of the skyline are not on the map
             for (int i = 0; i < NMAP; i++) for (int k = 4; k < 8; k++) sg += dtTaken[i] >> k & 1;
-            for (int k = 0; k < NT; k++) for (int i = 0; i < vt[k].n; i += 6) { const float *v = &vt[k].v[i]; wrong += !(fabsf(v[3] * v[3] + v[4] * v[4] + v[5] * v[5] - 1) < 0.01f && v[1] > -0.1f && v[1] < 40) || (k == T_ROOF && v[4] < 0.3f); }
+            for (int k = 0; k < NT; k++) for (int i = 0; i < vt[k].n; i += 6) { const float *v = &vt[k].v[i]; wrong += !(fabsf(v[3] * v[3] + v[4] * v[4] + v[5] * v[5] - 1) < 0.01f && v[1] > -5 && v[1] < 140) || (k == T_ROOF && v[4] < 0.3f); }
             if (wrong || sg != (MD->v ? NSITE : 0) || NMAP > NA(dtTaken) || !vt[T_LEAF1].n || !vt[T_ROOF].n) printf("painted map %d: %d letters, %d bad corners\n", S.siteMap, sg, wrong), ok = 0;
         }
         for (int i = 0; i < NMAP; i++) if (MAP[i].k == MB_CRATE && MAP[i].s.y >= 4) dt_wall(&MAP[i], i);

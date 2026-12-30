@@ -3,7 +3,7 @@
 // Arena: rounds without coming back. A team that is down gives the other one a point, then everybody starts on the other side.
 // shortcut: each game decides its own hits (as in the old 1v1), so nothing stops a cheater. Play with people you trust; the host would have to check every shot to change that.
 #define NPL 10
-#define MAGIC "AM72" // another number when the packets or the maps change
+#define MAGIC "AM77" // another number when the packets or the maps change
 #define MATCH_T 600.0f
 #define ROUND_L 100.0f // seconds of an arena round
 #define LAG 0.05f // others are shown this far in the past, so that there is always a packet to move them toward
@@ -317,7 +317,7 @@ static void net_player(int i, float now, float dt) { // what changed about playe
     Vector3 v0;
     Look l = look_at(i, now, &v0);
     if (!P[i].shown) P[i].shown = 1, *w = *s, P[i].hurt = s->dealt[net.id], b->hp = 0, b->deadT = 0;
-    o->yaw = l.yaw, o->pitch = l.pitch, o->duck = l.duck, o->wep = gun_ok(s->gun) ? s->gun : 0, o->skin = s->skin % 5, o->pos = l.p;
+    o->yaw = l.yaw, o->pitch = l.pitch, o->duck = l.duck, o->wep = gun_ok(s->gun) ? s->gun : 0, o->skin = s->skin % NSKIN, o->pos = l.p;
     if (s->hp) { // the dead lie where they fell
         float dy = l.p.y - b->p.y - o->lag, fl = MD->v ? floor_h(l.p.x, l.p.z) : 0;
         o->lag = l.p.y - fl < 0.3f && fabsf(dy) > 9 * dt && fabsf(dy) < 1 ? o->lag + dy : o->lag, o->lag *= expf(-dt * 14); // a stair comes at once: shown as a climb

@@ -1,10 +1,10 @@
 // The Valorant style at quality "Realistic": every map's palette and what is built round its walls (ivy, eaves, crate braces, site letters, houses behind). Only drawn, nothing here is solid. Included by main.c
 typedef struct { Color wall, side, floor, band, trim, wood, roof; } Pal;
 static const Pal PALS[NMAPS + 1] = { // order of MAPS
-    {{242, 210, 158, 255}, {234, 178, 120, 255}, {230, 200, 152, 255}, {104, 147, 140, 255}, {218, 108, 72, 255}, {196, 137, 86, 255}, {186, 86, 62, 255}},   // Dust
-    {{178, 184, 214, 255}, {128, 156, 200, 255}, {128, 134, 160, 255}, {96, 113, 160, 255}, {215, 172, 99, 255}, {170, 132, 106, 255}, {74, 86, 130, 255}},    // Night
-    {{214, 218, 218, 255}, {128, 176, 190, 255}, {158, 164, 172, 255}, {91, 133, 149, 255}, {220, 182, 89, 255}, {190, 143, 95, 255}, {74, 98, 118, 255}},    // Harbor
-    {{230, 140, 102, 255}, {246, 216, 178, 255}, {196, 178, 162, 255}, {118, 125, 111, 255}, {241, 188, 94, 255}, {180, 116, 79, 255}, {150, 78, 72, 255}},    // Town
+    {{196, 204, 180, 255}, {240, 224, 188, 255}, {240, 218, 164, 255}, {70, 156, 158, 255}, {240, 156, 74, 255}, {190, 140, 92, 255}, {84, 132, 112, 255}},   // Lagoon
+    {{160, 166, 210, 255}, {176, 150, 206, 255}, {120, 126, 158, 255}, {70, 74, 150, 255}, {255, 84, 168, 255}, {150, 122, 120, 255}, {58, 62, 112, 255}},      // Nightfall
+    {{214, 218, 218, 255}, {204, 128, 100, 255}, {158, 164, 172, 255}, {64, 104, 134, 255}, {232, 112, 64, 255}, {190, 143, 95, 255}, {74, 98, 118, 255}},     // Drydock
+    {{244, 206, 172, 255}, {232, 162, 132, 255}, {206, 194, 194, 255}, {134, 124, 152, 255}, {214, 92, 80, 255}, {180, 122, 88, 255}, {178, 82, 70, 255}},     // Campanile
     {{226, 216, 202, 255}, {236, 186, 132, 255}, {162, 162, 168, 255}, {94, 154, 152, 255}, {244, 194, 77, 255}, {194, 137, 86, 255}, {66, 116, 126, 255}},   // Split
     {{220, 200, 180, 255}, {206, 194, 186, 255}, {212, 182, 146, 255}, {181, 118, 91, 255}, {228, 152, 94, 255}, {186, 134, 88, 255}, {84, 108, 132, 255}},    // Corrode
     {{244, 214, 160, 255}, {238, 172, 98, 255}, {184, 172, 158, 255}, {186, 114, 80, 255}, {232, 113, 70, 255}, {196, 121, 77, 255}, {112, 92, 92, 255}},       // Haven
@@ -14,12 +14,14 @@ static const Pal PALS[NMAPS + 1] = { // order of MAPS
     {{234, 238, 240, 255}, {148, 192, 212, 255}, {172, 178, 188, 255}, {89, 165, 180, 255}, {228, 133, 104, 255}, {198, 164, 114, 255}, {70, 98, 124, 255}},   // Relay
     {{248, 228, 184, 255}, {168, 200, 146, 255}, {186, 184, 166, 255}, {127, 153, 114, 255}, {224, 188, 76, 255}, {196, 146, 90, 255}, {184, 98, 68, 255}},     // Vane
     {{236, 178, 146, 255}, {246, 222, 190, 255}, {188, 178, 172, 255}, {108, 104, 128, 255}, {222, 104, 128, 255}, {186, 125, 92, 255}, {108, 98, 118, 255}},    // Terrace
+    {{170, 190, 220, 255}, {226, 226, 226, 255}, {240, 244, 250, 255}, {84, 112, 164, 255}, {255, 134, 60, 255}, {168, 130, 112, 255}, {236, 242, 250, 255}},   // Frostline
+    {{206, 200, 180, 255}, {250, 236, 208, 255}, {200, 196, 180, 255}, {66, 142, 130, 255}, {226, 96, 72, 255}, {176, 110, 78, 255}, {36, 150, 136, 255}},     // Jade
     {{232, 226, 216, 255}, {150, 196, 204, 255}, {176, 176, 182, 255}, {84, 140, 150, 255}, {236, 124, 84, 255}, {198, 144, 92, 255}, {70, 104, 122, 255}},   // Pit
 };
 #define PAL (&PALS[S.siteMap])
 static const Color P_MINT = {84, 222, 168, 255}, P_FRAME = {84, 96, 110, 255};
 // loose faces, merged into one mesh per colour like the boxes
-enum { T_ROOF, T_UNDER, T_BRACE, T_LEAF, T_LEAF1, T_LEAF2, T_SIGN, T_FAR, T_FAR1, T_FARROOF, T_AWN, T_AWN1, T_SIGN1, NT };
+enum { T_ROOF, T_UNDER, T_BRACE, T_LEAF, T_LEAF1, T_LEAF2, T_SIGN, T_FAR, T_FAR1, T_FARROOF, T_AWN, T_AWN1, T_SIGN1, T_STONE, T_HILL, T_HILL1, T_PANE, T_LIT, NT };
 static struct { float *v; int n, cap; } vt[NT];
 static void vt_face(int k, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 out, int own) { // out: roughly where it looks; own: light it as if it looked exactly there
     Vector3 n = Vector3CrossProduct(Vector3Subtract(c, a), Vector3Subtract(d, b));
@@ -149,9 +151,191 @@ static void house(Vector3 c, float w, float d, float h) { // behind the walls: f
         }
     }
 }
+// What stands over the roofs, so that every map is known by its skyline: put together from two shapes
+static void prism(int k, Vector3 c, float r0, float r1, float h, int n, float yaw) { // n sides, r0 wide (to the corners) at the bottom, r1 at the top
+    Vector3 top = {c.x, c.y + h, c.z}, bot = c;
+    for (int i = 0; i < n; i++) {
+        float a = yaw + i * 2 * PI / n, b = yaw + (i + 1) * 2 * PI / n;
+        Vector3 u = {cosf(a), 0, sinf(a)}, v = {cosf(b), 0, sinf(b)}, p = Vector3Add(bot, Vector3Scale(u, r0)), q = Vector3Add(bot, Vector3Scale(v, r0)), p1 = Vector3Add(top, Vector3Scale(u, r1)), q1 = Vector3Add(top, Vector3Scale(v, r1));
+        vt_face(k, p, q, q1, p1, Vector3Add(Vector3Add(u, v), (Vector3){0, (r0 - r1) / h, 0}), 0);
+        if (r1 > 0.05f) vt_face(k, p1, q1, top, top, (Vector3){0, 1, 0}, 1);
+        if (r0 > r1) continue;
+        vt_face(k, p, q, bot, bot, (Vector3){0, -1, 0}, 1);
+    }
+}
+static void beam(int k, Vector3 a, Vector3 b, float w) { // square bar between two points
+    Vector3 d = Vector3Normalize(Vector3Subtract(b, a)), s = Vector3Normalize(Vector3CrossProduct(d, fabsf(d.y) > 0.9f ? (Vector3){1, 0, 0} : (Vector3){0, 1, 0})), u = Vector3CrossProduct(s, d);
+    for (int i = 0; i < 4; i++) {
+        Vector3 n = i < 2 ? s : u, m = i < 2 ? u : s;
+        if (i & 1) n = Vector3Negate(n);
+        Vector3 o = Vector3Scale(n, w / 2), e = Vector3Scale(m, w / 2);
+        vt_face(k, Vector3Add(Vector3Add(a, o), e), Vector3Subtract(Vector3Add(a, o), e), Vector3Subtract(Vector3Add(b, o), e), Vector3Add(Vector3Add(b, o), e), n, 0);
+    }
+}
+#define AT(dx, dy, dz) ((Vector3){c.x + (dx), c.y + (dy), c.z + (dz)})
+#define SQ (PI / 4) // a square prism with its sides along the axes
+static void mast(Vector3 c, float w, float h) { // lattice: four legs and braces
+    for (int i = 0; i < 4; i++) {
+        float x0 = (i == 0 || i == 3 ? -w : w) / 2, z0 = (i < 2 ? -w : w) / 2, x1 = (i < 2 ? w : -w) / 2, z1 = (i == 0 || i == 3 ? -w : w) / 2;
+        beam(T_AWN, AT(x0, 0, z0), AT(x0, h, z0), 0.3f);
+        for (float y = 0; y < h - w * 0.5f; y += w * 1.4f) beam(T_AWN, AT(x0, y, z0), AT(x1, fminf(h, y + w * 1.4f), z1), 0.14f);
+    }
+}
+static void bulb(Vector3 c, float r, int k, int onion) { // dome with a spike
+    static const float R[2][7] = {{1, 0.97f, 0.88f, 0.74f, 0.53f, 0.28f, 0.1f}, {0.92f, 1.06f, 1.08f, 0.94f, 0.66f, 0.28f, 0}}, Y[2][7] = {{0, 0.25f, 0.48f, 0.68f, 0.86f, 0.98f, 1.5f}, {0, 0.22f, 0.5f, 0.82f, 1.12f, 1.34f, 1.6f}};
+    for (int i = 0; i < 6; i++) prism(k, AT(0, Y[onion][i] * r, 0), R[onion][i] * r, R[onion][i + 1] * r, (Y[onion][i + 1] - Y[onion][i]) * r, 14, 0);
+    beam(T_AWN, AT(0, 1.5f * r, 0), AT(0, 2 * r, 0), 0.12f);
+}
+static void block(Vector3 c, float w, float d, float h, int k) { // high-rise: bands of windows, some lit at night
+    Vector3 q[4] = {AT(-w, 0, -d), AT(w, 0, -d), AT(w, 0, d), AT(-w, 0, d)};
+    for (int i = 0; i < 4; i++) {
+        Vector3 a = q[i], b = q[(i + 1) % 4], a1 = a, b1 = b, o = Vector3Normalize(Vector3Subtract(Vector3Lerp(a, b, 0.5f), c));
+        a1.y = b1.y = h, vt_face(k, a, b, b1, a1, o, 0);
+        for (float y = 11; y < h - 2; y += 3.4f) for (int j = 0, n = (int)(Vector3Distance(a, b) / 2.6f); j < n; j++) {
+            Vector3 m = Vector3Add(Vector3Lerp(a, b, (j + 0.5f) / n), Vector3Scale(o, 0.04f)), e = {o.z * 0.85f, 0, -o.x * 0.85f}; // flat panes: a city has thousands
+            vt_face(THEME->sky == 5 && vr(0, 1) < 0.45f ? T_LIT : T_PANE, (Vector3){m.x - e.x, y + 0.25f, m.z - e.z}, (Vector3){m.x + e.x, y + 0.25f, m.z + e.z}, (Vector3){m.x + e.x, y + 2.15f, m.z + e.z}, (Vector3){m.x - e.x, y + 2.15f, m.z - e.z}, o, 0);
+        }
+    }
+    vt_face(T_STONE, AT(-w, h, -d), AT(w, h, -d), AT(w, h, d), AT(-w, h, d), (Vector3){0, 1, 0}, 0);
+    prism(T_STONE, AT(0, h, 0), fminf(w, d) * 0.8f, fminf(w, d) * 0.7f, 2.4f, 4, SQ), beam(T_BRACE, AT(w * 0.5f, h, d * 0.4f), AT(w * 0.5f, h + 7, d * 0.4f), 0.2f);
+}
+enum { L_BELL = 1, L_LIGHT, L_CRANE, L_SHIP, L_BLOCK, L_DOMES, L_PAGODA, L_MILL, L_DISH, L_STACK, L_SHRINE, L_PALM, L_ROCK };
+static void palm(Vector3 c, float h) {
+    float lean = vr(0, 2 * PI);
+    Vector3 p = c, q;
+    for (int i = 1; i <= 6; i++, p = q) q = AT(cosf(lean) * h * 0.012f * i * i, h * i / 6, sinf(lean) * h * 0.012f * i * i), beam(T_UNDER, p, q, 0.42f - 0.03f * i);
+    for (int i = 0; i < 11; i++) { // fronds: a rib that bends down, leaves on both sides
+        float a = i * 2 * PI / 11 + vr(-0.2f, 0.2f), l = vr(3.4f, 4.6f), up = vr(0.2f, 1);
+        Vector3 d = {cosf(a), 0, sinf(a)}, s = {-d.z, 0, d.x}, b0 = p;
+        for (int j = 1; j <= 5; j++) {
+            float t = j / 5.0f, w = 0.62f * (1 - t * t * 0.9f), w0 = 0.62f * (1 - (t - 0.2f) * (t - 0.2f) * 0.9f);
+            Vector3 b1 = Vector3Add(p, (Vector3){d.x * l * t, up * 1.5f * t - 3.2f * t * t, d.z * l * t}), dn = {0, -0.3f, 0};
+            for (int e = -1; e <= 1; e += 2) vt_face(i % 3 ? T_LEAF1 : T_LEAF2, b0, b1, Vector3Add(Vector3Add(b1, Vector3Scale(s, e * w)), dn), Vector3Add(Vector3Add(b0, Vector3Scale(s, e * w0)), dn), (Vector3){s.x * e * 0.3f, 1, s.z * e * 0.3f}, 0);
+            b0 = b1;
+        }
+    }
+}
+static void landmark(int kind, Vector3 c, float h) { // c: on the ground, h: height
+    switch (kind) {
+    case L_BELL: // brick shaft, open belfry, steep roof
+        prism(T_FAR1, c, 5.2f, 4.9f, h * 0.68f, 4, SQ);
+        for (int i = 0; i < 3; i++) prism(T_STONE, AT(0, h * (0.3f + 0.19f * i), 0), 5.5f, 5.5f, 0.7f, 4, SQ);
+        for (int i = 0; i < 4; i++) for (int s = -1; s <= 1; s++) { float a = i * PI / 2; beam(T_FAR, AT(cosf(a) * 3 - sinf(a) * s * 2.9f, h * 0.68f, sinf(a) * 3 + cosf(a) * s * 2.9f), AT(cosf(a) * 3 - sinf(a) * s * 2.9f, h * 0.8f, sinf(a) * 3 + cosf(a) * s * 2.9f), s ? 0.9f : 0.5f); }
+        prism(T_AWN, AT(0, h * 0.71f, 0), 1.7f, 1, 2.2f, 10, 0), prism(T_STONE, AT(0, h * 0.8f, 0), 5.7f, 5.7f, 0.9f, 4, SQ), prism(T_ROOF, AT(0, h * 0.8f + 0.9f, 0), 5, 0, h * 0.2f, 4, SQ), beam(T_AWN, AT(0, h, 0), AT(0, h + 3, 0), 0.2f);
+        for (int i = 0; i < 4; i++) { float a = i * PI / 2; vg_put(G_GLASS, (Blk){AT(cosf(a) * 3.5f, h * 0.44f, sinf(a) * 3.5f), {i & 1 ? 1.1f : 0.1f, 2.6f, i & 1 ? 0.1f : 1.1f}}); }
+        break;
+    case L_LIGHT:
+        for (int i = 0; i < 5; i++) { float a = i / 5.0f, b = (i + 1) / 5.0f; prism(i & 1 ? T_AWN : T_SIGN, AT(0, h * 0.8f * a, 0), 4.6f - 2 * a, 4.6f - 2 * b, h * 0.16f, 16, 0); }
+        prism(T_STONE, AT(0, h * 0.8f, 0), 3.7f, 3.7f, 0.5f, 16, 0), prism(T_BRACE, AT(0, h * 0.8f + 0.5f, 0), 1.7f, 1.7f, h * 0.1f, 8, 0), prism(T_AWN, AT(0, h * 0.9f + 0.5f, 0), 2.5f, 0, h * 0.09f, 12, 0);
+        vg_put(G_LIT, (Blk){AT(0, h * 0.85f + 0.5f, 0), {2.6f, h * 0.06f, 2.6f}});
+        break;
+    case L_CRANE: { // tower crane with a load on the hook
+        float a = c.x * 0.31f + c.z * 0.17f, ca = cosf(a), sa = sinf(a), l = h * 0.95f;
+        mast(c, 2.2f, h), prism(T_SIGN, AT(ca * 1.4f, h - 0.6f, sa * 1.4f), 1.9f, 1.9f, 2.4f, 4, a + SQ);
+        for (int s = -1; s <= 1; s += 2) beam(T_AWN, AT(-ca * l * 0.35f - sa * s, h + 1.8f, -sa * l * 0.35f + ca * s), AT(ca * l - sa * s * 0.5f, h + 1.8f, sa * l + ca * s * 0.5f), 0.26f);
+        beam(T_AWN, AT(0, h + 3.8f, 0), AT(ca * l, h + 2.2f, sa * l), 0.26f);
+        for (int i = 0; i < 14; i++) { float t0 = i / 14.0f, t1 = (i + 1) / 14.0f, s = i & 1 ? 1 : -1; beam(T_AWN, AT(ca * l * t0 - sa * s * (1 - 0.5f * t0), h + 1.8f, sa * l * t0 + ca * s * (1 - 0.5f * t0)), AT(ca * l * t1, h + 3.8f - 1.6f * t1, sa * l * t1), 0.13f); }
+        beam(T_AWN, AT(0, h + 1.8f, 0), AT(0, h + 8, 0), 0.4f), beam(T_BRACE, AT(0, h + 8, 0), AT(ca * l * 0.7f, h + 2.7f, sa * l * 0.7f), 0.1f), beam(T_BRACE, AT(0, h + 8, 0), AT(-ca * l * 0.33f, h + 1.8f, -sa * l * 0.33f), 0.1f);
+        prism(T_STONE, AT(-ca * l * 0.31f, h - 0.6f, -sa * l * 0.31f), 2.2f, 2.2f, 2.4f, 4, a + SQ), beam(T_BRACE, AT(ca * l * 0.6f, h + 1.8f, sa * l * 0.6f), AT(ca * l * 0.6f, h * 0.62f, sa * l * 0.6f), 0.08f);
+        prism(T_FARROOF, AT(ca * l * 0.6f, h * 0.62f - 2.6f, sa * l * 0.6f), 2, 2, 2.6f, 4, a + SQ);
+    } break;
+    case L_SHIP: // the bridge, funnel and masts of the ship in the dock; x points up the map, so she lies along z
+        for (int i = 0; i < 4; i++) {
+            float w = 4.6f - 0.5f * i, d = 6.5f - 1.1f * i, y = 10 + i * 2.9f;
+            Blk b = {AT(0, y + 1.4f, 1.5f), {2 * w, 2.8f, 2 * d}};
+            vt_face(T_SIGN, AT(-w, y, 1.5f - d), AT(w, y, 1.5f - d), AT(w, y + 2.8f, 1.5f - d), AT(-w, y + 2.8f, 1.5f - d), (Vector3){0, 0, -1}, 0), vt_face(T_SIGN, AT(-w, y, 1.5f + d), AT(w, y, 1.5f + d), AT(w, y + 2.8f, 1.5f + d), AT(-w, y + 2.8f, 1.5f + d), (Vector3){0, 0, 1}, 0);
+            for (int s = -1; s <= 1; s += 2) vt_face(T_SIGN, AT(s * w, y, 1.5f - d), AT(s * w, y, 1.5f + d), AT(s * w, y + 2.8f, 1.5f + d), AT(s * w, y + 2.8f, 1.5f - d), (Vector3){s, 0, 0}, 0);
+            vg_put(G_GLASS, (Blk){{b.c.x, b.c.y + 0.4f, b.c.z}, {b.s.x + 0.08f, i == 3 ? 1.3f : 0.8f, b.s.z - 1}}), vg_put(G_GLASS, (Blk){{b.c.x, b.c.y + 0.4f, b.c.z}, {b.s.x - 1, i == 3 ? 1.3f : 0.8f, b.s.z + 0.08f}});
+            vg_put(G_STONE, (Blk){AT(0, y + 2.85f, 1.5f), {b.s.x + 1.2f, 0.18f, b.s.z + 1.2f}});
+        }
+        prism(T_AWN, AT(0, 10, 11), 2.4f, 2.1f, 11, 14, 0), prism(T_SIGN, AT(0, 17.4f, 11), 2.34f, 2.28f, 1.6f, 14, 0), prism(T_BRACE, AT(0, 21, 11), 2.2f, 2.2f, 1.2f, 14, 0);
+        beam(T_AWN, AT(0, 21.6f, 0), AT(0, h, 0), 0.4f), beam(T_AWN, AT(-3, h - 4, 0), AT(3, h - 4, 0), 0.2f), beam(T_AWN, AT(-2, h - 6, 0), AT(2, h - 6, 0), 0.2f);
+        break;
+    case L_BLOCK: block(c, vr(6, 9), vr(6, 9), h, vr(0, 1) < 0.5f ? T_FAR : T_FAR1); break;
+    case L_DOMES: { // hall with a dome, in the desert a slim tower at each side
+        int sun = THEME == &TH_SUN;
+        prism(T_FAR, c, 12, 12, h * 0.45f, 4, SQ), prism(T_STONE, AT(0, h * 0.45f, 0), 12.4f, 12.4f, 0.6f, 4, SQ), prism(T_FAR, AT(0, h * 0.45f, 0), 6.6f, 6.6f, h * 0.12f, 14, 0), bulb(AT(0, h * 0.57f, 0), 6, T_FARROOF, sun);
+        for (int s = -1; sun && s <= 1; s += 2) prism(T_FAR, AT(s * 9.5f, 0, 9.5f), 2, 1.5f, h * 0.78f, 10, 0), prism(T_STONE, AT(s * 9.5f, h * 0.78f, 9.5f), 2.4f, 2.4f, 0.6f, 10, 0), prism(T_FAR, AT(s * 9.5f, h * 0.78f + 0.6f, 9.5f), 1.2f, 1.2f, h * 0.09f, 10, 0), bulb(AT(s * 9.5f, h * 0.87f + 0.6f, 9.5f), 1.6f, T_FARROOF, 1);
+    } break;
+    case L_PAGODA:
+        for (int i = 0; i < 5; i++) {
+            float w = 6.8f - i * 0.95f, y = i * h * 0.17f, t = h * 0.17f;
+            prism(i ? T_FAR : T_STONE, AT(0, y, 0), w, w, t, 4, SQ), prism(T_AWN, AT(0, y + t * 0.62f, 0), w + 0.15f, w + 0.15f, t * 0.12f, 4, SQ);
+            prism(T_ROOF, AT(0, y + t * 0.98f, 0), w + 2.7f, w + 0.9f, t * 0.22f, 4, SQ), prism(T_ROOF, AT(0, y + t * 1.2f, 0), w + 0.9f, w - 1, t * 0.2f, 4, SQ); // flatter at the rim: the roof curves
+            for (int k = 0; k < 4; k++) { float a = SQ + k * PI / 2, r = w + 2.6f; beam(T_AWN, AT(cosf(a) * r, y + t * 0.98f, sinf(a) * r), AT(cosf(a) * (r + 0.9f), y + t * 1.12f, sinf(a) * (r + 0.9f)), 0.3f); }
+        }
+        prism(T_ROOF, AT(0, h * 0.87f, 0), 2.6f, 0.3f, h * 0.07f, 4, SQ), beam(T_AWN, AT(0, h * 0.92f, 0), AT(0, h, 0), 0.3f);
+        break;
+    case L_MILL: { // on the mill's block
+        prism(T_FAR, c, 5.2f, 3.4f, h * 0.7f, 12, 0), prism(T_ROOF, AT(0, h * 0.7f, 0), 4, 0.4f, h * 0.18f, 12, 0);
+        for (int i = 0; i < 4; i++) {
+            float a = 0.5f + i * PI / 2, l = h * 0.46f, y = h * 0.74f, z = -4.4f, ux = cosf(a), uy = sinf(a);
+            beam(T_UNDER, AT(0, y, z), AT(ux * l, y + uy * l, z), 0.28f);
+            Vector3 q[4] = {AT(ux * l * 0.2f, y + uy * l * 0.2f, z), AT(ux * l, y + uy * l, z), AT(ux * l - uy * 1.9f, y + uy * l + ux * 1.9f, z), AT(ux * l * 0.2f - uy * 1.9f, y + uy * l * 0.2f + ux * 1.9f, z)};
+            for (int s = -1; s <= 1; s += 2) vt_face(T_SIGN, q[0], q[1], q[2], q[3], (Vector3){0, 0, s}, 0);
+        }
+        beam(T_UNDER, AT(0, h * 0.74f, -4.8f), AT(0, h * 0.74f, 0), 0.6f);
+    } break;
+    case L_DISH: { // radio telescope on a drum
+        prism(T_STONE, c, 5, 4.2f, h * 0.5f, 12, 0), prism(T_BRACE, AT(0, h * 0.5f, 0), 1.6f, 1.2f, h * 0.14f, 8, 0);
+        Vector3 n = Vector3Normalize((Vector3){0.5f, 0.75f, 0.45f}), s = Vector3Normalize(Vector3CrossProduct(n, (Vector3){0, 1, 0})), u = Vector3CrossProduct(s, n), b = AT(0, h * 0.64f, 0);
+        float R = h * 0.36f;
+#define DH(r, a) Vector3Add(b, Vector3Add(Vector3Scale(n, (r) * (r) * R * 0.34f), Vector3Add(Vector3Scale(s, cosf(a) * (r) * R), Vector3Scale(u, sinf(a) * (r) * R))))
+        for (int i = 0; i < 18; i++) for (int j = 0; j < 3; j++) for (int e = -1; e <= 1; e += 2) { float a = i * PI / 9, a1 = a + PI / 9, r = j / 3.0f, r1 = (j + 1) / 3.0f; vt_face(e > 0 ? T_SIGN : T_STONE, DH(r, a), DH(r, a1), DH(r1, a1), DH(r1, a), Vector3Scale(n, (float)e), 0); }
+        for (int i = 0; i < 3; i++) beam(T_AWN, DH(0.9f, i * 2.1f), Vector3Add(b, Vector3Scale(n, R * 0.95f)), 0.16f);
+#undef DH
+        mast(AT(9, 0, 7), 1.8f, h * 1.15f);
+    } break;
+    case L_STACK: // two chimneys of a works, bands near the top
+        for (int s = 0; s < 2; s++) { float y = h * (1 - 0.14f * s), x = s * 9.0f; prism(T_FAR1, AT(x, 0, 0), 2.8f, 1.9f, y * 0.8f, 14, 0); for (int i = 0; i < 4; i++) prism(i & 1 ? T_SIGN : T_AWN, AT(x, y * (0.8f + 0.05f * i), 0), 1.9f - 0.06f * i, 1.84f - 0.06f * i, y * 0.05f, 14, 0); }
+        break;
+    case L_SHRINE: // stepped pyramid with a temple on top, overgrown
+        for (int i = 0; i < 6; i++) { float w = h * (0.95f - 0.13f * i), y = h * 0.13f * i; prism(T_STONE, AT(0, y, 0), w, w * 0.95f, h * 0.13f, 4, SQ); for (int k = 0; k < 5; k++) { float a = SQ + (int)vr(0, 4) * PI / 2, q = vr(-0.6f, 0.6f) * w; bush(AT(cosf(a - SQ) * w * 0.7f - sinf(a - SQ) * q, y + h * 0.13f, sinf(a - SQ) * w * 0.7f + cosf(a - SQ) * q), 1.6f, 0.9f, 60, 0.8f); } }
+        prism(T_FAR, AT(0, h * 0.78f, 0), h * 0.2f, h * 0.18f, h * 0.13f, 4, SQ), prism(T_ROOF, AT(0, h * 0.91f, 0), h * 0.23f, h * 0.16f, h * 0.09f, 4, SQ);
+        vg_put(G_GLASS, (Blk){AT(0, h * 0.83f, 0), {h * 0.29f, h * 0.08f, h * 0.05f}}), vg_put(G_GLASS, (Blk){AT(0, h * 0.83f, 0), {h * 0.05f, h * 0.08f, h * 0.29f}});
+        break;
+    case L_PALM: palm(c, h); break;
+    case L_ROCK: // needle of rock with green on it
+        for (int i = 0; i < 3; i++) { float a = i * 2.2f, q = h * (0.55f + 0.225f * (2 - i)); Vector3 b = AT(cosf(a) * h * 0.12f * i, 0, sinf(a) * h * 0.12f * i); prism(T_HILL1, b, h * 0.17f, h * 0.12f, q * 0.6f, 7, a), b.y = q * 0.6f, prism(T_HILL1, b, h * 0.12f, h * 0.045f, q * 0.4f, 7, a), b.y = q, bush(b, h * 0.07f, h * 0.05f, 160, 1.2f); }
+        break;
+    }
+}
+static const struct { unsigned char map, kind; short x, y, h; } MARKS[] = { // x, y as in valmaps.h, in the solid parts of the map or outside
+    {0, L_SHRINE, 330, 1010, 46}, {0, L_LIGHT, 760, 330, 34}, {0, L_ROCK, 90, 90, 60}, {0, L_ROCK, 1130, 780, 70}, {0, L_PALM, 700, 300, 14}, {0, L_PALM, 820, 380, 13}, {0, L_PALM, 780, 690, 15}, {0, L_PALM, 830, 640, 13}, {0, L_PALM, 360, 420, 14}, {0, L_PALM, 330, 610, 15}, {0, L_PALM, 700, 60, 14}, {0, L_PALM, 1025, 300, 15}, {0, L_PALM, 460, 50, 15}, {0, L_PALM, 740, 920, 14}, {0, L_PALM, 380, 970, 14}, {0, L_PALM, 1015, 700, 14}, {0, L_PALM, 270, 290, 14},
+    {1, L_BLOCK, 670, 512, 58}, {1, L_BLOCK, 480, 555, 40}, {1, L_BLOCK, 300, 560, 48}, {1, L_BLOCK, 430, 355, 36}, {1, L_BLOCK, 870, 450, 44}, {1, L_BLOCK, 740, 255, 40}, {1, L_BLOCK, 690, 710, 34}, {1, L_CRANE, 790, 720, 52},
+    {2, L_SHIP, 735, 512, 38}, {2, L_CRANE, 480, 512, 30}, {2, L_CRANE, 825, 310, 44}, {2, L_CRANE, 340, 330, 40}, {2, L_STACK, 840, 720, 38},
+    {3, L_BELL, 560, 520, 46}, {3, L_DOMES, 380, 390, 34}, {3, L_DOMES, 360, 1030, 40}, {3, L_BELL, 1080, 300, 40},
+    {4, L_BLOCK, 330, 560, 44}, {4, L_BLOCK, 610, 560, 52}, {4, L_PAGODA, 740, 560, 34}, {4, L_CRANE, 860, 250, 44},
+    {5, L_CRANE, 500, 625, 46}, {5, L_BELL, 300, 500, 36}, {5, L_STACK, 800, 560, 36},
+    {6, L_PAGODA, 520, 200, 42}, {6, L_PAGODA, 720, 760, 34}, {6, L_ROCK, 60, 200, 90}, {6, L_ROCK, 100, 860, 80},
+    {7, L_LIGHT, 440, 390, 36}, {7, L_STACK, 860, 340, 34}, {7, L_DOMES, 1090, 700, 30},
+    {8, L_STACK, 350, 380, 44}, {8, L_CRANE, 850, 640, 46}, {8, L_STACK, 750, 210, 38},
+    {9, L_DOMES, 400, 400, 38}, {9, L_BELL, 800, 370, 34}, {9, L_PALM, 280, 330, 14}, {9, L_PALM, 640, 640, 14}, {9, L_PALM, 610, 380, 14}, {9, L_PALM, 830, 700, 14}, {9, L_PALM, 290, 640, 15}, {9, L_PALM, 1010, 330, 15},
+    {10, L_DISH, 560, 350, 34}, {10, L_DISH, 540, 610, 30}, {10, L_ROCK, 60, 160, 90}, {10, L_ROCK, 1120, 860, 80},
+    {11, L_MILL, 480, 215, 30}, {11, L_MILL, 660, 370, 32}, {11, L_MILL, 640, 1000, 36},
+    {12, L_DOMES, 860, 320, 32}, {12, L_BELL, 380, 620, 42}, {12, L_PAGODA, 820, 680, 30},
+    {13, L_DISH, 620, 385, 36}, {13, L_CRANE, 820, 330, 46}, {13, L_STACK, 800, 640, 40}, {13, L_CRANE, 320, 580, 40},
+    {14, L_PAGODA, 330, 360, 48}, {14, L_PAGODA, 840, 380, 32}, {14, L_PAGODA, 840, 660, 32}, {14, L_ROCK, 40, 60, 120}, {14, L_ROCK, 30, 900, 100}, {14, L_ROCK, 560, 1100, 90}, {14, L_ROCK, 620, -60, 110}, {14, L_ROCK, 1160, 520, 90},
+};
+static const unsigned char HILLS[NMAPS + 1] = {26, 0, 0, 34, 0, 20, 90, 0, 0, 40, 100, 30, 46, 110, 100}; // how high the horizon rises, m
+static void skyline(void) {
+    for (int i = 0; i < NA(MARKS); i++) if (MARKS[i].map == S.siteMap) { Vector2 q = vm_at(MD->v, MARKS[i].x, MARKS[i].y); landmark(MARKS[i].kind, (Vector3){q.x, 0, q.y}, MARKS[i].h); }
+    if (S.siteMap == 1 || S.siteMap == 4) for (int i = 0; i < 26; i++) { float a = i * 2 * PI / 26 + vr(-0.08f, 0.08f), r = vr(125, 190); block((Vector3){cosf(a) * r, 0, sinf(a) * r}, vr(8, 13), vr(8, 13), vr(40, 95), i & 1 ? T_FAR : T_FAR1); }
+    float hh = HILLS[S.siteMap];
+    for (int ring = 0; hh && ring < 2; ring++) { // two ranges, the far one higher
+        float ph = vr(0, 9), R = ring ? 330 : 240, hs = hh * (ring ? 1 : 0.55f);
+        Vector3 p[3], q[3];
+        for (int i = 0; i <= 110; i++) {
+            float a = i * 2 * PI / 110, n = 0.55f + 0.3f * sinf(a * 5 + ph) + 0.15f * sinf(a * 13 + 2 * ph) + (i % 110 ? 0.1f * sinf(i * 2.4f) : 0), h = hs * fmaxf(0.12f, n);
+            for (int k = 0; k < 3; k++) { float r = R + (k - 1) * hs * 1.1f + (k == 1 ? 9 * sinf(a * 23) : 0); q[k] = (Vector3){cosf(a) * r, k == 0 ? -2 : k == 1 ? h * 0.52f : h, sinf(a) * r}; }
+            for (int k = 0; i && k < 2; k++) vt_face(ring ? T_HILL1 : T_HILL, p[k], q[k], q[k + 1], p[k + 1], (Vector3){-cosf(a), 1, -sinf(a)}, 0);
+            memcpy(p, q, sizeof p);
+        }
+    }
+}
 static void dress(void) { // everything round the walls
     vrS = 77 + S.siteMap, memset(dtTaken, 0, sizeof dtTaken);
-    if (MD->v) site_letters();
+    if (MD->v) site_letters(), skyline();
     for (int i = 0; i < NMAP; i++) {
         const Blk *b = &MAP[i];
         float top = b->c.y + b->s.y / 2, bot = b->c.y - b->s.y / 2;

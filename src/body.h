@@ -117,7 +117,6 @@ static void body_hand(int side, Grip g, Matrix rm, Vector3 pole, float w) { // s
     Quaternion to = basis_q(Vector3Subtract(pt[1], pt[0]), Vector3Subtract(pt[2], pt[3])), at = basis_q(Vector3Subtract(botPose[bn[BN_MIDR + side]].translation, botPose[arm[2]].translation), Vector3Subtract(botPose[bn[BN_IDXR + side]].translation, botPose[bn[BN_PNKR + side]].translation));
     turn_bone(arm[2], qmix(QuaternionIdentity(), QuaternionMultiply(to, QuaternionInvert(at)), w)), body_fingers(side, g.a);
 }
-static const Reload *reload_mi(int mi) { return mi == WP_PUMP ? &RL_PUMP : SNIP(mi) ? &RL_AWP : mi == WP_SHERIFF ? &RL_REV : PIST(mi) ? &RL_PISTOL : mi == WP_AK ? &RL_AK : &RL_BOX; }
 static void body_pose(const Body *B0, Anim *a, float now) { // fills a->pose, a->rm
     Body T = *B0, *B = &T;
     float sc = EYE / 1.7f, dt = now - a->t, tau = 1;
@@ -298,17 +297,18 @@ static void body_pose(const Body *B0, Anim *a, float now) { // fills a->pose, a-
             Vector3 mo = magOff, mr = magRot;
             float bz = boltZ, br = boltR;
             magOff = magRot = (Vector3){0}, boltZ = boltR = 0;
-            Grip l = hand_grip(mi, L_FORE, 1);
+            Grip l = hand_grip(mi, L_FORE, 1), r = GRIPS[mi][R_GRIP];
             if (u >= 0) {
                 const Reload *k = reload_mi(mi);
-                track(k->mag, u, o), magOff = (Vector3){o[0], o[1], o[2]}, magRot = (Vector3){o[3], o[4], o[5]}, l = hand_at(mi, k->left, u, 1);
+                track(k->mag, u, o), magOff = (Vector3){o[0], o[1], o[2]}, magRot = (Vector3){o[3], o[4], o[5]}, l = hand_at(mi, k->left, u, 1), r = hand_at(mi, k->right, u, 0);
+                if (k->drop && u < .3f) a->parts &= ~2; // shortcut: the old magazine just goes, nobody sees it fall
                 if (mi == WP_SHERIFF) a->cyl = REV_OPEN(u), a->parts |= REV_LOADER(u) ? 2 : 0;
                 if (mi == WP_PUMP && u < .75f && fmodf(u + .1f, .15f) < .09f) a->parts |= 2;
             } else if (sh >= 0 && sh < 0.12f && B->shotT > 0 && !SNIP(mi) && mi != WP_PUMP && mi != WP_SHERIFF) boltZ = 0.05f * (1 - sh / 0.12f);
             a->mag = magOff, a->magR = magRot, a->bolt = boltZ;
             magOff = mo, magRot = mr, boltZ = bz, boltR = br;
             body_hand(1, l, a->rm, poleL, 1 - 0.85f * thr);
-            body_hand(0, GRIPS[mi][R_GRIP], a->rm, poleR, 1);
+            body_hand(0, r, a->rm, poleR, 1);
         }
         if (thr > 0) { // the free arm throws
             const int *b = bArm[1];

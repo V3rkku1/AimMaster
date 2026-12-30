@@ -247,6 +247,9 @@ def build(w):
         if w == 'breaker':  # a shell pinched between thumb and two fingers, pushed up from below
             fb = Field(mir([ms[1]]), *box((3.4, -4, 0), np.array([14, 14, 14])))
             out['L_MAG'] = solve(fb, (.50, -.72, .48), (.62, -.10, -.78), (3.2, -2.6, 0), on=(-.022, .034, .108), curl=[20, 20, 25, 10] + [48, 45, 25, 0] * 2 + [60, 60, 35, 0] * 2, wrap=(1, 2), aim={4: (3.0, -2.0, .95), 7: (3.6, -2.4, -.95)}, pal=0)
+        if w == 'vandal':  # the right hand reaches forward, two fingers hook the charging handle
+            fb = Field(ms, *box((9.4, 4.8, 3), np.array([14, 14, 14])))
+            out['R_BOLT'] = solve(fb, (-.70, -.48, .53), (-.05, .70, .71), (9.9, 4.9, 2.9), on=(-.022, .034, .098), curl=[5, 10, 15, 5] + [55, 70, 40, 0] * 2 + [70, 80, 40, 0] * 2, wrap=(1, 2), aim={6: (10.0, 4.9, 2.6)}, pal=0, hold=.5)
         if w in ('m4', 'vandal', 'hush', 'wasp', 'stag'):
             c = (-1.5, 1.6, 2.9) if w == 'vandal' else (-3.0, .8, 1.7)
             fb = Field(m, *box(c, np.array([14, 14, 16])))

@@ -42,7 +42,7 @@ static void play_hit(void) {
 #define HCARDS 204
 #define HMAP (HCARDS + NM) // map chips
 #define HLOB (HMAP + NMAPS) // lobby, servers, inventory: see lobby.h, loadout.h
-#define NHOV (HLOB + 200)
+#define NHOV (HLOB + 200 + (NWP + 5) * NSKIN)
 static float hov[NHOV];
 static int wasOver[NHOV], dragId = -1, typeId = -1, bindWait = -1;
 static const char *TG_NAMES[6] = {"Cyan", "Red", "Yellow", "Green", "Pink", "White"};
@@ -313,7 +313,7 @@ static float cs_fov(void) { // CS2: 90 deg across a 4:3 frame, so wider screens 
     return 2 * atanf(0.75f * a) * RAD2DEG;
 }
 static void set_style(int st) { // look, HUD, movement and gunplay follow S.style; this also takes over that game's sensitivity unit and FOV
-    if ((!netOn || netHost) && S.siteMap != DUEL && (S.siteMap < VMAPS ? st : map_slot(st, S.siteMap) < 0)) S.siteMap = MAP_ORDER[st][0]; // that game's maps
+    if ((!netOn || netHost) && S.siteMap != DUEL && map_slot(st, S.siteMap) < 0) S.siteMap = MAP_ORDER[st][0]; // that game's maps
     S.style = st, val_rifle();
     if (S.sensCs < 2) S.sensCs = !st, S.recoilXh = !st, S.fov = st ? 103 : cs_fov(); // a Fortnite sensitivity and view stay
     if (!S.env || S.env == (st ? 6 : 4)) S.env = st ? 4 : 6; // each style's own arena and gun finish, unless you picked another
@@ -953,7 +953,6 @@ static int lastOf[3] = {0, SITE, CREATIVE}; // the mode each tab opens with
 static float modeT = -9;
 static void select_mode(int m) {
     lastOf[menu_tab(m)] = m;
-    if (m == TAC && S.siteMap < VMAPS) S.siteMap = VAL ? 10 : 7; // ten players need a big map
     if (m == S.mode) return;
     S.mode = m, modeT = (float)GetTime(), layout(modeT - 1), memset(bots, 0, sizeof bots); // 12 bots of a deathmatch are too many for the ten players of 5v5
     ui(FX_TICK);
@@ -1068,7 +1067,9 @@ static const Item INV_KNIFE[5] = {{"Karambit", "Claw blade, spins on its ring", 
 static const Item INV_SNIPER[2] = {{"AWP", "Bolt action with scope and bipod", 5}, {"Custom Sniper", "From Downloads, or sniper.glb next to the exe", 3}};
 static const Item INV_SNIPER_V[3] = {{"Heron", "Bolt action, square hooded scope", 5}, {"Custom Sniper", "From Downloads, or sniper.glb next to the exe", 3}, {"Kestrel", "Light and quick, one zoom, 5 rounds", 3}};
 static const Item INV_GLOVES[3] = {{"Gloves", "Dark tactical gloves", 2}, {"Bare Hands", "Bare hands, jacket sleeve", 1}, {"Tan Gloves", "Desert gloves", 2}};
-static const Item INV_FINISH[NSKIN] = {{"Factory", "The guns and knives as they come", 0}, {"Ivory", "Cream running into gold", 1}, {"Fade", "Pink running into blue, on metal too", 5}, {"Crimson", "Deep red anodized", 2}, {"Graphite", "Grey-blue, no wood. Default of the Valorant style", 1}};
+static const Item INV_FINISH[NSKIN] = {{"Factory", "The guns and knives as they come", 0}, {"Ivory", "Cream running into gold", 1}, {"Fade", "Pink running into blue, on metal too", 5}, {"Crimson", "Deep red anodized", 2}, {"Graphite", "Grey-blue, no wood. Default of the Valorant style", 1},
+    {"Nightbloom", "Violet lacquer, veins that breathe", 5}, {"Regalia", "Ivory over navy, a gold seam between them", 4}, {"Wyrm", "Scales with embers underneath", 5}, {"Lacquer", "Red and black, flames edged with gold", 4}, {"Static", "A bad signal in neon", 4},
+    {"Halo", "White shell, a line of light running through it", 4}, {"Event Horizon", "A galaxy going down the drain", 5}, {"Hexcore", "Carbon plates, the gaps run through the rainbow", 5}, {"Undertow", "Deep water, foam on the crests", 4}, {"Hanami", "Cherry blossom on ivory", 3}, {"Damascus", "Folded steel", 3}, {"Laurel", "Gold filigree on black", 5}};
 static const Item INV_SHOTGUN[1] = {{"Breaker", "Pump shotgun, five shells. Buy it in 5v5", 3}};
 static const Item *inv_item(int c, int i) { return &(const Item *[]){VAL ? INV_RIFLE_V : INV_RIFLE, VAL ? INV_PISTOL_V : INV_PISTOL, INV_KNIFE, VAL ? INV_SNIPER_V : INV_SNIPER, INV_GLOVES, INV_FINISH, INV_FINISH, INV_SHOTGUN}[c][i]; }
 static const int INV_N[2][8] = {{3, 3, 5, 2, 3}, {5, 3, 5, 3, 3, 0, 0, 1}}; // items per slot. 0 rifle, 1 pistol, 2 knife, 3 sniper, 4 gloves, 7 shotgun
@@ -1134,7 +1135,6 @@ static float map_chips(float x, float y) { // pick the map right on the home scr
     x += 60 * U;
     for (int k = 0; MAP_ORDER[VAL][k] >= 0; k++) {
         int i = MAP_ORDER[VAL][k];
-        if (S.mode == TAC && i < VMAPS) continue; // big ones only
         if (chip(HMAP + i, &x, y, MAP_NAMES[i], S.siteMap == i)) S.siteMap = i, save_settings();
     }
     return x;

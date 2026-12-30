@@ -165,7 +165,7 @@ static const float SENS_K[3] = {1, CS_SENS, FN_SENS}; // by S.sensCs
 #define CD (warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v7.6"
+#define VERSION "v7.7"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -254,6 +254,7 @@ static const Mode MODES[NM] = {
 static int warm = -1; // warm-up routine: drill running now, NWARM = report, -1 off
 
 // ---------- settings ----------
+#define NSKIN 17 // weapon finishes
 typedef struct {
     float sens, dpi, fov, volume, chLen, chGap, chThick, chCol[3]; // chCol: red, green, blue of a custom crosshair (chColor 6)
     int w, h, fullscreen, fps, showFps, chColor, chDot, chOutline, mode, best[NM], recent[NM][8];
@@ -272,11 +273,10 @@ enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFL
 #define DEFAULTS {.srvMax = 10, .srvLimit = 1, .srvA = 5, .srvB = 5, .skin = {[0 ... 18] = -1}, .sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .chCol = {255, 136, 0}, .w = 0, .h = 0, \
                   .fullscreen = 2, .charm = 1, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 4, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .shotHint = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .pistolModel = 1, .recoil = 1, .editRelease = 1, .sensB = 1, .sensE = 1, .sensA = 1, .sensS = 1, .killCam = 1, .speedGraph = 0, \
                   .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, KEY_Z, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B, KEY_F5, KEY_R, KEY_Q, KEY_E, KEY_C, KEY_V, KEY_G}}
-#define NMAPS 13
+#define NMAPS 15
 #define DUEL NMAPS // the small arena: only on servers
-#define VMAPS 4 // the first big layout
-static const char *MAP_NAMES[NMAPS + 1] = {"Dust", "Night Yard", "Harbor", "Old Town", "Split", "Corrode", "Haven", "Saltworks", "Ironyard", "Sunkeep", "Relay", "Vane", "Terrace", "Pit"};
-static const char MAP_ORDER[2][11] = {{7, 8, 9, 0, 1, 2, 3, -1}, {10, 11, 12, 4, 5, 6, 0, 1, 2, 3, -1}}; // which maps each game style offers, in this order
+static const char *MAP_NAMES[NMAPS + 1] = {"Lagoon", "Nightfall", "Drydock", "Campanile", "Split", "Corrode", "Haven", "Saltworks", "Ironyard", "Sunkeep", "Relay", "Vane", "Terrace", "Frostline", "Jade", "Pit"};
+static const signed char MAP_ORDER[2][NMAPS] = {{2, 0, 1, 3, 13, 14, 7, 8, 9, -1}, {3, 14, 13, 0, 1, 2, 10, 11, 12, 4, 5, 6, -1}}; // which maps each game style offers, in this order
 static const Settings DEF = DEFAULTS;
 static Settings S = DEFAULTS;
 static int map_slot(int st, int m) { for (int i = 0; MAP_ORDER[st][i] >= 0; i++) if (MAP_ORDER[st][i] == m) return i; return -1; }
@@ -345,7 +345,7 @@ static void load_settings(void) {
             if (!(fabsf(v) < 1e7f)) v = 0; // also catches nan
             if (sscanf(k, "recent_%d_%d", &a, &b) == 2 && a >= 0 && a < NM && b >= 0 && b < 8) S.recent[a][b] = (int)v;
             else if (sscanf(k, "best_%d", &a) == 1 && a >= 0 && a < NM) S.best[a] = (int)v;
-            else if (sscanf(k, "skin_%d", &a) == 1 && a >= 0 && a < 19) S.skin[a == 18 ? 13 : a + (a > 12)] = v >= 0 && v < 5 ? (int)v : -1;
+            else if (sscanf(k, "skin_%d", &a) == 1 && a >= 0 && a < 19) S.skin[a == 18 ? 13 : a + (a > 12)] = v >= 0 && v < NSKIN ? (int)v : -1;
             else if (sscanf(k, "plays_%d", &a) == 1 && a >= 0 && a < NM) S.plays[a] = (int)v;
             else if (sscanf(k, "recent%d", &b) == 1 && b >= 0 && b < 8) S.recent[0][b] = (int)v; // v1.5 files: Gridshot only
             else if (!strcmp(k, "best")) S.best[0] = (int)v;
@@ -359,7 +359,7 @@ static void load_settings(void) {
     S.fov = Clamp(S.fov, 70, 130);
     S.dpi = Clamp(S.dpi, 100, 32000);
     for (int i = 0; i < 3; i++) S.chCol[i] = Clamp(roundf(S.chCol[i]), 0, 255);
-    S.chColor = abs(S.chColor) % 7, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 5, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % 5, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 3, S.hands = abs(S.hands) % 3, S.recoil = abs(S.recoil) % 2, S.rifleModel = abs(S.rifleModel) % 5, S.sniperModel = abs(S.sniperModel) % 3, S.shortM = !!S.shortM, S.edgeCol = abs(S.edgeCol) % 3, S.charm = abs(S.charm) % 4;
+    S.chColor = abs(S.chColor) % 7, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 5, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % NSKIN, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 3, S.hands = abs(S.hands) % 3, S.recoil = abs(S.recoil) % 2, S.rifleModel = abs(S.rifleModel) % 5, S.sniperModel = abs(S.sniperModel) % 3, S.shortM = !!S.shortM, S.edgeCol = abs(S.edgeCol) % 3, S.charm = abs(S.charm) % 4;
     S.mapScale = Clamp(S.mapScale, 0.25f, 4), S.sensB = Clamp(S.sensB, 0.1f, 3), S.sensE = Clamp(S.sensE, 0.1f, 3), S.sensA = Clamp(S.sensA, 0.1f, 3), S.sensS = Clamp(S.sensS, 0.1f, 3);
     if (S.movement == 2) S.style = 1; // before v4.4 this was the Valorant movement preset
     S.movement = !!S.movement, S.style = !!S.style;
@@ -373,12 +373,12 @@ static void load_settings(void) {
     if (S.bindVer < 41 && !S.bind[B_RELOAD]) S.bind[B_RELOAD] = KEY_R; // v4.2: reload key
     if (S.bindVer < 42) for (int i = B_WALL; i < NB; i++) if (!S.bind[i]) S.bind[i] = DEF.bind[i]; // v4.2: Creative build keys
     if (S.bindVer < 43) for (int i = B_WALL; i < NB; i++) S.bind[i] = DEF.bind[i]; // v4.3: build keys Q E C V, edit G
-    if (S.bindVer < 44 && VAL) S.siteMap = VMAPS; // v4.9: the Valorant style has its own maps
+    if (S.bindVer < 44 && VAL) S.siteMap = 4; // v4.9: the Valorant style has its own maps
     if (S.bindVer < 55 && S.quality == 3) S.quality = 4; // v5.5: the new top level replaces "High" once
     if (S.bindVer < 56 && !VAL) S.recoilXh = 1; // v5.6: as in CS2 since September 2026
     if (S.bindVer < 59) S.bind[B_PING] = KEY_Z; // v5.9: the place of the old sniper key
     S.bindVer = 59;
-    S.siteMap = map_slot(VAL, S.siteMap) < 0 ? VAL ? VMAPS : 0 : S.siteMap, S.recoilPat = abs(S.recoilPat) % 4, S.recoilXh = !!S.recoilXh, S.chDyn = !!S.chDyn, S.killCam = !!S.killCam, S.speedGraph = !!S.speedGraph, S.sensCs = abs(S.sensCs) % 3;
+    S.siteMap = map_slot(VAL, S.siteMap) < 0 ? MAP_ORDER[VAL][0] : S.siteMap, S.recoilPat = abs(S.recoilPat) % 4, S.recoilXh = !!S.recoilXh, S.chDyn = !!S.chDyn, S.killCam = !!S.killCam, S.speedGraph = !!S.speedGraph, S.sensCs = abs(S.sensCs) % 3;
     S.srvKind = abs(S.srvKind) % 3, S.srvA = S.srvA < 1 || S.srvA > 5 ? 5 : S.srvA, S.srvB = S.srvB < 1 || S.srvB > 5 ? 5 : S.srvB, S.srvOpen = !!S.srvOpen, S.srvMax = S.srvMax < 2 || S.srvMax > 10 ? 10 : S.srvMax, S.srvLimit = abs(S.srvLimit) % 4, S.card = abs(S.card) % 8;
     if (S.mode == ARENA) S.mode = 0; // the game ended while on a server
     if (S.gun == 3) S.gun = 0, S.rifleModel = 2; // "Custom" start weapon moved to the inventory
@@ -466,8 +466,43 @@ static const char *VS =
     "  vp=vec3(m*vec4(vp,1.0)); vn=mat3(m)*vn; vt=vec4(mat3(m)*vt.xyz,vt.w*sign(determinant(mat3(matModel)))); }"  // a mirrored (left) hand turns its normal map round
     " wp=vec3(matModel*vec4(vp,1.0)); n=normalize(vec3(matNormal*vec4(vn,0.0))); tg=vec4(vec3(matModel*vec4(vt.xyz,0.0)),vt.w);"
     " gl_Position=mvp*vec4(vp,1.0); if(ol.x>0.0){ vec2 d=(mvp*vec4(vn,0.0)).xy; gl_Position.xy+=normalize(d+1e-6)*ol*gl_Position.w; } }\n"; // ol: outline pass, the shape swells by that many pixels (clip space)
+// Weapon finishes, drawn from maths so they fit every gun and knife. s: along the weapon and up its side, in metres; the top continues the sides without a seam
+#define SKIN_FN \
+    " uniform float pat; uniform vec3 paint3; vec3 gs=vec3(0.0);" /* gs: light the finish gives off */ \
+    " float ln(float d,float w){ float f=fwidth(d)+1e-5; return 1.0-smoothstep(w-f,w+f,abs(d)); }" \
+    " vec3 hue(float h){ return clamp(abs(fract(h+vec3(0.0,2.0,1.0)/3.0)*6.0-3.0)-1.0,0.0,1.0); }" \
+    " float tri(float x){ return abs(fract(x)*2.0-1.0); }" \
+    " vec3 skin(vec2 s,float k,inout float ro,inout float mt){ vec3 a=paint.rgb,b=paint2,g=paint3,c=a; ro=0.3; mt=0.0; const vec3 gold=vec3(0.93,0.62,0.20);" \
+    "  if(k<5.5){ float n=fbm(s*24.0),v=1.0-smoothstep(0.0,0.055,abs(fbm(s*vec2(10.0,14.0)+4.0)-0.5)),t=1.0-smoothstep(0.0,0.03,abs(fbm(s*vec2(22.0,30.0))-0.5));" /* Nightbloom: violet lacquer, veins that breathe */ \
+    "   c=mix(a*0.18,a*1.15,n*n*1.6); v=max(v,t*0.35); c=mix(c,g*0.5,v); gs=g*v*(0.62+0.38*sin(time*1.8+s.x*13.0+n*8.0)); ro=0.22; }" \
+    "  else if(k<6.5){ float y=s.y+0.002-(clamp(tri(s.x*2.3+0.55)*2.4-0.7,0.0,1.0)-0.5)*0.07,m=smoothstep(-0.385,-0.390,s.x)+smoothstep(0.375,0.380,s.x),l=ln(y,0.0032)+ln(y+0.011,0.0010)+ln(s.y-0.061,0.0016)+m; c=mix(a*(1.0+0.25*step(0.5,fract((s.x+s.y)*46.0))),b,smoothstep(-0.0006,0.0006,y));" /* Regalia: ivory over navy, a gold seam between them */ \
+    "   c=mix(c,gold,min(l,1.0)); gs=g*ln(y+0.022,0.0022)*(1.0-min(m,1.0))*(0.65+0.35*sin(s.x*26.0-time*3.0)); ro=0.16; }" \
+    "  else if(k<7.5){ vec2 p=s*vec2(30.0,40.0); float r=floor(p.x)-1.0,o=0.5*mod(r,2.0),t=p.x-r,d=p.y-(floor(p.y+o)-o+0.5),w=0.58*sqrt(max(0.0,1.0-pow(t/1.6,3.0)))-abs(d);" /* Wyrm: overlapping scales with embers underneath */ \
+    "   if(w<0.0){ r+=1.0; o=0.5*mod(r,2.0); t=p.x-r; d=p.y-(floor(p.y+o)-o+0.5); w=0.58*sqrt(max(0.0,1.0-pow(t/1.6,3.0)))-abs(d); }" \
+    "   float e=smoothstep(0.13,0.0,w),h=h21(vec2(r,floor(p.y+o))),f=fbm(s*7.0+vec2(time*0.22,-time*0.07)); c=mix(a*0.28,a*(1.0+0.6*h),smoothstep(0.0,1.5,t))*(1.0-0.55*e)+0.10*smoothstep(0.10,0.0,abs(d))*a; gs=g*(e*smoothstep(0.38,0.7,f)*1.6+0.10*e); ro=0.34; }" \
+    "  else if(k<8.5){ float f=s.y*9.0+(fbm(vec2(s.x*7.0+s.y*5.0,s.y*6.0))-0.5)*3.4-0.10,l=ln(f,0.040)+ln(f-0.17,0.014)+ln(f+0.20,0.014)+ln(f+0.36,0.008); c=mix(b,a,smoothstep(-0.02,0.02,f)); c*=0.82+0.36*fbm(s*vec2(9.0,60.0));" /* Lacquer: red over black in tongues of flame, edged with gold */ \
+    "   c=mix(c,gold,min(l,1.0)); ro=0.09; }" \
+    "  else if(k<9.5){ float t=floor(time*7.0),w=floor(s.y*110.0),j=step(0.95,h21(vec2(w,t)))*(h21(vec2(t,w))-0.5)*0.09; vec2 p=s+vec2(j,0.0),q=floor(p*vec2(17.0,44.0)); float h=h21(q),m=fbm(p*vec2(7.0,11.0));" /* Static: a bad signal in neon */ \
+    "   c=mix(a,b,smoothstep(0.35,0.62,m)); c=mix(c,vec3(0.03,0.02,0.07),smoothstep(0.02,0.0,0.53-m)*step(0.5,fract((p.x+p.y)*17.0))); c=mix(c,c*0.45,ln(length(fract(p*85.0)-0.5),0.10+0.32*smoothstep(0.3,0.7,fbm(p*5.0+9.0)))*0.5);" \
+    "   if(h>0.90) c=h>0.955?vec3(1.0,0.86,0.10):g; gs=(h>0.90?c*0.55:vec3(0.0))+g*step(0.001,abs(j))*0.8; ro=0.4; }" \
+    "  else if(k<10.5){ float y=s.y-0.004-clamp(tri(s.x*1.35+0.35)*3.0-1.0,0.0,1.0)*0.034,l=ln(y,0.0026),r=ln(y,0.0075),q=ln(fract(s.x*6.0+0.5*step(0.0,y))-0.5,0.011)+ln(y-0.024,0.0008)+ln(y+0.024,0.0008);" /* Halo: white shell, a line of light running through it */ \
+    "   c=a*(0.94+0.06*fbm(s*9.0)); c=mix(c,vec3(0.33,0.36,0.42),min(q,1.0)*0.8); c=mix(c,vec3(0.05,0.06,0.09),r); c=mix(c,g,l); gs=g*l*(0.75+0.55*pow(tri(s.x*2.6-time*0.55),6.0)*2.0); ro=0.16; }" \
+    "  else if(k<11.5){ vec2 p=s-vec2(-0.05,0.02); float r=length(p),x=0.34/(r+0.07)+time*0.10; p=mat2(cos(x),sin(x),-sin(x),cos(x))*p; float n=fbm(p*vec2(11.0,17.0)+3.0),m=smoothstep(0.42,0.75,n); vec2 u=s*230.0; float h=h21(floor(u)),z=step(0.965,h)*smoothstep(0.42,0.05,length(fract(u)-0.5));" /* Event Horizon: a galaxy going down the drain */ \
+    "   vec3 q=mix(g,b,smoothstep(0.02,0.30,r+0.1*n)); c=vec3(0.012,0.010,0.028)+q*m*0.55; float w=exp(-pow((r-0.036)*140.0,2.0)); gs=q*pow(m,1.6)*0.75+vec3(1.0,0.86,0.72)*w*0.9+z*(0.5+0.5*sin(time*2.5+h*900.0)); c*=smoothstep(0.018,0.034,r); gs*=smoothstep(0.018,0.034,r); ro=0.14; }" \
+    "  else if(k<12.5){ vec2 p=s*27.0,r=vec2(1.0,1.7320508),h=r*0.5,x=mod(p,r)-h,y=mod(p-h,r)-h,q=dot(x,x)<dot(y,y)?x:y,i=p-q; q=abs(q); float d=0.5-max(dot(q,normalize(r)),q.x),e=smoothstep(0.075,0.02,d),z=h21(floor(i*2.0+0.5)); vec2 v=fract(s*260.0)-0.5;" /* Hexcore: carbon plates, the gaps run through the rainbow */ \
+    "   c=a*(0.8+0.5*step(0.0,v.x*v.y))*(0.75+0.5*z); c=mix(c,vec3(0.0),smoothstep(0.12,0.05,d)); vec3 l=hue(s.x*1.1-time*0.11); gs=l*e*(0.75+1.2*pow(tri(i.x*0.045-time*0.32),5.0))+l*step(0.9,z)*smoothstep(0.12,0.3,d)*(0.35+0.3*sin(time*2.0+z*90.0)); ro=0.3; }" \
+    "  else if(k<13.5){ vec2 w=vec2(fbm(s*9.0+time*0.07),fbm(s*9.0+7.0-time*0.06)); float n=1.0-abs(2.0*fbm(s*vec2(9.0,15.0)+w*1.7)-1.0),f=pow(n,12.0); c=mix(b,a,fbm(s*6.0+w)); c=mix(c,vec3(0.86,0.97,1.0),smoothstep(0.45,0.85,f));" /* Undertow: deep water, foam on the crests */ \
+    "   gs=g*pow(n,6.0)*0.5; ro=0.10; }" \
+    "  else if(k<14.5){ vec2 p=s*15.0,q0=floor(p); float n=fbm(s*vec2(5.0,8.0)+2.6); c=mix(a,mix(a,b,0.45),smoothstep(-0.02,0.10,s.y+0.03*n)); c=mix(c,vec3(0.20,0.11,0.10),ln(n-0.5,0.012+0.010*fbm(s*30.0)));" /* Hanami: cherry blossom on ivory */ \
+    "   for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++){ vec2 q=q0+vec2(i,j); float h=h21(q+3.7),u=h21(q*1.7+9.1); if(h<0.40) continue; vec2 d=p-q-0.5-(vec2(h,u)-0.5)*0.8; float R=0.24+0.24*u,A=atan(d.y,d.x)+h*20.0,l=length(d),e=R*(0.60+0.40*pow(abs(cos(A*2.5)),0.55)),x=l/e;" \
+    "    if(x<1.0){ c=mix(b*0.80,mix(b,vec3(1.0),0.62),smoothstep(0.1,0.85,x)); c=mix(c,b*0.55,ln(sin(A*2.5),0.10)*smoothstep(0.2,0.5,x)*0.5); c=mix(c,vec3(0.95,0.72,0.20),smoothstep(0.30,0.16,l/R)); } else c*=1.0-0.28*smoothstep(1.28,1.0,x); }" \
+    "   ro=0.28; }" \
+    "  else if(k<15.5){ float n=fbm(s*vec2(7.0,12.0)),m=fbm(s*vec2(26.0,30.0)+5.0),l=sin((s.y*2.2+n*0.62+m*0.10)*230.0),t=smoothstep(-0.95,-0.25,l); c=mix(b,a,t)*(0.86+0.28*fbm(s*vec2(3.0,40.0))); ro=mix(0.30,0.12,t); }" /* Damascus: folded steel */ \
+    "  else { float n=fbm(s*vec2(6.0,9.0)+vec2(1.3,4.0)),m=fbm(s*vec2(6.0,9.0)+n*1.5),f=fract(m*7.0),l=ln(f-0.5,0.055)*smoothstep(0.30,0.55,n)+ln(f-0.2,0.02)*0.8,y=smoothstep(0.10,0.42,s.x+0.10*m); c=mix(b*(0.8+0.5*fbm(s*50.0)),a,y); c=mix(c,a,min(l,1.0));" /* Laurel: gold filigree on black, a shine passes over it */ \
+    "   ro=mix(0.30,0.16,max(min(l,1.0),y)); gs=g*(min(l,1.0)+y*0.4)*exp(-pow((fract(time*0.16)*2.6-1.3-s.x-s.y)*11.0,2.0))*0.9; }" \
+    "  return c; }"
 static const char *FS =
-    "#version 330\nin vec3 op; in vec3 n; in vec3 wp; in vec2 uv; in vec4 tg; in vec4 vc; uniform sampler2D texture0; uniform sampler2D texture1; uniform sampler2D texture2; uniform float rough; uniform float wpn; uniform vec4 paint; uniform vec3 paint2; uniform float nrm; uniform float grid; uniform vec4 colDiffuse; uniform vec3 camPos; uniform float emissive; uniform float fx; uniform float surf; uniform vec3 lineCol; uniform vec3 fogCol; uniform float site; uniform float headLine; uniform vec4 flash; uniform float alb; uniform mat4 lightVP; uniform sampler2D shadowMap; uniform float shOn; uniform float val; uniform vec2 ol; uniform vec3 olCol; uniform float sky; uniform vec3 sunCol; uniform float hdr; uniform float time; uniform int nb; uniform vec3 bc[24]; uniform vec3 bs[24]; uniform vec4 tg3[6]; uniform vec3 tgCol; uniform vec3 neonCol; out vec4 o;\n"
+    "#version 330\nin vec3 op; in vec3 n; in vec3 wp; in vec2 uv; in vec4 tg; in vec4 vc; uniform sampler2D texture0; uniform sampler2D texture1; uniform sampler2D texture2; uniform float rough; uniform float wpn; uniform vec4 paint; uniform vec3 paint2; uniform vec3 rest; uniform float nrm; uniform float grid; uniform vec4 colDiffuse; uniform vec3 camPos; uniform float emissive; uniform float fx; uniform float surf; uniform vec3 lineCol; uniform vec3 fogCol; uniform float site; uniform float headLine; uniform vec4 flash; uniform float alb; uniform mat4 lightVP; uniform sampler2D shadowMap; uniform float shOn; uniform float val; uniform vec2 ol; uniform vec3 olCol; uniform float sky; uniform vec3 sunCol; uniform float hdr; uniform float time; uniform int nb; uniform vec3 bc[24]; uniform vec3 bs[24]; uniform vec4 tg3[6]; uniform vec3 tgCol; uniform vec3 neonCol; out vec4 o;\n"
     "float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }"
     " float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }"
     " float fbm(vec2 p){ float s=0.0,a=0.5; for(int i=0;i<5;i++){ s+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=0.5; } return s; }"
@@ -479,7 +514,7 @@ static const char *FS =
     "  if(q.x<=0.0||q.x>=1.0||q.y<=0.0||q.y>=1.0||q.z>=1.0) return 1.0; vec2 ts=1.0/vec2(textureSize(shadowMap,0)),tp=q.xy/ts-0.5,f=fract(tp),b=(floor(tp)+0.5)*ts; float sum=0.0;"
     "  for(int x=-2;x<=2;x++) for(int y=-2;y<=2;y++) sum+=(x==-2?1.0-f.x:x==2?f.x:1.0)*(y==-2?1.0-f.y:y==2?f.y:1.0)*step(q.z-0.0006,texture(shadowMap,b+vec2(x,y)*ts).r);"
     "  return mix(1.0,sum/16.0,smoothstep(0.0,0.15,dot(N,L)+0.1)); }"
-    REAL_FN
+    REAL_FN SKIN_FN
     "void main(){ if(ol.x!=0.0){ o=vec4(ol.x>0.0?olCol:vec3(1.0),1.0); return; } vec3 L=normalize(vec3(0.55,0.8,0.3));"
     " if(sky>0.5&&real>0.5){ vec3 c=skyL(normalize(wp-camPos),0.0); o=vec4(tone(c)*(1.0+hdr*min(max(c.g-2.5,0.0)*0.03,1.0)),1.0); return; }"
     " if(sky>0.5){ vec3 v=normalize(wp-camPos); float h=clamp(v.y,0.0,1.0); vec3 c=mix(fogCol,colDiffuse.rgb,pow(h,0.45)); float sd=max(dot(v,L),0.0);"  // sky dome: haze at the horizon, deeper overhead, sun disc and glow
@@ -492,7 +527,8 @@ static const char *FS =
     " if(nrm>0.5&&fx>0.5){ vec3 T=normalize(tg.xyz-N*dot(N,tg.xyz)); vec3 B=cross(N,T)*(tg.w<0.0?-1.0:1.0); vec3 m=texture(texture2,uv).xyz; if(nrm>2.5) ro0=m.z,m.z=1.0; m=m*2.0-1.0; N=normalize(T*m.x+B*m.y+N*m.z); }"  // normal map (arms)
     " vec3 A=abs(N);"
     " vec3 pm=vec3(0.0); if(wpn>0.0){ pm=texture(texture2,uv).rgb; col.a=1.0;"  // weapons: mask = finish paint (with its shading), roughness, metal. wpn = length, the finish runs between two colours along it
-    "  col.rgb=mix(col.rgb,mix(paint.rgb,paint2,0.5+0.5*sin(op.z/wpn*3.6+op.y*9.0))*pm.r*1.25,paint.a*smoothstep(0.03,0.16,pm.r)); }"
+    "  float mk=paint.a*smoothstep(0.03,0.16,pm.r); if(pat<4.5) col.rgb=mix(col.rgb,mix(paint.rgb,paint2,0.5+0.5*sin(op.z/wpn*3.6+op.y*9.0))*pm.r*1.25,mk);"
+    "  else { float ro,mt; vec3 k=skin(vec2(op.z,op.y+op.x)*0.6/wpn,pat,ro,mt); col.rgb=mix(mix(col.rgb,dot(col.rgb,vec3(0.3,0.59,0.11))*rest*2.2,0.92),k*pm.r*1.25,mk); gs*=mk*smoothstep(0.05,0.5,pm.r); pm.g=mix(pm.g,ro*(0.75+0.5*pm.g),mk); pm.b=mix(pm.b,mt,step(0.5,mk)); } }"
     " if(alb<-1.5) col.rgb=colDiffuse.rgb*(0.45+0.75*vc.b);"  // blueprint: one colour, planks and frame still readable
     " else if(alb<0.0) { vec3 x=texture(texture0,uv,val*2.0).rgb; col.rgb=colDiffuse.rgb*vc.rgb*mix(vec3(0.6),mix(vec3(dot(x,vec3(0.3,0.59,0.11))),x,0.72)*1.85,vc.a); }"  // Creative pieces: laid out by the mesh, vertex alpha = how much photo texture
     " else if(real<0.5&&surf>0.5&&alb>0.0){ vec3 w=A*A; w/=w.x+w.y+w.z; vec3 q=wp*alb;"  // map materials: photo texture laid in world space on every face, so it tiles at its real size
@@ -529,7 +565,7 @@ static const char *FS =
     " if(fx>1.5) c=mix(c,fogCol,site>0.5?clamp((length(camPos-wp)-14.0)/60.0,0.0,0.35)*(site>1.5?0.35:1.0):clamp((length(camPos-wp)-6.0)/28.0,0.0,0.7));"  // distance fog
     " if(fx>1.5){ c*=1.1; c=c*(2.51*c+0.03)/(c*(2.43*c+0.59)+0.14); c=mix(vec3(dot(c,vec3(0.3,0.59,0.11))),c,mix(1.08,1.24,val));"  // filmic tone curve: deeper shadows, soft highlights
     "  if(val>0.5) c=mix(c*vec3(0.84,1.04,1.12)+vec3(0.02,0.035,0.045),c*vec3(1.03,1.01,0.97),smoothstep(0.1,0.65,dot(c,vec3(0.3,0.59,0.11)))); }"  // teal shade, warm light
-    " c+=col.rgb*max(emissive-0.75,0.0)*6.0*hdr;"  // glowing parts go past 1.0 so the bloom pass picks them up
+    " if(wpn>0.0) c+=gs*(0.75+0.9*hdr); c+=col.rgb*max(emissive-0.75,0.0)*6.0*hdr;"  // glowing parts go past 1.0 so the bloom pass picks them up
     " o=vec4(c,col.a); }\n";
 
 // Post: the 3D scene goes to a 4x MSAA half-float buffer (so MSAA also works when the picture is stretched), then bloom, vignette, dither.
@@ -645,7 +681,7 @@ static void streak3(Vector3 a, Vector3 b, float w, Color c) { // soft line of li
 }
 
 static int shadowPass, skyLoc, sunLoc; // shadowPass: drawing the depth map from the sun, skip what casts nothing
-static int flashLoc, surfLoc, lineLoc, fogLoc, siteLoc, shOnLoc, headLoc, roughLoc, wpnLoc, paintLoc, paint2Loc, nrmLoc, gridLoc;
+static int flashLoc, surfLoc, lineLoc, fogLoc, siteLoc, shOnLoc, headLoc, roughLoc, wpnLoc, paintLoc, paint2Loc, paint3Loc, restLoc, patLoc, nrmLoc, gridLoc;
 static int olLoc, olColLoc, valLoc;
 static void outline(int on, int W, int H) { // Valorant style: enemies get a red edge. Draw them once with this on: only the back faces, swollen by 2 px
     Vector2 o = {on ? 4.0f / W : 0, on ? 4.0f / H : 0};
@@ -679,35 +715,6 @@ static void cylz(float x, float y, float zFront, float len, float r, Color c) { 
 
 // ---------- site map: original attack-site layout (meters), spawn south, site north through two doors ----------
 typedef struct { Vector3 c, s; int k; float yaw; } Blk; // center, size, kind: 0 wall (crate if under 4 m), 1 shipping container, 2 barrels, 3 low stone wall, 4 raised floor or step, 5 roof; yaw: turned about y, radians
-static const Blk MAP_DUST[] = {
-    {{-15.3f, 3, -2}, {0.6f, 6, 40.6f}}, {{15.3f, 3, -2}, {0.6f, 6, 40.6f}}, {{0, 3, -22.3f}, {31, 6, 0.6f}}, {{0, 3, 18.3f}, {31, 6, 0.6f}}, // outer walls
-    {{-12, 3, 2}, {6, 6, 1}}, {{-1, 3, 2}, {10, 6, 1}}, {{11, 3, 2}, {8, 6, 1}}, // divider: main door x -9..-6, mid door x 4..7
-    {{-4, 3, 6}, {0.6f, 6, 8}}, {{1.5f, 3, 9}, {7, 6, 0.6f}},                  // main hallway wall, spawn wall
-    {{6, 1.05f, 11}, {2.2f, 2.1f, 2.2f}}, {{-12, 1.05f, 13}, {2, 2.1f, 2}},       // spawn crates
-    {{-6, 1.05f, -6}, {2.2f, 2.1f, 2.2f}}, {{-9, 1.75f, -13}, {2.6f, 3.5f, 2.6f}}, {{3, 1.75f, -9}, {2.2f, 3.5f, 2.2f}}, {{0.8f, 1.05f, -9}, {2.2f, 2.1f, 2.2f}},
-    {{8, 3, -15}, {1.6f, 6, 1.6f}}, {{12, 3, -8}, {6, 6, 0.6f}}, {{-2, 1.05f, -17}, {6, 2.1f, 0.8f}}, {{9, 1.05f, -2}, {2.2f, 2.1f, 2.2f}}, // site cover
-};
-static const Blk MAP_NIGHT[] = { // "Night Yard": three-door divider, tall crates hide the site angles
-    {{-15.3f, 3, -2}, {0.6f, 6, 40.6f}}, {{15.3f, 3, -2}, {0.6f, 6, 40.6f}}, {{0, 3, -22.3f}, {31, 6, 0.6f}}, {{0, 3, 18.3f}, {31, 6, 0.6f}}, // outer walls
-    {{-11.5f, 3, -2}, {8, 6, 1}}, {{0, 3, -2}, {8, 6, 1}}, {{11.5f, 3, -2}, {8, 6, 1}}, // divider: doors x -7.5..-4 and 4..7.5
-    {{-9, 3, 9}, {0.6f, 6, 8}}, {{9, 3, 9}, {6, 6, 4}}, {{0, 1.75f, 6}, {2.6f, 3.5f, 2.6f}}, // spawn side
-    {{-6, 1.75f, -8}, {2.6f, 3.5f, 2.6f}}, {{6, 1.75f, -9}, {2.6f, 3.5f, 2.6f}}, {{0, 1.05f, -17}, {5, 2.1f, 1}}, {{-11, 3, -14}, {0.6f, 6, 7}},
-    {{11, 3, -15}, {0.6f, 6, 6}}, {{-3, 1.75f, -20}, {2.2f, 3.5f, 2.2f}}, {{4, 1.05f, -6}, {2.2f, 2.1f, 2.2f}}, // site cover
-};
-static const Blk MAP_HARBOR[] = { // "Harbor": container yard, two doors through a concrete divider, containers as cover
-    {{-15.3f, 3, -2}, {0.6f, 6, 40.6f}}, {{15.3f, 3, -2}, {0.6f, 6, 40.6f}}, {{0, 3, -22.3f}, {31, 6, 0.6f}}, {{0, 3, 18.3f}, {31, 6, 0.6f}}, // outer walls
-    {{-11.9f, 3, -2}, {6.8f, 6, 1}}, {{-0.25f, 3, -2}, {9.5f, 6, 1}}, {{11.65f, 3, -2}, {7.3f, 6, 1}}, // divider: doors x -8.5..-5 and 4.5..8
-    {{-10, 1.6f, 8}, {2.4f, 3.2f, 6}, 1}, {{10.5f, 1.6f, 10}, {6, 3.2f, 2.4f}, 1}, {{2.5f, 0.47f, 9}, {1.4f, 0.94f, 1.4f}, 2}, {{0, 3, 6}, {6, 6, 0.6f}}, // spawn side
-    {{-6, 1.6f, -9}, {2.4f, 3.2f, 6}, 1}, {{7, 1.6f, -8}, {6, 3.2f, 2.4f}, 1}, {{-10, 1.6f, -17}, {6, 3.2f, 2.4f}, 1}, {{9, 3.2f, -17}, {2.4f, 6.4f, 6}, 1}, // site containers, one stack of two
-    {{-12, 0.47f, -6}, {1.4f, 0.94f, 1.4f}, 2}, {{5, 1.05f, -16}, {2.2f, 2.1f, 2.2f}}, {{-3, 1.05f, -18.5f}, {2.2f, 2.1f, 2.2f}}, {{13, 0.47f, -11}, {1.4f, 0.94f, 2.1f}, 2},
-};
-static const Blk MAP_TOWN[] = { // "Old Town": brick plaza, three arches into the square, houses and crates as cover
-    {{-15.3f, 3, -2}, {0.6f, 6, 40.6f}}, {{15.3f, 3, -2}, {0.6f, 6, 40.6f}}, {{0, 3, -22.3f}, {31, 6, 0.6f}}, {{0, 3, 18.3f}, {31, 6, 0.6f}}, // outer walls
-    {{-12.15f, 3, 0}, {6.3f, 6, 1}}, {{-3.75f, 3, 0}, {4.5f, 6, 1}}, {{3.75f, 3, 0}, {4.5f, 6, 1}}, {{12.15f, 3, 0}, {6.3f, 6, 1}}, // divider: arches x -9..-6, -1.5..1.5, 6..9
-    {{0, 3, 8}, {5, 6, 0.6f}}, {{-10, 1.05f, 10}, {2.2f, 2.1f, 2.2f}}, {{11, 3, 11}, {4, 6, 4}}, {{-12, 0.47f, 4}, {1.4f, 0.94f, 1.4f}, 2}, // spawn side
-    {{-7, 3, -8}, {3, 6, 3}}, {{9, 3, -14}, {3, 6, 4}}, {{5.2f, 1.05f, -8}, {2.2f, 2.1f, 2.2f}}, {{-4, 1.05f, -16.5f}, {2.2f, 2.1f, 2.2f}}, // site: two houses, crates
-    {{2, 0.6f, -19}, {5, 1.2f, 0.6f}, 3}, {{-12, 0.6f, -12}, {0.6f, 1.2f, 6}, 3}, {{12, 0.47f, -5}, {1.4f, 0.94f, 1.4f}, 2},
-};
 static const Blk MAP_PIT[] = { // "Pit": 1v1 to 2v2, 20 by 26 m. Both halves are the same, turned half round about (0, -2)
     {{-10.3f, 3, -2}, {0.6f, 6, 27.2f}}, {{10.3f, 3, -2}, {0.6f, 6, 27.2f}}, {{0, 3, 11.3f}, {21, 6, 0.6f}}, {{0, 3, -15.3f}, {21, 6, 0.6f}}, // outer walls
     {{0, 3, 5.6f}, {11, 6, 0.6f}}, {{0, 3, -9.6f}, {11, 6, 0.6f}}, // hides the start
@@ -716,15 +723,15 @@ static const Blk MAP_PIT[] = { // "Pit": 1v1 to 2v2, 20 by 26 m. Both halves are
     {{-8.6f, 0.6f, -2}, {2.8f, 1.2f, 0.6f}, 3}, {{8.6f, 0.6f, -2}, {2.8f, 1.2f, 0.6f}, 3}, {{9, 0.47f, 6}, {1.4f, 0.94f, 1.4f}, 2}, {{-9, 0.47f, -10}, {1.4f, 0.94f, 1.4f}, 2},
 };
 static const float SPOTS_PIT[][2] = {{0, 8.5f}, {0, -12.5f}, {-8, 7}, {8, -11}, {8.3f, 2}, {-8.3f, -6}, {-4, 0.8f}, {4, -4.8f}, {-8.5f, -0.5f}, {8.5f, -3.5f}};
-static const float SPOTS_HARBOR[][2] = {{-6, -13}, {-9.5f, -14}, {-13, -9}, {7, -11}, {2.5f, -5}, {12, -14}, {11, -20}, {-6, -20}, {0, -20}, {-13, -20}, {1, -10}, {13, -5}};
-static const float SPOTS_TOWN[][2] = {{-7, -11}, {-9, -12}, {-13, -6}, {7, -14}, {9, -10}, {12, -19}, {-4, -19}, {0, -14}, {5, -11}, {-1, -6}, {13, -3}, {-9, -20}};
-static const float SPOTS_NIGHT[][2] = {{-6, -10.5f}, {6, -11}, {-13, -12}, {13, -13}, {-5, -20}, {0, -19}, {9, -19}, {-9, -5}, {2, -7.5f}, {13, -5}, {-13, -20}, {8, -14}};
-static const float SPOTS_DUST[][2] = {{-6, -8.2f}, {-11.5f, -13}, {-9, -16.5f}, {3, -11.5f}, {0.8f, -11}, {12, -10.5f}, {8, -17.5f}, {-2, -19}, {13.5f, -3}, {-13.5f, -1}, {9, -4}, {4, -20}, {-13, -20}};
-typedef struct { const Blk *b; int n; const float (*sp)[2]; int ns; Vector3 spawn, spawn2; Vector2 site; const Theme *th; int mWall, mSide, mFloor; Color tint; Vector2 door[2], via[2]; float lane[2]; const VMap *v; int nOut; } MapDef; // v: a Valorant layout, vm_build() fills in the rest; nOut: walls of the outer outline
+typedef struct { const Blk *b; int n; const float (*sp)[2]; int ns; Vector3 spawn, spawn2; Vector2 site; const Theme *th; int mWall, mSide, mFloor; Color tint; Vector2 door[2], via[2]; float lane[2]; const VMap *v; int nOut, mood; } MapDef; // mood: the Valorant style's sky when it is not the theme's; v: a Valorant layout, vm_build() fills in the rest; nOut: walls of the outer outline
 // spawn2: arena joiner; site: 6x6 m bomb site center; tint: light on the photo materials; bomb rotators: lane x on the spawn side -> door (2 m past it) -> via -> bomb
 #define NA(a) (int)(sizeof(a) / sizeof(a[0]))
-static const Theme TH_HARBOR = {{190, 190, 192, 255}, {176, 176, 180, 255}, {120, 120, 124, 255}, {150, 172, 200, 255}, {200, 200, 204, 255}, {255, 170, 60, 255}, {0, 0, 0, 0}, {168, 182, 198, 255}, {240, 244, 255, 255}, 3}; // overcast
-static const Theme TH_TOWN = {{200, 150, 120, 255}, {190, 160, 130, 255}, {150, 120, 100, 255}, {236, 168, 120, 255}, {214, 190, 160, 255}, {255, 150, 60, 255}, {0, 0, 0, 0}, {214, 172, 146, 255}, {255, 220, 180, 255}, 4}; // late afternoon
+static const Theme TH_LAGOON = {{224, 214, 190, 255}, {198, 204, 186, 255}, {206, 190, 150, 255}, {96, 172, 226, 255}, {226, 214, 184, 255}, {232, 150, 60, 255}, {0, 0, 0, 0}, {188, 218, 228, 255}, {255, 246, 224, 255}, 1}; // tropical noon
+static const Theme TH_NIGHT = {{70, 76, 100, 255}, {58, 64, 92, 255}, {44, 48, 62, 255}, {12, 18, 44, 255}, {80, 84, 110, 255}, {255, 64, 160, 255}, {0, 0, 0, 0}, {26, 34, 62, 255}, {150, 170, 220, 255}, 5};
+static const Theme TH_DOCK = {{190, 190, 192, 255}, {176, 176, 180, 255}, {120, 120, 124, 255}, {150, 172, 200, 255}, {200, 200, 204, 255}, {232, 84, 48, 255}, {0, 0, 0, 0}, {168, 182, 198, 255}, {240, 244, 255, 255}, 3}; // overcast
+static const Theme TH_CAMP = {{226, 180, 150, 255}, {206, 164, 146, 255}, {156, 140, 138, 255}, {196, 158, 176, 255}, {222, 190, 168, 255}, {208, 84, 72, 255}, {0, 0, 0, 0}, {222, 186, 184, 255}, {255, 224, 192, 255}, 4}; // late afternoon
+static const Theme TH_FROST = {{206, 216, 230, 255}, {180, 194, 216, 255}, {222, 230, 240, 255}, {128, 160, 214, 255}, {206, 214, 226, 255}, {255, 122, 40, 255}, {0, 0, 0, 0}, {204, 214, 232, 255}, {250, 244, 240, 255}, 3};
+static const Theme TH_JADE = {{224, 214, 190, 255}, {196, 204, 190, 255}, {150, 152, 140, 255}, {150, 180, 176, 255}, {222, 212, 186, 255}, {24, 168, 144, 255}, {0, 0, 0, 0}, {222, 214, 180, 255}, {255, 232, 186, 255}, 4};
 static const Theme TH_SPLIT = {{214, 220, 224, 255}, {196, 206, 212, 255}, {126, 134, 142, 255}, {96, 156, 214, 255}, {220, 226, 230, 255}, {40, 200, 190, 255}, {0, 0, 0, 0}, {178, 204, 224, 255}, {255, 246, 226, 255}, 1};
 static const Theme TH_CORRODE = {{204, 192, 172, 255}, {186, 172, 152, 255}, {140, 132, 120, 255}, {122, 158, 178, 255}, {214, 200, 180, 255}, {230, 110, 60, 255}, {0, 0, 0, 0}, {204, 206, 196, 255}, {255, 232, 196, 255}, 2};
 static const Theme TH_HAVEN = {{226, 204, 172, 255}, {206, 178, 146, 255}, {152, 134, 112, 255}, {110, 170, 222, 255}, {226, 206, 176, 255}, {220, 80, 60, 255}, {0, 0, 0, 0}, {206, 214, 218, 255}, {255, 238, 204, 255}, 0};
@@ -735,19 +742,23 @@ static const Theme TH_RELAY = {{208, 218, 228, 255}, {190, 202, 214, 255}, {130,
 static const Theme TH_VANE = {{220, 214, 190, 255}, {202, 192, 164, 255}, {140, 146, 118, 255}, {120, 176, 216, 255}, {222, 214, 188, 255}, {196, 154, 40, 255}, {0, 0, 0, 0}, {204, 216, 210, 255}, {255, 244, 214, 255}, 1};
 static const Theme TH_TERR = {{214, 180, 168, 255}, {196, 166, 158, 255}, {140, 132, 130, 255}, {208, 158, 150, 255}, {218, 190, 176, 255}, {190, 64, 128, 255}, {0, 0, 0, 0}, {222, 190, 178, 255}, {255, 224, 196, 255}, 4}; // evening
 static const float SKY_WET[6] = {0, 0, 0.7f, 1, 0, 1}, SKY_EXPO[6] = {1, 1.05f, 1.1f, 1.2f, 1, 2.6f}; // puddles under cloud and at night; exposure
-static const Color PSKY[6][7] = { // Valorant style, the colours of each sky: sun, shade, more of it from above, zenith, horizon, lit cloud, shaded cloud. Set so that brightness, saturation and tint match the recordings
+static const Color PSKY[10][7] = { // Valorant style, the colours of each sky: sun, shade, more of it from above, zenith, horizon, lit cloud, shaded cloud. Set so that brightness, saturation and tint match the recordings
     {{196, 184, 152}, {150, 138, 140}, {52, 58, 72}, {82, 158, 232}, {192, 226, 244}, {255, 252, 244}, {178, 206, 234}},
     {{192, 186, 160}, {148, 141, 145}, {52, 60, 76}, {74, 156, 236}, {188, 226, 246}, {255, 254, 248}, {174, 204, 236}},
     {{198, 180, 144}, {150, 137, 139}, {54, 56, 68}, {104, 170, 224}, {214, 228, 230}, {255, 248, 232}, {190, 204, 222}},
     {{168, 170, 166}, {160, 156, 162}, {62, 68, 78}, {124, 176, 218}, {206, 224, 234}, {248, 250, 252}, {188, 204, 224}},
     {{210, 164, 124}, {150, 130, 152}, {58, 54, 78}, {104, 134, 214}, {250, 196, 172}, {255, 226, 206}, {196, 156, 196}},
     {{112, 126, 152}, {76, 86, 120}, {34, 42, 62}, {18, 30, 78}, {58, 78, 140}, {112, 134, 190}, {52, 66, 122}},
+    {{206, 196, 190}, {128, 138, 176}, {58, 72, 104}, {92, 112, 206}, {214, 204, 232}, {252, 240, 246}, {168, 172, 216}}, // ice
+    {{222, 186, 118}, {140, 142, 132}, {52, 66, 66}, {110, 170, 176}, {250, 226, 160}, {255, 240, 196}, {206, 196, 150}}, // golden mist
+    {{214, 180, 150}, {146, 132, 170}, {58, 52, 86}, {104, 100, 196}, {226, 190, 222}, {255, 232, 232}, {184, 156, 208}}, // violet evening
+    {{210, 198, 160}, {142, 150, 150}, {50, 66, 76}, {46, 150, 226}, {170, 232, 238}, {255, 255, 250}, {170, 212, 232}}, // tropics
 };
 static MapDef MAPS[NMAPS + 1] = {
-    {MAP_DUST, NA(MAP_DUST), SPOTS_DUST, NA(SPOTS_DUST), {0, 0, 15}, {4, 0, -20}, {0, -13}, &THEMES[6], MT_SANDBLK, MT_SANDBLK, MT_SAND, {255, 246, 232, 255}, {{-7.5f, 2}, {5.5f, 2}}, {{-7.5f, 0}, {5.5f, -12}}, {-7.5f, 7.6f}},
-    {MAP_NIGHT, NA(MAP_NIGHT), SPOTS_NIGHT, NA(SPOTS_NIGHT), {0, 0, 15}, {4, 0, -20}, {0, -12}, &THEMES[7], MT_CONCRETE, MT_CONCRETE, MT_ASPHALT, {118, 126, 160, 255}, {{-5.75f, -2}, {5.75f, -2}}, {{-5.75f, -4}, {8, -12}}, {-5.75f, 5.2f}},
-    {MAP_HARBOR, NA(MAP_HARBOR), SPOTS_HARBOR, NA(SPOTS_HARBOR), {0, 0, 15}, {4, 0, -20}, {0, -13}, &TH_HARBOR, MT_CONCRETE, MT_CONCRETE, MT_ASPHALT, {226, 228, 232, 255}, {{-6.75f, -2}, {6.25f, -2}}, {{-3.5f, -5}, {3, -5.5f}}, {-6.75f, 6.25f}},
-    {MAP_TOWN, NA(MAP_TOWN), SPOTS_TOWN, NA(SPOTS_TOWN), {0, 0, 15}, {4, 0, -20}, {0, -12}, &TH_TOWN, MT_BRICK, MT_PLASTER, MT_PAVE, {250, 232, 214, 255}, {{-7.5f, 0}, {7.5f, 0}}, {{-4, -4}, {2, -3}}, {-7.5f, 7.5f}},
+    {.th = &TH_LAGOON, .mWall = MT_SANDBLK, .mSide = MT_CONCRETE, .mFloor = MT_SAND, .tint = {246, 244, 232, 255}, .v = &VM_LAGOON, .mood = 9},
+    {.th = &TH_NIGHT, .mWall = MT_CONCRETE, .mSide = MT_PLASTER, .mFloor = MT_ASPHALT, .tint = {118, 126, 160, 255}, .v = &VM_NIGHTFALL},
+    {.th = &TH_DOCK, .mWall = MT_CONCRETE, .mSide = MT_BRICK, .mFloor = MT_ASPHALT, .tint = {226, 228, 232, 255}, .v = &VM_DRYDOCK},
+    {.th = &TH_CAMP, .mWall = MT_PLASTER, .mSide = MT_BRICK, .mFloor = MT_PAVE, .tint = {250, 232, 222, 255}, .v = &VM_CAMPANILE, .mood = 8},
     {.th = &TH_SPLIT, .mWall = MT_CONCRETE, .mSide = MT_PLASTER, .mFloor = MT_ASPHALT, .tint = {236, 242, 246, 255}, .v = &VM_SPLIT},
     {.th = &TH_CORRODE, .mWall = MT_SANDBLK, .mSide = MT_CONCRETE, .mFloor = MT_PAVE, .tint = {236, 228, 214, 255}, .v = &VM_CORRODE},
     {.th = &TH_HAVEN, .mWall = MT_PLASTER, .mSide = MT_SANDBLK, .mFloor = MT_PAVE, .tint = {255, 240, 218, 255}, .v = &VM_HAVEN},
@@ -757,6 +768,8 @@ static MapDef MAPS[NMAPS + 1] = {
     {.th = &TH_RELAY, .mWall = MT_CONCRETE, .mSide = MT_CONCRETE, .mFloor = MT_ASPHALT, .tint = {234, 240, 246, 255}, .v = &VM_RELAY},
     {.th = &TH_VANE, .mWall = MT_PLASTER, .mSide = MT_BRICK, .mFloor = MT_PAVE, .tint = {250, 244, 228, 255}, .v = &VM_VANE},
     {.th = &TH_TERR, .mWall = MT_BRICK, .mSide = MT_PLASTER, .mFloor = MT_PAVE, .tint = {250, 232, 222, 255}, .v = &VM_TERRACE},
+    {.th = &TH_FROST, .mWall = MT_CONCRETE, .mSide = MT_CONCRETE, .mFloor = MT_SAND, .tint = {224, 234, 248, 255}, .v = &VM_FROSTLINE, .mood = 6},
+    {.th = &TH_JADE, .mWall = MT_PLASTER, .mSide = MT_SANDBLK, .mFloor = MT_PAVE, .tint = {244, 238, 222, 255}, .v = &VM_JADE, .mood = 7},
     {MAP_PIT, NA(MAP_PIT), SPOTS_PIT, NA(SPOTS_PIT), {0, 0, 9}, {0, 0, -13}, {0, -2}, &TH_SPLIT, MT_CONCRETE, MT_PLASTER, MT_PAVE, {240, 240, 244, 255}, {{-5, -2}, {5, -2}}, {{-5, -6}, {5, -6}}, {-5, 5}},
 };
 #define MD (&MAPS[S.siteMap])
@@ -833,7 +846,7 @@ static void real_frame(int on) { // once a frame: the right pictures on the map 
     }
     Vector3 pl[7]; // sun, then shc
     for (int i = 0; i < 7; i++) {
-        const unsigned char *c = &PSKY[k][i].r;
+        const unsigned char *c = &PSKY[MD->mood ? MD->mood : k][i].r;
         for (int j = 0; j < 3; j++) (&pl[i].x)[j] = powf(c[j] / 255.0f, 2.2f) * (i == 0 ? 0.86f * PI : i < 3 ? 0.86f / 1.6f : 1);
     }
     SetShaderValue(sh, sunDLoc, SKIES[k].dir, SHADER_UNIFORM_VEC3), SetShaderValue(sh, sunELoc, PAINT ? &pl[0].x : SKIES[k].sun, SHADER_UNIFORM_VEC3), SetShaderValue(sh, wetLoc, &wet, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, expoLoc, &ex, SHADER_UNIFORM_FLOAT);
@@ -854,7 +867,7 @@ static void vm_build(MapDef *m) { // outlines become walls, ramps become steps
             Vector2 p = vm_at(v, a[0], a[1]), q = vm_at(v, e[0], e[1]), d = Vector2Normalize(Vector2Subtract(q, p)), s = {d.y * T / 2, -d.x * T / 2};
             if ((a[0] - o[0]) * (e[1] - a[1]) > (a[1] - o[1]) * (e[0] - a[0])) p = Vector2Subtract(p, Vector2Scale(d, T)); // inside corner: both walls run on to close it
             if ((e[0] - a[0]) * (f[1] - e[1]) > (e[1] - a[1]) * (f[0] - e[0])) q = Vector2Add(q, Vector2Scale(d, T));
-            b[n++] = vm_bar(Vector2Add(p, s), Vector2Add(q, s), T, 0, 10 + poly % 3 * 0.7f, 0);
+            b[n++] = vm_bar(Vector2Add(p, s), Vector2Add(q, s), T, 0, 10 + poly % 3 * 0.7f, v->steel >> poly & 1 ? MB_CONT : MB_CRATE);
         }
         w += 2 * c;
         if (!poly) m->nOut = n;
@@ -1080,7 +1093,7 @@ static int errN, missN, overN, missR, missLo; // miss analysis
 static float yaw, pitch, t0, lastKill, ttkSum, kick, kickSide, hitT = -9, dispScore, spawnT[6], nextT, turnT, fadeT, pausedAt, resultT;
 static Vector2 sway;
 typedef struct { Vector3 p, v; float life, dust; Color c; } Particle; // dust > 0: a soft puff that grows to that radius, else a spark
-typedef struct { Vector3 p, v, ax; float t, spin; int smoke, tink; } Shell; // brass casing kicked out to the right, or a muzzle smoke puff
+typedef struct { Vector3 p, v, ax; float t, spin; int smoke, tink, gun; } Shell; // brass casing kicked out to the right, or a muzzle smoke puff. gun: weapon slot it came from
 static Shell shells[24];
 static int shellIdx;
 static Vector2 punch, punchV; // view punch (deg): the camera jolts up and settles on a spring, aim is untouched
@@ -1089,7 +1102,7 @@ static Particle parts[192];
 static int partIdx;
 typedef struct { Vector3 p; float t, r; } Pop; // expanding fade-out shell where a target died
 static Pop pops[8];
-typedef struct { Vector3 a, b; float t; } Tracer;
+typedef struct { Vector3 a, b; float t; int fin; } Tracer; // fin: the finish that colours it
 static Tracer tracers[8];
 static int tracerIdx;
 
@@ -2217,7 +2230,6 @@ static void site_reset(void) { // player back to spawn, bots on random distinct 
     }
     if (S.mode == RANGE) { memset(bots, 0, sizeof bots), bombT = plantP = 0, range_start(); return; }
     if (S.mode == TAC) {
-        if (S.siteMap < VMAPS) S.siteMap = VAL ? 10 : 7; // ten players need a big map
         bombT = plantP = 0, tac_round((float)GetTime());
         return;
     }
@@ -2512,17 +2524,28 @@ static void load_custom(int k) { // k 0: gun.* (rifle slot), 1: sniper.* (sniper
 static int thumbGen; // goes up when a custom gun was loaded: its pictures in the inventory are old
 static void load_custom_gun(void) { thumbGen++; if (S.rifleModel == 2) load_custom(0); if (S.sniperModel == 1) load_custom(1); }
 
-// Finishes: the paint runs from a to b along the weapon. 0 = the models as built
+// Finishes. 0 = the models as built, up to 4 the paint runs from a to b along the weapon, from 5 on a pattern of the shader (SKIN_FN). c: its light, also of the sights and the tracer; rest: what the unpainted parts turn to
 static int skin_of(int mi) { return S.skin[mi] < 0 ? S.gunSkin : S.skin[mi]; } // the finish of a weapon model
-static int fin_key(void) { unsigned k = 0; for (int i = 0; i < NWP; i++) k = k * 5 + skin_of(i); return (int)(k * 65536); } // changes with any finish
-typedef struct { Color a, b; } Skin;
-#define NSKIN 5
+static int fin_key(void) { unsigned k = 0; for (int i = 0; i < NWP; i++) k = k * 31 + skin_of(i); return (int)(k << 16); } // changes with any finish
+typedef struct { Color a, b, c, rest; } Skin;
 static const Skin SKINS[NSKIN] = {
-    {{58, 62, 72, 255}, {0, 200, 255, 255}},
-    {{236, 226, 204, 255}, {222, 176, 96, 255}},
-    {{255, 70, 165, 255}, {60, 150, 255, 255}},
-    {{190, 24, 34, 255}, {84, 12, 26, 255}},
-    {{104, 116, 138, 255}, {58, 64, 80, 255}},
+    {{58, 62, 72, 255}, {0, 200, 255, 255}, {255, 150, 50, 255}},
+    {{236, 226, 204, 255}, {222, 176, 96, 255}, {255, 206, 110, 255}},
+    {{255, 70, 165, 255}, {60, 150, 255, 255}, {255, 120, 210, 255}},
+    {{190, 24, 34, 255}, {84, 12, 26, 255}, {255, 80, 84, 255}},
+    {{104, 116, 138, 255}, {58, 64, 80, 255}, {255, 150, 50, 255}},
+    {{66, 40, 96, 255}, {30, 18, 48, 255}, {168, 70, 255, 255}, {150, 140, 176, 255}},      // Nightbloom
+    {{26, 32, 62, 255}, {226, 222, 214, 255}, {190, 110, 255, 255}, {112, 112, 130, 255}},  // Regalia
+    {{120, 26, 20, 255}, {40, 10, 10, 255}, {255, 108, 24, 255}, {96, 76, 70, 255}},        // Wyrm
+    {{186, 16, 18, 255}, {14, 12, 14, 255}, {255, 190, 90, 255}, {70, 64, 62, 255}},        // Lacquer
+    {{255, 40, 150, 255}, {92, 50, 220, 255}, {40, 230, 255, 255}, {92, 84, 130, 255}},     // Static
+    {{232, 236, 242, 255}, {180, 190, 206, 255}, {40, 140, 255, 255}, {120, 128, 142, 255}}, // Halo
+    {{18, 14, 36, 255}, {60, 90, 255, 255}, {226, 70, 255, 255}, {72, 68, 100, 255}},       // Event Horizon
+    {{40, 42, 48, 255}, {20, 20, 24, 255}, {90, 255, 160, 255}, {84, 86, 92, 255}},         // Hexcore
+    {{14, 88, 128, 255}, {6, 22, 52, 255}, {40, 220, 230, 255}, {90, 108, 126, 255}},       // Undertow
+    {{240, 232, 222, 255}, {244, 128, 168, 255}, {255, 150, 190, 255}, {120, 92, 84, 255}}, // Hanami
+    {{186, 192, 203, 255}, {112, 118, 130, 255}, {220, 236, 255, 255}, {116, 96, 78, 255}},    // Damascus
+    {{246, 178, 66, 255}, {18, 18, 22, 255}, {255, 214, 120, 255}, {104, 92, 70, 255}},     // Laurel
 };
 static BoundingBox wp_box(void) { // the equipped weapon, for framing its preview
     int mi = wp_of(GID(wep), S.knife);
@@ -2549,6 +2572,9 @@ static void draw_wp(int mi, int parts, int finish) { // parts: one bit per mesh
     float len = PIST(mi) ? 0.3f : mi >= WP_KNIFE ? 0.2f : 0.6f, off = 0;
     Vector4 a = ColorNormalize(k->a), b = ColorNormalize(k->b);
     a.w = finish > 0;
+    Vector4 c = ColorNormalize(k->c), r = ColorNormalize(k->rest);
+    float pat = finish;
+    SetShaderValue(sh, patLoc, &pat, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, paint3Loc, &c, SHADER_UNIFORM_VEC3), SetShaderValue(sh, restLoc, &r, SHADER_UNIFORM_VEC3);
     set_em(0);
     SetShaderValue(sh, wpnLoc, &len, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, paintLoc, &a, SHADER_UNIFORM_VEC4), SetShaderValue(sh, paint2Loc, &b, SHADER_UNIFORM_VEC3);
     for (int i = 0; i < md->meshCount; i++) if (parts >> i & 1) DrawMesh(md->meshes[i], md->materials[md->meshMaterial[i]], part_mtx(mi, i));
@@ -2686,42 +2712,51 @@ static Grip hand_at(int mi, const Hold *h, float u, int left) {
     Grip a = hand_grip(mi, left ? L_FORE : R_GRIP, left);
     for (; h->t1 > 0 && u > h->t0; h++) {
         float w = sstep(h->t0, h->t1, u);
+        if (w >= 1) { a = hand_grip(mi, h->g, left); continue; }
         a = grip_mix(a, hand_grip(mi, h->g, left), w), a.p = Vector3Add(a.p, Vector3Scale(h->arc, sinf(w * PI)));
     }
     return a;
 }
 // Reloads, u 0..1. gun: view space; mag: weapon frame. ev: when the three sounds play (mag out, mag in, bolt)
-typedef struct { Key gun[12], mag[13]; Hold left[6]; float ev[3]; } Reload;
+typedef struct { Key gun[14], mag[13]; Hold left[6], right[3]; float ev[3], drop; } Reload; // drop: the old magazine falls out by itself from here on; 0: the hand takes it out and mag shows it
 #define CLEAR {-0.02f, 0.02f, 0.04f} // hand swings clear of the gun
 static const Reload RL_AK = {
     {{0}, {.10f, {-.035f, .055f, -.01f, 9, 6, -26}}, {.16f, {-.04f, .06f, -.01f, 12, 7, -30}}, {.22f, {-.045f, .05f, -.02f, 5, 9, -34}}, {.36f, {-.05f, .075f, -.02f, 11, 9, -33}}, {.50f, {-.05f, .07f, -.02f, 9, 8, -35}}, {.545f, {-.048f, .09f, -.03f, 13, 7, -31}},
      {.60f, {-.05f, .065f, -.02f, 7, 9, -26}}, {.71f, {-.07f, .035f, -.06f, 2, 16, 16}}, {.775f, {-.068f, .032f, -.02f, 7, 17, 20}}, {.82f, {-.07f, .036f, -.07f, 0, 15, 14}}, {1}},
     {{0}, {.13f, {0}}, {.19f, {0, -.012f, 0, 26}}, {.32f, {-.10f, -.60f, .12f, 40, 0, 10}}, {.38f, {-.10f, -.60f, .12f, 40, 0, 10}}, {.49f, {0, -.014f, 0, 24}}, {.545f, {0}}, {1}},
     {{.03f, .12f, L_MAG, CLEAR}, {.57f, .69f, L_BOLT, {.03f, .12f, .02f}}, {.83f, .96f, L_FORE, {.05f, .07f, .02f}}},
-    {.17f, .53f, .76f}};
-static const Reload RL_BOX = { // M4, Vandal: straight in, then a palm on the bolt release
-    {{0}, {.10f, {-.035f, .055f, -.01f, 9, 6, -26}}, {.17f, {-.04f, .06f, -.01f, 13, 7, -32}}, {.22f, {-.045f, .05f, -.02f, 6, 9, -34}}, {.36f, {-.05f, .075f, -.02f, 12, 9, -34}}, {.52f, {-.05f, .07f, -.02f, 9, 8, -35}}, {.565f, {-.048f, .095f, -.03f, 14, 7, -31}},
-     {.63f, {-.05f, .065f, -.02f, 8, 8, -30}}, {.735f, {-.045f, .06f, -.02f, 7, 7, -30}}, {.77f, {-.032f, .055f, -.03f, 5, 2, -22}}, {.84f, {-.03f, .035f, -.02f, 5, 3, -14}}, {1}},
-    {{0}, {.15f, {0}}, {.21f, {0, -.07f, .01f}}, {.32f, {-.10f, -.62f, .12f, 25, 0, 10}}, {.38f, {-.10f, -.62f, .12f, 25, 0, 10}}, {.50f, {0, -.09f, .012f, 0}}, {.565f, {0}}, {1}},
-    {{.03f, .12f, L_MAG, CLEAR}, {.60f, .73f, L_SLAP, {.05f, -.01f, .02f}}, {.79f, .94f, L_FORE, {.05f, -.03f, 0}}},
-    {.18f, .55f, .755f}};
-static const Reload RL_AWP = { // new magazine, then the bolt (bolt_cycle)
-    {{0}, {.09f, {-.04f, .06f, .0f, 8, 6, -22}}, {.14f, {-.045f, .065f, .0f, 11, 7, -27}}, {.19f, {-.05f, .055f, -.01f, 6, 8, -29}}, {.30f, {-.055f, .08f, -.01f, 11, 8, -29}}, {.42f, {-.055f, .075f, -.01f, 9, 8, -30}}, {.46f, {-.053f, .095f, -.02f, 13, 7, -27}}, {.54f, {-.03f, .03f, 0, 6, 4, -6}}, {.66f, {0}}, {1}},
-    {{0}, {.12f, {0}}, {.17f, {0, -.06f, 0}}, {.27f, {-.10f, -.60f, .12f, 25, 0, 10}}, {.32f, {-.10f, -.60f, .12f, 25, 0, 10}}, {.42f, {0, -.08f, 0}}, {.46f, {0}}, {1}},
-    {{.03f, .10f, L_MAG, CLEAR}, {.49f, .59f, L_FORE, {.05f, -.03f, 0}}},
-    {.14f, .45f, .72f}};
-static const Reload RL_PISTOL = {
-    {{0}, {.10f, {-.02f, .035f, .02f, 14, 8, 14}}, {.17f, {-.02f, .045f, .02f, 20, 9, 18}}, {.24f, {-.025f, .035f, .02f, 13, 9, 20}}, {.40f, {-.03f, .055f, .02f, 20, 10, 22}}, {.50f, {-.03f, .05f, .02f, 18, 10, 22}}, {.545f, {-.03f, .075f, .01f, 24, 9, 20}},
-     {.62f, {-.025f, .045f, .02f, 14, 8, 16}}, {.755f, {-.012f, .025f, .012f, 8, 4, 8}}, {.79f, {-.01f, .02f, 0, 2, 3, 6}}, {.85f, {-.005f, .015f, .008f, 5, 2, 3}}, {1}},
-    {{0}, {.13f, {0}}, {.30f, {-.12f, -.60f, .16f, 0, 0, 14}}, {.36f, {-.12f, -.60f, .16f, 0, 0, 14}}, {.49f, {0, -.15f, .036f}}, {.545f, {0}}, {1}},
-    {{.02f, .12f, L_MAG, {.05f, -.05f, .02f}}, {.58f, .74f, L_FORE, {.05f, -.05f, 0}}},
-    {.13f, .53f, .775f}};
+    {{0}}, {.17f, .53f, .76f}, 0};
+static const Reload RL_BOX = { // M4, Phantom and the like: the old magazine drops, the hand comes up with a new one, then a palm on the bolt release
+    {{0}, {.05f, {0, -.012f, 0, -3, 1, -5}}, {.13f, {-.01f, .035f, -.01f, 13, 5, -24}}, {.18f, {-.012f, .05f, -.01f, 15, 6, -29}}, {.32f, {-.005f, .032f, -.01f, 8, 7, -27}}, {.46f, {-.01f, .035f, -.01f, 9, 7, -29}}, {.50f, {-.012f, .062f, -.02f, 15, 6, -27}},
+     {.57f, {-.015f, .045f, -.01f, 10, 6, -25}}, {.70f, {-.02f, .05f, -.01f, 10, 5, -26}}, {.735f, {-.005f, .045f, -.02f, 7, 1, -18}}, {.82f, {-.005f, .028f, -.01f, 6, 2, -11}}, {1}},
+    {{0, {-.14f, -.62f, .14f, 18, 0, 10}}, {.30f, {-.14f, -.62f, .14f, 18, 0, 10}}, {.44f, {-.008f, -.085f, .012f, 4}}, {.50f, {0}}, {1}},
+    {{.02f, .13f, AWAY, CLEAR}, {.24f, .30f, L_MAG}, {.56f, .70f, L_SLAP, {.05f, -.01f, .02f}}, {.77f, .92f, L_FORE, {.05f, -.03f, 0}}}, {{0}},
+    {.13f, .49f, .725f}, .13f};
+static const Reload RL_VANDAL = { // the new magazine knocks the old one out, then the right hand pulls the charging handle. Watched in Riot's clips; draw_gun adds 20 degrees of pitch from .2 to .58
+    {{0}, {.05f, {0, -.015f, 0, -4, 1, -4}}, {.13f, {-.01f, .03f, -.01f, 4, 5, -20}}, {.185f, {-.012f, .035f, 0, 5, 5, -24}}, {.23f, {-.005f, .06f, -.02f, 15, 3, -27}}, {.35f, {.005f, .03f, -.01f, 8, 5, -24}}, {.46f, {0, .03f, -.01f, 8, 5, -26}}, {.515f, {-.005f, .062f, -.02f, 15, 4, -26}},
+     {.58f, {-.02f, .05f, -.01f, 13, 3, -16}}, {.68f, {-.085f, .045f, -.03f, 15, 9, 22}}, {.735f, {-.085f, .04f, .0f, 18, 9, 27}}, {.79f, {-.075f, .036f, -.035f, 14, 8, 21}}, {.90f, {-.02f, .01f, 0, 5, 2, 5}}, {1}},
+    {{0, {-.16f, -.50f, .16f, -20, 0, 20}}, {.07f, {-.12f, -.34f, .17f, -34, 0, 20}}, {.15f, {-.012f, -.045f, .12f, -56, 0, 4}}, {.195f, {-.008f, -.035f, .055f, -50}}, {.235f, {-.07f, -.05f, .0f, -34, 0, 14}}, {.31f, {-.24f, -.34f, .08f, -10, 0, 24}}, {.37f, {-.18f, -.52f, .12f, 0, 0, 20}},
+     {.46f, {0, -.014f, 0, 24}}, {.515f, {0}}, {1}},
+    {{.01f, .08f, L_MAG, CLEAR}, {.54f, .66f, L_FORE, {.05f, -.02f, 0}}}, {{.61f, .705f, R_BOLT, {.04f, 0, .02f}}, {.795f, .90f, R_GRIP, {.04f, 0, .02f}}},
+    {.19f, .505f, .74f}, .19f};
+static const Reload RL_AWP = { // new magazine, then the gun swings across to the left and the bolt side turns up to the right hand (bolt_cycle)
+    {{0}, {.03f, {0, -.01f, 0, -3, 0, -3}}, {.08f, {-.03f, .07f, 0, 24, 4, -18}}, {.13f, {-.02f, .06f, -.01f, 26, 3, -18}}, {.22f, {0, .03f, -.01f, 10, 5, -16}}, {.38f, {-.01f, .035f, -.01f, 10, 6, -18}}, {.44f, {-.02f, .075f, -.02f, 20, 5, -17}}, {.50f, {-.02f, .06f, -.01f, 16, 4, -10}},
+     {.62f, {-.10f, .03f, -.03f, 10, 18, 30}}, {.86f, {-.10f, .03f, -.03f, 10, 17, 28}}, {.93f, {-.03f, .02f, -.01f, 5, 5, 8}}, {1}},
+    {{0}, {.09f, {0}}, {.14f, {0, -.06f, 0}}, {.22f, {-.10f, -.60f, .12f, 18, 0, 10}}, {.28f, {-.10f, -.60f, .12f, 18, 0, 10}}, {.38f, {0, -.08f, 0}}, {.43f, {0}}, {1}},
+    {{.02f, .08f, L_MAG, CLEAR}, {.46f, .57f, L_FORE, {.05f, -.03f, 0}}}, {{0}},
+    {.11f, .42f, .72f}, 0};
+static const Reload RL_PISTOL = { // muzzle to the sky, the magazine drops, a new one is driven in from below
+    {{0}, {.06f, {-.005f, -.008f, .01f, -3, 2, 3}}, {.18f, {-.04f, .05f, .03f, 38, 6, 5}}, {.26f, {-.045f, .062f, .03f, 45, 6, 6}}, {.40f, {-.045f, .045f, .03f, 40, 7, 8}}, {.56f, {-.045f, .05f, .03f, 42, 7, 8}}, {.61f, {-.045f, .085f, .02f, 49, 6, 6}},
+     {.68f, {-.042f, .055f, .03f, 40, 6, 6}}, {.765f, {-.025f, .035f, .02f, 22, 4, 5}}, {.80f, {-.02f, .028f, .005f, 13, 3, 4}}, {.87f, {-.008f, .014f, .008f, 7, 1, 2}}, {1}},
+    {{0, {-.10f, -.46f, .22f, 0, 0, 14}}, {.38f, {-.10f, -.46f, .22f, 0, 0, 14}}, {.54f, {0, -.12f, .029f}}, {.61f, {0}}, {1}},
+    {{.02f, .14f, AWAY, {.05f, -.05f, .02f}}, {.34f, .44f, L_MAG}, {.66f, .82f, L_FORE, {.05f, -.05f, 0}}}, {{0}},
+    {.12f, .60f, .785f}, .12f};
 static const Reload RL_REV = { // revolver: flick it open, tip the empties out, six at once from a speedloader, flick it shut
     {{0}, {.07f, {-.02f, .04f, .02f, 10, 10, 20}}, {.12f, {-.045f, .055f, .02f, 14, 12, -14}}, {.20f, {-.05f, .09f, .03f, 52, 8, -6}}, {.255f, {-.05f, .075f, .03f, 46, 8, -4}}, {.36f, {-.03f, .07f, .0f, 4, -34, -16}}, {.50f, {-.03f, .075f, .0f, 2, -38, -18}}, {.535f, {-.03f, .06f, -.01f, -3, -38, -17}},
      {.63f, {-.04f, .06f, .0f, 0, -8, -10}}, {.69f, {-.03f, .055f, .01f, 6, 8, 26}}, {.76f, {-.02f, .035f, .01f, 4, 5, 10}}, {1}},
     {{0, {-.10f, -.40f, .26f}}, {.27f, {-.10f, -.40f, .26f, 20}}, {.41f, {-.004f, .014f, .10f, 4}}, {.47f, {0, .002f, .05f}}, {.535f, {0}}, {.565f, {0}}, {.61f, {-.01f, .01f, .07f}}, {.70f, {-.12f, -.36f, .24f, 20}}, {1, {-.12f, -.36f, .24f}}},
     {{.04f, .13f, L_MAG, CLEAR}, {.70f, .84f, L_FORE, {.05f, -.05f, 0}}},
-    {.10f, .52f, .685f}};
+    {{0}}, {.10f, .52f, .685f}, 0};
 #define REV_OPEN(u) (sstep(.09f, .135f, u) - sstep(.655f, .69f, u)) // the cylinder
 #define REV_LOADER(u) ((u) > .26f && (u) < .70f)
 #define SHELL_T(k) (.05f + .15f * (k)) // five shells pushed in from below, one every .15; the empty hand fetches the next
@@ -2731,8 +2766,9 @@ static const Reload RL_PUMP = {
      {.585f, {-.04f, .068f, .0f, 12, 8, -27}}, {.735f, {-.04f, .072f, .0f, 13, 8, -27}}, {.88f, {-.02f, .03f, .02f, 4, 4, -8}}, {1}},
     {{0}, SHELL(0), SHELL(1), SHELL(2), SHELL(3), SHELL(4), {1}},
     {{.01f, .05f, L_MAG, CLEAR}, {.76f, .86f, L_FORE, {.05f, -.03f, 0}}},
-    {.135f, .435f, .90f}};
-static const Reload *reload_of(int w) { return w == 4 ? &RL_PUMP : w == 3 ? &RL_AWP : w == 1 ? gkind(1) && VAL ? &RL_REV : &RL_PISTOL : wp_of(0, 0) == WP_AK ? &RL_AK : &RL_BOX; }
+    {{0}}, {.135f, .435f, .90f}, 0};
+static const Reload *reload_mi(int mi) { return mi == WP_PUMP ? &RL_PUMP : SNIP(mi) ? &RL_AWP : mi == WP_SHERIFF ? &RL_REV : PIST(mi) ? &RL_PISTOL : mi == WP_AK ? &RL_AK : mi == WP_VANDAL ? &RL_VANDAL : &RL_BOX; }
+#define reload_of(w) reload_mi(wp_of(GID(w), 0))
 static float bolt_cycle(float x) { // AWP, x 0..1: the hand goes to the knob, up, back, forward, down and home. Sets the bolt, returns how much of the hand is on it
     boltR = 62 * (sstep(.24f, .33f, x) - sstep(.66f, .74f, x)), boltZ = 0.115f * (sstep(.33f, .43f, x) - sstep(.54f, .64f, x));
     return sstep(.08f, .24f, x) - sstep(.76f, .94f, x);
@@ -2751,21 +2787,21 @@ static void guns_and_hands(int mi, float t) { // t: seconds
     float u = act_u(t), since = t - lastShotT, up = t - drawT, o[6], onBolt = 0;
     Grip l = GRIPS[mi][L_FORE], r = GRIPS[mi][R_GRIP];
     if (!preview) {
-        boltZ = mi == WP_PUMP ? 0.05f * (sstep(.24f, .36f, since) - sstep(.44f, .58f, since)) : mi == WP_AK || PIST(mi) ? (mi == WP_AK ? 0.07f : 0.045f) * (sstep(0, .015f, since) - (VAL ? sstep(.05f, .085f, since) : sstep(.025f, .08f, since))) : 0; // cycles with every shot
+        boltZ = mi == WP_PUMP ? 0.05f * (sstep(.24f, .36f, since) - sstep(.44f, .58f, since)) : mi == WP_AK || mi == WP_VANDAL || PIST(mi) ? (PIST(mi) ? 0.045f : 0.07f) * (sstep(0, .015f, since) - (VAL ? sstep(.05f, .085f, since) : sstep(.025f, .08f, since))) : 0; // cycles with every shot
         if (u >= 0) {
-            const Reload *k = reload_of(w);
+            const Reload *k = reload_mi(mi);
             track(k->mag, u, o), magOff = (Vector3){o[0], o[1], o[2]}, magRot = (Vector3){o[3], o[4], o[5]};
-            if (mi == WP_AK) boltZ = 0.075f * (sstep(.71f, .77f, u) - sstep(.785f, .81f, u));
+            if (mi == WP_AK || mi == WP_VANDAL) boltZ = 0.075f * (sstep(.71f, .77f, u) - sstep(.785f, .81f, u));
             if (mi == WP_PUMP) boltZ = 0.05f * (sstep(.87f, .90f, u) - sstep(.92f, .95f, u)), parts |= u < .75f && fmodf(u + .1f, .15f) < .09f ? 2 : 0;
             if (PIST(mi) && !ammo[1]) boltZ = 0.045f * (1 - sstep(.77f, .79f, u)); // locked open until the thumb drops it
             if (mi == WP_SHERIFF) cylO = REV_OPEN(u), boltR = 200 * sstep(.60f, .72f, u), parts |= REV_LOADER(u) ? 2 : 0;
             if (SNIP(mi)) onBolt = bolt_cycle((u - .54f) / .46f);
-            l = hand_at(mi, k->left, u, 1);
+            l = hand_at(mi, k->left, u, 1), r = hand_at(mi, k->right, u, 0);
         } else {
             if (PIST(mi) && AMMO && !ammo[1]) boltZ = 0.045f;
             if (mi == WP_SHERIFF) boltR = 60 * sstep(.04f, .14f, since);
             l = hand_grip(mi, L_FORE, 1);
-            if (SNIP(mi)) onBolt = bolt_cycle((t - boltT + 1.5f) / 1.4f);
+            if (SNIP(mi)) onBolt = bolt_cycle((t - boltT + BOLT) / BOLT);
             if (t - inspT < 3) l = hand_at(mi, INSPECT_L, (t - inspT) / 3, 1);
             else if (up < .55f) l = grip_mix(hand_grip(mi, AWAY, 1), l, fmaxf(sstep(.08f, .5f, up), since < up ? 1 : 0)); // the support hand joins as the gun comes up
         }
@@ -2775,6 +2811,13 @@ static void guns_and_hands(int mi, float t) { // t: seconds
         r.a[4] += 2 * pull, r.a[5] += (10 * pull - 4) * (1 - onBolt);
     }
     draw_wp(mi, parts, skin_of(mi));
+    const Reload *k = reload_mi(mi);
+    if (!preview && u >= 0 && k->drop && u < k->drop + .25f) { // the old magazine: in place, then tipping out and gone
+        float q = fmaxf(0, u - k->drop) * RELOAD(w);
+        Matrix m = MatrixMultiply(eyeM, MatrixInvert(rlGetMatrixTransform())); // straight down on the screen, however the gun is turned
+        Vector3 mo = magOff, mr = magRot, v = mi == WP_VANDAL ? (Vector3){-1.6f * q, 0.6f * q, -0.8f * q} : (Vector3){0, -0.8f * q, 0.8f * PIST(mi) * 0.24f * q};
+        magOff = Vector3Add(v, Vector3Scale((Vector3){m.m4, m.m5, m.m6}, -5 * q * q)), magRot = (Vector3){(mi == WP_VANDAL ? 500 : 60) * q, 0, 90 * q}, draw_wp(mi, 2, skin_of(mi)), magOff = mo, magRot = mr;
+    }
     draw_hand(&r, 0), draw_hand(&l, 1);
 }
 
@@ -3038,6 +3081,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
         float muzzle = wpBox[mi][silenced ? 2 : 0].min.z - 0.01f;
         Vector3 m = {0, 0.03f, muzzle};
         Color hot = {255, 200, 120, 200}, or = {255, 140, 50, 255};
+        if (skin_of(mi) > 4) or = SKINS[skin_of(mi)].c, hot = Fade(ColorLerp(or, WHITE, 0.4f), 0.8f); // the finish lights up its flash
         sprites(1, 1);
         if (VSTILL) { // Valorant: a short flame out of the barrel, no star
             float f = (silenced || mi == WP_HUSH || mi == WP_WASP ? 0.35f : 1) * (0.8f + 0.2f * fabsf(kickSide));
@@ -3457,7 +3501,13 @@ static void sell_item(int i) { // Valorant: what you bought this round goes back
     else if (!nadeCnt[w->nade - 1]--) { nadeCnt[w->nade - 1] = 0; return; }
     money += w->price, bought &= ~(w->nade && nadeCnt[w->nade - 1] ? 0 : 1u << i), play(fxS[FX_TICK]);
 }
-#define BOLT_SND (wep == 3 ? gkind(3) ? 0.45f : 1.05f : 0.75f)
+static void throw_shell(Vector3 eye, float now) { // out of the right side of the gun
+    Vector3 f = forward_dir(yaw, pitch), rt = Vector3Normalize(Vector3CrossProduct(f, (Vector3){0, 1, 0}));
+    int slow = wep > 2; // pulled out by hand, not blown out, and closer to the middle: the gun is turned over then
+    shells[shellIdx++ % 24] = (Shell){Vector3Add(Vector3Add(eye, Vector3Scale(f, 0.6f)), Vector3Add(Vector3Scale(rt, slow ? 0.15f : 0.22f), (Vector3){0, slow ? -0.13f : -0.2f, 0})), Vector3Add(vel, Vector3Add(Vector3Scale(rt, (2.2f + frand()) * (slow ? 0.5f : 1)), (Vector3){(frand() - 0.5f) * 0.6f, (2 + frand()) * (slow ? 0.7f : 1), (frand() - 0.5f) * 0.6f})), Vector3Normalize((Vector3){frand() - 0.5f, frand() - 0.5f, frand() - 0.5f}), now, (900 + frand() * 900) * (slow ? 0.6f : 1), 0, 0, wep};
+}
+#define SHELL_OUT (wep == 4 ? 0.36f : 0.43f * BOLT) // see bolt_cycle
+#define BOLT_SND (wep == 3 ? 0.64f * BOLT : 0.75f)
 static void buy_item(int i, float now) {
     if (i >= NSHOP || buy_ok(i)) { play(fxS[FX_NO]); return; }
     const Ware *w = &SHOP[i];
@@ -3551,7 +3601,7 @@ static void buy_menu(int W, int H, float now) {
 #include "loadout.h"
 
 int main(int argc, char **argv) {
-    for (int i = VMAPS; i < NMAPS; i++) vm_build(&MAPS[i]);
+    for (int i = 0; i < NMAPS; i++) vm_build(&MAPS[i]);
     if (argc > 1 && !strcmp(argv[1], "--selftest")) { if (argc > 2) SetRandomSeed(atoi(argv[2])); return selftest(); } // --selftest 7: other dice. A few bot checks need normal luck and can fail then
     if (argc > 1 && !strcmp(argv[1], "--feel")) return !feel_test(1);
     ChangeDirectory(GetApplicationDirectory()); // music/, downloads/ and your models are next to the exe, even from a shortcut
@@ -3586,7 +3636,7 @@ int main(int argc, char **argv) {
     make_sprites();
     int fxLoc = GetShaderLocation(sh, "fx"), timeLoc = GetShaderLocation(sh, "time"), nbLoc = GetShaderLocation(sh, "nb"), bcLoc = GetShaderLocation(sh, "bc"), bsLoc = GetShaderLocation(sh, "bs"), tg3Loc = GetShaderLocation(sh, "tg3"), tgcLoc = GetShaderLocation(sh, "tgCol"), neonLoc = GetShaderLocation(sh, "neonCol");
     hdrLoc = GetShaderLocation(sh, "hdr");
-    wpnLoc = GetShaderLocation(sh, "wpn"), paintLoc = GetShaderLocation(sh, "paint"), paint2Loc = GetShaderLocation(sh, "paint2"), roughLoc = GetShaderLocation(sh, "rough"), nrmLoc = GetShaderLocation(sh, "nrm"), gridLoc = GetShaderLocation(sh, "grid"), surfLoc = GetShaderLocation(sh, "surf"), lineLoc = GetShaderLocation(sh, "lineCol"), fogLoc = GetShaderLocation(sh, "fogCol"), siteLoc = GetShaderLocation(sh, "site"), headLoc = GetShaderLocation(sh, "headLine"), flashLoc = GetShaderLocation(sh, "flash");
+    wpnLoc = GetShaderLocation(sh, "wpn"), paintLoc = GetShaderLocation(sh, "paint"), paint2Loc = GetShaderLocation(sh, "paint2"), paint3Loc = GetShaderLocation(sh, "paint3"), restLoc = GetShaderLocation(sh, "rest"), patLoc = GetShaderLocation(sh, "pat"), roughLoc = GetShaderLocation(sh, "rough"), nrmLoc = GetShaderLocation(sh, "nrm"), gridLoc = GetShaderLocation(sh, "grid"), surfLoc = GetShaderLocation(sh, "surf"), lineLoc = GetShaderLocation(sh, "lineCol"), fogLoc = GetShaderLocation(sh, "fogCol"), siteLoc = GetShaderLocation(sh, "site"), headLoc = GetShaderLocation(sh, "headLine"), flashLoc = GetShaderLocation(sh, "flash");
     active_load(), load_custom_gun();
     load_weapons(), body_init();
     load_custom_map();
@@ -3793,6 +3843,8 @@ int main(int argc, char **argv) {
                 if (wep == 4 && !k) for (int j = 1; j < 5; j++) if (now >= at + .15f * j * RELOAD(4) && now - dt < at + .15f * j * RELOAD(4)) play_me(sRl[0][1], 1, 1); // a click per shell
             }
             if (act_u(now) >= .755f && act_u(now - dt) < .755f && !reloadT) play_me(sRl[1][2], 1, 1);
+            static float shellOf; // the shot whose casing is out
+            if (wep > 2 && lastShotT != shellOf && now - lastShotT >= SHELL_OUT && now - lastShotT < 1) shellOf = lastShotT, SCOPED ? (void)0 : throw_shell(eye, now); // out when the bolt or the pump is all the way back
             if (wep > 2 && boltT - now < BOLT_SND && boltT - now > BOLT_SND - dt) play_me(sBolt, 1, 1); // bolt pulled 0.45 s after the shot, pump 0.25 s
             if (reloadT && now >= reloadT) ammo[wep] = mag(wep), reloadT = 0;
             int autoF = HOLDFIRE || (wep == 0 && !(VAL && gkind(0) == 2)); // rifles are full-auto, the Stag is not
@@ -3823,12 +3875,8 @@ int main(int argc, char **argv) {
                 Ray ray = {eye, forward_dir(ay + rk.x + miss.x, ap + rk.y + miss.y)};
                 Vector3 f = forward_dir(yaw, pitch), rt = Vector3Normalize(Vector3CrossProduct(f, (Vector3){0, 1, 0}));
                 Vector3 muzzle = Vector3Add(Vector3Add(eye, Vector3Scale(f, 0.55f)), Vector3Add(Vector3Scale(rt, 0.12f), (Vector3){0, -0.1f, 0}));
-                for (int k = 0; k < 2; k++) { // smoke puff at the muzzle, then a casing (shortcut: AWP casing skipped, it would come out on the bolt pull)
-                    if (k && wep > 2) break;
-                    Shell *sh2 = &shells[shellIdx++ % 24];
-                    *sh2 = k ? (Shell){Vector3Add(Vector3Add(eye, Vector3Scale(f, 0.6f)), Vector3Add(Vector3Scale(rt, 0.22f), (Vector3){0, -0.2f, 0})), Vector3Add(vel, Vector3Add(Vector3Scale(rt, 2.2f + frand()), (Vector3){(frand() - 0.5f) * 0.6f, 2 + frand(), (frand() - 0.5f) * 0.6f})), Vector3Normalize((Vector3){frand() - 0.5f, frand() - 0.5f, frand() - 0.5f}), now, 900 + frand() * 900, 0, 0}
-                             : (Shell){Vector3Add(muzzle, Vector3Add(Vector3Scale(f, 0.3f), Vector3Scale(rt, 0.06f))), Vector3Add(Vector3Scale(f, 0.8f), (Vector3){0, 0.35f, 0}), {0, 1, 0}, now, 0, 1, 0};
-                }
+                shells[shellIdx++ % 24] = (Shell){Vector3Add(muzzle, Vector3Add(Vector3Scale(f, 0.3f), Vector3Scale(rt, 0.06f))), Vector3Add(Vector3Scale(f, 0.8f), (Vector3){0, 0.35f, 0}), {0, 1, 0}, now, 0, 1, 0, 0}; // smoke puff at the muzzle
+                if (wep < 2) throw_shell(eye, now);
                 Vector3 end = Vector3Add(eye, Vector3Scale(ray.direction, 40));
                 if (ray.direction.z < 0) end = Vector3Add(eye, Vector3Scale(ray.direction, (WALL_Z - eye.z) / ray.direction.z));
                 int hitAny = 0;
@@ -3913,7 +3961,7 @@ int main(int argc, char **argv) {
                     float my = remainderf(atan2f(d.x, -d.z) * RAD2DEG - aimYaw, 360), mp = atan2f(d.y, sqrtf(d.x * d.x + d.z * d.z)) * RAD2DEG - aimPitch;
                     missN++, missR += by > 0, missLo += bp < 0, overN += by * my + bp * mp > 0; // past the target along the flick = overflick
                 }
-                if (S.quality >= 2) tracers[tracerIdx++ % 8] = (Tracer){muzzle, end, now};
+                if (S.quality >= 2) tracers[tracerIdx++ % 8] = (Tracer){muzzle, end, now, wep == 4 ? 0 : skin_of(wp_of(GID(wep), 0))};
                 if (!hitAny && !ONMAP && S.mode != SPRAY && ray.direction.z < 0 && S.quality >= 2) { // bullet hole + sparks on the wall
                     Vector3 p = Vector3Add(eye, Vector3Scale(ray.direction, (WALL_Z - eye.z) / ray.direction.z));
                     decals[decalIdx++ % 64] = (Decal){p, {0, 0, 1}, now, 0};
@@ -3962,7 +4010,7 @@ int main(int argc, char **argv) {
                 c->v.y -= 12 * dt, c->p = Vector3Add(c->p, Vector3Scale(c->v, dt));
                 if (c->p.y < 0.02f && c->v.y < 0) { // bounce on the floor, tink on the first two hits
                     c->p.y = 0.02f, c->v = (Vector3){c->v.x * 0.45f, -c->v.y * 0.35f, c->v.z * 0.45f}, c->spin *= 0.5f;
-                    if (!c->tink++ && S.gunSound != 2) snd_put(fxS[wep == 4 ? FX_HULL : FX_SHELL1 + i % 3], &c->p, 1, 0.94f + frand() * 0.12f, 3, 0.4f); // the recording has the later hops in it
+                    if (!c->tink++ && S.gunSound != 2) snd_put(fxS[c->gun == 4 ? FX_HULL : FX_SHELL1 + i % 3], &c->p, 1, 0.94f + frand() * 0.12f, 3, 0.4f); // the recording has the later hops in it
                 }
             }
             for (int i = 0; i < 192; i++)
@@ -4282,7 +4330,8 @@ int main(int argc, char **argv) {
                 float k = (now - tracers[i].t) / 0.08f;
                 if (tracers[i].t <= 0 || k >= 1) continue;
                 Vector3 a = Vector3Lerp(tracers[i].a, tracers[i].b, Clamp(k * 1.3f - 0.3f, 0, 1)), b = Vector3Lerp(tracers[i].a, tracers[i].b, Clamp(k * 1.3f + 0.15f, 0, 1));
-                streak3(a, b, 0.03f, VAL ? (Color){90, 235, 215, 200} : (Color){255, 190, 100, 200}), streak3(a, b, 0.012f, VAL ? (Color){230, 255, 250, 255} : (Color){255, 240, 200, 255});
+                Color tc = tracers[i].fin > 4 ? SKINS[tracers[i].fin].c : VAL ? (Color){90, 235, 215, 255} : (Color){255, 190, 100, 255};
+                streak3(a, b, 0.03f, Fade(tc, 0.8f)), streak3(a, b, 0.012f, ColorLerp(tc, WHITE, 0.8f));
             }
             float bk = (now - boomT) / 0.35f;
             if (add && bk >= 0 && bk < 1 && !inMenu) glow(boomP, 1 + 3.5f * sqrtf(bk), Fade((Color){255, 150, 60, 255}, 1 - bk)), glow(boomP, 1.6f * sqrtf(bk) + 0.4f, Fade((Color){255, 235, 190, 255}, (1 - bk) * (1 - bk)));
@@ -4301,9 +4350,9 @@ int main(int argc, char **argv) {
             float a = now - c->t;
             if (c->t <= 0 || a > 1.5f) continue;
             if (c->smoke) continue;
-            Vector3 d = Vector3Scale(Vector3RotateByAxisAngle(c->ax.x > 0.9f || c->ax.x < -0.9f ? (Vector3){0, 1, 0} : (Vector3){1, 0, 0}, c->ax, c->spin * a * DEG2RAD), 0.017f);
+            Vector3 d = Vector3Scale(Vector3RotateByAxisAngle(c->ax.x > 0.9f || c->ax.x < -0.9f ? (Vector3){0, 1, 0} : (Vector3){1, 0, 0}, c->ax, c->spin * a * DEG2RAD), c->gun > 2 ? 0.026f : 0.017f);
             if (c->p.y <= 0.021f) d.y = 0; // lying on the floor
-            caps(Vector3Subtract(c->p, d), Vector3Add(c->p, d), 0.0045f, (Color){214, 168, 72, 255});
+            caps(Vector3Subtract(c->p, d), Vector3Add(c->p, d), c->gun == 4 ? 0.0085f : c->gun == 3 ? 0.0065f : 0.0045f, c->gun == 4 ? (Color){186, 44, 40, 255} : (Color){214, 168, 72, 255});
         }
         EndMode3D();
         if (showGun && !bcam.t && S.gun != 2 && !SCOPED && !dead && !(thirdP && ONMAP) && !BUILDING) { // own narrower FOV like CS2 viewmodel_fov, so the 103 world FOV doesn't stretch the gun

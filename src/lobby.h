@@ -177,7 +177,7 @@ static Body seat_body(int i, Vector3 p, float yw) {
     Color suit = seat_fit(i) > 4 ? (Color){150, 118, 78, 255} : (Color){84, 98, 122, 255};
     if (VAL) suit = ColorLerp(suit, CARDS[P[i].i.card & 7].a, 0.5f); // Realistic quality has its own outfits
     else g &= 7;
-    return (Body){p, {0}, {p.x, p.y + EYE, p.z}, yw, -24, 0, i * 1.7f, g, 0, me ? S.knife : -1, suit, {58, 64, 76, 255}, 1 + (me ? skin_of(wp_of(g, 0)) : P[i].s.skin % 5)};
+    return (Body){p, {0}, {p.x, p.y + EYE, p.z}, yw, -24, 0, i * 1.7f, g, 0, me ? S.knife : -1, suit, {58, 64, 76, 255}, 1 + (me ? skin_of(wp_of(g, 0)) : P[i].s.skin % NSKIN)};
 }
 #define LOBBY3D (state == MENU && homePg == PG_HOME && !VAL)
 static Camera3D lobCam;
@@ -240,7 +240,7 @@ static void lobby_render(int camLoc, float now) { // before the frame: pictures 
     for (int k = 0; k < seat_n; k++) {
         int i = seat[k];
         Body b = seat_body(i, (Vector3){0}, 160 + 40 * (i % 2));
-        int key = 1 + b.wep + 64 * b.skin + 512 * seat_fit(i) + 8192 * S.quality + 65536 * P[i].i.card;
+        int key = 1 + b.wep + 64 * b.skin + 2048 * seat_fit(i) + 32768 * S.quality + 262144 * P[i].i.card;
         if (key == seatKey[k]) continue;
         fitI = seat_fit(i), body_shot(&seatRT[k], 440, 760, &b, 0.9f * i, camLoc, (Camera3D){{0, 0.78f * EYE, 3 * EYE}, {0, 0.72f * EYE, 0}, {0, 1, 0}, 17, CAMERA_PERSPECTIVE}), fitI = 0, seatKey[k] = key;
         SetTextureFilter(seatRT[k].texture, (GenTextureMipmaps(&seatRT[k].texture), TEXTURE_FILTER_TRILINEAR));
@@ -329,9 +329,9 @@ static void seat_strip(int k, int i, Rectangle r) { // one line of the ten-playe
     if (own) DrawRectangleLinesEx(r, 2 * U, Fade(C_GOLD, 0.8f));
     kick_btn(k, i, r.x + r.width - 36 * U, r.y + 8 * U);
 }
-static void map_turn(int d) { // the next map of this style. 5v5 only has the big ones, a server also the small arena
+static void map_turn(int d) { // the next map of this style. A server also has the small arena
     int n = map_count(VAL), k = S.siteMap == DUEL ? n : map_slot(VAL, S.siteMap), all = n + netOn;
-    do k = (k + d + all) % all; while (S.mode == TAC && MAP_ORDER[VAL][k] < VMAPS);
+    k = (k + d + all) % all;
     S.siteMap = k == n ? DUEL : MAP_ORDER[VAL][k];
     if (!netOn) save_settings();
 }

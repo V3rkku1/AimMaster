@@ -1,6 +1,5 @@
 // Inventory: every weapon in every finish. Included by main.c after lobby.h.
 // Valorant style: COLLECTION, all weapons in columns, a click opens one with its finishes. CS2 style: LOADOUT, you with your gear and the slots, the items under it, and INVENTORY, all items with filters.
-static const char *FIN_NAMES[NSKIN] = {"Factory", "Ivory", "Fade", "Crimson", "Graphite"};
 typedef struct { int key, used; RenderTexture rt; } Thumb;
 static Thumb thumbs[72]; // pictures of the items, drawn when a page first shows them
 static struct { int key, c, i, f; } wants[72];
@@ -58,25 +57,26 @@ static void hide_toggle(int id, Rectangle r) { // S.gun 2: only the crosshair
 // ---------- Valorant: COLLECTION ----------
 static int selC = -1, selI; // the open weapon, -1: all of them
 static void weapon_page(int W, int H, float y0) { // one weapon: finishes on the left, the weapon turning
-    float x0 = 40 * U, gw = 210 * U, gh = 132 * U, gap = 12 * U, px = x0 + 2 * gw + gap + 40 * U;
+    float x0 = 40 * U, gw = 166 * U, gap = 10 * U, gh = fminf(116 * U, (H - y0 - 100 * U) / 6 - gap), px = x0 + 3 * gw + 2 * gap + 40 * U;
     const Item *it = inv_item(selC, selI);
     int fin = fin_of(selC, selI), hovF = -1, mi = mi_of(selC, selI);
     txt(TextToUpper(it->name), px, y0, 60, V_CREAM), txt(it->src, px, y0 + 66 * U, 22, C_MUTED);
     txt("FINISHES", x0, y0 + 10 * U, 20, C_MUTED);
     for (int f = 0; mi >= 0 && f < NSKIN; f++) {
-        Rectangle r = {x0 + f % 2 * (gw + gap), y0 + 44 * U + f / 2 * (gh + gap), gw, gh};
-        if (tile(100 + f, r, selC, selI, f, f == fin, FIN_NAMES[f])) S.skin[mi] = f, ui(FX_TICK), save_settings();
-        if (wasOver[HLOB + 100 + f]) hovF = f;
+        Rectangle r = {x0 + f % 3 * (gw + gap), y0 + 44 * U + f / 3 * (gh + gap), gw, gh};
+        if (tile(160 + f, r, selC, selI, f, f == fin, INV_FINISH[f].name)) S.skin[mi] = f, ui(FX_TICK), save_settings();
+        if (wasOver[HLOB + 160 + f]) hovF = f;
     }
     if (mi < 0) txt("This one has no finishes", x0, y0 + 50 * U, 20, C_MUTED);
-    else if (plain(110, (Rectangle){x0 + gw + gap, y0 + 44 * U + 2 * (gh + gap), gw, gh}, "ON ALL WEAPONS", 19, Fade(WHITE, 0.08f), 0)) { S.gunSkin = fin; for (int i = 0; i < NWP; i++) S.skin[i] = -1; save_settings(); }
+    else if (plain(110, (Rectangle){x0 + NSKIN % 3 * (gw + gap), y0 + 44 * U + NSKIN / 3 * (gh + gap), gw, gh}, "ON ALL GUNS", 19, Fade(WHITE, 0.08f), 0)) { S.gunSkin = fin; for (int i = 0; i < NWP; i++) S.skin[i] = -1; save_settings(); }
     Rectangle v = {px, y0 + 100 * U, W - px - 40 * U, H - y0 - 240 * U};
     DrawCircleGradient((int)(v.x + v.width / 2), (int)(v.y + v.height / 2), v.width * 0.42f, Fade((Color){60, 190, 180, 255}, 0.22f), Fade((Color){60, 190, 180, 255}, 0));
     bigC = selC, bigI = selI, bigF = hovF >= 0 ? hovF : fin, bigSz = (Vector2){v.width, v.height}, draw_rt(&bigRT, v, WHITE);
+    if (mi >= 0) txt(INV_FINISH[bigF].name, px, H - 112 * U, 28, V_CREAM), txt(INV_FINISH[bigF].src, px, H - 78 * U, 20, C_MUTED);
     const char *miss = inv_missing(selC, selI);
-    if (miss) txt(miss, px, H - 120 * U, 22, C_RED);
+    if (miss) txt(miss, px, H - 150 * U, 22, C_RED);
     int on = on_now(selC, selI);
-    if (selC == 7) txt("Bought in 5v5 matches, nothing to equip", px, H - 90 * U, 22, C_MUTED);
+    if (selC == 7) txt("Bought in 5v5 matches", W - 40 * U - tw("Bought in 5v5 matches", 22), H - 90 * U, 22, C_MUTED);
     else if (plain(111, (Rectangle){W - 40 * U - 300 * U, H - 110 * U, 300 * U, 62 * U}, on ? "EQUIPPED" : "EQUIP", 28, V_RED, on)) equip(selC, selI, -1);
 }
 static void collection(int W, int H) {
@@ -118,8 +118,8 @@ static void inv_grid(Rectangle a, int cat, int item, float *scroll) { // every f
         for (int f = mi_of(c, i) < 0 ? -1 : 0; f < (mi_of(c, i) < 0 ? 0 : NSKIN); f++, n++) {
             Rectangle r = {a.x + n % cols * (cw + gap), a.y + n / cols * (ch + gap) - *scroll, cw, ch};
             if (r.y > a.y + a.height || r.y + ch < a.y) continue;
-            const char *nm = f < 0 ? inv_item(c, i)->name : TextFormat("%s | %s", inv_item(c, i)->name, FIN_NAMES[f]);
-            if (tile(100 + n, r, c, i, f, on_now(c, i) && fin_of(c, i) == f, nm) && GetMousePosition().y > a.y && GetMousePosition().y < a.y + a.height) equip(c, i, f);
+            const char *nm = f < 0 ? inv_item(c, i)->name : TextFormat("%s | %s", inv_item(c, i)->name, INV_FINISH[f].name);
+            if (tile(200 + n, r, c, i, f, on_now(c, i) && fin_of(c, i) == f, nm) && GetMousePosition().y > a.y && GetMousePosition().y < a.y + a.height) equip(c, i, f);
         }
     }
     EndScissorMode();
