@@ -16,6 +16,7 @@ Mouse aim, left click shoot, right click scope / aim down sights (Valorant rifle
 WASD move, Space jump, Ctrl crouch, Shift walk, F inspect, R reload on the maps (restart round in the other modes), hold TAB scoreboard
 ESC pause (Alt-Tab also pauses), F11 windowed / borderless, F5 third person (map modes)
 G throw grenade, X next grenade, E plant, defuse, pick up; B buy menu (5v5, Match, Bomb Plant; number keys buy)
+In 5v5, Valorant style: Z marker for your team, Enter ready (ends the buy phase), right click in the buy menu sells
 Rebind everything in Settings > Keys (build keys: Settings > Fortnite). Tip: put Jump (second key) on WHEEL DOWN for bunny hops.
 Menu: TAB switches between Aim Drills, Combat and Fortnite; click a card to play it, or arrow keys and Enter
 Loadout (main menu): pick primary, knife, gloves, models and finish. Maps: home screen, under Play
@@ -25,12 +26,14 @@ Main menu, top left: CS2 or VALORANT. Changes the look, HUD, movement and gunpla
 Speeds, stops, jumps, recoil and spread use the numbers of the real games. The Valorant HUD and gun animations are timed on recordings of it.
 CS2: learn the fixed AK pattern, counter-strafe, bunny hop. Valorant: stop before you shoot, tap or short bursts, no bunny hops.
 CS2 maps: Saltworks, Ironyard, Sunkeep. Valorant maps: Relay, Vane, Terrace, Split, Corrode, Haven. Both: Dust, Night Yard, Harbor, Old Town.
-Valorant rifle: Settings > Weapons > Rifle, Vandal or Hush (silenced, faster, less kick).
-Vane: press Use (E) at a turning door. Relay: walk into a gate to come out of the other one.
+Valorant guns: main menu > Loadout. Rifles Vandal, Hush (silenced), Stag (one shot per click), Wasp (SMG); pistols Moth, Anvil (heavy); snipers Heron, Kestrel (light).
+Gun charm and the colour of the edge round enemies: Settings > Graphics.
+Split: press Use (E) at a rope, forward and back climb, jump lets go. Vane: press Use (E) at a turning door. Relay: walk into a gate to come out of the other one.
 
 5V5 (Combat tab)
 You and four bots against five. First to 13 with a lead of two, sides change after 12 rounds. Guns and grenades only, no abilities.
 Buy: B in the first 20 s of a round. Attack: hold E on a site for 3.2 s to plant, then keep them off the bomb for 40 s. Defend: kill them, hold out for 100 s, or hold E at the bomb for 5 s.
+Valorant style: 30 s buy phase behind barriers, 4 s to plant, 45 s to the bang, 7 s to defuse, light and heavy shields. A short match to 5: Settings > Training.
 One player carries the bomb. If it lies on the ground, walk over it. E also swaps your weapon for one on the ground.
 Hold TAB for the scoreboard. After you die you watch a teammate: click for the next one.
 
@@ -42,6 +45,7 @@ GRENADE PRACTICE (Combat tab)
 The line shows where the grenade flies. G throw, X next grenade, B back, E save this throw, Q next saved throw, F path on or off, DELETE removes a saved one.
 
 TRAINING
+Skill Test (Combat tab): 30 bots, one at a time. Settings > Training > Bot difficulty sets how long each stays: 3, 1.5 or 0.8 s.
 Spray Control (Aim Drills): hold fire and follow the dot. Counter-Strafe: run, stop, shoot; it shows how early or late you were. F6 in both: same drill in the other game.
 The graph shows your speed: a shot in the green zone is exact. Settings > Training > Speed graph shows it everywhere.
 The shot that wins a round plays in slow motion (click skips it, Settings > Training turns it off).

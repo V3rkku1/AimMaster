@@ -151,7 +151,7 @@ static const float SENS_K[3] = {1, CS_SENS, FN_SENS}; // by S.sensCs
 #define CD (warm >= 0 ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v5.8"
+#define VERSION "v5.9"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -5134,7 +5134,7 @@ static float modeT = -9;
 static void select_mode(int m) {
     lastOf[menu_tab(m)] = m;
     if (m == S.mode) return;
-    S.mode = m, modeT = (float)GetTime(), layout(modeT - 1);
+    S.mode = m, modeT = (float)GetTime(), layout(modeT - 1), memset(bots, 0, sizeof bots); // 12 bots of a deathmatch are too many for the ten players of 5v5
     ui(sTick);
 }
 #define DEMO_EYE ((Vector3){18, 4.5f, 20})
@@ -6457,7 +6457,7 @@ static int smoke_blocks(Vector3 a, Vector3 b) { // the segment a-b passes throug
 }
 static int bot_sees(Vector3 a, Vector3 b) { return clear_line(a, b) && !smoke_blocks(a, b); }
 static int player_hurt(int dmg, Vector3 from, float now) { // returns 1 on death. Kevlar takes ~22% while it lasts
-    if (php <= 0 || deadUntil || S.mode == LINEUP) return 0;
+    if (php <= 0 || deadUntil || S.mode == LINEUP || S.mode == RANGE) return 0;
     if (FNITE) { int a = (int)fminf(parmor, (float)dmg); parmor -= a, dmg -= a; } // Fortnite: the shield goes first
     else if (VAL) { int a = (int)fminf(parmor, roundf(dmg * 0.66f)); parmor -= a, dmg -= a; } // Valorant shields soak up two thirds until they are gone
     else if (parmor > 0) parmor = fmaxf(0, parmor - dmg * 0.5f), dmg = (int)(dmg * 0.775f);
@@ -7068,6 +7068,7 @@ static void buy_menu(int W, int H, float now) {
     float x0 = W * (v ? 0.05f : 0.08f), y0 = 70 * U, gap = (v ? 12 : 18) * U, cw = (W - 2 * x0 - (nc - 1) * gap) / nc, top = y0 + 130 * U, ht = H - top - 110 * U, left = fmaxf(0, BUY_T - (now - roundT));
     txt("BUY", x0, y0, 64, C_TEXT);
     txt(TextFormat("Buy time  %.0f s", left), x0 + 150 * U, y0 + 26 * U, 24, C_MUTED);
+    if (S.mode == TAC && VAL) txt(TextFormat("Next round at least  %d cr", (int)fminf(9000, money + 1900 + 500 * fminf(tac.lost[0], 2))), x0 + 340 * U, y0 + 26 * U, 24, C_MUTED); // what a loss pays
     rrect((Rectangle){x0, y0 + 80 * U, W - 2 * x0, 4 * U}, 2 * U, Fade(WHITE, 0.08f));
     rrect((Rectangle){x0, y0 + 80 * U, (W - 2 * x0) * left / BUY_T, 4 * U}, 2 * U, left < 5 ? C_RED : C_ACCENT);
     const char *mt = TextFormat(CASH, money);
@@ -7139,7 +7140,8 @@ static void tac_hud(int W, int H, float now, Camera3D cam) { // 5v5: what to do,
     else if (c == ME) snprintf(s, sizeof s, "You have the bomb, the team goes to %c. Hold %s on a site to plant", 'A' + side[0].site, use);
     else if (c < 0) snprintf(s, sizeof s, "The bomb is on the ground. Walk over it");
     else snprintf(s, sizeof s, "%s has the bomb and goes to %c", tac_name(c), 'A' + side[0].site);
-    if (VAL && now < tac.live) strip(cx, 118 * U, 520 * U, 62 * U, Fade(V_NAVY, 0.5f)), ctxt("BUY PHASE", cx, 116 * U, 44, V_CREAM), snprintf(s, sizeof s, tac.live - now > 3 ? "%s  BUY      ENTER  READY" : "GET READY", key_name(S.bind[B_BUY])), strip(cx, 184 * U, 380 * U, 28 * U, Fade(V_CREAM, 0.9f)), ctxt(s, cx, 187 * U, 20, V_NAVY);
+    if (VAL && !(mt.you + mt.them) && now - roundT < 5) *s = 0; // the line-up is up
+    else if (VAL && now < tac.live) strip(cx, 118 * U, 520 * U, 62 * U, Fade(V_NAVY, 0.5f)), ctxt("BUY PHASE", cx, 116 * U, 44, V_CREAM), snprintf(s, sizeof s, tac.live - now > 3 ? "%s  BUY      ENTER  READY" : "GET READY", key_name(S.bind[B_BUY])), strip(cx, 184 * U, 380 * U, 28 * U, Fade(V_CREAM, 0.9f)), ctxt(s, cx, 187 * U, 20, V_NAVY);
     else if (VAL && bombT && now - bombT < 3 && !mt.over) strip(cx, 118 * U, 560 * U, 42 * U, Fade(C_RED, 0.55f)), ctxt("BOMB PLANTED", cx, 121 * U, 32, V_CREAM);
     else if (!mt.over) ctxt(s, cx, (bombT && !VAL ? 146 : 112) * U, 22, C_TEXT);
     if (bombT && !mt.over && !VAL) ctxt(TextFormat("BOMB  %.1f", fmaxf(0, BLAST - (now - bombT))), cx, 108 * U, 30, C_RED);
@@ -7701,7 +7703,7 @@ int main(int argc, char **argv) {
             if (BOTS) { // bots shoot you once they have seen you for their reaction time
                 int left = deadUntil ? -1 : 0; // dead: death cam, then respawn
                 if (S.mode == TAC) tac_tick(now, dt, &eye), left = -1;
-                else if (S.mode == RANGE) deadUntil = 0, range_tick(now), left = -1; // they do not shoot
+                else if (S.mode == RANGE) range_tick(now), left = -1; // they do not shoot
                 else if (S.mode == MATCH) match_tick(now), team_tick(now);
                 else if (deadUntil && now >= deadUntil) deadUntil = 0, S.mode == DM ? dm_respawn() : (S.mode == BOMB ? bomb_round(0) : (void)0, site_reset());
                 bots_tick(now, dt, eye);
@@ -8072,7 +8074,7 @@ int main(int argc, char **argv) {
         BeginDrawing();
         if (post) { float one = 1; SetShaderValue(sh, hdrLoc, &one, SHADER_UNIFORM_FLOAT), BeginTextureMode(msRT); }
         else if (stretch) BeginTextureMode(rt);
-        ClearBackground(T->clear), fitI = 0;
+        ClearBackground(T->clear), fitI = S.mode == TAC ? 4 : 0; // 4: you, as on your portrait
         BeginMode3D(cam);
         draw_room();
         if (inMenu && FNITE) { Body b = demo_body(); draw_body(&b, now, 2); }

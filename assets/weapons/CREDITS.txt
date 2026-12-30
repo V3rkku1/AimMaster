@@ -1,4 +1,4 @@
-Weapon models: pistol, m4, vandal, awp, hush, moth, heron, breaker (own designs), karambit, butterfly, bayonet, dagger, kukri and all weapon textures are made by make.py in this folder. They are in ../guns.
+Weapon models: pistol, m4, vandal, awp, hush, moth, heron, breaker, anvil, kestrel, stag, wasp (own designs), karambit, butterfly, bayonet, dagger, kukri and all weapon textures are made by make.py in this folder. They are in ../guns.
 
 ak47.glb      shape from "High poly AK-47" by Kimmo Pihlajamaki (OpenGameArt user "Kimmo")  https://opengameart.org/content/high-poly-ak-47  License CC0
               ak47_src.glb: subdivided once and decimated to 27k triangles, parts joined into wood / metal / magazine. make.py gives it our textures.
