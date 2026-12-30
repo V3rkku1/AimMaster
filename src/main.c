@@ -6,6 +6,7 @@
 #include "cgltf.h" // no CGLTF_IMPLEMENTATION: links against the copy inside raylib
 #include "valmaps.h"
 #include "ownmaps.h"
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -148,7 +149,7 @@ static const float SENS_K[3] = {1, CS_SENS, FN_SENS}; // by S.sensCs
 #define ROUND 60.0f
 #endif
 #define VM_FOV 74.0f // horizontal view-model FOV
-#define CD (warm >= 0 ? 3.0f : (float)S.countdown)
+#define CD (warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
 #define VERSION "v6.0"
@@ -249,17 +250,18 @@ typedef struct {
     int style; // the game this plays and looks like: 0 CS2, 1 Valorant
     int siteMap, dailyDay, dailyBest, recoilPat, recoilXh, bindVer, sensCs; // siteMap: see MAP_NAMES; recoilPat 0 AK, 1 M4; recoilXh: crosshair follows the spray; bindVer: settings file already has the v3.9 keys; sensCs: the game whose sensitivity numbers show: 0 Valorant, 1 CS2, 2 Fortnite
     int chDyn, killCam, speedGraph; // chDyn: the crosshair opens to the real spread; killCam: slow bullet camera on the last kill
-    int srvKind, srvMax, srvLimit, card, skin[18]; // the server you host: team mode, seats, which score limit. card: your player card. skin: a finish per weapon model, -1 the one for all (gunSkin)
+    int srvKind, srvMax, srvLimit, srvA, srvB, srvOpen, key[2], card, skin[18]; // the server you host: K_*, seats, which score limit, players in team A and B, in the public list. key: makes your party code. card: your player card. skin: a finish per weapon model, -1 the one for all (gunSkin)
     int bind[32]; // raylib key code, 400 + mouse button, 500 wheel up, 501 wheel down, 0 unbound
 } Settings;
 enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_PING, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, B_THIRD, B_RELOAD, B_WALL, B_FLOOR, B_RAMP, B_CONE, B_EDIT, NB };
 static const char *BIND_NAMES[NB] = {"Forward", "Back", "Left", "Right", "Jump", "Jump (second key)", "Crouch", "Walk (Creative: sprint)", "Primary weapon", "Pistol", "Knife", "Ping (5v5)", "Last weapon", "Inspect", "Restart round", "Scoreboard", "Use / plant", "Throw grenade", "Next grenade", "Buy menu", "Third person", "Reload", "Build wall", "Build floor", "Build ramp", "Build cone", "Edit piece"};
-#define DEFAULTS {.srvMax = 10, .srvLimit = 1, .skin = {[0 ... 17] = -1}, .sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .chCol = {255, 136, 0}, .w = 0, .h = 0, \
+#define DEFAULTS {.srvMax = 10, .srvLimit = 1, .srvA = 5, .srvB = 5, .skin = {[0 ... 17] = -1}, .sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .chCol = {255, 136, 0}, .w = 0, .h = 0, \
                   .fullscreen = 2, .charm = 1, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 4, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .shotHint = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .pistolModel = 1, .recoil = 1, .editRelease = 1, .sensB = 1, .sensE = 1, .killCam = 1, .speedGraph = 0, \
                   .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, KEY_Z, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B, KEY_F5, KEY_R, KEY_Q, KEY_E, KEY_C, KEY_V, KEY_G}}
 #define NMAPS 13
+#define DUEL NMAPS // the small arena: only on servers
 #define VMAPS 4 // the first big layout
-static const char *MAP_NAMES[NMAPS] = {"Dust", "Night Yard", "Harbor", "Old Town", "Split", "Corrode", "Haven", "Saltworks", "Ironyard", "Sunkeep", "Relay", "Vane", "Terrace"};
+static const char *MAP_NAMES[NMAPS + 1] = {"Dust", "Night Yard", "Harbor", "Old Town", "Split", "Corrode", "Haven", "Saltworks", "Ironyard", "Sunkeep", "Relay", "Vane", "Terrace", "Pit"};
 static const char MAP_ORDER[2][11] = {{7, 8, 9, 0, 1, 2, 3, -1}, {10, 11, 12, 4, 5, 6, 0, 1, 2, 3, -1}}; // which maps each game style offers, in this order
 static const Settings DEF = DEFAULTS;
 static Settings S = DEFAULTS;
@@ -297,7 +299,7 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"key_forward", 0, &S.bind[0]}, {"key_back", 0, &S.bind[1]}, {"key_left", 0, &S.bind[2]}, {"key_right", 0, &S.bind[3]}, {"key_jump", 0, &S.bind[4]}, {"key_jump2", 0, &S.bind[5]},
     {"key_crouch", 0, &S.bind[6]}, {"key_walk", 0, &S.bind[7]}, {"key_primary", 0, &S.bind[8]}, {"key_pistol", 0, &S.bind[9]}, {"key_knife", 0, &S.bind[10]}, {"key_sniper", 0, &S.bind[11]},
     {"key_last_weapon", 0, &S.bind[12]}, {"key_inspect", 0, &S.bind[13]}, {"key_restart", 0, &S.bind[14]}, {"key_scoreboard", 0, &S.bind[15]}, {"key_use", 0, &S.bind[16]}, {"key_grenade", 0, &S.bind[17]}, {"key_next_grenade", 0, &S.bind[18]}, {"key_buy", 0, &S.bind[19]}, {"key_third_person", 0, &S.bind[20]}, {"key_reload", 0, &S.bind[21]}, {"key_build_wall", 0, &S.bind[22]}, {"key_build_floor", 0, &S.bind[23]}, {"key_build_ramp", 0, &S.bind[24]}, {"key_build_cone", 0, &S.bind[25]}, {"key_edit", 0, &S.bind[26]},
-    {"server_teams", 0, &S.srvKind}, {"server_seats", 0, &S.srvMax}, {"server_limit", 0, &S.srvLimit}, {"player_card", 0, &S.card}, {"site_map", 0, &S.siteMap}, {"daily_day", 0, &S.dailyDay}, {"daily_best", 0, &S.dailyBest}, {"recoil_pattern", 0, &S.recoilPat}, {"recoil_crosshair", 0, &S.recoilXh}, {"binds_version", 0, &S.bindVer}, {"sens_cs2", 0, &S.sensCs}, {"crosshair_spread", 0, &S.chDyn}, {"bullet_cam", 0, &S.killCam}, {"speed_graph", 0, &S.speedGraph}, {"style", 0, &S.style},
+    {"server_teams", 0, &S.srvKind}, {"server_seats", 0, &S.srvMax}, {"server_limit", 0, &S.srvLimit}, {"server_team_a", 0, &S.srvA}, {"server_team_b", 0, &S.srvB}, {"server_public", 0, &S.srvOpen}, {"party_key_1", 0, &S.key[0]}, {"party_key_2", 0, &S.key[1]}, {"player_card", 0, &S.card}, {"site_map", 0, &S.siteMap}, {"daily_day", 0, &S.dailyDay}, {"daily_best", 0, &S.dailyBest}, {"recoil_pattern", 0, &S.recoilPat}, {"recoil_crosshair", 0, &S.recoilXh}, {"binds_version", 0, &S.bindVer}, {"sens_cs2", 0, &S.sensCs}, {"crosshair_spread", 0, &S.chDyn}, {"bullet_cam", 0, &S.killCam}, {"speed_graph", 0, &S.speedGraph}, {"style", 0, &S.style},
 };
 #define NKEYS (int)(sizeof(KEYS) / sizeof(KEYS[0]))
 
@@ -363,7 +365,7 @@ static void load_settings(void) {
     if (S.bindVer < 59) S.bind[B_PING] = KEY_Z; // v5.9: the place of the old sniper key
     S.bindVer = 59;
     S.siteMap = map_slot(VAL, S.siteMap) < 0 ? VAL ? VMAPS : 0 : S.siteMap, S.recoilPat = abs(S.recoilPat) % 4, S.recoilXh = !!S.recoilXh, S.chDyn = !!S.chDyn, S.killCam = !!S.killCam, S.speedGraph = !!S.speedGraph, S.sensCs = abs(S.sensCs) % 3;
-    S.srvKind = !!S.srvKind, S.srvMax = S.srvMax < 2 || S.srvMax > 10 ? 10 : S.srvMax, S.srvLimit = abs(S.srvLimit) % 4, S.card = abs(S.card) % 8;
+    S.srvKind = abs(S.srvKind) % 3, S.srvA = S.srvA < 1 || S.srvA > 5 ? 5 : S.srvA, S.srvB = S.srvB < 1 || S.srvB > 5 ? 5 : S.srvB, S.srvOpen = !!S.srvOpen, S.srvMax = S.srvMax < 2 || S.srvMax > 10 ? 10 : S.srvMax, S.srvLimit = abs(S.srvLimit) % 4, S.card = abs(S.card) % 8;
     if (S.mode == ARENA) S.mode = 0; // the game ended while on a server
     if (S.gun == 3) S.gun = 0, S.rifleModel = 2; // "Custom" start weapon moved to the inventory
     val_rifle();
@@ -775,6 +777,14 @@ static const Blk MAP_TOWN[] = { // "Old Town": brick plaza, three arches into th
     {{-7, 3, -8}, {3, 6, 3}}, {{9, 3, -14}, {3, 6, 4}}, {{5.2f, 1.05f, -8}, {2.2f, 2.1f, 2.2f}}, {{-4, 1.05f, -16.5f}, {2.2f, 2.1f, 2.2f}}, // site: two houses, crates
     {{2, 0.6f, -19}, {5, 1.2f, 0.6f}, 3}, {{-12, 0.6f, -12}, {0.6f, 1.2f, 6}, 3}, {{12, 0.47f, -5}, {1.4f, 0.94f, 1.4f}, 2},
 };
+static const Blk MAP_PIT[] = { // "Pit": 1v1 to 2v2, 20 by 26 m. Both halves are the same, turned half round about (0, -2)
+    {{-10.3f, 3, -2}, {0.6f, 6, 27.2f}}, {{10.3f, 3, -2}, {0.6f, 6, 27.2f}}, {{0, 3, 11.3f}, {21, 6, 0.6f}}, {{0, 3, -15.3f}, {21, 6, 0.6f}}, // outer walls
+    {{0, 3, 5.6f}, {11, 6, 0.6f}}, {{0, 3, -9.6f}, {11, 6, 0.6f}}, // hides the start
+    {{0, 1.75f, -2}, {2.6f, 3.5f, 2.6f}}, {{2.4f, 1.05f, -2.2f}, {2.2f, 2.1f, 2.2f}}, {{-2.4f, 1.05f, -1.8f}, {2.2f, 2.1f, 2.2f}}, // the middle
+    {{6.6f, 3, 1.6f}, {0.6f, 6, 4.4f}}, {{-6.6f, 3, -5.6f}, {0.6f, 6, 4.4f}}, {{-6.4f, 1.05f, 2.4f}, {2.2f, 2.1f, 2.2f}}, {{6.4f, 1.05f, -6.4f}, {2.2f, 2.1f, 2.2f}}, // the sides
+    {{-8.6f, 0.6f, -2}, {2.8f, 1.2f, 0.6f}, 3}, {{8.6f, 0.6f, -2}, {2.8f, 1.2f, 0.6f}, 3}, {{9, 0.47f, 6}, {1.4f, 0.94f, 1.4f}, 2}, {{-9, 0.47f, -10}, {1.4f, 0.94f, 1.4f}, 2},
+};
+static const float SPOTS_PIT[][2] = {{0, 8.5f}, {0, -12.5f}, {-8, 7}, {8, -11}, {8.3f, 2}, {-8.3f, -6}, {-4, 0.8f}, {4, -4.8f}, {-8.5f, -0.5f}, {8.5f, -3.5f}};
 static const float SPOTS_HARBOR[][2] = {{-6, -13}, {-9.5f, -14}, {-13, -9}, {7, -11}, {2.5f, -5}, {12, -14}, {11, -20}, {-6, -20}, {0, -20}, {-13, -20}, {1, -10}, {13, -5}};
 static const float SPOTS_TOWN[][2] = {{-7, -11}, {-9, -12}, {-13, -6}, {7, -14}, {9, -10}, {12, -19}, {-4, -19}, {0, -14}, {5, -11}, {-1, -6}, {13, -3}, {-9, -20}};
 static const float SPOTS_NIGHT[][2] = {{-6, -10.5f}, {6, -11}, {-13, -12}, {13, -13}, {-5, -20}, {0, -19}, {9, -19}, {-9, -5}, {2, -7.5f}, {13, -5}, {-13, -20}, {8, -14}};
@@ -802,7 +812,7 @@ static const Color PSKY[6][7] = { // Valorant style, the colours of each sky: su
     {{210, 164, 124}, {150, 130, 152}, {58, 54, 78}, {104, 134, 214}, {250, 196, 172}, {255, 226, 206}, {196, 156, 196}},
     {{112, 126, 152}, {76, 86, 120}, {34, 42, 62}, {18, 30, 78}, {58, 78, 140}, {112, 134, 190}, {52, 66, 122}},
 };
-static MapDef MAPS[NMAPS] = {
+static MapDef MAPS[NMAPS + 1] = {
     {MAP_DUST, NA(MAP_DUST), SPOTS_DUST, NA(SPOTS_DUST), {0, 0, 15}, {4, 0, -20}, {0, -13}, &THEMES[6], MT_SANDBLK, MT_SANDBLK, MT_SAND, {255, 246, 232, 255}, {{-7.5f, 2}, {5.5f, 2}}, {{-7.5f, 0}, {5.5f, -12}}, {-7.5f, 7.6f}},
     {MAP_NIGHT, NA(MAP_NIGHT), SPOTS_NIGHT, NA(SPOTS_NIGHT), {0, 0, 15}, {4, 0, -20}, {0, -12}, &THEMES[7], MT_CONCRETE, MT_CONCRETE, MT_ASPHALT, {118, 126, 160, 255}, {{-5.75f, -2}, {5.75f, -2}}, {{-5.75f, -4}, {8, -12}}, {-5.75f, 5.2f}},
     {MAP_HARBOR, NA(MAP_HARBOR), SPOTS_HARBOR, NA(SPOTS_HARBOR), {0, 0, 15}, {4, 0, -20}, {0, -13}, &TH_HARBOR, MT_CONCRETE, MT_CONCRETE, MT_ASPHALT, {226, 228, 232, 255}, {{-6.75f, -2}, {6.25f, -2}}, {{-3.5f, -5}, {3, -5.5f}}, {-6.75f, 6.25f}},
@@ -816,6 +826,7 @@ static MapDef MAPS[NMAPS] = {
     {.th = &TH_RELAY, .mWall = MT_CONCRETE, .mSide = MT_CONCRETE, .mFloor = MT_ASPHALT, .tint = {234, 240, 246, 255}, .v = &VM_RELAY},
     {.th = &TH_VANE, .mWall = MT_PLASTER, .mSide = MT_BRICK, .mFloor = MT_PAVE, .tint = {250, 244, 228, 255}, .v = &VM_VANE},
     {.th = &TH_TERR, .mWall = MT_BRICK, .mSide = MT_PLASTER, .mFloor = MT_PAVE, .tint = {250, 232, 222, 255}, .v = &VM_TERRACE},
+    {MAP_PIT, NA(MAP_PIT), SPOTS_PIT, NA(SPOTS_PIT), {0, 0, 9}, {0, 0, -13}, {0, -2}, &TH_SPLIT, MT_CONCRETE, MT_PLASTER, MT_PAVE, {240, 240, 244, 255}, {{-5, -2}, {5, -2}}, {{-5, -6}, {5, -6}}, {-5, 5}},
 };
 #define MD (&MAPS[S.siteMap])
 #define MAP (MD->b)
@@ -1453,7 +1464,7 @@ static int netOn, netHost, netLink, shotCnt, throwCnt; // on a server, it is our
 static int homePg; // the menu: 0 lobby, 1 modes, 2 servers
 static Vector3 throwP, throwV; // last grenade you threw, sent to the other players
 static float deadUntil;
-typedef struct { Vector3 pos, vel; float yaw, pitch, duck, spd, stepT, ph; int wep, skin; } Opp;
+typedef struct { Vector3 pos, vel; float yaw, pitch, duck, spd, stepT, ph, rel, throwT; int wep, skin; } Opp;
 static Opp opp[NBOT]; // how the whole players among the bots[] stand, look and move: people on a server, the one of Box Fight
 static int net_mates(int a, int b), net_test(void);
 static int deaths, heads, php = 100; // php: player health in Site Clear
@@ -2179,7 +2190,7 @@ static Vector2 rc; // recoil in degrees (x right, y up): bullets go here, the vi
 static int gk[5], ownPist; // which gun sits in each slot where you buy them; ownPist: the bought pistol
 static int gkind(int w) { // Valorant has several guns for a slot. Rifle: 0 Vandal, 1 Hush, 2 Stag, 3 Wasp; pistol: 1 Anvil; sniper: 1 Kestrel
     if (!VAL || FNITE) return w || S.recoilPat != 1 ? 0 : 1;
-    return BUYS ? gk[w] : w == 0 ? S.recoilPat : w == 1 ? S.pistolModel == 2 : w == 3 ? S.sniperModel == 2 : 0;
+    return BUYS || (S.mode == ARENA && deadUntil) ? gk[w] : w == 0 ? S.recoilPat : w == 1 ? S.pistolModel == 2 : w == 3 ? S.sniperModel == 2 : 0;
 }
 #define GID(w) ((w) + 8 * gkind(w)) // gun number: the slot, and which gun of that slot
 static int mag(int w);
@@ -2670,35 +2681,15 @@ static int wp_of(int g, int knife) { // the model of a gun number
     return w == 0 ? VAL ? (int[]){WP_VANDAL, WP_HUSH, WP_STAG, WP_WASP}[k] : S.rifleModel ? WP_AK : WP_M4 : w == 1 ? k ? WP_ANVIL : VAL && !(S.pistolModel & 1) ? WP_MOTH : WP_PISTOL : w == 2 ? WP_KNIFE + knife : w == 3 ? !VAL ? WP_AWP : k ? WP_KESTREL : WP_HERON : WP_PUMP;
 }
 static ModelAnimation *botA;
-static int botAN, botHand = -1, bArm[2][3] = {{-1, -1, -1}, {-1, -1, -1}}; // [right, left][upper arm, forearm, hand]
+static int botAN, bArm[2][3] = {{-1, -1, -1}, {-1, -1, -1}}; // [right, left][upper arm, forearm, hand]
 static Transform botPose[128];
 static int bone_under(int j, int root) { // j is root or one of its descendants
     for (; j >= 0; j = botM.bones[j].parent) if (j == root) return 1;
     return 0;
 }
-static void bot_turn(int root, Vector3 pv, Quaternion q) { // rotate a bone and everything below it about pv
-    for (int j = 0; j < botM.boneCount; j++)
-        if (bone_under(j, root)) botPose[j].translation = Vector3Add(pv, Vector3RotateByQuaternion(Vector3Subtract(botPose[j].translation, pv), q)), botPose[j].rotation = QuaternionNormalize(QuaternionMultiply(q, botPose[j].rotation));
-}
-static void bot_ik(int side, Vector3 target, Vector3 pole) { // two-bone IK: wrist to target, elbow bent toward pole
-    const int *b = bArm[side];
-    Vector3 A = botPose[b[0]].translation, B = botPose[b[1]].translation, C = botPose[b[2]].translation;
-    float l1 = Vector3Distance(A, B), l2 = Vector3Distance(B, C), d = Clamp(Vector3Distance(A, target), 0.05f, (l1 + l2) * 0.999f);
-    Vector3 dir = Vector3Normalize(Vector3Subtract(target, A)), p = Vector3Subtract(pole, A);
-    p = Vector3Normalize(Vector3Subtract(p, Vector3Scale(dir, Vector3DotProduct(p, dir))));
-    float ca = Clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1), sa = sqrtf(1 - ca * ca);
-    Vector3 Bn = Vector3Add(A, Vector3Add(Vector3Scale(dir, l1 * ca), Vector3Scale(p, l1 * sa)));
-    bot_turn(b[0], A, QuaternionFromVector3ToVector3(Vector3Normalize(Vector3Subtract(B, A)), Vector3Normalize(Vector3Subtract(Bn, A))));
-    B = botPose[b[1]].translation, C = botPose[b[2]].translation;
-    bot_turn(b[1], B, QuaternionFromVector3ToVector3(Vector3Normalize(Vector3Subtract(C, B)), Vector3Normalize(Vector3Subtract(target, B))));
-}
 static Model solM; // the players of the Realistic quality, same skeleton
 #define SOLDIER (REAL && solM.meshCount)
 static void bot_bones(void) { Transform *p = botPose; UpdateModelAnimationBones(SOLDIER ? solM : botM, (ModelAnimation){botM.boneCount, 1, botM.bones, &p}, 0); } // botPose to the shader
-static ModelAnimation *bot_anim(const char *n) { // by name, first one if missing
-    for (int i = 0; i < botAN; i++) if (strstr(botA[i].name, n)) return &botA[i];
-    return botA;
-}
 static const unsigned char *embedP;
 static int embedN;
 static unsigned char *embed_file(const char *name, int *size) {
@@ -2717,11 +2708,9 @@ static void load_weapons(void) {
     for (int m = 0; m < botM.materialCount; m++) botM.materials[m].shader = sh;
     static const char *an[3] = {"DEF-upper_arm", "DEF-forearm", "DEF-hand"};
     for (int i = 0; i < botM.boneCount; i++) {
-        if (!strcmp(botM.bones[i].name, "DEF-hand.R")) botHand = i;
         for (int s = 0; s < 2; s++)
             for (int k = 0; k < 3; k++) if (!strcmp(botM.bones[i].name, TextFormat("%s.%c", an[k], s ? 'L' : 'R'))) bArm[s][k] = i;
     }
-    if (botM.boneCount > 53) botAN = 0; // more than the shader holds: fall back to the capsule bots
     for (int m = 0; m < handM.materialCount; m++) {
         MaterialMap *mp = handM.materials[m].maps;
         handM.materials[m].shader = sh;
@@ -3182,7 +3171,7 @@ typedef struct {
 } Plr;
 static Plr pl[10];
 static struct { int atk, carry, who, on, half, spec, shots, pick, by, gun, lost[2]; float live, prog, dropT, beep, specT, steps, sayT; int bars, clutch[2], worth[2], callBy; const char *call; char los[10][10]; } tac; // bars: the barriers of the buy phase stand. atk: the attacking team. carry: who has the bomb, -1 nobody. who: plants or defuses, prog 0..1. live: the round starts. spec: the mate you watch. pick: weapon at your feet. by, gun: what killed you
-#define SPEC (S.mode == TAC && tac.spec >= 0) // you watch a mate: the view, the health and the weapon are theirs
+#define SPEC ((S.mode == TAC || S.mode == ARENA) && tac.spec >= 0) // you watch a mate: the view, the health and the weapon are theirs
 static struct { int site, st; float go, util, think; } side[2]; // what each team is up to, see tac.h
 static int killGun = -1; // what the feed shows for a kill by a grenade: 5 HE, 6 fire
 static void tac_round(float now), tac_shift(float d), tac_dead(int v, int by, int gun, int head, float now), tac_hurt(int v, int dmg, int head, int by, int gun, Vector3 at, float now), tac_mark(int by, int v, int lost, int head), tac_ping(Vector3 eye, float now);
@@ -3696,10 +3685,6 @@ static void caps(Vector3 a, Vector3 b, float r, Color c) { // rounded rod from a
 // Hands: one rigged right hand (17 bones: forearm, hand, thumb 1-3 .. little finger 1-3), skinned in the vertex shader, mirrored for the left.
 // How each weapon is held comes from grips.h: fitted to the gun's surface offline, so fingers wrap it and do not go through it.
 #include "grips.h"
-#ifndef RIK_R
-#define RIK_R ((Vector3){0.02f, -0.12f, 0.2f}) // bot wrists in the AKM frame: right behind the grip, left under the handguard
-#define RIK_L ((Vector3){-0.04f, -0.07f, -0.16f})
-#endif
 static int bone_of(const Model *m, const char *n) {
     for (int i = 0; i < m->boneCount; i++) if (!strcmp(m->bones[i].name, n)) return i;
     return -1;
@@ -3900,25 +3885,6 @@ static void draw_knife(float a, float roll, float open) { // open: fingers loose
     else draw_wp(WP_KNIFE + S.knife, 1, fin);
 }
 
-typedef struct { Vector3 p, v, eye; float yaw, pitch, duck, ph; int wep, air, knife; Color suit, joint; int skin; } Body; // a player for draw_body: feet, velocity, eye; ph: step phase
-static int legB[8] = {-2}; // thigh, shin, foot (L, R) bone indices, found on first use
-static void leg_bend(float th, int keepFeet) { // crouch / tuck: thighs forward by th, shins back by 2 th, feet flat; keepFeet lowers the body so the feet stay down
-    if (legB[0] == -2) {
-        static const char *nm[6] = {"DEF-thigh.L", "DEF-thigh.R", "DEF-shin.L", "DEF-shin.R", "DEF-foot.L", "DEF-foot.R"};
-        for (int k = 0; k < 6; k++) { legB[k] = -1; for (int j = 0; j < botM.boneCount; j++) if (!strcmp(botM.bones[j].name, nm[k])) legB[k] = j; }
-    }
-    for (int k = 0; k < 6; k++) if (legB[k] < 0 || th <= 0) return;
-    float f0 = fminf(botPose[legB[4]].translation.y, botPose[legB[5]].translation.y);
-    for (int sd = 0; sd < 2; sd++) {
-        bot_turn(legB[sd], botPose[legB[sd]].translation, QuaternionFromAxisAngle((Vector3){1, 0, 0}, -th));
-        bot_turn(legB[2 + sd], botPose[legB[2 + sd]].translation, QuaternionFromAxisAngle((Vector3){1, 0, 0}, 2 * th));
-        bot_turn(legB[4 + sd], botPose[legB[4 + sd]].translation, QuaternionFromAxisAngle((Vector3){1, 0, 0}, -th));
-    }
-    if (keepFeet) {
-        float dy = f0 - fminf(botPose[legB[4]].translation.y, botPose[legB[5]].translation.y);
-        for (int j = 0; j < botM.boneCount; j++) botPose[j].translation.y += dy;
-    }
-}
 // Helmet, plate carrier, belt and knee pads on the figure. Placed on the bind pose (meters, facing +z), then carried along by the bone they sit on.
 static void on_bone(const char *bone) {
     int b = bone_of(&botM, bone);
@@ -3977,74 +3943,10 @@ static void draw_soldier(Color suit, float flash, int legs) { // meshes: shirt, 
     float z = 0;
     SetShaderValue(sh, camoLoc, &z, SHADER_UNIFORM_FLOAT), set_nrm(0), set_bones(0);
 }
-static void draw_body(const Body *B, float now, int mode) { // mode 0: shadow (whole body), 1: first person (head, chest and arms gone: look down to see legs and feet), 2: whole body seen from outside
-    if (!botAN || !botM.meshCount) return;
-    Vector3 f = forward_dir(B->yaw, 0);
-    float hs = sqrtf(B->v.x * B->v.x + B->v.z * B->v.z), ry = atan2f(f.x, f.z) * RAD2DEG, off = 0;
-    if (hs > 0.5f) { // legs face the way you move (within 70 deg either side of the view), backwards walks facing forward
-        float mv = fmodf(atan2f(B->v.x, B->v.z) * RAD2DEG - ry + 540, 360) - 180;
-        if (fabsf(mv) > 110) mv = fmodf(mv + 360, 360) - 180;
-        off = Clamp(mv, -70, 70);
-    }
-    int moving = hs > 0.5f && !B->air;
-    ModelAnimation *an = moving ? bot_anim("Walk") : B->wep == 2 ? bot_anim("Idle") : bot_anim("Aim");
-    float sc = EYE / 1.7f;
-    int fr = moving ? (int)(B->ph / 1.5f / 2.1f * an->frameCount) % an->frameCount : (int)(now * 60) % an->frameCount;
-    for (int j = 0; j < botM.boneCount; j++) botPose[j] = an->framePoses[fr][j];
-    leg_bend(B->duck * 61 * DEG2RAD, 1); // 61 deg drops the head the 28 % the crouch hitbox does
-    if (B->air) leg_bend(35 * DEG2RAD, 0); // knees up in the air
-    int mi = wp_of(B->wep, B->knife >= 0 && B->knife < 5 ? B->knife : 2);
-    int gun = wpModel[mi].meshCount && bArm[0][2] >= 0 && bArm[1][2] >= 0 && mode != 1;
-    Matrix rm = MatrixIdentity();
-    if (gun) { // weapon frame (-z forward) pointing where they look; hands placed on it by IK like the bots
-        Vector3 shR = botPose[bArm[0][0]].translation, shL = botPose[bArm[1][0]].translation, out = Vector3Normalize(Vector3Subtract(shR, shL));
-        Vector3 pk = Vector3Add(Vector3Lerp(shR, shL, 0.2f), (Vector3){0, -0.05f, 0.06f});
-        Vector3 tg = Vector3RotateByAxisAngle((Vector3){0, (B->eye.y - B->p.y + 10 * tanf(B->pitch * DEG2RAD)) / sc, 10 / sc}, (Vector3){0, 1, 0}, -off * DEG2RAD);
-        Vector3 fa = Vector3Normalize(Vector3Subtract(tg, pk));
-        if (B->wep == 2) fa = Vector3Normalize(Vector3Add(fa, (Vector3){0, -0.6f, 0})); // knife held low, point forward
-        Vector3 z = Vector3Negate(fa), y = Vector3Normalize(Vector3Subtract((Vector3){0, 1, 0}, Vector3Scale(fa, fa.y))), x = Vector3CrossProduct(y, z);
-        Vector3 o = B->wep == 1 ? Vector3Add(Vector3Lerp(shR, shL, 0.5f), Vector3Add(Vector3Scale(fa, 0.5f), (Vector3){0, -0.04f, 0})) // pistol: both arms out, at eye line
-                  : B->wep == 2 ? Vector3Add(shR, Vector3Add(Vector3Scale(fa, 0.42f), (Vector3){0, -0.12f, 0}))                       // knife: right hand, forward and low
-                                : Vector3Subtract(pk, Vector3Add(Vector3Scale(y, -0.03f), Vector3Scale(z, 0.5f)));                     // rifle butt (0, -0.03, 0.5) on the shoulder
-        rm = (Matrix){x.x, y.x, z.x, o.x, x.y, y.y, z.y, o.y, x.z, y.z, z.z, o.z, 0, 0, 0, 1};
-        Vector3 hr = B->wep == 1 ? (Vector3){0, -0.06f, 0.04f} : B->wep == 2 ? (Vector3){0, 0, 0.07f} : RIK_R, hl = B->wep == 1 ? (Vector3){-0.03f, -0.07f, 0.03f} : RIK_L;
-        bot_ik(0, Vector3Transform(hr, rm), Vector3Add(Vector3Add(pk, Vector3Scale(out, 0.6f)), (Vector3){0, -1, 0}));
-        if (B->wep != 2) bot_ik(1, Vector3Transform(hl, rm), Vector3Add(Vector3Subtract(pk, Vector3Scale(out, 0.4f)), (Vector3){0, -1, 0}));
-    }
-    if (mode == 1) // first person: the camera sits in the head, so head, chest and arms collapse to a point (hips and legs stay)
-        for (int j = 0; j < botM.boneCount; j++) {
-            const char *n = botM.bones[j].name;
-            if (strstr(n, "head") || strstr(n, "neck") || strstr(n, "spine.") || strstr(n, "shoulder") || strstr(n, "arm") || strstr(n, "hand") || strstr(n, "f_") || strstr(n, "thumb")) botPose[j].scale = (Vector3){0, 0, 0};
-        }
-    bot_bones();
-    rlPushMatrix();
-    rlTranslatef(B->p.x, B->p.y, B->p.z);
-    rlRotatef(ry + off, 0, 1, 0);
-    if (mode == 1) rlTranslatef(0, 0, -0.1f - 0.45f * Clamp(-B->pitch / 80, 0, 1)); // body behind the eyes, further back the more you look down: legs and feet show, the cut-off waist stays out of view
-    rlScalef(sc, sc, sc);
-    if (SOLDIER) draw_soldier(B->suit, 0, mode == 1);
-    else set_bones(1);
-    for (int m = 0; !SOLDIER && m < botM.meshCount; m++) {
-        if (mode == 1 && botM.meshMaterial[m] == 2) continue; // first person: no glowing joints in your view
-        Material mt = botM.materials[botM.meshMaterial[m]];
-        int jn = botM.meshMaterial[m] == 2;
-        mt.maps[MATERIAL_MAP_ALBEDO].color = jn ? B->joint : botM.meshMaterial[m] == 1 ? B->suit : mt.maps[MATERIAL_MAP_ALBEDO].color; // 1 uniform (tinted), 2 gloves (glow), 3+ skin / hair / eyes as loaded
-        set_em(jn && mode == 2 ? 0.8f : 0);
-        DrawMesh(botM.meshes[m], mt, botM.transform);
-    }
-    set_em(0), set_bones(0);
-    if (mode == 2 && !SOLDIER) draw_gear(ColorBrightness(B->suit, -0.25f), 0);
-    if (gun) {
-        rlMultMatrixf(MatrixToFloat(rm));
-        if (mi == WP_KNIFE) rlTranslatef(0, 0, 0.12f), rlRotatef(180, 1, 0, 0); // karambit: blade forward too, or the sleeve hides it
-        if (mi == WP_KNIFE + 1) draw_balisong(1, B->skin ? B->skin - 1 : S.gunSkin);
-        else draw_wp(mi, mi < WP_KNIFE ? GUN_PARTS(mi) & (mi == WP_PUMP ? 13 : 15) : 1, B->skin ? B->skin - 1 : S.gunSkin);
-    }
-    rlPopMatrix();
-}
+#include "body.h"
 static const Color TG_COLORS[6] = {{0, 212, 255, 255}, {255, 70, 80, 255}, {255, 220, 40, 255}, {40, 255, 130, 255}, {255, 80, 220, 255}, {235, 240, 248, 255}};
-static Body self_body(Vector3 eye) { return (Body){pos, vel, eye, yaw, pitch, duck, walkPh, GID(wep), airborne, S.knife, {70, 78, 64, 255}, {40, 150, 255, 255}, 1 + skin_of(wp_of(GID(wep), S.knife))}; } // olive suit, blue joints: not a bot
-static Body opp_body(int i, float now, Color suit) { Opp *o = &opp[i]; return (Body){bots[i].p, o->vel, bot_head(&bots[i], now), o->yaw, o->pitch, o->duck, o->ph, o->wep, bots[i].p.y - (MD->v && !FNITE ? floor_h(bots[i].p.x, bots[i].p.z) : 0) > 0.05f + 0.25f * !!MD->v, -1, suit, TG_COLORS[S.targetColor], S.mode == ARENA ? 1 + o->skin : 0}; }
+static Body self_body(Vector3 eye, float now) { return (Body){pos, vel, eye, yaw, pitch, duck, walkPh, GID(wep), airborne, S.knife, {70, 78, 64, 255}, {40, 150, 255, 255}, 1 + skin_of(wp_of(GID(wep), S.knife)), BID_ME, lastShotT, .throwT = nadeT, .rel = reloadT ? 1 - (reloadT - now) / RELOAD(wep) : 0, .swingT = swingT}; } // olive suit, blue joints: not a bot
+static Body opp_body(int i, float now) { Opp *o = &opp[i]; return (Body){bots[i].p, o->vel, bot_head(&bots[i], now), o->yaw, o->pitch, o->duck, o->ph, o->wep, bots[i].p.y - (MD->v && !FNITE ? floor_h(bots[i].p.x, bots[i].p.z) : 0) > 0.05f + 0.25f * !!MD->v, -1, WHITE, WHITE, S.mode == ARENA ? 1 + o->skin : 0, .rel = o->rel, .throwT = o->throwT, .swingT = (o->wep & 7) == 2 ? bots[i].shotT : 0}; }
 static Body recB[128];
 static struct { Vector3 a, b; float t; } trail[32]; // where the outer blade (middle, tip) was, newest first
 static void slash_trail(Matrix vm, Vector3 mid, Vector3 tip, float t) { // ribbon swept by the blade
@@ -4230,7 +4132,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
 // ---------- UI ----------
 static float U; // UI scale (1080p = 1)
 static Font F;
-static Sound sThump, sTink, sTick, sHover, gunS[3][4], hitS[3], sWhoosh, sWhoosh2, sStab, sShing, sKnHit, sSnipe, sBolt, sRl[2][3], rShot[3], rStep; // knife, gun, reload sounds: CC0 recordings; r* = opponent copies
+static Sound sThump, sTink, sTick, sHover, gunS[3][4], hitS[3], sWhoosh, sWhoosh2, sStab, sShing, sKnHit, sSnipe, sBolt, sRl[2][3], rShot[3], rStep, rRl; // knife, gun, reload sounds: CC0 recordings; r* = opponent copies
 static void ui(Sound s) { if (S.uiSounds) PlaySound(s); }
 // Custom sounds: first of these files found next to the exe. 4 aliases so fast shots overlap instead of cutting off.
 static const char *SHOT_FILES[] = {"shoot.wav", "shoot.ogg", "shoot.mp3", "shoot.flac"}, *KILL_FILES[] = {"kill.wav", "kill.ogg", "kill.mp3", "kill.flac"};
@@ -4552,7 +4454,7 @@ static float cs_fov(void) { // CS2: 90 deg across a 4:3 frame, so wider screens 
     return 2 * atanf(0.75f * a) * RAD2DEG;
 }
 static void set_style(int st) { // look, HUD, movement and gunplay follow S.style; this also takes over that game's sensitivity unit and FOV
-    if ((!netOn || netHost) && (S.siteMap < VMAPS ? st : map_slot(st, S.siteMap) < 0)) S.siteMap = MAP_ORDER[st][0]; // that game's maps
+    if ((!netOn || netHost) && S.siteMap != DUEL && (S.siteMap < VMAPS ? st : map_slot(st, S.siteMap) < 0)) S.siteMap = MAP_ORDER[st][0]; // that game's maps
     S.style = st, val_rifle();
     if (S.sensCs < 2) S.sensCs = !st, S.recoilXh = !st, S.fov = st ? 103 : cs_fov(); // a Fortnite sensitivity and view stay
     if (!S.env || S.env == (st ? 6 : 4)) S.env = st ? 4 : 6; // each style's own arena and gun finish, unless you picked another
@@ -6293,7 +6195,7 @@ static void bot_hit(Bot *b, int dmg, int kind, Vector3 at, Vector3 eye, float no
 }
 
 // ---------- 1v1 arena ----------
-int net_open(int port), net_resolve(const char *addr, int port, unsigned *ip, int *oport), net_recv(void *b, int n, unsigned *ip, int *port);
+int net_port(void), net_open(int port), net_resolve(const char *addr, int port, unsigned *ip, int *oport), net_recv(void *b, int n, unsigned *ip, int *port);
 void net_send(const void *b, int n, unsigned ip, int port);
 void net_close(void);
 const char *net_lan_ip(void);
@@ -6486,7 +6388,7 @@ static void box_tick(float now, float dt, Vector3 eye) {
         else foe_shut(), foe.cx = foe.nx, foe.cz = foe.nz, foe.st = 0, foe.t = now + WAIT[L] * 0.5f;
     }
     opp[0].vel = Vector3Lerp(opp[0].vel, Vector3Scale(Vector3Subtract(b->p, was), 1 / fmaxf(dt, 1e-4f)), Clamp(dt * 12, 0, 1)), opp[0].spd = Vector3Length(opp[0].vel), opp[0].ph += dt * opp[0].spd * 1.5f;
-    if (opp[0].spd > 2.5f && (opp[0].stepT += dt * opp[0].spd / 2.2f) > 1) opp[0].stepT = 0, play_at(rStep, b->p);
+    if (step_due(&opp[0].stepT, BID_BOT(0), dt * opp[0].spd / 2.2f, now) && opp[0].spd > 2.5f) play_at(rStep, b->p);
     if (now >= foe.shot && now >= b->blindT && (sees ? now - b->seen > REACT[L] : foe.st == 1 && now >= foe.react)) foe_shoot(bot_head(b, now), now);
 }
 static Vector3 free_spot(Vector3 from, int far) { // random bot spot out of sight of `from` (far: 8 m+ away); falls back to any spot
@@ -6774,7 +6676,7 @@ static void bots_tick(float now, float dt, Vector3 eye) { // walking, deathmatch
         }
         if (MD->v) b->p.y = Lerp(b->p.y, floor_h(b->p.x, b->p.z), Clamp(dt * 14, 0, 1)); // steps and ramps
         b->moving = 1;
-        if (b->ph += dt * sp * 1.5f, (b->stepT += dt * sp / 2.2f) > 1) b->stepT = 0, play_at(rStep, b->p); // footsteps: loud and panned in Sound Hunt
+        if (step_due(&b->stepT, BID_BOT(b - bots), dt * sp / 2.2f, now)) play_at(rStep, b->p); // footsteps: loud and panned in Sound Hunt
     }
     if (!BUYS || S.mode == TAC || mt.over) return;
     int inSite = 0;
@@ -6796,6 +6698,14 @@ static void bots_tick(float now, float dt, Vector3 eye) { // walking, deathmatch
     }
 }
 #include "tac.h"
+static Body bot_body(int i, float now, Vector3 eye) { // bots[i], whoever it is in this mode. Once dead it sinks into the floor; where rounds are played it lies there until the next one
+    Bot *b = &bots[i];
+    Body o = S.mode == TAC ? tac_body(i, now) : FOE ? opp_body(i, now) : match_body(i, now, eye);
+    if (!FOE && !ROUNDS) o.wep = 0, o.skin = 1, o.low = !b->seen || b->hp <= 0 ? 1 : 1 - Clamp((now - b->seen) / bot_react(b, bot_head(b, now), eye) * 3, 0, 1);
+    o.id = BID_BOT(i), o.shotT = b->shotT, o.hitT = b->hitT, o.deadT = b->hp > 0 ? 0 : b->deadT;
+    if (b->hp <= 0 && !ROUNDS) o.p.y -= 3.5f * fmaxf(0, now - b->deadT - 1.9f);
+    return o;
+}
 #include "server.h"
 
 static void sell_item(int i) { // Valorant: what you bought this round goes back for its price
@@ -7296,7 +7206,7 @@ int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "--selftest")) { if (argc > 2) SetRandomSeed(atoi(argv[2])); return selftest(); } // --selftest 7: other dice. A few bot checks need normal luck and can fail then
     if (argc > 1 && !strcmp(argv[1], "--feel")) return !feel_test(1);
     ChangeDirectory(GetApplicationDirectory()); // music/, downloads/ and your models are next to the exe, even from a shortcut
-    data_init(), load_settings(), load_hist(), profile_load();
+    data_init(), load_settings(), load_hist(), profile_load(), hub_init();
     SetConfigFlags(FLAG_MSAA_4X_HINT);
     InitWindow(S.w ? S.w : 1280, S.h ? S.h : 720, "AimMaster");
     if (!S.w) S.w = GetMonitorWidth(GetCurrentMonitor()), S.h = GetMonitorHeight(GetCurrentMonitor());
@@ -7326,7 +7236,7 @@ int main(int argc, char **argv) {
             if (i < n) WaveCrop(&w, i, j < n ? j : n);
             sRl[a][k] = w.frameCount ? wave_sound(w, a ? -6 : -10, 0) : make_sound(0.1f, 2);
         }
-    if (IsSoundValid(sSnipe)) rShot[0] = LoadSoundAlias(gunBase[0]), rShot[1] = LoadSoundAlias(gunBase[1]), rShot[2] = LoadSoundAlias(sSnipe), rStep = LoadSoundAlias(sStep[0]); // own copies: volume and pan are per sound
+    if (IsSoundValid(sSnipe)) rShot[0] = LoadSoundAlias(gunBase[0]), rShot[1] = LoadSoundAlias(gunBase[1]), rShot[2] = LoadSoundAlias(sSnipe), rStep = LoadSoundAlias(sStep[0]), rRl = LoadSoundAlias(sRl[1][0]); // own copies: volume and pan are per sound
     Wave fw = LoadWaveFromMemory(".ogg", sf_akfar, (int)(sf_akfar_end - sf_akfar));
     Sound farAk = fw.frameCount && IsSoundValid(sSnipe) ? wave_sound(fw, 4, 0) : (Sound){0}; // distant gunfire: recorded from far away, echo and all
     Sound ib[3] = {ogg_sound(sf_impstone, sf_impstone_end, 0.1f, 16, -12), ogg_sound(sf_impwood, sf_impwood_end, 0.1f, 16, -10), ogg_sound(sf_impbody, sf_impbody_end, 0.1f, 15, -4)};
@@ -7353,7 +7263,7 @@ int main(int argc, char **argv) {
     hdrLoc = GetShaderLocation(sh, "hdr");
     wpnLoc = GetShaderLocation(sh, "wpn"), paintLoc = GetShaderLocation(sh, "paint"), paint2Loc = GetShaderLocation(sh, "paint2"), roughLoc = GetShaderLocation(sh, "rough"), nrmLoc = GetShaderLocation(sh, "nrm"), gridLoc = GetShaderLocation(sh, "grid"), surfLoc = GetShaderLocation(sh, "surf"), lineLoc = GetShaderLocation(sh, "lineCol"), fogLoc = GetShaderLocation(sh, "fogCol"), siteLoc = GetShaderLocation(sh, "site"), headLoc = GetShaderLocation(sh, "headLine"), flashLoc = GetShaderLocation(sh, "flash");
     active_load(), load_custom_gun();
-    load_weapons();
+    load_weapons(), body_init();
     load_custom_map();
     layout(0);
     cube = LoadModelFromMesh(GenMeshCube(1, 1, 1));
@@ -7429,7 +7339,7 @@ int main(int argc, char **argv) {
             if (buyOpen) md = (Vector2){0, 0};
             if ((IsKeyPressed(KEY_ESCAPE) && !buyOpen) || !IsWindowFocused()) pausedFrom = state, pausedAt = now, buyOpen = 0, EnableCursor(), go(PAUSE);
             else if (S.mode != ARENA && BPRESS(B_RESTART) && !(AMMO && S.bind[B_RESTART] == S.bind[B_RELOAD])) start_round(); // same key: reloads on maps (CS2), restarts elsewhere
-            else if (MV && !deadUntil && !(S.mode == TAC && now < tac.live && !tac.bars)) {
+            else if (MV && !deadUntil && !(S.mode == TAC && now < tac.live && !tac.bars) && !(S.mode == ARENA && net.kind == K_ARENA && state == COUNTDOWN)) {
                 jumpHit |= BPRESS(B_JUMP) || BPRESS(B_JUMP2);
                 int n = (int)ceilf(dt * 512); // steps of 2 ms or less: same accel, friction and jump at any frame rate
                 for (int i = 0; i < n; i++) move_player(dt / n);
@@ -7522,9 +7432,9 @@ int main(int argc, char **argv) {
                 } else if (!left && !clearAt && S.mode != DM && !BUYS && S.mode != LINEUP) score += 500, msgT = now, msg = "Site cleared  +500", clearAt = now + 1.2f; // let the last bot fall first
                 if (clearAt && now >= clearAt && !deadUntil) site_reset(); // killed by your own grenade: the respawn does it
             }
-            if (S.mode == ARENA) nades_tick(now, eye);
+            if (S.mode == ARENA) arena_watch(now, &eye), nades_tick(now, eye);
             if (ONMAP && !FNITE && !CUSTOM) gates_doors(now);
-            if (ONMAP && !deadUntil && (!recN || now - recT[(recN - 1) % 128] > 1 / 30.0f)) recB[recN % 128] = self_body(eye), recT[recN % 128] = now, recN++; // killcam recording
+            if (ONMAP && !deadUntil && (!recN || now - recT[(recN - 1) % 128] > 1 / 30.0f)) recB[recN % 128] = self_body(eye, now), recT[recN % 128] = now, recN++; // killcam recording
             if (S.mode == BOXF || S.mode == EDSH) box_tick(now, dt, eye);
             if (FNITE && !deadUntil) creative_tick(eye, now), drill_tick(now);
             int building = BUILDING;
@@ -7532,7 +7442,7 @@ int main(int argc, char **argv) {
             int kn = wep == 2 && !building && !deadUntil && !buyOpen && !clickHold && now - drawT > 0.3f ? IsMouseButtonPressed(MOUSE_BUTTON_LEFT) ? 1 : IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) ? 2 : 0 : 0;
             if (kn && now - swingT > (swingHeavy ? 0.9f : 0.4f)) { // knife: left slash 55, right stab 200, reach 2.2 m
                 swingT = now, swingHeavy = kn == 2, swingSide = -swingSide, inspT = -9;
-                PlaySound(kn == 2 ? sStab : swingSide > 0 ? sWhoosh : sWhoosh2);
+                PlaySound(kn == 2 ? sStab : swingSide > 0 ? sWhoosh : sWhoosh2), shotCnt += S.mode == ARENA;
                 Bot *hb = 0;
                 float hd = 2.2f;
                 for (int i = 0; ONMAP && i < NBOT; i++) {
@@ -7848,12 +7758,9 @@ int main(int argc, char **argv) {
             BeginMode3D(lc);
             Matrix lvp = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
             shadowPass = 1, draw_map(T), shadowPass = 0;
-            for (int i = 0; !inMenu && i < NBOT; i++)
-                if (bots[i].hp > 0 && FOE) { Body ob = opp_body(i, now, WHITE); draw_body(&ob, now, 0); } // a whole player: real shape
-                else if (bots[i].hp > 0 && (S.mode == MATCH || S.mode == TAC)) { Body ob = S.mode == TAC ? tac_body(i, now) : match_body(i, now, eye); draw_body(&ob, now, 0); }
-                else if (bots[i].hp > 0) { Vector3 h = bot_head(&bots[i], now); caps((Vector3){h.x, h.y - EYE + 0.35f, h.z}, (Vector3){h.x, h.y - 0.25f, h.z}, 0.32f, WHITE); }
+            for (int i = 0; !inMenu && i < NBOT; i++) if (bots[i].hp > 0 || bots[i].deadT) { Body ob = bot_body(i, now, eye); if (ob.p.y > bots[i].p.y - 1.8f) draw_body(&ob, now, 0); }
             if (kcam) draw_body(&recB[kr], recT[kr], 0);
-            if (!inMenu && !deadUntil && showGun) { Body me = self_body(eye); draw_body(&me, now, 0); } // your own shadow
+            if (!inMenu && !deadUntil && showGun) { Body me = self_body(eye, now); draw_body(&me, now, 0); } // your own shadow
             if (LOBBY3D) lobby_line(eye, menuYaw, now, 0);
             else if (inMenu && FNITE) { Body b = demo_body(); draw_body(&b, now, 0); }
             EndMode3D();
@@ -7874,7 +7781,7 @@ int main(int argc, char **argv) {
         if (LOBBY3D) lobCam = cam, lobby_line(eye, menuYaw, now, 2);
         else if (inMenu && FNITE) { Body b = demo_body(); draw_body(&b, now, 2); }
         if (kcam) draw_body(&recB[kr], recT[kr], 2); // you, as the killer saw you
-        if (ONMAP && !inMenu && !deadUntil && showGun && !kcam) { Body me = self_body(eye); draw_body(&me, now, bcam.t || (thirdP && camD > 1.6f) ? 2 : 1); } // camera pushed into your back by a wall: only the legs, not the inside of your head
+        if (ONMAP && !inMenu && !deadUntil && showGun && !kcam) { Body me = self_body(eye, now); draw_body(&me, now, bcam.t || (thirdP && camD > 1.6f) ? 2 : 1); } // camera pushed into your back by a wall: only the legs, not the inside of your head
         if (FNITE && !inMenu && !deadUntil && showGun) { // piece in hand as a see-through ghost; an edit shows its tiles (red = removed)
             if (editI >= 0) {
                 Ray vr = view_ray(eye);
@@ -7936,109 +7843,20 @@ int main(int argc, char **argv) {
         }
         for (int i = 0; ONMAP && !inMenu && i < NBOT; i++) { // bots, drawn in their own frame: +z faces you
             Bot *b = &bots[i];
-            float dk = b->hp > 0 ? 0 : Clamp((now - b->deadT) / 0.45f, 0, 1), sink = b->hp > 0 ? 0 : fmaxf(0, now - b->deadT - (botAN ? 1.8f : 0.9f)); // mannequin plays its fall first
-            if (b->hp <= 0 && (!b->deadT || sink > 0.6f)) continue;
+            if (b->hp <= 0 && !b->deadT) continue;
+            Body ob = bot_body(i, now, eye);
+            if (ob.p.y <= b->p.y - 1.8f) continue; // sunk
             Vector3 h = bot_head(b, now);
             if (!in_view((Vector3){h.x, h.y - 0.8f, h.z}, 2, cam.position, camF, tanf(cam.fovy * DEG2RAD / 2) * W / H, tanf(cam.fovy * DEG2RAD / 2), camR, camU)) continue; // each one is 40 draw calls
             if ((SPEC && tac.spec == i) || (kcam && Vector2Distance((Vector2){h.x, h.z}, (Vector2){killerP.x, killerP.z}) < 1.2f)) continue; // killcam looks out of the killer's head
-            float aim = FOE ? b->hp > 0 : b->hp > 0 && b->seen ? Clamp((now - b->seen) / bot_react(b, h, eye), 0, 1) : 0;
-            float ph = now * 1.7f + b->phase, mv = b->hp > 0 && (FOE ? opp[i].spd > 0.8f : b->walk ? b->moving : fabsf(1.6f * sinf(ph)) < 1) ? 1 : 0; // moving between the strafe pauses
-            float step = sinf(now * 12 + b->phase) * mv, br = sinf(now * 2.2f + b->phase) * 0.015f, fl = b->hitT ? 1 - Clamp((now - b->hitT) / 0.25f, 0, 1) : 0;
-            Color body = ColorLerp((Color){58, 62, 74, 255}, (Color){150, 40, 50, 255}, aim), dark = {40, 42, 50, 255}, tc = TG_COLORS[S.targetColor];
-            fitI = S.mode == ARENA ? i % 5 + 5 * !net_mates(ME, i) : i + 5 * !(S.mode == TAC && !TEAM(i));
-            rlPushMatrix();
-            rlTranslatef(h.x, b->p.y - sink * 3.5f, h.z);                // sinks into the floor once down
-            rlRotatef(FOE ? 180 - opp[i].yaw : S.mode == TAC ? 180 - pl[i].yaw : atan2f(eye.x - h.x, eye.z - h.z) * RAD2DEG, 0, 1, 0); // opponent faces where they look
-            if (ROUNDS && b->hp > 0 && botAN && botM.meshCount) { // the bot team: players like you, with what they could buy
-                rlPopMatrix();
-                int own = S.mode == TAC && !TEAM(i);
-                Body ob = S.mode == TAC ? tac_body(i, now) : match_body(i, now, eye);
-                ob.suit = ColorLerp(own ? (Color){44, 92, 132, 255} : (Color){150, 46, 52, 255}, WHITE, fl * 0.6f), ob.joint = own ? (Color){90, 220, 200, 255} : ColorLerp(tc, RED, S.mode == TAC && pl[i].tgt != ME ? 0 : aim);
-                if (S.mode == TAC && tac.carry == i) rlPushMatrix(), rlTranslatef(b->p.x, b->p.y + 1.22f * EYE / 1.6f, b->p.z), rlRotatef(-pl[i].yaw, 0, 1, 0), box((Vector3){0, 0, 0.26f}, (Vector3){0.3f, 0.4f, 0.14f}, (Color){72, 68, 52, 255}), set_em(1), ball((Vector3){0.08f, 0.1f, 0.34f}, 0.03f, C_GOLD), set_em(0), rlPopMatrix(); // the bomb on its back
-                if (EDGE && !own) outline(1, W, H), draw_body(&ob, now, 2), outline(0, W, H);
-                draw_body(&ob, now, 2);
-                continue;
-            }
-            if (FOE && b->hp > 0 && botAN && botM.meshCount) { // a whole player: same body as yours, their crouch, jump, legs and weapon
-                rlPopMatrix();
-                int own = S.mode == ARENA && net_mates(ME, i);
-                Body ob = opp_body(i, now, ColorLerp(own ? (Color){44, 92, 132, 255} : (Color){150, 46, 52, 255}, WHITE, fl * 0.6f));
-                if (own) ob.joint = (Color){90, 220, 200, 255};
-                if (EDGE && !own) outline(1, W, H), draw_body(&ob, now, 2), outline(0, W, H);
-                draw_body(&ob, now, 2);
-                continue;
-            }
-            if (botAN && botM.meshCount) { // animated mannequin: idles, walks the way it strafes, aims, shoots, flinches, falls
-                int shoot = now - b->shotT < 0.25f;
-                ModelAnimation *an = b->hp <= 0 ? bot_anim("Death") : fl > 0 ? bot_anim("Hit_Chest") : shoot ? bot_anim("Shoot") : aim > 0 && !(FOE && mv) ? bot_anim("Aim") : mv ? bot_anim("Walk") : bot_anim("Idle");
-                float at = b->hp <= 0 ? now - b->deadT : fl > 0 ? now - b->hitT : shoot ? now - b->shotT : now + b->phase;
-                int fr = (int)(fmaxf(at, 0) * 60), loop = b->hp > 0 && fl <= 0 && !shoot; // raylib samples glTF clips at 60 fps
-                fr = loop ? fr % an->frameCount : fr < an->frameCount ? fr : an->frameCount - 1;
-                if (b->walk && mv && aim <= 0 && b->iwp < b->nwp) rlRotatef((b->face - atan2f(eye.x - h.x, eye.z - h.z)) * RAD2DEG, 0, 1, 0); // roamers face the way they walk
-                else if (mv && aim <= 0 && b->hp > 0) rlRotatef(bot_strafe(b, now + 0.05f) > bot_strafe(b, now) ? -90 : 90, 0, 1, 0); // strafe offset grows toward local -x
-                float sc = EYE / 1.7f; // mannequin eyes at 1.7 m
-                for (int j = 0; j < botM.boneCount; j++) botPose[j] = an->framePoses[fr][j];
-                int rifle = b->hp > 0 && bArm[0][2] >= 0 && bArm[1][2] >= 0;
-                Matrix rm = MatrixIdentity();
-                if (rifle) { // AKM in the right shoulder: aims at you, low ready otherwise; arms follow by IK
-                    Vector3 shR = botPose[bArm[0][0]].translation, shL = botPose[bArm[1][0]].translation, out = Vector3Normalize(Vector3Subtract(shR, shL));
-                    Vector3 pk = Vector3Add(Vector3Lerp(shR, shL, 0.2f), (Vector3){0, -0.05f, 0.06f});
-                    Vector3 tg = FOE ? (Vector3){0, (h.y - b->p.y + 10 * tanf(opp[i].pitch * DEG2RAD)) / sc, 10 / sc} : (Vector3){0, (eye.y - (b->p.y - sink * 3.5f)) / sc, Vector2Distance((Vector2){eye.x, eye.z}, (Vector2){h.x, h.z}) / sc};
-                    Vector3 fa = Vector3Normalize(Vector3Subtract(tg, pk)), fl = Vector3Normalize((Vector3){0, -0.75f, 1});
-                    Vector3 f = Vector3Normalize(Vector3Lerp(fl, fa, Clamp(aim * 3, 0, 1)));
-                    Vector3 z = Vector3Negate(f), y = Vector3Normalize(Vector3Subtract((Vector3){0, 1, 0}, Vector3Scale(f, f.y))), x = Vector3CrossProduct(y, z);
-                    Vector3 o = Vector3Subtract(pk, Vector3Add(Vector3Scale(y, -0.03f), Vector3Scale(z, 0.5f))); // butt (0, -0.03, 0.5) on the shoulder
-                    rm = (Matrix){x.x, y.x, z.x, o.x, x.y, y.y, z.y, o.y, x.z, y.z, z.z, o.z, 0, 0, 0, 1};
-                    bot_ik(0, Vector3Transform(RIK_R, rm), Vector3Add(Vector3Add(pk, Vector3Scale(out, 0.6f)), (Vector3){0, -1, 0}));
-                    bot_ik(1, Vector3Transform(RIK_L, rm), Vector3Add(Vector3Subtract(pk, Vector3Scale(out, 0.4f)), (Vector3){0, -1, 0}));
-                }
-                bot_bones();
-                rlScalef(sc, sc, sc);
-                for (int edge = EDGE && b->hp > 0; edge >= 0; edge--) {
-                if (edge) outline(1, W, H);
-                if (SOLDIER) draw_soldier(body, fl * 0.35f, 0);
-                else set_bones(1);
-                for (int m = 0; !SOLDIER && m < botM.meshCount; m++) { // material 2 = gloves: glow in the target color, red as it aims at you
-                    Material mt = botM.materials[botM.meshMaterial[m]];
-                    int jn = botM.meshMaterial[m] == 2;
-                    mt.maps[MATERIAL_MAP_ALBEDO].color = jn ? (b->hp <= 0 ? dark : aim > 0 ? ColorLerp(tc, RED, aim) : tc) : ColorLerp(botM.meshMaterial[m] == 1 ? body : mt.maps[MATERIAL_MAP_ALBEDO].color, WHITE, fl * 0.35f);
-                    set_em(jn && b->hp > 0 ? 0.8f : 0);
-                    DrawMesh(botM.meshes[m], mt, botM.transform);
-                }
-                set_bones(0);
-                if (!SOLDIER) draw_gear(ColorLerp((Color){62, 66, 58, 255}, (Color){96, 44, 44, 255}, aim), fl * 0.35f);
-                if (rifle) rlPushMatrix(), rlMultMatrixf(MatrixToFloat(rm)), draw_wp(RIFLE, GUN_PARTS(RIFLE), 0), rlPopMatrix(); // dead bots drop it
-                if (edge) outline(0, W, H);
-                }
-                rlPopMatrix();
-                continue;
-            }
-            rlRotatef(-85 * dk * dk, 1, 0, 0);                            // death: topples backwards
-            set_em(0);
-            for (int sd = -1; sd <= 1; sd += 2) // legs side-step in turn while strafing
-                caps((Vector3){sd * 0.17f, 1.0f, 0}, (Vector3){sd * (0.17f + step * 0.1f), 0.15f + fmaxf(0, sd * step) * 0.12f, 0}, 0.17f, dark);
-            rlPushMatrix();
-            rlTranslatef(0, br, -0.08f * fl);                              // breathing; torso flinches on a hit (head stays on its hitbox)
-            caps((Vector3){0, 1.15f, 0}, (Vector3){0, 1.85f, 0}, 0.34f, body);
-            caps((Vector3){-0.42f, 2.0f, 0}, (Vector3){0.42f, 2.0f, 0}, 0.16f, body);
-            rlTranslatef(0, 1.95f, 0);
-            rlRotatef(35 * (1 - aim) + 20 * dk, 1, 0, 0);                  // low ready, gun comes up as it aims at you
-            Color metal = {96, 100, 112, 255};
-            caps((Vector3){0.42f, 0.05f, 0}, (Vector3){0.26f, -0.2f, 0.24f}, 0.09f, body);  // right arm to the grip
-            caps((Vector3){-0.42f, 0.05f, 0}, (Vector3){0.2f, -0.12f, 0.56f}, 0.09f, body); // left arm to the handguard
-            box((Vector3){0.26f, -0.06f, 0.32f}, (Vector3){0.09f, 0.12f, 0.86f}, metal);     // rifle, stock in the shoulder
-            box((Vector3){0.26f, -0.2f, 0.4f}, (Vector3){0.06f, 0.18f, 0.08f}, dark);        // magazine
-            caps((Vector3){0.26f, -0.04f, 0.75f}, (Vector3){0.26f, -0.04f, 0.95f}, 0.02f, dark); // barrel
-            set_em(1);
-            box((Vector3){0.306f, -0.05f, 0.32f}, (Vector3){0.004f, 0.02f, 0.6f}, tc);
-            set_em(0);
-            rlPopMatrix();
-            caps((Vector3){0, 2.1f, 0}, (Vector3){0, 2.3f, 0}, 0.1f, dark); // neck
-            ball((Vector3){0, EYE, 0}, 0.27f, (Color){70, 74, 86, 255});   // helmet
-            set_em(0.9f);
-            ball((Vector3){0, EYE + 0.02f, 0.14f}, 0.17f, b->hp <= 0 ? dark : aim > 0 ? ColorLerp(tc, RED, aim) : tc); // visor = head hitbox cue
-            set_em(0);
-            rlPopMatrix();
+            int own = S.mode == ARENA ? net_mates(ME, i) : S.mode == TAC && !TEAM(i);
+            float aim = b->hp <= 0 || own || (S.mode == TAC && pl[i].tgt != ME) ? 0 : FOE ? 1 : b->seen ? Clamp((now - b->seen) / bot_react(b, h, eye), 0, 1) : 0;
+            fitI = S.mode == ARENA ? i % 5 + 5 * !own : i + 5 * !(S.mode == TAC && !TEAM(i));
+            ob.suit = own ? (Color){44, 92, 132, 255} : FOE || ROUNDS ? (Color){150, 46, 52, 255} : ColorLerp((Color){58, 62, 74, 255}, (Color){150, 40, 50, 255}, aim);
+            ob.joint = b->hp <= 0 ? (Color){40, 42, 50, 255} : own ? (Color){90, 220, 200, 255} : ColorLerp(TG_COLORS[S.targetColor], RED, FOE ? 0 : aim); // gloves: the target color, red as it aims at you
+            if (S.mode == TAC && tac.carry == i && b->hp > 0) rlPushMatrix(), rlTranslatef(b->p.x, b->p.y + 1.22f * EYE / 1.6f, b->p.z), rlRotatef(-pl[i].yaw, 0, 1, 0), box((Vector3){0, 0, 0.26f}, (Vector3){0.3f, 0.4f, 0.14f}, (Color){72, 68, 52, 255}), set_em(1), ball((Vector3){0.08f, 0.1f, 0.34f}, 0.03f, C_GOLD), set_em(0), rlPopMatrix(); // the bomb on its back
+            if (EDGE && !own && b->hp > 0) outline(1, W, H), draw_body(&ob, now, 2), outline(0, W, H);
+            draw_body(&ob, now, 2);
         }
         if (S.mode == LINEUP && !inMenu) { // saved throws of this map: a ring where to stand, one where it lands; the path of the one in your hand, faint through walls
             static const float AR[4] = {0.6f, 0.6f, 3.2f, 2.5f};
@@ -8207,7 +8025,7 @@ int main(int argc, char **argv) {
                 if (kcam) { // killcam banner
                     DrawRectangle(0, 0, W, (int)(70 * U), Fade(BLACK, 0.6f)), DrawRectangle(0, H - (int)(70 * U), W, (int)(70 * U), Fade(BLACK, 0.6f));
                     ctxt("KILLCAM", W / 2.0f, 118 * U, 34, C_RED);
-                    ctxt(S.mode == TAC ? "Click: watch your team" : S.mode == ARENA ? "Click: respawn" : TextFormat("Respawn in %.1f", fmaxf(0, deadUntil - now)), W / 2.0f, H - 52 * U, 24, C_TEXT);
+                    ctxt(S.mode == TAC ? "Click: watch your team" : S.mode == ARENA ? net.kind == K_ARENA ? "" : "Click: respawn" : TextFormat("Respawn in %.1f", fmaxf(0, deadUntil - now)), W / 2.0f, H - 52 * U, 24, C_TEXT);
                 } else if (dead > 0) { // washed-out grey, killer marked, respawn timer
                     DrawRectangle(0, 0, W, H, Fade((Color){60, 60, 64, 255}, 0.45f * dead));
                     Vector2 kp = GetWorldToScreenEx(Vector3Add(killerP, (Vector3){0, 0.45f, 0}), cam, W, H);

@@ -108,6 +108,7 @@ int net_recv(void *b, int n, unsigned *ip, int *port) { // never waits; length, 
     *ip = f.sin_addr.s_addr, *port = ntohs(f.sin_port);
     return r;
 }
+int net_port(void) { struct sockaddr_in a; socklen_t l = sizeof a; return us >= 0 && !getsockname(us, (struct sockaddr *)&a, &l) ? ntohs(a.sin_port) : 0; } // the one the system gave us
 void net_close(void) { if (us >= 0) CLOSESOCK(us); us = -1; }
 const char *net_lan_ip(void) { // address other machines on the LAN reach us at (UDP connect sends nothing)
     static char ip[32];
@@ -137,16 +138,16 @@ static int parse_url(const char *u, char *host, int *port, char *path) { // http
     snprintf(path, 256, "%s", *u ? u : "/");
     return 0;
 }
-static int http(const char *host, int port, const char *req, char *out, int cap) { // one request, whole reply; returns length or -1
+static int http(const char *host, int port, const char *req, char *out, int cap, int ms, char *lan) { // one request, whole reply; returns length or -1. ms: patience. lan: gets our own address on that way
     struct sockaddr_in a;
     if (resolve(host, port, &a)) return -1;
     int s = (int)socket(AF_INET, SOCK_STREAM, 0), n = 0, r;
     if (s < 0) return -1;
-    timeouts(s, 2500);
+    timeouts(s, ms);
     if (connect(s, (struct sockaddr *)&a, sizeof a) || send(s, req, (int)strlen(req), 0) <= 0) { CLOSESOCK(s); return -1; }
     struct sockaddr_in me;
     socklen_t l = sizeof me;
-    if (!getsockname(s, (struct sockaddr *)&me, &l)) inet_ntop(AF_INET, &me.sin_addr, lanIp, sizeof lanIp);
+    if (lan && !getsockname(s, (struct sockaddr *)&me, &l)) inet_ntop(AF_INET, &me.sin_addr, lan, sizeof lanIp);
     while (n < cap - 1 && (r = (int)recv(s, out + n, cap - 1 - n, 0)) > 0) n += r;
     out[n] = 0;
     CLOSESOCK(s);
@@ -158,7 +159,7 @@ static int soap(const char *action, const char *args, char *out, int cap) { // r
              "<s:Body><u:%s xmlns:u=\"%s\">%s</u:%s></s:Body></s:Envelope>", action, svc, args, action);
     snprintf(req, sizeof req, "POST %s HTTP/1.1\r\nHost: %s:%d\r\nContent-Type: text/xml; charset=\"utf-8\"\r\nSOAPAction: \"%s#%s\"\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s",
              ctlPath, ctlHost, ctlPort, svc, action, (int)strlen(body), body);
-    if (http(ctlHost, ctlPort, req, out, cap) < 12) return 0;
+    if (http(ctlHost, ctlPort, req, out, cap, 2500, lanIp) < 12) return 0;
     return atoi(out + 9); // "HTTP/1.1 200"
 }
 static int tag(const char *xml, const char *name, char *out, int cap) { // text of <name>...</name> (any namespace prefix skipped)
@@ -204,7 +205,7 @@ static void upnp_run(void) {
     if (!loc[0] || parse_url(loc, host, &port, path)) { snprintf(upMsg, sizeof upMsg, "LAN only: no router answered (UPnP). For the internet forward UDP %d", upPort), upState = 3; return; }
     char req[512];
     snprintf(req, sizeof req, "GET %s HTTP/1.1\r\nHost: %s:%d\r\nConnection: close\r\n\r\n", path, host, port);
-    if (http(host, port, req, buf, sizeof buf) <= 0) { snprintf(upMsg, sizeof upMsg, "LAN only: the router did not reply (UPnP)"), upState = 3; return; }
+    if (http(host, port, req, buf, sizeof buf, 2500, lanIp) <= 0) { snprintf(upMsg, sizeof upMsg, "LAN only: the router did not reply (UPnP)"), upState = 3; return; }
     const char *sv = strstr(buf, "urn:schemas-upnp-org:service:WANIPConnection:");
     if (!sv) sv = strstr(buf, "urn:schemas-upnp-org:service:WANPPPConnection:");
     char cu[256];
@@ -249,6 +250,52 @@ int upnp_stop(void) {
 }
 const char *upnp_msg(void) { return upState ? upMsg : ""; }
 const char *upnp_ip(void) { return upState == 2 ? extIp : ""; } // your address on the internet, once the port is open
+
+// ---------- the meeting place (see hub.h): three lines, each asks one thing at a time on its own thread ----------
+static struct { volatile int st; char host[80], path[512], out[4096]; } hub[3]; // st: 0 free, 1 asking, 2 answered, 3 failed
+static void hub_run(int i) {
+    char req[700], h[80];
+    int port = 80, st = 3;
+    snprintf(h, sizeof h, "%s", hub[i].host);
+    char *c = strchr(h, ':');
+    if (c) *c = 0, port = atoi(c + 1);
+    if (!*hub[i].path) { // only the address behind a name
+        struct sockaddr_in a;
+        if (!resolve(h, port, &a) && inet_ntop(AF_INET, &a.sin_addr, hub[i].out, 32)) sprintf(hub[i].out + strlen(hub[i].out), ":%d", port), st = 2;
+    } else {
+        snprintf(req, sizeof req, "GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", hub[i].path, hub[i].host);
+        int n = http(h, port, req, hub[i].out, sizeof hub[i].out, 15000, NULL);
+        char *b = n > 12 && atoi(hub[i].out + 9) == 200 ? strstr(hub[i].out, "\r\n\r\n") : NULL;
+        if (b) memmove(hub[i].out, b + 4, strlen(b + 4) + 1), st = 2;
+    }
+    hub[i].st = st;
+}
+#ifdef _WIN32
+static DWORD WINAPI hub_thread(LPVOID a) { hub_run((int)(size_t)a); return 0; }
+#else
+static void *hub_thread(void *a) { hub_run((int)(size_t)a); return NULL; }
+#endif
+int hub_ask(int i, const char *host, const char *path) { // 0 while this line is busy. host: "name" or "name:port"
+    if (hub[i].st) return 0;
+    startup();
+    snprintf(hub[i].host, sizeof hub[i].host, "%s", host), snprintf(hub[i].path, sizeof hub[i].path, "%s", path), hub[i].st = 1;
+#ifdef _WIN32
+    HANDLE h = CreateThread(NULL, 0, hub_thread, (LPVOID)(size_t)i, 0, NULL);
+    if (h) CloseHandle(h);
+    else hub[i].st = 3;
+#else
+    pthread_t t;
+    if (pthread_create(&t, NULL, hub_thread, (void *)(size_t)i)) hub[i].st = 3;
+    else pthread_detach(t);
+#endif
+    return 1;
+}
+int hub_answer(int i, char *out, int cap) { // once for every question: 1 with the text, -1 it failed. 0: not yet
+    int st = hub[i].st;
+    if (st < 2) return 0;
+    snprintf(out, cap, "%s", st == 2 ? hub[i].out : ""), hub[i].st = 0;
+    return st == 2 ? 1 : -1;
+}
 
 // ---------- system media: what another app is playing (Spotify, YouTube in a browser, VLC...), and the media keys ----------
 // shortcut: reads window titles, so a browser shows only its active tab and paused players vanish; WinRT media sessions would cover every app, upgrade if titles fall short.
