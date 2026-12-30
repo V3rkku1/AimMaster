@@ -351,8 +351,17 @@ static void lobby_controls(float x, float y, float w) { // what is played, the m
     if (netOn) {
         if ((d = pick_row(40, x, y, w, "MODE", KINDS[net.kind], host))) S.srvKind = (S.srvKind + (d == -1 ? NKIND - 1 : 1)) % NKIND, srv_rules();
         y += 66 * U;
-    } else { if (pick_row(40, x, y, w, "MODE", MODES[S.mode].name, 1)) page_go(PG_MODES); y += 66 * U; }
+    } else {
+        if ((d = pick_row(40, x, y, w, "MODE", MODES[S.mode].name, 1)) == 2) page_go(PG_MODES);
+        else if (d) { // the next one of the same tab
+            int m = S.mode;
+            do m = (m + d + NM) % NM; while (m == ARENA || menu_tab(m) != menu_tab(S.mode));
+            select_mode(m);
+        }
+        y += 66 * U;
+    }
     if (ONMAP && !FNITE) { if ((d = pick_row(41, x, y, w, "MAP", MAP_NAMES[S.siteMap], !netOn || host))) map_turn(d == -1 ? -1 : 1); y += 66 * U; }
+    if (!netOn && BOTTED) { if ((d = pick_row(115, x, y, w, "BOTS", LEVELS[S.botLevel], 1))) S.botLevel = (S.botLevel + (d == -1 ? 2 : 1)) % 3, save_settings(); y += 66 * U; }
     if (netOn) {
         if ((d = pick_row(42, x, y, w, net.kind == K_ARENA ? "ROUNDS TO WIN" : net.kind ? "TEAM KILLS TO WIN" : "KILLS TO WIN", TextFormat("%d", net.limit), host))) S.srvLimit = (S.srvLimit + (d == -1 ? 3 : 1)) % 4, srv_rules();
         y += 66 * U;
@@ -546,7 +555,7 @@ static void servers_page(int W, int H) {
     if (typing && typeId != HLOB + 56) profile_save();
     typing = typeId == HLOB + 56;
     if (ONHUB && pick_row(43, in, y, iw, "WHO CAN COME", S.srvOpen ? "Everybody" : "Friends with the code", 1)) S.srvOpen = !S.srvOpen, save_settings();
-    if (!ONHUB) txt(TextFormat("UDP port %d. UPnP opens it on your router while you host.", NET_PORT), in, y + 8 * U, 15, C_MUTED);
+    if (!ONHUB) txt(TextFormat("UDP port %d, opened on your router by UPnP", NET_PORT), in, y + 8 * U, 15, C_MUTED);
     panel(j, 0.72f), txt("Join a friend", in, j.y + 14 * U, 30, C_TEXT);
     static char seen[16]; // a code copied from a chat types itself in
     char cc[16];

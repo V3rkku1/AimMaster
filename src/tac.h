@@ -205,7 +205,7 @@ static void tac_ready(float now) { // no need for more time: live in three secon
 static void tac_shift(float d) { // the clock was stopped for d seconds
     tac.live += d, tac.beep += d, tac.specT += d;
     for (int t = 0; t < 2; t++) side[t].go += d, side[t].think += d, side[t].util += d;
-    for (int i = 0; i < 10; i++) pl[i].seenT += d, pl[i].lookT += d, pl[i].fireT += d, pl[i].goT += d;
+    for (int i = 0; i < 10; i++) pl[i].seenT += d, pl[i].lookT += d, pl[i].fireT += d, pl[i].goT += d, pl[i].loadT += d;
     for (int i = 0; i < 12; i++) drops[i].t += d;
     for (int i = 0; i < 5; i++) said[i].t += d;
     ping.t += ping.t > 0 ? d : 0;
@@ -222,6 +222,7 @@ static void tac_dead(int v, int by, int gun, int head, float now) { // gun: weap
     if (by != v && !TEAM(v) && v != ME && hurtT[v][by].dmg) tac_say(v, TextFormat("%s hit for %d", tac_name(by), hurtT[v][by].dmg), now);
     for (int t = 0; t < 2; t++) if (tac_alive(t) == 1 && tac_alive(!t) > 1 && !tac.clutch[t]) for (int k = 0; k < 10; k++) if (TEAM(k) == t && pl[k].up) { tac.clutch[t] = k + 1; if (k == ME && VAL) msg = "You are the last one standing", msgT = now; }
     for (int k = 0; k < 10; k++) if (k != by && p->hurt >> k & 1) pl[k].a++;
+    for (int k = 0; k < ME; k++) if (by != v && gun < 5 && k != v && TEAM(k) == TEAM(v) && !bots[k].seen && Vector3Distance(tac_feet(k), at) < 25) pl[k].look = pl[by].eye, pl[k].lookT = now + 2; // the mates turn to the one who did it
     if (by != v) { pl[by].k++, pl[v].seenT = -99; if (by != ME) tac_pay(by, VAL ? 200 : 300); pl[by].at = tac_feet(by), pl[by].seenT = now; }
     if (g != 1) drops[dropN++ % 12] = (typeof(drops[0])){at, g, now};
     p->gun = 1, p->armor = 0, memset(p->nade, 0, sizeof p->nade), p->hurt = 0;
@@ -331,7 +332,7 @@ static void tac_round(float now) { // both teams at their start, everyone buys
         for (int k = 0; k < 5; k++) {
             int i = t ? 4 + k : k < 4 ? k : ME;
             Vector3 p = on_floor(at[k]), w = tac_watch(p, NAV_S(GetRandomValue(0, NSITE - 1)));
-            pl[i].up = 1, pl[i].hurt = pl[i].miss = 0, pl[i].seenT = pl[i].lookT = pl[i].goT = -99, pl[i].fireT = 0, pl[i].v = pl[i].push = (Vector3){0}, pl[i].eye = up_eye(p), pl[i].pitch = 0;
+            pl[i].up = 1, pl[i].hurt = pl[i].miss = pl[i].shots = 0, pl[i].loadT = 0, pl[i].seenT = pl[i].lookT = pl[i].goT = -99, pl[i].fireT = 0, pl[i].v = pl[i].push = (Vector3){0}, pl[i].eye = up_eye(p), pl[i].pitch = 0;
             pl[i].yaw = atan2f(w.x - p.x, p.z - w.z) * RAD2DEG, pl[i].hold = w;
             if (i == ME) pos = p, yaw = pl[i].yaw, vel = (Vector3){0}, pitch = 0;
             else bots[i] = (Bot){p, 100, 0, bot_rt(), frand() * 6};
@@ -369,8 +370,9 @@ static int tac_spots(int i, int j, float now) { // i sees j: nothing between the
 static void tac_noise(int by, float r, float now) { // the others within r turn to it
     for (int k = 0; k < ME; k++) if (TEAM(k) != TEAM(by) && bots[k].hp > 0 && !bots[k].seen && now > pl[k].lookT && Vector3Distance(pl[k].eye, pl[by].eye) < r) pl[k].look = pl[by].eye, pl[k].lookT = now + 1.2f;
 }
-static const struct { float hit, far, gap, rnd; } BG[25] = { // a bot's shooting by gun number: chance to hit, the distance (squared) that halves it, seconds between shots
-    [0] = {0.3f, 1600, 0.1f}, [8] = {0.3f, 1600, 0.09f}, [16] = {0.42f, 1600, 0.3f, 0.15f}, [24] = {0.3f, 500, 0.075f}, [1] = {0.38f, 500, 0.24f, 0.12f}, [9] = {0.34f, 900, 0.42f, 0.2f}, [3] = {0.6f, 1e9f, 1.6f}, [11] = {0.5f, 1e9f, 0.9f}, [4] = {0.9f, 150, 0.95f}};
+static const struct { float hit, far, gap, rnd; int mag; float load; } BG[25] = { // a bot's shooting by gun number: chance to hit, the distance (squared) that halves it, seconds between shots; rounds, seconds to reload
+    [0] = {0.3f, 1600, 0.1f, 0, 28, 2.5f}, [8] = {0.3f, 1600, 0.09f, 0, 30, 2.7f}, [16] = {0.42f, 1600, 0.3f, 0.15f, 12, 2.5f}, [24] = {0.3f, 500, 0.075f, 0, 30, 2.25f}, [1] = {0.38f, 500, 0.24f, 0.12f, 12, 1.9f}, [9] = {0.34f, 900, 0.42f, 0.2f, 7, 2.2f}, [3] = {0.6f, 1e9f, 1.6f, 0, 5, 3.7f}, [11] = {0.5f, 1e9f, 0.9f, 0, 5, 2.5f}, [4] = {0.9f, 150, 0.95f, 0, 5, 2.5f}};
+static void tac_reload(int i, float now) { pl[i].shots = 0, pl[i].burst = 0, pl[i].fireT = pl[i].loadT = now + BG[pl[i].gun].load; }
 static void tac_shoot(int i, int j, float now) {
     static const float LV[3] = {0.65f, 1, 1.35f};
     Plr *p = &pl[i];
@@ -380,6 +382,7 @@ static void tac_shoot(int i, int j, float now) {
     p->burst++, bots[i].shotT = now;
     p->fireT = now + (BG[g].gap > 0.2f || p->burst < 3 + (d < 14) * 2 + GetRandomValue(0, 1) ? BG[g].gap + (BG[g].rnd > 0 ? BG[g].rnd * frand() : 0) : 0.3f + 0.3f * frand());
     if (p->fireT > now + 0.2f) p->burst = 0;
+    if (++p->shots >= BG[g].mag) tac_reload(i, now);
     Vector3 to = Vector3Add(pl[j].eye, hit ? (Vector3){0, head ? 0 : -0.6f, 0} : (Vector3){(frand() - 0.5f) * 1.4f, frand() * 1.2f - 0.8f, (frand() - 0.5f) * 1.4f}), f = Vector3Normalize(Vector3Subtract(to, p->eye));
     foe_shot(g, p->eye, Vector3Add(p->eye, Vector3Add(Vector3Scale(f, 0.7f), (Vector3){0, -0.12f, 0})), to, now);
     if (i == tac.spec) kick = 1, vmKV += 9, lastShotT = now;
@@ -405,11 +408,14 @@ static void tac_bot(int i, float now, float dt) {
     else if (!b->seen || j != p->tgt) { if (!t && !b->seen && now - tac.sayT > 4) tac.sayT = now, tac_say(i, TextFormat("%s at %s", tac_name(j), place(pl[j].eye)), now); b->react = bot_rt() * (b->seen ? 0.6f : held) * (VAL && t == tac.atk && !bombT ? SWING_RT : 1), b->seen = now, p->tgt = j, p->burst = 0; if (tac.los[i][ME]) b->err = ang_to(pl[ME].eye, p->eye); }
     p->stand = b->seen && Vector3Distance(p->eye, pl[p->tgt].eye) < (BG[p->gun].far < 1000 ? 20 : 45) && now - b->seen < 3.5f; // stops to fight; a duel that goes nowhere is fought on the move
     int walks = b->walk && !THERE(i) && !p->stand;
-    Vector3 to = b->seen ? pl[j].eye : now < p->lookT ? p->look : walks ? Vector3Add(p->eye, (Vector3){sinf(b->face), 0, cosf(b->face)}) : p->hold, d = Vector3Subtract(to, p->eye);
+    int foe = -1; // on its way: the last place somebody near was seen at
+    for (int k = 0; walks && k < 10; k++) if (TEAM(k) != t && pl[k].up && now - pl[k].seenT < 4 && Vector3Distance(pl[k].at, b->p) < (foe < 0 ? 40 : Vector3Distance(pl[foe].at, b->p))) foe = k;
+    Vector3 to = b->seen ? pl[j].eye : now < p->lookT ? p->look : foe >= 0 ? up_eye(pl[foe].at) : walks ? Vector3Add(p->eye, (Vector3){sinf(b->face), 0, cosf(b->face)}) : p->hold, d = Vector3Subtract(to, p->eye);
     float r = (b->seen ? TURN[S.botLevel] : 280) * dt, ey = remainderf(atan2f(d.x, -d.z) * RAD2DEG - p->yaw, 360), ep = atan2f(d.y, hypotf(d.x, d.z)) * RAD2DEG - p->pitch;
     float r1 = fminf(1, (b->seen ? 24 : 9) * dt); // slows down before it is there
     if (now >= b->blindT) p->yaw += Clamp(ey * r1, -r, r), p->pitch += Clamp(ep * r1, -r, r);
     if (b->seen && now >= tac.live && now - b->seen > b->react + 0.012f * Vector3Length(d) && now >= p->fireT && fabsf(ey) < r + 3 && fabsf(ep) < r + 3) tac_shoot(i, j, now);
+    if (!b->seen && p->shots > BG[p->gun].mag / 3 && now > p->lookT && now > p->fireT + 1) tac_reload(i, now); // nobody about: a full magazine for the next one
     // side steps between the bursts, a step out of a fire, a step away from a mate
     Vector3 m = {0};
     float in = tac_fire(b->p, now);
@@ -535,7 +541,7 @@ static void tac_defend(int t, float now) { // st 0: hold the sites, help where t
     if (!up) return;
     if (!bombT) {
         int hot = a->site, n = 0;
-        for (int s = 0; s < NSITE; s++) { int h = tac_heat(t, s, now) + 2 * (side[!t].st > 0 && side[!t].site == s); if (h > n) n = h, hot = s; } // seen there, or heard: grenades and running
+        for (int s = 0; s < NSITE; s++) { int h = tac_heat(t, s, now) + 2 * (side[!t].st > 0 && side[!t].site == s) + 2 * (tac.carry >= 0 && now - pl[tac.carry].seenT < 7 && steps_m(NAV_S(s), pl[tac.carry].at) < 40); if (h > n) n = h, hot = s; } // seen there, heard (grenades and your running), or the bomb on somebody's back
         if (!n) return;
         a->site = hot;
         for (int i = 0; i < ME; i++) {
@@ -632,7 +638,7 @@ static void tac_guns(float now) { // weapons on the ground: Use swaps, a bot wit
     for (int k = 0; k < 12; k++) {
         if (!drops[k].t) continue;
         if (pl[ME].up && Vector3Distance(pos, drops[k].p) < 1.6f && ((drops[k].gun & 7) == 1 ? drops[k].gun >> 3 != ownPist : drops[k].gun != ownGun)) tac.pick = k;
-        for (int i = 0; i < ME && drops[k].t; i++) if (bots[i].hp > 0 && Vector3Distance(bots[i].p, drops[k].p) < 1.2f && (pl[i].gun == 1 || (!VAL && pl[i].gun == 9 && (drops[k].gun & 7) != 1) || (VAL && (drops[k].gun & 7) != 3 && gun_price(drops[k].gun) > gun_price(pl[i].gun) + 600))) { int had = pl[i].gun; pl[i].gun = drops[k].gun, drops[k].gun = had, drops[k].t = had == 1 ? 0 : now; }
+        for (int i = 0; i < ME && drops[k].t; i++) if (bots[i].hp > 0 && Vector3Distance(bots[i].p, drops[k].p) < 1.2f && (pl[i].gun == 1 || (!VAL && pl[i].gun == 9 && (drops[k].gun & 7) != 1) || (VAL && (drops[k].gun & 7) != 3 && gun_price(drops[k].gun) > gun_price(pl[i].gun) + 600))) { int had = pl[i].gun; pl[i].gun = drops[k].gun, pl[i].shots = 0, drops[k].gun = had, drops[k].t = had == 1 ? 0 : now; }
     }
     if (tac.pick < 0 || tac.who == ME || !BPRESS(B_USE)) return;
     int g = drops[tac.pick].gun, had = (g & 7) == 1 ? ownPist ? 9 : -1 : ownGun;
@@ -711,7 +717,8 @@ static void bars_draw(float now, Vector3 eye) { // see-through walls with bands 
 }
 static Body tac_body(int i, float now) {
     Bot *b = &bots[i];
-    return (Body){b->p, pl[i].v, pl[i].eye, pl[i].yaw, pl[i].pitch, tac.who == i ? 1 : 0, b->walk ? b->ph : now * 2 + b->phase, pl[i].gun, 0, -1, WHITE, WHITE};
+    float u = 1 - (pl[i].loadT - now) / BG[pl[i].gun].load;
+    return (Body){b->p, pl[i].v, pl[i].eye, pl[i].yaw, pl[i].pitch, tac.who == i ? 1 : 0, b->walk ? b->ph : now * 2 + b->phase, pl[i].gun, 0, -1, WHITE, WHITE, .rel = u > 0 && u < 1 ? u : 0};
 }
 
 static int tac_test(void) { // every big map: ways into the sites, room for ten. Three rounds played out, the last one with nobody seeing anybody: a plant and a defuse. Half time, money, a dropped bomb, watching a mate, the end

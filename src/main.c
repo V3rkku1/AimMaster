@@ -210,6 +210,8 @@ static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}
 #define FNITE FNM(S.mode)
 #define MAPMODE(m) ((m) == SITE || (m) == LINEUP || (m) == MATCH || (m) == TAC || (m) == RANGE || (m) == ARENA || ((m) >= DM && (m) <= PREFIRE) || FNM(m))
 #define ONMAP MAPMODE(S.mode)
+#define BOTTED (S.mode == BOXF || (ONMAP && !FNITE && S.mode != LINEUP && S.mode != ARENA)) // modes where bot difficulty counts
+static const char *LEVELS[3] = {"Easy", "Normal", "Hard"};
 #define BOTS (ONMAP && S.mode != ARENA && !FNITE) // bot modes on the map
 #define TRACKING (S.mode == 4 || S.mode == 7)
 #define HOLDFIRE (TRACKING || S.mode == SWITCHM) // full-auto with any gun and no spray kick: these train the hand, not the pattern
@@ -871,6 +873,7 @@ static void vm_build(MapDef *m) { // outlines become walls, ramps become steps
         Vector2 p = vm_at(v, k->x0, k->y0), q = vm_at(v, k->x1, k->y1);
         b[n++] = k->w ? vm_bar(p, q, k->w * v->s, k->h0, k->h1, k->k) : (Blk){{(p.x + q.x) / 2, (k->h0 + k->h1) / 2, (p.y + q.y) / 2}, {fabsf(q.x - p.x), k->h1 - k->h0, fabsf(q.y - p.y)}, k->k};
     }
+    for (int i = 0; i < n; i++) { float g = b[i].k == MB_LOW ? 0.02f : b[i].k == MB_FLOOR || b[i].k == MB_ROOF ? 0.008f : 0; b[i].s.x += g, b[i].s.z += g; } // rails on stairs, floors on walls: faces in one plane would flicker
     float (*sp)[2] = malloc(v->nsp * sizeof *sp);
     for (int i = 0; i < v->nsp; i++) { Vector2 p = vm_at(v, v->sp[i][0], v->sp[i][1]); sp[i][0] = p.x, sp[i][1] = p.y; }
     Vector2 h = vm_at(v, v->duel[0], v->duel[1]), j = vm_at(v, v->duel[2], v->duel[3]);
@@ -1272,10 +1275,35 @@ static int blk_miss(Ray r, const Blk *b, float d) { // quick look from above: th
     float x = b->c.x - r.position.x, z = b->c.z - r.position.z, dx = r.direction.x, dz = r.direction.z, R = (b->s.x * b->s.x + b->s.z * b->s.z) / 4 + 0.01f, k = x * dz - z * dx;
     return k * k > R * (dx * dx + dz * dz) || x * x + z * z > 2 * (R + d * d);
 }
+#define NEAR_C 4.0f // m, a square of the list below
+#define NEAR_N 52
+#define NEAR_M 0.7f // the list of a square holds everything up to this far outside it
+static const short *blks_near(float x, float z, int *n) { // the blocks round a place: a handful, not all of the map's 300
+    static const Blk *of;
+    static int at[NEAR_N * NEAR_N + 1], cap;
+    static short *in;
+    if (of != MAP) {
+        int k = 0;
+        of = MAP;
+        for (int c = 0; c < NEAR_N * NEAR_N; at[++c] = k) for (int i = 0; i < MD->n; i++) {
+            const Blk *b = &MAP[i];
+            float co = fabsf(cosf(b->yaw)), si = fabsf(sinf(b->yaw)), hx = (b->s.x * co + b->s.z * si) / 2, hz = (b->s.x * si + b->s.z * co) / 2, r = NEAR_C / 2 + NEAR_M;
+            if (b->k == MB_DOOR) hx = hz = hypotf(b->s.x, b->s.z) / 2; // it turns
+            if (fabsf(b->c.x - (c % NEAR_N - NEAR_N / 2 + 0.5f) * NEAR_C) > hx + r || fabsf(b->c.z - (c / NEAR_N - NEAR_N / 2 + 0.5f) * NEAR_C) > hz + r) continue;
+            if (k == cap) in = realloc(in, (cap = cap * 2 + 4096) * sizeof *in);
+            in[k++] = (short)i;
+        }
+    }
+    int c = (int)Clamp(floorf(z / NEAR_C) + NEAR_N / 2, 0, NEAR_N - 1) * NEAR_N + (int)Clamp(floorf(x / NEAR_C) + NEAR_N / 2, 0, NEAR_N - 1);
+    *n = NMAP ? at[c + 1] - at[c] : 0;
+    return in + at[c];
+}
 static float top_at(float x, float z, float lim, int floors) { // highest top no higher than lim at (x, z), 0 the ground. floors: skip crates and walls
     float y = 0;
-    for (int i = 0; i < NMAP; i++) {
-        const Blk *b = &MAP[i];
+    int n;
+    const short *in = blks_near(x, z, &n);
+    for (int i = 0; i < n; i++) {
+        const Blk *b = &MAP[in[i]];
         float t = b->c.y + b->s.y / 2;
         if (t <= y || t > lim || (floors && b->k != MB_FLOOR)) continue;
         Vector2 q = blk_loc(b, x, z);
@@ -1301,7 +1329,10 @@ static RayCollision map_ray_to(Ray r, float lim) { // like map_hit plus the hit 
     if (CUSTOM) return grid_ray(r, 400);
     RayCollision best = {0};
     best.distance = lim;
-    for (int i = 0; i < NMAP; i++) {
+    int n = NMAP;
+    const short *in = lim < NEAR_M ? blks_near(r.position.x, r.position.z, &n) : 0;
+    for (int j = 0; j < n; j++) {
+        int i = in ? in[j] : j;
         if (blk_miss(r, &MAP[i], best.distance)) continue;
         RayCollision rc = blk_ray(r, &MAP[i]);
         if (rc.hit && rc.distance < best.distance) best = rc, mapBlk = i;
@@ -1314,13 +1345,20 @@ static RayCollision map_ray_to(Ray r, float lim) { // like map_hit plus the hit 
 }
 static RayCollision map_ray(Ray r) { return map_ray_to(r, 1e9f); }
 static int clear_line(Vector3 a, Vector3 b) { float l = Vector3Distance(a, b); return map_hit((Ray){a, Vector3Scale(Vector3Subtract(b, a), 1 / l)}) >= l; }
+static int walled(Vector3 e, Vector3 p) { // a body standing at p has map between every part of it and an eye at e
+    Vector2 d = Vector2Normalize((Vector2){e.z - p.z, p.x - e.x}); // along its shoulders
+    for (int i = 0; i < 15; i++) { int k = (i * 7 + 7) % 15; float s = (k % 5 - 2) * 0.45f; if (clear_line(e, (Vector3){p.x + d.x * s, p.y + 0.15f + k / 5 * 1.35f, p.z + d.y * s})) return 0; }
+    return 1;
+}
 #define THIN(b) ((b)->s.y < 4 && (b)->k < MB_FLOOR) // cover: bullets go through
 #define STEP_UP 0.75f // walked over without a jump
 #define BODY_H 2.9f
 static int in_block(float x, float z, float r) { // something in the way of a body standing on the floor there
     float y = floor_h(x, z);
-    for (int i = 0; i < NMAP; i++) {
-        const Blk *b = &MAP[i];
+    int n;
+    const short *in = blks_near(x, z, &n); // r: no more than NEAR_M
+    for (int i = 0; i < n; i++) {
+        const Blk *b = &MAP[in[i]];
         if (b->c.y + b->s.y / 2 <= y + STEP_UP || b->c.y - b->s.y / 2 >= y + BODY_H) continue;
         Vector2 q = blk_loc(b, x, z);
         if (fabsf(q.x) < b->s.x / 2 + r && fabsf(q.y) < b->s.z / 2 + r) return 1;
@@ -3133,8 +3171,8 @@ static void layout(float at) { // all targets of the selected mode
 #define MATES(i, j) (S.mode == TAC ? TEAM(i) == TEAM(j) : S.mode == ARENA && net_mates(i, j))
 typedef struct {
     Vector3 eye, v, push, at, look, hold; // push: side steps, on top of the way. at: where the other team saw it last. look: turned to until lookT. hold: the angle it watches
-    float yaw, pitch, seenT, lookT, fireT, goT;
-    int up, gun, armor, nade[4], money, k, d, a, hurt, tgt, burst, job, stand, miss, post, rk, sc; // rk: kills this round, sc: combat score of the match. gun: weapon number. hurt: a bit for everyone who hit it (assists). job: attack: which way in, defence: which site. miss: grenades it found no throw for
+    float yaw, pitch, seenT, lookT, fireT, goT, loadT; // loadT: reloading until then
+    int up, gun, armor, nade[4], money, k, d, a, hurt, tgt, burst, job, stand, miss, post, rk, sc, shots; // rk: kills this round, sc: combat score of the match. shots: gone from the magazine. gun: weapon number. hurt: a bit for everyone who hit it (assists). job: attack: which way in, defence: which site. miss: grenades it found no throw for
 } Plr;
 static Plr pl[10];
 static struct { int atk, carry, who, on, half, spec, shots, pick, by, gun, lost[2]; float live, prog, dropT, beep, specT, steps, sayT; int bars, clutch[2], worth[2], callBy; const char *call; char los[10][10]; } tac; // bars: the barriers of the buy phase stand. atk: the attacking team. carry: who has the bomb, -1 nobody. who: plants or defuses, prog 0..1. live: the round starts. spec: the mate you watch. pick: weapon at your feet. by, gun: what killed you
@@ -4173,8 +4211,9 @@ static const int RES[][2] = {{1024, 768}, {1280, 720}, {1280, 960}, {1280, 1024}
 #define NRES (int)(sizeof(RES) / sizeof(RES[0]))
 static const int FPS_OPTS[8] = {0, 60, 75, 120, 144, 165, 240, 360};
 
-static void txt(const char *s, float x, float y, float size, Color c) { DrawTextEx(F, s, (Vector2){x, y}, size * U, 1, c); }
-static float tw(const char *s, float size) { return MeasureTextEx(F, s, size * U, 1).x; }
+static float fsz(float s) { return (s < 24 ? s + (24 - s) * 0.35f : s) * U; } // hints and labels stay readable from a chair away
+static void txt(const char *s, float x, float y, float size, Color c) { DrawTextEx(F, s, (Vector2){x, y - (fsz(size) - size * U) / 2}, fsz(size), 1, c); }
+static float tw(const char *s, float size) { return MeasureTextEx(F, s, fsz(size), 1).x; }
 static void ctxt(const char *s, float cx, float y, float size, Color c) { txt(s, cx - tw(s, size) / 2, y, size, c); }
 static int clicked(Rectangle r) { return LPRESS && CheckCollisionPointRec(GetMousePosition(), r); }
 
@@ -4476,7 +4515,7 @@ static void set_icon(int i, Vector2 c, float r) { // the tab's sign, drawn in wh
 #undef LN
 }
 static void sens_row(Rectangle row, int g) { // the sensitivity as game g counts it. Stored as Valorant's; written back only on a change, so it never drifts
-    static const char *L[3] = {"Valorant sensitivity", "CS2 sensitivity", "Fortnite sensitivity"}, *H[3] = {"Same number as in Valorant", "Same number as in CS2", "Percent, as in Fortnite's mouse settings (X and Y the same)"}, *F[3] = {"%.3f", "%.2f", "%.1f %%"};
+    static const char *L[3] = {"Valorant sensitivity", "CS2 sensitivity", "Fortnite sensitivity"}, *H[3] = {"Same number as in Valorant", "Same number as in CS2", "Percent, as in Fortnite's mouse settings"}, *F[3] = {"%.3f", "%.2f", "%.1f %%"};
     static const float MN[3] = {0.05f, 0.15f, 0.5f}, MX[3] = {3, 9.5f, 38}, ST[3] = {0.01f, 0.01f, 0.1f};
     float v = S.sens * SENS_K[g];
     slider(0, row, L[g], H[g], &v, MN[g], MX[g], ST[g], F[g]);
@@ -4535,7 +4574,7 @@ static void settings_screen(int W, int H) {
         if (S.sensCs != was) S.fov = S.sensCs == 1 ? cs_fov() : S.sensCs ? 80 : 103;
         sens_row(ROW(1), S.sensCs);
         slider(1, ROW(2), "Mouse DPI", "Only used for the cm/360 readout", &S.dpi, 100, 6400, 50, "%.0f");
-        slider(2, ROW(3), "Field of view", TextFormat("Horizontal. Valorant 103, Fortnite 80, CS2 on this screen %.0f", cs_fov()), &S.fov, 70, 130, 1, "%.0f");
+        slider(2, ROW(3), "Field of view", TextFormat("Valorant 103, Fortnite 80, CS2 here %.0f", cs_fov()), &S.fov, 70, 130, 1, "%.0f");
         int st = S.style;
         seg(14, ROW(4), "Game style", st ? "Look, HUD, movement and gunplay like Valorant" : "Look, HUD, movement and gunplay like CS2", (const char *[]){"CS2", "Valorant"}, &st, 2);
         if (st != S.style && !NETLOCK) set_style(st);
@@ -4593,10 +4632,10 @@ static void settings_screen(int W, int H) {
     } else if (tab == T_TRAIN) {
         rh = 58 * U;
         group(cx, ry, rw, 10, rh);
-        const char *ml[2] = {"First to 13", "First to 5"}, *cd[4] = {"0", "1", "2", "3"}, *rl[3] = {"30 s", "60 s", "120 s"}, *bl[3] = {"Easy", "Normal", "Hard"};
+        const char *ml[2] = {"First to 13", "First to 5"}, *cd[4] = {"0", "1", "2", "3"}, *rl[3] = {"30 s", "60 s", "120 s"};
         seg(54, ROW(0), "Countdown", "Seconds before a round starts", cd, &S.countdown, 4);
         seg(55, ROW(1), "Round length", "All modes. Best scores are kept per mode, not per length", rl, &S.roundLen, 3);
-        seg(56, ROW(2), "Bot difficulty", "How fast bots react", bl, &S.botLevel, 3);
+        seg(56, ROW(2), "Bot difficulty", "How fast bots react and how well they shoot", LEVELS, &S.botLevel, 3);
         { int k = map_slot(VAL, S.siteMap); if (k < 0) k = 0; if (cycler(63, ROW(3), "Map", NETLOCK ? "The server picks it" : "Combat modes and your server", MAP_NAMES[S.siteMap], &k, map_count(VAL)) && !NETLOCK) S.siteMap = MAP_ORDER[VAL][k]; }
         toggle(53, ROW(4), "Custom map in Site Clear", cmapMsg, &S.customMap);
         slider(58, ROW(5), "Custom map scale", "Multiplies the auto size. Applies on restart", &S.mapScale, 0.25f, 4, 0.05f, "%.2f");
@@ -5024,6 +5063,7 @@ static int lastOf[3] = {0, SITE, CREATIVE}; // the mode each tab opens with
 static float modeT = -9;
 static void select_mode(int m) {
     lastOf[menu_tab(m)] = m;
+    if (m == TAC && S.siteMap < VMAPS) S.siteMap = VAL ? 10 : 7; // ten players need a big map
     if (m == S.mode) return;
     S.mode = m, modeT = (float)GetTime(), layout(modeT - 1), memset(bots, 0, sizeof bots); // 12 bots of a deathmatch are too many for the ten players of 5v5
     ui(FX_TICK);
@@ -5191,18 +5231,21 @@ static int item_of(int g) { // the loadout item of a gun number
     return (!VAL && w != 1) || w == 2 || w == 4 ? *inv_var(w == 4 ? 7 : w) : w == 0 ? S.rifleModel == 2 && customName && k < 2 ? 2 : (int[]){1, 0, 3, 4}[k] : k ? 2 : w == 1 ? S.pistolModel & 1 : S.sniperModel == 1;
 }
 static void inv_leave(void) { save_settings(), fix_prim(), go(invReturn); }
+static int chip(int id, float *x, float y, const char *s, int on) { // one of a row of choices; x moves on to the next
+    Rectangle r = {*x, y, tw(s, 22) + 26 * U, 40 * U};
+    int over = hover_track(id, r);
+    rrect(r, r.height / 2, on ? Fade(WHITE, 0.9f) : Fade(WHITE, 0.08f + 0.1f * hov[id]));
+    ctxt(s, r.x + r.width / 2, r.y + 8 * U, 22, on ? (Color){10, 10, 14, 255} : C_TEXT);
+    *x += r.width + 6 * U;
+    return over && LPRESS && !on ? ui(FX_TICK), 1 : 0;
+}
 static void map_chips(float x, float y) { // pick the map right on the home screen (same setting as Settings > Training > Map)
     txt("MAP", x, y + 10 * U, 18, C_MUTED);
     x += 60 * U;
     for (int k = 0; MAP_ORDER[VAL][k] >= 0; k++) {
         int i = MAP_ORDER[VAL][k];
         if (S.mode == TAC && i < VMAPS) continue; // big ones only
-        Rectangle r = {x, y, tw(MAP_NAMES[i], 22) + 26 * U, 40 * U};
-        int over = hover_track(HMAP + i, r), on = S.siteMap == i;
-        rrect(r, r.height / 2, on ? Fade(WHITE, 0.9f) : Fade(WHITE, 0.08f + 0.1f * hov[HMAP + i]));
-        ctxt(MAP_NAMES[i], r.x + r.width / 2, r.y + 8 * U, 22, on ? (Color){10, 10, 14, 255} : C_TEXT);
-        if (over && LPRESS && !on) S.siteMap = i, ui(FX_TICK), save_settings();
-        x += r.width + 6 * U;
+        if (chip(HMAP + i, &x, y, MAP_NAMES[i], S.siteMap == i)) S.siteMap = i, save_settings();
     }
 }
 static Vector2 modeCard = {240, 430}; // size of a card, from the last frame
@@ -5291,6 +5334,11 @@ static void menu_screen(int W, int H) { // the MODES page
         }
     }
     if (cat == 1) map_chips(x0, by + 76 * U);
+    if (BOTTED) {
+        float bx = x0 + 640 * U;
+        txt("BOTS", bx, by + 34 * U, 18, C_MUTED), bx += 60 * U;
+        for (int i = 0; i < 3; i++) if (chip(HLOB + 116 + i, &bx, by + 24 * U, LEVELS[i], S.botLevel == i)) S.botLevel = i, save_settings();
+    }
     Rectangle p = {rx, 232 * U, mw, 226 * U};
     panel(p, 0.8f);
     if (cat < 2) { // skill profile: a bar per skill, click one to train it
@@ -7088,7 +7136,7 @@ static void hud_vitals(int W, int H, float now) { // health, armor, ammo, grenad
     }
     if (gun && ru < 0 && ammo[wep] * 4 <= mag(wep)) ctxt(TextFormat("%s RELOAD", key_name(S.bind[B_RELOAD])), W / 2.0f, H * 0.6f, 22, C_RED);
     if (BUYS) {
-        const char *mt = TextFormat(CASH, money), *bh = TextFormat("%s  BUY  %.0fs", key_name(S.bind[B_BUY]), 20 - (now - roundT));
+        const char *mt = TextFormat(CASH, money), *bh = TextFormat("%s  BUY  %.0fs", key_name(S.bind[B_BUY]), BUY_T - (now - roundT));
         float mx = v ? W - 18 * U - tw(mt, 32) : 28 * U, my = H - (v ? 50 : 138) * U;
         if (!v) DrawRectangleGradientH(0, (int)(my - 2 * U), (int)(360 * U), (int)(42 * U), Fade(BLACK, 0.65f), Fade(BLACK, 0));
         txt(mt, mx, my, 32, v ? C_ACCENT : (Color){130, 220, 120, 255});
@@ -7736,7 +7784,12 @@ int main(int argc, char **argv) {
             BeginMode3D(lc);
             Matrix lvp = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
             shadowPass = 1, draw_map(T), shadowPass = 0;
-            for (int i = 0; !inMenu && i < NBOT; i++) if (bots[i].hp > 0 || bots[i].deadT) { Body ob = bot_body(i, now, eye); if (ob.p.y > bots[i].p.y - 1.8f) draw_body(&ob, now, 0); }
+            for (int i = 0; !inMenu && i < NBOT; i++) if (bots[i].hp > 0 || bots[i].deadT) {
+                Vector3 q = Vector3Transform(bots[i].p, lvp);
+                if (fabsf(q.x) > 1.1f || fabsf(q.y) > 1.1f) continue; // its shadow falls outside the map
+                Body ob = bot_body(i, now, eye);
+                if (ob.p.y > bots[i].p.y - 1.8f) draw_body(&ob, now, 0);
+            }
             if (kcam) draw_body(&recB[kr], recT[kr], 0);
             if (!inMenu && !deadUntil && showGun) { Body me = self_body(eye, now); draw_body(&me, now, 0); } // your own shadow
             if (LOBBY3D) lobby_line(eye, menuYaw, now, 0);
@@ -7825,7 +7878,7 @@ int main(int argc, char **argv) {
             Body ob = bot_body(i, now, eye);
             if (ob.p.y <= b->p.y - 1.8f) continue; // sunk
             Vector3 h = bot_head(b, now);
-            if (!in_view((Vector3){h.x, h.y - 0.8f, h.z}, 2, cam.position, camF, tanf(cam.fovy * DEG2RAD / 2) * W / H, tanf(cam.fovy * DEG2RAD / 2), camR, camU)) continue; // each one is 40 draw calls
+            if (!in_view((Vector3){h.x, h.y - 0.8f, h.z}, 2, cam.position, camF, tanf(cam.fovy * DEG2RAD / 2) * W / H, tanf(cam.fovy * DEG2RAD / 2), camR, camU) || (b->hp > 0 && !FNITE && !CUSTOM && walled(cam.position, ob.p))) continue; // each one is 40 draw calls, twice that with an edge
             if ((SPEC && tac.spec == i) || (kcam && Vector2Distance((Vector2){h.x, h.z}, (Vector2){killerP.x, killerP.z}) < 1.2f)) continue; // killcam looks out of the killer's head
             int own = S.mode == ARENA ? net_mates(ME, i) : S.mode == TAC && !TEAM(i);
             float aim = b->hp <= 0 || own || (S.mode == TAC && pl[i].tgt != ME) ? 0 : FOE ? 1 : b->seen ? Clamp((now - b->seen) / bot_react(b, h, eye), 0, 1) : 0;
