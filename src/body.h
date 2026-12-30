@@ -17,7 +17,7 @@ typedef struct {
     float t, ph, leg, mv, air, landT, wepT, low, foot[2], dip; // leg: where the hips point (yaw), foot: height of the ground under each
     Vector3 v; int wep, inAir, back, turn, gun, dead;
     Transform pose[56], fell[56]; Matrix rm; // fell: how they stood when they died
-    Vector3 root, mag, magR; float ry, bolt; int parts;
+    Vector3 root, mag, magR; float ry, bolt, cyl; int parts;
 } Anim;
 static Anim anims[NBID];
 static int bn[NBN], clipI[NCL], bodyOK; // -1: not there
@@ -94,7 +94,7 @@ static void body_hand(int side, Grip g, Matrix rm, Vector3 pole, float w) { // s
     Quaternion to = basis_q(Vector3Subtract(pt[1], pt[0]), Vector3Subtract(pt[2], pt[3])), at = basis_q(Vector3Subtract(botPose[bn[BN_MIDR + side]].translation, botPose[arm[2]].translation), Vector3Subtract(botPose[bn[BN_IDXR + side]].translation, botPose[bn[BN_PNKR + side]].translation));
     turn_bone(arm[2], qmix(QuaternionIdentity(), QuaternionMultiply(to, QuaternionInvert(at)), w)), body_fingers(side, g.a);
 }
-static const Reload *reload_mi(int mi) { return mi == WP_PUMP ? &RL_PUMP : SNIP(mi) ? &RL_AWP : PIST(mi) ? &RL_PISTOL : mi == WP_AK ? &RL_AK : &RL_BOX; }
+static const Reload *reload_mi(int mi) { return mi == WP_PUMP ? &RL_PUMP : SNIP(mi) ? &RL_AWP : mi == WP_SHERIFF ? &RL_REV : PIST(mi) ? &RL_PISTOL : mi == WP_AK ? &RL_AK : &RL_BOX; }
 static void body_pose(const Body *B, Anim *a, float now) { // fills a->pose, a->rm
     float sc = EYE / 1.7f, dt = now - a->t, tau = 1;
     int n = botM.boneCount, still = !B->id || dt < 0 || dt > 0.4f || a->t <= 0;
@@ -192,7 +192,7 @@ static void body_pose(const Body *B, Anim *a, float now) { // fills a->pose, a->
     }
 
     // ---- weapon and arms
-    a->gun = armed, a->mag = a->magR = (Vector3){0}, a->bolt = 0, a->parts = mi < WP_KNIFE ? GUN_PARTS(mi) & (mi == WP_PUMP ? 13 : 15) : 1;
+    a->gun = armed, a->mag = a->magR = (Vector3){0}, a->bolt = a->cyl = 0, a->parts = mi < WP_KNIFE ? GUN_PARTS(mi) & (mi == WP_PUMP ? 13 : 15) : 1;
     if (armed) {
         float sw = Clamp((now - a->wepT) / 0.42f, 0, 1), o[6], u = B->rel > 0 && B->rel < 1 && mi < WP_KNIFE ? B->rel : -1, low = fmaxf(a->low, 1 - sstep(0.1f, 1, sw)), busy = u >= 0 ? sstep(0, .12f, u) * (1 - sstep(.82f, 1, u)) : 0;
         Vector3 shR = botPose[bArm[0][0]].translation, shL = botPose[bArm[1][0]].translation, out = Vector3Normalize(Vector3Subtract(shR, shL)), mid = Vector3Lerp(shR, shL, 0.5f);
@@ -230,8 +230,9 @@ static void body_pose(const Body *B, Anim *a, float now) { // fills a->pose, a->
             if (u >= 0) {
                 const Reload *k = reload_mi(mi);
                 track(k->mag, u, o), magOff = (Vector3){o[0], o[1], o[2]}, magRot = (Vector3){o[3], o[4], o[5]}, l = hand_at(mi, k->left, u, 1);
+                if (mi == WP_SHERIFF) a->cyl = REV_OPEN(u), a->parts |= REV_LOADER(u) ? 2 : 0;
                 if (mi == WP_PUMP && u < .75f && fmodf(u + .1f, .15f) < .09f) a->parts |= 2;
-            } else if (sh >= 0 && sh < 0.12f && B->shotT > 0 && !SNIP(mi) && mi != WP_PUMP) boltZ = 0.05f * (1 - sh / 0.12f);
+            } else if (sh >= 0 && sh < 0.12f && B->shotT > 0 && !SNIP(mi) && mi != WP_PUMP && mi != WP_SHERIFF) boltZ = 0.05f * (1 - sh / 0.12f);
             a->mag = magOff, a->magR = magRot, a->bolt = boltZ;
             magOff = mo, magRot = mr, boltZ = bz, boltR = br;
             body_hand(1, l, a->rm, poleL, 1 - 0.85f * thr);
@@ -296,11 +297,11 @@ static void draw_body(const Body *B, float now, int mode) { // mode 0: shadow (w
         rlPushMatrix(), rlMultMatrixf(MatrixToFloat(rm));
         Vector3 mo = magOff, mr = magRot;
         float bz = boltZ, br = boltR;
-        magOff = a->mag, magRot = a->magR, boltZ = a->bolt, boltR = 0;
+        magOff = a->mag, magRot = a->magR, boltZ = a->bolt, boltR = 0, cylO = a->cyl;
         int fin = B->skin ? B->skin - 1 : S.gunSkin;
         if (mi == WP_KNIFE + 1) draw_balisong(1, fin);
         else draw_wp(mi, a->parts, fin);
-        magOff = mo, magRot = mr, boltZ = bz, boltR = br;
+        cylO = 0, magOff = mo, magRot = mr, boltZ = bz, boltR = br;
         rlPopMatrix();
     }
     rlPopMatrix();

@@ -251,7 +251,7 @@ def build(w):
             c = (-1.5, 1.6, 2.9) if w == 'vandal' else (-3.0, .8, 1.7)
             fb = Field(m, *box(c, np.array([14, 14, 16])))
             out['L_SLAP'] = solve(fb, (.16, -.55, .80), (1, .10, -.12), c, on=(-.004, .026, .080), curl=[0, 0, 5, 10] + [4, 8, 5, 0] * 4, wrap=(), pal=1.5, free=.08)
-    elif w in ('pistol', 'moth', 'anvil'):
+    elif w in ('pistol', 'moth', 'sheriff', 'deagle'):
         gun = [ms[0], ms[1], ms[3]]
         box = lambda c, r: (P(*c) - np.array(r) * K, P(*c) + np.array(r) * K)
         fr = Field(gun, *box((-3, -5, 0), (8, 13, 15)))
@@ -262,7 +262,10 @@ def build(w):
         fl = Field(both, *box((-2, -6, 0), (11, 14, 16)))
         g['L_FORE'] = solve(fl, (.60, -.40, .70), (.72, -.24, -.64), (-1.6, -7.6, 0), on=(0, .046, .088), curl=[-5, 5, 5, 5] + [62, 66, 35, 0] * 4, wrap=(1, 2, 3, 4), aim={4: (3.4, .4, 1.9)}, hold=.5)
         fm = Field(mir([ms[1]]), *box((-5, -9, 0), (12, 14, 14)))
-        g['L_MAG'] = solve(fm, (.34, -.78, .52), (.92, .30, -.20), (-5.0, -10.6, 0), on=(-.008, .030, .088), curl=[15, 25, 20, 0] + [30, 30, 15, 0] + [62, 60, 30, 0] * 3, wrap=(0, 1, 2, 3))
+        if w == 'sheriff':  # the speedloader by its knob, from behind
+            fm = Field(mir([ms[1]]), *box((-2.5, -.4, 3), (14, 14, 14)))
+            g['L_MAG'] = solve(fm, (.10, -.45, .89), (.80, .55, .20), (-3.4, -.4, 3.0), on=(-.022, .034, .108), curl=[20, 20, 25, 10] + [48, 45, 25, 0] * 2 + [60, 60, 35, 0] * 2, wrap=(1, 2), aim={4: (-3.4, .3, 3.6), 7: (-3.4, -.6, 2.3)}, pal=0)
+        else: g['L_MAG'] = solve(fm, (.34, -.78, .52), (.92, .30, -.20), (-5.0, -10.6, 0), on=(-.008, .030, .088), curl=[15, 25, 20, 0] + [30, 30, 15, 0] + [62, 60, 30, 0] * 3, wrap=(0, 1, 2, 3))
     else:
         box = lambda c, r: (P(*c) - np.array(r) * K, P(*c) + np.array(r) * K)
         if w == 'butterfly':
@@ -299,7 +302,7 @@ def preview(w, ms, out, path):
             me.materials.append(m)
             o = bpy.data.objects.new('m', me)
             sc.collection.objects.link(o)
-        for v, f in ([ms[1]] if w in ('pistol', 'moth', 'anvil', 'breaker') and n == 'L_MAG' else [m for i, m in enumerate(ms) if not (w in ('pistol', 'moth', 'anvil') and i == 2)]): add(v, f, (.10, .10, .11))
+        for v, f in ([ms[1]] if w in ('pistol', 'moth', 'sheriff', 'deagle', 'breaker') and n == 'L_MAG' else [m for i, m in enumerate(ms) if not (w in ('pistol', 'moth', 'sheriff', 'deagle') and i == 2)]): add(v, f, (.10, .10, .11))
         left = n[0] == 'L'
         if left and n != 'L_MAG' and 'R_GRIP' in out: add(*posed(out['R_GRIP']), (.45, .20, .12))
         add(*posed(out[n], left), (.12, .32, .55))
@@ -331,7 +334,7 @@ def preview(w, ms, out, path):
     s.save(path)
 
 
-ORDER = ['pistol', 'ak47', 'm4', 'awp', 'vandal', 'hush', 'moth', 'heron', 'breaker', 'anvil', 'wasp', 'kestrel', 'stag', 'karambit', 'butterfly', 'bayonet', 'dagger', 'kukri']  # WP_ order in main.c
+ORDER = ['pistol', 'ak47', 'm4', 'awp', 'vandal', 'hush', 'moth', 'heron', 'breaker', 'sheriff', 'wasp', 'kestrel', 'stag', 'deagle', 'karambit', 'butterfly', 'bayonet', 'dagger', 'kukri']  # WP_ order in main.c
 GUNS = os.environ.get('GUNS', HERE + '/../guns')
 if __name__ == '__main__':  # grips.py fit <name> <cache dir> [preview] | grips.py write <cache dir> <out.h>
     if sys.argv[1] == 'fit':

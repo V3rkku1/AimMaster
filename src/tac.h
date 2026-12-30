@@ -260,7 +260,7 @@ static void tac_over(int atk, const char *why, int bomb, float now) { // the att
 }
 static void tac_buy(int t) { // the bots of a team buy together: rifles, armor and grenades, or they save for the next round
     int n = 0, sum = 0, full = PRICE[0] + PRICE[2], rd = mt.you + mt.them, last = rd == HALF - 1 || (t ? mt.you : mt.them) >= WINS - 1 || rd >= 2 * HALF - 1, awp = 0;
-    for (int i = 0; i < ME; i++) if (TEAM(i) == t) n++, sum += pl[i].money + (VAL ? gun_price(pl[i].gun) : pl[i].gun != 1 ? PRICE[0] : 0) + (pl[i].armor ? PRICE[2] : 0), awp |= pl[i].gun == 3;
+    for (int i = 0; i < ME; i++) if (TEAM(i) == t) n++, sum += pl[i].money + (VAL ? gun_price(pl[i].gun) : (pl[i].gun & 7) != 1 ? PRICE[0] : 0) + (pl[i].armor ? PRICE[2] : 0), awp |= pl[i].gun == 3;
     int save = rd % HALF && !last && sum / n < full;
     for (int i = 0; i < ME; i++) {
         Plr *p = &pl[i];
@@ -275,12 +275,13 @@ static void tac_buy(int t) { // the bots of a team buy together: rifles, armor a
             else if (p->gun == 1 && left >= 800 && !r) p->money -= 800, p->gun = 9;
             if (p->armor < 35 && !save && rd % HALF) GET(1000, p->armor = 50);
             if (p->armor < 25 && (save ? left >= 2000 : 1)) GET(400, p->armor = 25);
-        } else if (!save) {
-            if (!awp && p->gun == 1 && frand() < 0.25f && p->money >= PRICE[1] + PRICE[2] + 500) GET(PRICE[1], p->gun = 3), awp = 1;
-            if (p->gun == 1) GET(PRICE[0], p->gun = 0);
-            if (!p->armor && (p->gun != 1 || last)) GET(PRICE[2], p->armor = 100);
+        } else if (save) { if (p->gun == 1 && p->money >= 2000 && frand() < 0.35f) p->money -= 700, p->gun = 9; } // a Deagle now and then
+        else {
+            if (!awp && (p->gun & 7) == 1 && frand() < 0.25f && p->money >= PRICE[1] + PRICE[2] + 500) GET(PRICE[1], p->gun = 3), awp = 1;
+            if ((p->gun & 7) == 1) GET(PRICE[0], p->gun = 0);
+            if (!p->armor && ((p->gun & 7) != 1 || last)) GET(PRICE[2], p->armor = 100);
         }
-        for (int k = 0, o = GetRandomValue(0, 3); k < 4; k++) if (!p->nade[(o + k) % 4] && (save ? p->money > full + 600 : p->gun != 1 || rd % HALF == 0)) GET(PRICE[3 + (o + k) % 4], p->nade[(o + k) % 4] = 1);
+        for (int k = 0, o = GetRandomValue(0, 3); k < 4; k++) if (!p->nade[(o + k) % 4] && (save ? p->money > full + 600 : (p->gun & 7) != 1 || rd % HALF == 0)) GET(PRICE[3 + (o + k) % 4], p->nade[(o + k) % 4] = 1);
 #undef GET
     }
 }
@@ -630,7 +631,7 @@ static void tac_guns(float now) { // weapons on the ground: Use swaps, a bot wit
     for (int k = 0; k < 12; k++) {
         if (!drops[k].t) continue;
         if (pl[ME].up && Vector3Distance(pos, drops[k].p) < 1.6f && ((drops[k].gun & 7) == 1 ? drops[k].gun >> 3 != ownPist : drops[k].gun != ownGun)) tac.pick = k;
-        for (int i = 0; i < ME && drops[k].t; i++) if (bots[i].hp > 0 && Vector3Distance(bots[i].p, drops[k].p) < 1.2f && (pl[i].gun == 1 || (VAL && (drops[k].gun & 7) != 3 && gun_price(drops[k].gun) > gun_price(pl[i].gun) + 600))) { int had = pl[i].gun; pl[i].gun = drops[k].gun, drops[k].gun = had, drops[k].t = had == 1 ? 0 : now; }
+        for (int i = 0; i < ME && drops[k].t; i++) if (bots[i].hp > 0 && Vector3Distance(bots[i].p, drops[k].p) < 1.2f && (pl[i].gun == 1 || (!VAL && pl[i].gun == 9 && (drops[k].gun & 7) != 1) || (VAL && (drops[k].gun & 7) != 3 && gun_price(drops[k].gun) > gun_price(pl[i].gun) + 600))) { int had = pl[i].gun; pl[i].gun = drops[k].gun, drops[k].gun = had, drops[k].t = had == 1 ? 0 : now; }
     }
     if (tac.pick < 0 || tac.who == ME || !BPRESS(B_USE)) return;
     int g = drops[tac.pick].gun, had = (g & 7) == 1 ? ownPist ? 9 : -1 : ownGun;

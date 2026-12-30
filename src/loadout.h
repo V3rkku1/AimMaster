@@ -69,7 +69,7 @@ static void weapon_page(int W, int H, float y0) { // one weapon: finishes on the
         if (wasOver[HLOB + 100 + f]) hovF = f;
     }
     if (mi < 0) txt("This one has no finishes", x0, y0 + 50 * U, 20, C_MUTED);
-    else if (plain(110, (Rectangle){x0 + gw + gap, y0 + 44 * U + 2 * (gh + gap), gw, gh}, "ON ALL WEAPONS", 19, Fade(WHITE, 0.08f), 0)) { S.gunSkin = fin; for (int i = 0; i < 18; i++) S.skin[i] = -1; save_settings(); }
+    else if (plain(110, (Rectangle){x0 + gw + gap, y0 + 44 * U + 2 * (gh + gap), gw, gh}, "ON ALL WEAPONS", 19, Fade(WHITE, 0.08f), 0)) { S.gunSkin = fin; for (int i = 0; i < NWP; i++) S.skin[i] = -1; save_settings(); }
     Rectangle v = {px, y0 + 100 * U, W - px - 40 * U, H - y0 - 240 * U};
     DrawCircleGradient((int)(v.x + v.width / 2), (int)(v.y + v.height / 2), v.width * 0.42f, Fade((Color){60, 190, 180, 255}, 0.22f), Fade((Color){60, 190, 180, 255}, 0));
     bigC = selC, bigI = selI, bigF = hovF >= 0 ? hovF : fin, bigSz = (Vector2){v.width, v.height}, draw_rt(&bigRT, v, WHITE);
@@ -136,7 +136,7 @@ static void cs_loadout(int W, int H) {
         if (tile(140 + k, (Rectangle){x0 + 16 * U, y0 + (18 + 124 * k) * U, 176 * U, 112 * U}, s, *inv_var(s), fin_of(s, *inv_var(s)), c == s, inv_item(s, *inv_var(s))->name)) c = s, i = *inv_var(s), scroll = 0, ui(sTick);
     }
     hide_toggle(142, (Rectangle){x0 + 16 * U, y0 + 270 * U, 176 * U, 36 * U});
-    if (plain(143, (Rectangle){x0 + 16 * U, y0 + 316 * U, 176 * U, 36 * U}, "ONE FINISH FOR ALL", 16, Fade(WHITE, 0.1f), 0)) { S.gunSkin = fin_of(c, i) < 0 ? S.gunSkin : fin_of(c, i); for (int k = 0; k < 18; k++) S.skin[k] = -1; save_settings(); }
+    if (plain(143, (Rectangle){x0 + 16 * U, y0 + 316 * U, 176 * U, 36 * U}, "ONE FINISH FOR ALL", 16, Fade(WHITE, 0.1f), 0)) { S.gunSkin = fin_of(c, i) < 0 ? S.gunSkin : fin_of(c, i); for (int k = 0; k < NWP; k++) S.skin[k] = -1; save_settings(); }
     Rectangle me = {x0 + 206 * U, y0 + 8 * U, aw, bh - 8 * U};
     agentOn = 1, draw_rt(&agentRT, me, WHITE);
     static const char *HD[3] = {"PISTOLS", "RIFLES", "SNIPERS"};

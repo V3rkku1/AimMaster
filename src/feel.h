@@ -6,11 +6,12 @@ typedef struct {
     float recC, recS, recCF, recSF; int r0, r1; // time to lose 90 % of the spread, crouched / standing, for the first shots and (F) from shot r1 on
     float ang, mag[2], magV[2]; int seed, full;
 } CsGun;
-static const CsGun CSG[4] = {
+static const CsGun CSG[5] = {
     {0.1f, 215, 1, 0.0006f, {0.00481f, 0.00481f}, {0.00641f, 0.00641f}, 0.14076f, 0.10094f, {0.000242f, 0.000242f}, 0.0078f, 0.17506f, 0.305257f, 0.368f, 0.419728f, 0.506f, 2, 5, 70, {30, 30}, {0, 0}, 223, 1}, // AK-47
     {0.09f, 225, 1.133333f, 0.0006f, {0.0041f, 0.0041f}, {0.0049f, 0.0049f}, 0.09727f, 0.09441f, {0.000192f, 0.000192f}, 0.007f, 0.13788f, 0.2421f, 0.338941f, 0.332888f, 0.466044f, 2, 5, 70, {23, 23}, {0, 0}, 38965, 1}, // M4A4
     {0.17f, 240, 1, 0.0015f, {0.00368f, 0.00368f}, {0.0049f, 0.0049f}, 0.09448f, 0.0966f, {0.000198f, 0.000198f}, 0.052f, 0.01387f, 0.291277f, 0.349532f, 0.291277f, 0.349532f, 3, 10, 0, {23, 23}, {0, 0}, 5426, 0}, // USP-S
     {1.455f, 200, 1.266667f, 0.0002f, {0.0606f, 0.0015f}, {0.0808f, 0.002f}, 0.13383f, 0.17286f, {0.000307f, 0.0001f}, 0.05385f, 0.17648f, 0.24671f, 0.34539f, 0.24671f, 0.34539f, 2, 5, 20, {78, 25}, {15, 2}, 4100, 0}, // AWP
+    {0.225f, 230, 1, 0.002f, {0.00218f, 0.00218f}, {0.0042f, 0.0042f}, 0.3f, 0.1f, {0.0003f, 0.0003f}, 0.0722f, 0.0481f, 0.449927f, 0.8112f, 0.449927f, 0.8112f, 3, 10, 60, {48.2f, 48.2f}, {18, 18}, 1291, 0}, // Desert Eagle. shortcut: jumping, landing and the seed are not from the files
 };
 typedef struct {
     float rate, deploy, rec, eff, still, crouch, walk, run, air; // shots a second, recovery time, tap efficiency; still: exact below this part of the run speed; the rest degrees added while moving
@@ -31,12 +32,12 @@ static const ValGun VG[9] = {
     {0.6f, 1.5f, 0.375f, 1, 0.15f, 7.5f, 10, 15, 15, 99, {{0, 5}, {0.35f, 5.25f}}, {{0, 0}}, {{0, 0}}, 1.5f, 0.25f, 5, 3.7f, {0.76f, 0.72f}, {2.5f, 5}, {{255, 150, 120}}}, // Operator
     {5.25f, 1, 0.3f, 10, 0.28f, 0.8f, 3, 6, 13.5f, 99, {{0, 0.1f}, {1, 0.3f}, {2, 1.1f}, {3, 1.6f}}, {{0, 0}, {1, 0.25f}, {2, 1}, {6, 5}}, {{0, 0}, {2, -0.1f}, {7, -1.25f}}, 1.05f, 0.15f, 12, 2.5f, {0.8f, 0.76f}, {1.5f}, {{195, 65, 49}}}, // Guardian, here the Stag
     {13.333f, 0.75f, 0.45f, 3, 0.28f, 0.15f, 1, 2.5f, 10, 8, {{0, 0.4f}, {2, 0.85f}, {5, 1.05f}, {7, 1.4f}}, {{0, 0}, {1, 0.15f}, {2, 0.5f}, {9, 5}, {11, 5.4f}}, {{0, 0}, {6, 0.01f}, {13, 1.25f}}, 0.5f, 0.07f, 30, 2.25f, {0.85f, 0.76f}, {1.15f}, {{78, 26, 22}, {66, 22, 19}, {60, 20, 17}}, {15, 30}}, // Spectre, here the Wasp
-    {4, 1, 0.5f, 2, 0.28f, 0.5f, 1.2f, 3, 7, 99, {{0, 0.25f}, {1, 1.1f}, {2, 2.75f}}, {{0, 0}, {1, 1}, {2, 2}}, {{0, 0}}, 2, 0.2f, 6, 2.25f, {0.8f}, {0}, {{160, 55, 47}, {145, 50, 43}}, {30}}, // Sheriff, here the Anvil
+    {4, 1, 0.5f, 2, 0.28f, 0.5f, 1.2f, 3, 7, 99, {{0, 0.25f}, {1, 1.1f}, {2, 2.75f}}, {{0, 0}, {1, 1}, {2, 2}}, {{0, 0}}, 2, 0.2f, 6, 2.25f, {0.8f}, {0}, {{160, 55, 47}, {145, 50, 43}}, {30}}, // Sheriff
     {1.5f, 1.25f, 0.375f, 1, 0.15f, 7.5f, 10, 15, 20, 99, {{0, 1}, {0.05f, 1.25f}}, {{0, 0}}, {{0, 0}}, 1.3f, 0.22f, 5, 2.5f, {0.8f, 0.9f}, {3.5f}, {{202, 101, 86}}}, // Marshal, here the Kestrel
     {1.1f, 1, 0.4f, 1, 0.28f, 0.5f, 1, 2, 4, 99, {{0, 0}}, {{0, 0}}, {{0, 0}}, 2.2f, 0.25f, 5, 2.5f, {0.75f}, {0}, {{34, 17, 14}, {26, 13, 11}, {18, 9, 8}}, {8, 12}}, // Bucky, here the Breaker: fifteen pellets, damage for each
 };
 static int vg_of(int g) { int w = g & 7, k = g >> 3; return w == 4 ? 8 : w == 3 ? k ? 7 : 3 : w == 1 ? k ? 6 : 2 : (int[]){0, 1, 4, 5}[k]; } // a gun number's line in the table above
-static int gun_i(int w) { return !VAL ? w == 3 ? 3 : w == 1 ? 2 : S.recoilPat : vg_of(GID(w == 2 || (w == 4 && FNITE) ? 0 : w)); }
+static int gun_i(int w) { return !VAL ? w == 3 ? 3 : w == 1 ? gkind(1) ? 4 : 2 : S.recoilPat : vg_of(GID(w == 2 || (w == 4 && FNITE) ? 0 : w)); }
 static int val_dmg(int gi, float d, int part) { const ValGun *g = &VG[gi]; return (int)g->dmg[g->far[0] && d > g->far[0] ? 1 + (g->far[1] && d > g->far[1]) : 0][part]; } // part: 0 head, 1 body, 2 leg
 #define GUN_I gun_i(wep)
 #define CSW (&CSG[GUN_I])
@@ -76,9 +77,9 @@ static float src_float(void) { // -1..1
     return 2 * fminf((float)(src_iy / 2147483647.0), 1 - 1.2e-7f) - 1;
 }
 static Vector2 cs_kick(int gun, int scoped, int shot) { // x: angle from straight up (deg), y: strength (deg/s)
-    static Vector2 tab[4][2][64];
+    static Vector2 tab[5][2][64];
     static int made;
-    for (int g = 0; g < 4 && !made; g++) for (int m = 0; m < 2; m++) {
+    for (int g = 0; g < 5 && !made; g++) for (int m = 0; m < 2; m++) {
         const CsGun *w = &CSG[g];
         Vector2 last = {0, 0};
         src_start(w->seed);
