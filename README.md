@@ -4,7 +4,7 @@
 Gridshot (3 targets, 3x3 grid), Spidershot (center / out), Microshot (3 small), Sixshot (6 at once),
 Tracking (moving target, hold fire), Reflex (0.9 s targets, scored by reaction time), Site Clear (bots, below),
 Strafe Track (ADAD target: bursts, stops, switches), Headshot Only (heads on bodies, a body hit is a miss),
-Precision (Spidershot, target shrinks with the streak), Timed Grid (targets expire, faster as the streak grows), Target Switch (4 moving targets, 5 hits each), Spray Control, Counter-Strafe, 1v1 Arena (online, below), 5v5 (you and four bots against five, attack and defend), Skill Test (30 bots, one at a time), Match (first to 13, you alone against a bot team), Grenade Practice, and the Fortnite modes Creative, Edit Course, 90s Climb, Box Fight, Edit and Shoot.
+Precision (Spidershot, target shrinks with the streak), Timed Grid (targets expire, faster as the streak grows), Target Switch (4 moving targets, 5 hits each), Spray Control, Counter-Strafe, Deathmatch and Team Deathmatch on your own server (online, below), 5v5 (you and four bots against five, attack and defend), Skill Test (30 bots, one at a time), Match (first to 13, you alone against a bot team), Grenade Practice, and the Fortnite modes Creative, Edit Course, 90s Climb, Box Fight, Edit and Shoot.
 
 Weapons like CS2 / Valorant: 1 rifle (or your custom gun), 2 pistol, 3 knife, 4 sniper; mouse wheel cycles, Q switches to the last one. Each switch plays a deploy animation, and you can fire once the gun is up (0.75 to 1.5 s by weapon, as in the two games; 0.25 s with recoil off). Knife out = faster running (250 vs 215 u/s). Knives: Karambit (index finger through the ring, blade out past the pinky; spins round the finger on draw and F inspect), Butterfly (flip open, flip inspect), M9 Bayonet, Dagger and Kukri. Left click slashes (55 damage, alternating sides), right click stabs (200 = kill). Reach is 2.2 m, a knife kill gives +100 bonus and shows KNIFE in the kill feed. Pick models in the Inventory (below).
 Hands are a rigged human hand and forearm (MakeHuman base mesh, CC0) with a sewn tactical glove, bare skin or tan glove, and a jacket sleeve. `assets/weapons/grips.py` fits every grip to the surface of the weapon, so the fingers close on it instead of passing through. Hand color: Gloves, Skin or Tan gloves (Loadout > Gloves). Slashes sweep across the view and leave a ribbon behind the blade.
@@ -13,7 +13,7 @@ Graphics (High): sun and sky lighting with a filmic tone curve, matte normal-map
 Site Clear plays on a CS-style Dust map: open sky, sandstone walls with a plinth and cap, framed wooden crates, a painted bomb site and soft shadows at the foot of walls. Bots are animated mannequins (Quaternius Universal Animation Library, CC0) carrying the AKM: they hold it at low ready, shoulder it and aim at you when they see you (arms placed by two-bone IK), walk the way they strafe, flinch on a hit and drop it when killed. Their joints glow in your target color and turn red as they aim at you. You have 100 HP, a bot hit takes 34, and bots miss sometimes (more often while you move; harder bots hit more). Ctrl crouches: lower eyes to hide behind cover, slower and silent walking.
 F inspects the gun. The hit sound rises in pitch with your streak. Results show a miss analysis (overflick % and left/right, high/low bias) and confetti on a new best. Every round is appended to `history.csv` (see Play below).
 Settings > Training: countdown 0-3 s, round length, bot difficulty, map, custom map and its scale. Settings > Aim shows the same feel in CS2 / Apex, Fortnite and Overwatch 2.
-Home screen: three tabs, Aim Drills, Combat and Fortnite (TAB switches). Click a card to play it, or pick one with the arrow keys and press Enter.
+Modes page (top bar): three tabs, Aim Drills, Combat and Fortnite (TAB switches). Click a card to play it, or pick one with the arrow keys and press Enter.
 Detailed rifle viewmodel with hands, synthesized sounds, modern menu, pause menu, hit markers/particles, tabbed settings (sens + cm/360, video, graphics quality MINIMAL/LOW/MEDIUM/HIGH/REALISTIC, gun model RIFLE/PISTOL/NONE, target color, gun/hit sounds, crosshair editor).
 
 Sniper (slot 4): a green-stocked bolt-action AWP with scope and folded bipod. Right click zooms (2 levels: 40 and 10 degrees in CS2, 2.5x and 5x in Valorant), with a black scope overlay. Scoped sensitivity follows the zoom as in each game. After a shot you unscope, work the bolt (1.46 s, Valorant 1.67 s) and the scope comes back. One body shot kills in Site Clear.
@@ -21,6 +21,13 @@ Recoil (Settings > Weapons > Recoil): every gun kicks, spreads and recovers with
 Kills on the map modes show a banner (Valorant style; the CS2 style shows a card per kill): a crest drops into a ring, one mark per kill in a chain (kills within 4 s, up to 5), the kill chime rises with the chain, gold for headshots, and the hit marker turns red. Guns sit closer and lower right so the barrel stays short of the crosshair.
 HUD on the map modes: health, ammo with auto reload and R to reload early, and silhouettes of what you carry (layout per game style, see v4.4). Muzzle flashes light up the room on High.
 Sounds: real CC0 gunshot recordings (AK-47, Walther PPQ, Mosin-Nagant from The Free Firearm Sound Library), CC0 reload and bolt sounds, concrete footsteps (CC-BY 3.0). The opponent's shots and steps in the 1v1 arena get louder as they get closer and pan to their side.
+
+New in v6.0: **lobbies, inventory and your own servers**.
+- **Lobby**: the game opens in a lobby. Valorant style: a banner with a player card for each of five players, START, and two team lists for more than five. CS2 style: your party stands in a line on the chosen map, with GO. Both are own drawings after the layout of the two games.
+- **Servers**: any player can host, up to nine others join. Deathmatch or Team Deathmatch, any map, 2 to 10 seats, 20 to 100 kills, password if you want one. See "Servers (online)" below. This takes the place of the 1v1 Arena (host with 2 seats for a duel).
+- **Loadout and inventory**: the Valorant style has a collection with all weapons by class and a page for each with its finishes. The CS2 style has the loadout board and an inventory with filters. **Each gun and knife keeps its own finish**, and other players see it.
+- **Scoreboard, kill feed, name tags, team score and end screen** for matches on a server.
+- Shortcuts: 5v5 with the bomb stays against bots, it does not run on a server. There is no list of servers on the internet, only the ones in your network, the ones you played on before, and codes. When the host leaves, the server closes.
 
 New in v5.9: **5v5 plays like Valorant**, in the Valorant style. The CS2 style and the Fortnite modes look and play as before.
 - **Rules**: 30 s buy phase behind barriers (Enter: ready, go in 3 s), 4 s to plant, 45 s until the bomb goes off, 7 s to defuse with half of it kept. Money: 200 a kill, 300 to every attacker for a plant, 3000 for a win, 1900 to 2900 for a loss. A short match goes to 5 (Settings > Training).
@@ -295,17 +302,18 @@ New in v4.1:
 - **Buy menu like CS2 / Valorant** (Bomb Plant, B): full screen, money and buy-time bar, columns for Primary / Gear / Grenades, cards with the guns turning, click or 1-7 to buy, ESC closes.
 - **1v1 Arena**: the opponent uses the same body as you: you see their real crouch, jumps, legs walking the way they move, aim up/down and the weapon they hold (AK-47, AWP, pistol or knife), and they cast a proper shadow. They flash white when hit.
 
-## 1v1 Arena (online)
-Pick "1v1 Arena". One player clicks **Host**. The other types the host's address in the box and clicks **Join** (`ip` or `ip:port`). Same network: use the LAN address the host sees on screen. Over the internet: the host's game asks the router to open UDP port 27015 by UPnP and shows the public address to share; if the router has UPnP off, forward UDP 27015 to the host's PC by hand. Windows may ask to allow AimMaster through the firewall the first time you host: allow it.
-Deathmatch on the site map, no time limit, score at the top (you : them). Each player's game decides its own hits and sends the damage; you die at 0 HP and respawn after 2.5 s. ESC > Main Menu or closing the window ends the match, closes the socket and removes the router port mapping. The mapping also has a 1 hour lease, so it expires by itself if the game crashes. If the other player is silent for 3 s they are shown as left; the host can then take a new opponent.
-Command line: `AimMaster.exe --host` or `AimMaster.exe --join 192.168.1.20`.
-There is no cheat protection: play with people you trust.
+## Servers (online)
+**Host**: "Open a party" in the lobby, or the Servers page for a name, a password, seats and the score to win. Your party code is copied: send it to your friends. The host picks mode and map in the lobby, can remove players (X), and starts the match. Whoever comes later drops into the running match. After a match everybody is back in the lobby.
+**Join**: type the code (or `ip`, or `ip:port`) in the lobby or on the Servers page, or click a server in the list. The list shows the servers in your network and the ones you played on before.
+Over the internet the host's game asks the router to open UDP port 27015 by UPnP. If the router has UPnP off, the lobby says so: forward UDP 27015 to the host's PC by hand. Without either, the code works only in your own network. Windows may ask to allow AimMaster through the firewall the first time: allow it. The port mapping goes away when the server closes, and after 1 hour by itself if the game crashes.
+The host's game keeps score, clock and map, and passes on what each player sends. The server runs in the host's game style (CS2 or Valorant); your own settings come back when you leave. Each player's game decides its own hits, so there is no cheat protection: play with people you trust.
+Command line: `AimMaster.exe --host` or `AimMaster.exe --join <code or address>`.
 
 ## Play (Windows)
 Download the zip from the [latest build](https://github.com/V3rkku1/AimMaster/releases/tag/latest), unzip it and run AimMaster.exe. Settings and scores are saved in `%APPDATA%\AimMaster` (`settings.txt`, `history.csv`). Alt-tab pauses a round.
 
 ## Share with a friend
-`./build.sh` also writes `dist/AimMaster-vX.Y-windows.zip`: the exe plus `HOW-TO-PLAY.txt` (unzip, run, SmartScreen "More info > Run anyway", controls, 1v1 setup). Send that zip (Discord, Drive, USB). The repo is private, so the download link above only works for you.
+`./build.sh` also writes `dist/AimMaster-vX.Y-windows.zip`: the exe plus `HOW-TO-PLAY.txt` (unzip, run, SmartScreen "More info > Run anyway", controls, how to host). Send that zip (Discord, Drive, USB). The repo is private, so the download link above only works for you.
 
 - **Valorant sens**: same number + same mouse DPI = same feel (0.07 deg per mouse count x sens, raw mouse input).
 - **Resolution**: e.g. `1920x1440`. Fullscreen switches the monitor mode, like Valorant.
@@ -357,10 +365,13 @@ Put `shoot.wav` (or `.ogg` / `.mp3` / `.flac`) and/or `kill.wav` next to `AimMas
 then Settings > AUDIO > GUN SOUND / KILL SOUND > CUSTOM. Short clips (under 1 s) feel best.
 
 ## Viewmodel
-Guns and knives are drawn at their own 74° view-model FOV so they keep their shape at any game FOV. Loadout > Finish: Factory, Ivory, Fade, Crimson, Graphite. The finish covers every gun and knife and wears off at the edges.
+Guns and knives are drawn at their own 74° view-model FOV so they keep their shape at any game FOV. Finishes, one per weapon: Factory, Ivory, Fade, Crimson, Graphite. They wear off at the edges.
 
 ## Loadout
-Main menu > Loadout, or ESC > Loadout in a game. Like CS2: one card per slot (Primary, Rifle, Sniper, Pistol, Knife, Gloves, Finish), each turning the equipped item. Click a card, then click an item to equip it; the right panel turns a 3D preview of the hovered item. ESC goes back. Choices save at once.
+Collection (Valorant style) or Loadout and Inventory (CS2 style) in the top bar, or ESC > Loadout in a game.
+Valorant style: click a weapon for its page. A click on a finish puts it on the weapon, Equip takes the weapon along. "On all weapons" gives every weapon that finish. Your player card is on the left.
+CS2 style: the board shows what you can carry. Click a weapon to equip it, then a finish below. The inventory shows every weapon in every finish: one click equips both.
+Choices save at once.
 
 ## Custom gun model
 1. Put your model next to `AimMaster.exe`, named `gun.glb` (best), `gun.gltf`, `gun.obj`, `gun.iqm`, `gun.m3d` or `gun.vox`. For the sniper slot use the same names with `sniper` (`sniper.glb`, ...).

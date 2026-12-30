@@ -1,4 +1,4 @@
-// 1v1 arena link: one UDP socket, plus UPnP (IGD) port mapping so a friend can join over the internet.
+// The network under server.h: one UDP socket, plus UPnP (IGD) port mapping so friends can join over the internet.
 // Own file because winsock/windows headers clash with raylib names. No library: SSDP + SOAP by hand. Also the system media lookup (bottom).
 #ifdef _WIN32
 #define _WIN32_WINNT 0x0601 // inet_ntop
@@ -38,8 +38,7 @@ int file_swap(const char *from, const char *to) { // `from` takes the place of `
     return !rename(from, to);
 #endif
 }
-static int us = -1, havePeer, started;
-static struct sockaddr_in peer;
+static int us = -1, started;
 
 static void timeouts(int s, int ms) {
 #ifdef _WIN32
@@ -64,45 +63,52 @@ static int resolve(const char *host, int port, struct sockaddr_in *out) {
     return 0;
 }
 
-// join = NULL: host on `port`. Otherwise "ip" or "ip:port" of the host. Returns 0 on success.
-int net_open(int port, const char *join) {
+// One UDP socket for everything: hosting (port 27015) or playing and looking for servers (port 0: any). 0 on success. Addresses: IPv4 in network order.
+int net_open(int port) {
     startup();
     if (us >= 0) CLOSESOCK(us);
-    us = (int)socket(AF_INET, SOCK_DGRAM, 0), havePeer = 0;
+    us = (int)socket(AF_INET, SOCK_DGRAM, 0);
     struct sockaddr_in a = {0};
-    a.sin_family = AF_INET, a.sin_port = htons(join ? 0 : (unsigned short)port), a.sin_addr.s_addr = INADDR_ANY;
-    if (us < 0 || bind(us, (struct sockaddr *)&a, sizeof a)) return -1;
+    a.sin_family = AF_INET, a.sin_port = htons((unsigned short)port), a.sin_addr.s_addr = INADDR_ANY;
+    int yes = 1;
+    if (us < 0 || bind(us, (struct sockaddr *)&a, sizeof a)) { if (us >= 0) CLOSESOCK(us); us = -1; return -1; }
+    setsockopt(us, SOL_SOCKET, SO_BROADCAST, (const char *)&yes, sizeof yes);
 #ifdef _WIN32
     u_long nb = 1;
+    DWORD off = 0, got;
     ioctlsocket(us, FIONBIO, &nb);
+    WSAIoctl(us, 0x9800000C, &off, sizeof off, NULL, 0, &got, NULL, NULL); // SIO_UDP_CONNRESET off: a player who quit must not make recvfrom fail
 #else
     fcntl(us, F_SETFL, O_NONBLOCK);
 #endif
-    if (join) {
-        char h[128];
-        snprintf(h, sizeof h, "%s", join);
-        char *c = strchr(h, ':');
-        int p = c ? atoi(c + 1) : port;
-        if (c) *c = 0;
-        if (resolve(h, p > 0 && p < 65536 ? p : port, &peer)) return -2;
-        havePeer = 1;
-    }
     return 0;
 }
-void net_send(const void *b, int n) { if (us >= 0 && havePeer) sendto(us, (const char *)b, n, 0, (struct sockaddr *)&peer, sizeof peer); }
-// Non-blocking. The host takes the first sender as its opponent; packets from anyone else are dropped.
-int net_recv(void *b, int n) {
-    if (us < 0) return 0;
+int net_resolve(const char *addr, int port, unsigned *ip, int *oport) { // "ip", "name" or either with ":port"
+    char h[128];
+    struct sockaddr_in a;
+    startup();
+    snprintf(h, sizeof h, "%s", addr);
+    char *c = strchr(h, ':');
+    int p = c ? atoi(c + 1) : port;
+    if (c) *c = 0;
+    if (!h[0] || resolve(h, port, &a)) return -1;
+    *ip = a.sin_addr.s_addr, *oport = p > 0 && p < 65536 ? p : port;
+    return 0;
+}
+void net_send(const void *b, int n, unsigned ip, int port) {
+    struct sockaddr_in a = {0};
+    a.sin_family = AF_INET, a.sin_port = htons((unsigned short)port), a.sin_addr.s_addr = ip;
+    if (us >= 0) sendto(us, (const char *)b, n, 0, (struct sockaddr *)&a, sizeof a);
+}
+int net_recv(void *b, int n, unsigned *ip, int *port) { // never waits; length, or 0 when nothing is there
     struct sockaddr_in f;
     socklen_t l = sizeof f;
-    int r = (int)recvfrom(us, (char *)b, n, 0, (struct sockaddr *)&f, &l);
+    int r = us < 0 ? 0 : (int)recvfrom(us, (char *)b, n, 0, (struct sockaddr *)&f, &l);
     if (r <= 0) return 0;
-    if (!havePeer) peer = f, havePeer = 1;
-    else if (f.sin_addr.s_addr != peer.sin_addr.s_addr || f.sin_port != peer.sin_port) return 0;
+    *ip = f.sin_addr.s_addr, *port = ntohs(f.sin_port);
     return r;
 }
-void net_forget(int host) { if (host) havePeer = 0; } // host: opponent timed out, accept a new one
-void net_close(void) { if (us >= 0) CLOSESOCK(us); us = -1, havePeer = 0; }
+void net_close(void) { if (us >= 0) CLOSESOCK(us); us = -1; }
 const char *net_lan_ip(void) { // address other machines on the LAN reach us at (UDP connect sends nothing)
     static char ip[32];
     startup();
@@ -118,7 +124,7 @@ const char *net_lan_ip(void) { // address other machines on the LAN reach us at 
 
 // ---------- UPnP ----------
 static volatile int upState; // 0 off, 1 working, 2 mapped, 3 failed, 4 removed
-static char upMsg[160], ctlHost[64], ctlPath[256], svc[96], lanIp[32];
+static char upMsg[160], extIp[64], ctlHost[64], ctlPath[256], svc[96], lanIp[32];
 static int ctlPort, upPort;
 
 static int parse_url(const char *u, char *host, int *port, char *path) { // http://host[:port]/path
@@ -169,7 +175,7 @@ static int tag(const char *xml, const char *name, char *out, int cap) { // text 
 static int map_port(int lease) {
     char args[512], r[2048];
     snprintf(args, sizeof args, "<NewRemoteHost></NewRemoteHost><NewExternalPort>%d</NewExternalPort><NewProtocol>UDP</NewProtocol><NewInternalPort>%d</NewInternalPort>"
-             "<NewInternalClient>%s</NewInternalClient><NewEnabled>1</NewEnabled><NewPortMappingDescription>AimMaster 1v1</NewPortMappingDescription><NewLeaseDuration>%d</NewLeaseDuration>",
+             "<NewInternalClient>%s</NewInternalClient><NewEnabled>1</NewEnabled><NewPortMappingDescription>AimMaster</NewPortMappingDescription><NewLeaseDuration>%d</NewLeaseDuration>",
              upPort, upPort, lanIp, lease);
     return soap("AddPortMapping", args, r, sizeof r) == 200;
 }
@@ -195,21 +201,20 @@ static void upnp_run(void) {
         }
     }
     CLOSESOCK(s);
-    if (!loc[0] || parse_url(loc, host, &port, path)) { snprintf(upMsg, sizeof upMsg, "UPnP: no router answered. Forward UDP %d by hand", upPort), upState = 3; return; }
+    if (!loc[0] || parse_url(loc, host, &port, path)) { snprintf(upMsg, sizeof upMsg, "LAN only: no router answered (UPnP). For the internet forward UDP %d", upPort), upState = 3; return; }
     char req[512];
     snprintf(req, sizeof req, "GET %s HTTP/1.1\r\nHost: %s:%d\r\nConnection: close\r\n\r\n", path, host, port);
-    if (http(host, port, req, buf, sizeof buf) <= 0) { snprintf(upMsg, sizeof upMsg, "UPnP: router did not reply"), upState = 3; return; }
+    if (http(host, port, req, buf, sizeof buf) <= 0) { snprintf(upMsg, sizeof upMsg, "LAN only: the router did not reply (UPnP)"), upState = 3; return; }
     const char *sv = strstr(buf, "urn:schemas-upnp-org:service:WANIPConnection:");
     if (!sv) sv = strstr(buf, "urn:schemas-upnp-org:service:WANPPPConnection:");
     char cu[256];
-    if (!sv || tag(sv, "controlURL", cu, sizeof cu)) { snprintf(upMsg, sizeof upMsg, "UPnP: router has no port mapping service"), upState = 3; return; }
+    if (!sv || tag(sv, "controlURL", cu, sizeof cu)) { snprintf(upMsg, sizeof upMsg, "LAN only: the router has no port mapping (UPnP)"), upState = 3; return; }
     int k = (int)strcspn(sv, "<");
     snprintf(svc, sizeof svc, "%.*s", k < 95 ? k : 95, sv);
     if (parse_url(cu, ctlHost, &ctlPort, ctlPath)) snprintf(ctlHost, sizeof ctlHost, "%s", host), ctlPort = port, snprintf(ctlPath, sizeof ctlPath, "%s%.250s", cu[0] == '/' ? "" : "/", cu);
-    if (!map_port(3600) && !map_port(0)) { snprintf(upMsg, sizeof upMsg, "UPnP: router refused the mapping. Forward UDP %d by hand", upPort), upState = 3; return; } // lease first: expires by itself if we crash
-    char ext[64] = "?";
-    if (soap("GetExternalIPAddress", "", buf, sizeof buf) == 200) tag(buf, "NewExternalIPAddress", ext, sizeof ext);
-    snprintf(upMsg, sizeof upMsg, "UPnP: port open. Friends join %s:%d", ext, upPort), upState = 2;
+    if (!map_port(3600) && !map_port(0)) { snprintf(upMsg, sizeof upMsg, "LAN only: the router refused (UPnP). For the internet forward UDP %d", upPort), upState = 3; return; } // lease first: expires by itself if we crash
+    if (soap("GetExternalIPAddress", "", buf, sizeof buf) == 200) tag(buf, "NewExternalIPAddress", extIp, sizeof extIp);
+    snprintf(upMsg, sizeof upMsg, "Open to the internet"), upState = 2;
 }
 #ifdef _WIN32
 static DWORD WINAPI upnp_thread(LPVOID a) { (void)a; upnp_run(); return 0; }
@@ -220,7 +225,7 @@ void upnp_start(int port) {
     if (upState == 1 || upState == 2) return;
     startup();
     upPort = port, upState = 1;
-    snprintf(upMsg, sizeof upMsg, "UPnP: looking for the router...");
+    snprintf(upMsg, sizeof upMsg, "Asking the router to open the port...");
 #ifdef _WIN32
     HANDLE h = CreateThread(NULL, 0, upnp_thread, NULL, 0, NULL);
     if (h) CloseHandle(h);
@@ -243,6 +248,7 @@ int upnp_stop(void) {
     return ok;
 }
 const char *upnp_msg(void) { return upState ? upMsg : ""; }
+const char *upnp_ip(void) { return upState == 2 ? extIp : ""; } // your address on the internet, once the port is open
 
 // ---------- system media: what another app is playing (Spotify, YouTube in a browser, VLC...), and the media keys ----------
 // shortcut: reads window titles, so a browser shows only its active tab and paused players vanish; WinRT media sessions would cover every app, upgrade if titles fall short.

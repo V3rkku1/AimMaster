@@ -12,21 +12,21 @@ Coming from v5.1 or older: copy settings.txt and history.csv from the old folder
 
 CONTROLS
 Mouse aim, left click shoot, right click scope / aim down sights (Valorant rifles, hold) / stab
-1 primary (AK-47 or AWP: main menu > Loadout > Primary), 2 pistol, 3 knife, Q last weapon, mouse wheel cycle
+1 rifle, 2 pistol, 3 knife, Q last weapon, mouse wheel cycle
 WASD move, Space jump, Ctrl crouch, Shift walk, F inspect, R reload on the maps (restart round in the other modes), hold TAB scoreboard
 ESC pause (Alt-Tab also pauses), F11 windowed / borderless, F5 third person (map modes)
 G throw grenade, X next grenade, E plant, defuse, pick up; B buy menu (5v5, Match, Bomb Plant; number keys buy)
 In 5v5, Valorant style: Z marker for your team, Enter ready (ends the buy phase), right click in the buy menu sells
 Rebind everything in Settings > Keys (build keys: Settings > Fortnite). Tip: put Jump (second key) on WHEEL DOWN for bunny hops.
-Menu: TAB switches between Aim Drills, Combat and Fortnite; click a card to play it, or arrow keys and Enter
-Loadout (main menu): pick primary, knife, gloves, models and finish. Maps: home screen, under Play
+Modes page: TAB switches between Aim Drills, Combat and Fortnite; click a card to play it, or arrow keys and Enter
+Loadout, Inventory (CS2 style) or Collection (Valorant style) in the top bar: weapons, knife, gloves and a finish for each weapon. Map: in the lobby
 
 GAME STYLE
-Main menu, top left: CS2 or VALORANT. Changes the look, HUD, movement and gunplay, and sets that game's sensitivity unit and FOV.
+Top bar, right: CS2 or VALORANT. Changes the look, HUD, movement and gunplay, and sets that game's sensitivity unit and FOV.
 Speeds, stops, jumps, recoil and spread use the numbers of the real games. The Valorant HUD and gun animations are timed on recordings of it.
 CS2: learn the fixed AK pattern, counter-strafe, bunny hop. Valorant: stop before you shoot, tap or short bursts, no bunny hops.
 CS2 maps: Saltworks, Ironyard, Sunkeep. Valorant maps: Relay, Vane, Terrace, Split, Corrode, Haven. Both: Dust, Night Yard, Harbor, Old Town.
-Valorant guns: main menu > Loadout. Rifles Vandal, Hush (silenced), Stag (one shot per click), Wasp (SMG); pistols Moth, Anvil (heavy); snipers Heron, Kestrel (light).
+Valorant guns: Collection. Rifles Vandal, Hush (silenced), Stag (one shot per click), Wasp (SMG); pistols Moth, Anvil (heavy); snipers Heron, Kestrel (light).
 Gun charm and the colour of the edge round enemies: Settings > Graphics.
 Split: press Use (E) at a rope, forward and back climb, jump lets go. Vane: press Use (E) at a turning door. Relay: walk into a gate to come out of the other one.
 
@@ -49,8 +49,8 @@ Skill Test (Combat tab): 30 bots, one at a time. Settings > Training > Bot diffi
 Spray Control (Aim Drills): hold fire and follow the dot. Counter-Strafe: run, stop, shoot; it shows how early or late you were. F6 in both: same drill in the other game.
 The graph shows your speed: a shot in the green zone is exact. Settings > Training > Speed graph shows it everywhere.
 The shot that wins a round plays in slow motion (click skips it, Settings > Training turns it off).
-Warm-up (main menu, next to Play): six drills of 30 s, then a level for each and a button to train the weakest one.
-Skill profile (main menu, right): your level per skill from all rounds. Click a skill to train it, "Progress per week" for the graphs.
+Warm-up (in the lobby, next to START / GO): six drills of 30 s, then a level for each and a button to train the weakest one.
+Skill profile (Modes page, right): your level per skill from all rounds. Click a skill to train it, "Progress per week" for the graphs.
 The painted Valorant look needs Quality: Realistic (the default).
 Low frame rate? Settings > Graphics > Quality: High, Medium or Low (Realistic needs a good graphics card). Settings > Display > Show FPS shows the slowest frame too.
 
@@ -61,13 +61,15 @@ SENSITIVITY
 Settings > Aim > Sensitivity from: Valorant, CS2 or Fortnite, then type the number you use there (same mouse DPI = same feel).
 
 FORTNITE BUILDING
-Main menu > Fortnite tab: Creative (free building), Edit Course (edit walls, run through), 90s Climb (height), Box Fight (a bot that builds) or Edit and Shoot. 1 rifle, 2 shotgun, 3 knife. Q wall, E floor, C ramp, V cone, G edit, R turns the piece, left click builds.
+Modes page > Fortnite tab: Creative (free building), Edit Course (edit walls, run through), 90s Climb (height), Box Fight (a bot that builds) or Edit and Shoot. 1 rifle, 2 shotgun, 3 knife. Q wall, E floor, C ramp, V cone, G edit, R turns the piece, left click builds.
 Keys, and sensitivity while building and editing: Settings > Fortnite.
 
-PLAY 1V1 ONLINE
-Pick "1v1 Arena". One player clicks Host, the other types the host's address and clicks Join.
+PLAY ONLINE: YOUR OWN SERVER
+Host: "Open a party" in the lobby (or the Servers page: name, password, seats). The code is copied, send it to your friends. Pick mode and map, press START / GO.
+Join: type the code in the lobby or on the Servers page. Servers in your own network are in the list there.
+Up to 10 players, Deathmatch or Team Deathmatch. For a 1v1 host with 2 seats. When the host leaves, the server closes.
 Allow AimMaster through the Windows firewall when asked.
-Over the internet the host needs UDP port 27015 open (the game tries UPnP itself).
+Over the internet the host needs UDP port 27015 open. The game tries it itself (UPnP); the lobby says if that failed.
 No cheat protection: play with people you trust.
 
 MUSIC
