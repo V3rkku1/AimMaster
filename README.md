@@ -12,7 +12,7 @@ Weapon models are made by the script `assets/weapons/make.py` (Blender as a Pyth
 Graphics (High): sun and sky lighting with a filmic tone curve, matte normal-mapped skin, plaster and concrete detail on walls and floors. Arena "Dust" is a sunlit sand-plaster room with a sky, closest to CS maps.
 Site Clear plays on a CS-style Dust map: open sky, sandstone walls with a plinth and cap, framed wooden crates, a painted bomb site and soft shadows at the foot of walls. Bots are animated mannequins (Quaternius Universal Animation Library, CC0) carrying the AKM: they hold it at low ready, shoulder it and aim at you when they see you (arms placed by two-bone IK), walk the way they strafe, flinch on a hit and drop it when killed. Their joints glow in your target color and turn red as they aim at you. You have 100 HP, a bot hit takes 34, and bots miss sometimes (more often while you move; harder bots hit more). Ctrl crouches: lower eyes to hide behind cover, slower and silent walking.
 F inspects the gun. The hit sound rises in pitch with your streak. Results show a miss analysis (overflick % and left/right, high/low bias) and confetti on a new best. Every round is appended to `history.csv` (see Play below).
-Settings > Training: countdown 0-3 s, round length, bot difficulty, map, custom map and its scale. Settings > Aim shows the same feel in CS2 / Apex, Fortnite and Overwatch 2.
+Settings: type a word to find anything. Settings > Game: countdown 0-3 s, round length, bot difficulty, map, custom map and its scale. Settings > Mouse shows the same feel in CS2 / Apex, Fortnite and Overwatch 2.
 Modes page (top bar): three tabs, Aim Drills, Combat and Fortnite (TAB switches). Click a card to play it, or pick one with the arrow keys and press Enter.
 Detailed rifle viewmodel with hands, 3D sound, modern menu, pause menu, hit markers/particles, tabbed settings (sens + cm/360, video, graphics quality MINIMAL/LOW/MEDIUM/HIGH/REALISTIC, gun model RIFLE/PISTOL/NONE, target color, gun/hit sounds, crosshair editor).
 
@@ -21,6 +21,14 @@ Recoil (Settings > Weapons > Recoil): every gun kicks, spreads and recovers with
 Kills on the map modes show a banner (Valorant style; the CS2 style shows a card per kill): a crest drops into a ring, one mark per kill in a chain (kills within 4 s, up to 5), the kill chime rises with the chain, gold for headshots, and the hit marker turns red. Guns sit closer and lower right so the barrel stays short of the crosshair.
 HUD on the map modes: health, ammo with auto reload and R to reload early, and silhouettes of what you carry (layout per game style, see v4.4). Muzzle flashes light up the room on High.
 Sounds: every gun has its own shots, made by `assets/sfx/make.py` from CC0 recordings (The Free Firearm Sound Library). Hits, kills, casings, bullets flying by, rounds and menus are synthesized by the same script. `src/snd.h` mixes them: see New in v7.0.
+
+New in v7.3: **aiming like in Valorant, settings you can search, new home and lobby**.
+- **Aim down sights** (Valorant style, right click): the rifle sits low in the middle, the sights under the crosshair, and a thin frame of light hangs around the crosshair, orange or in the colour of the finish. The Vandal's flash goes out to the sides. The zoom takes 0.08 s in a straight line. Positions, sizes and timing were measured in Riot's own skin videos, the shapes are ours. Zoom, speed and accuracy are unchanged.
+- **Settings**: type a word (sens, fov, fps, jump) and the matching rows show up, ready to change. Nine tabs in three groups: Mouse, Crosshair, Keys / Game, Weapons, Fortnite / Video, HUD, Audio. Rows are sorted under headings, and the line at the bottom says what the row under the mouse does.
+- **Home**: the chosen mode as a card with its map and bots, a Quick start list (warm-up, daily challenge, a drill for your weakest skill), and START / GO says what it starts.
+- **Lobby**: the party code is large and copies with a click, team lists count their players, a free seat copies the code for the host.
+- Servers of v7.2 and v7.3 see each other.
+- Shortcut: the default Vandal's sight was not in the videos, so its frame of light follows the ones of other finishes.
 
 New in v7.2: **smarter bots, even maps, easier menus**.
 - **Bots** have magazines and have to reload, turn to whoever shot a mate, keep looking at the place where they lost you, and defenders read where the bomb goes.
@@ -54,7 +62,7 @@ New in v6.0: **lobbies, inventory and your own servers**.
 - Shortcuts: 5v5 with the bomb stays against bots, it does not run on a server. There is no list of servers on the internet, only the ones in your network, the ones you played on before, and codes. When the host leaves, the server closes.
 
 New in v5.9: **5v5 plays like Valorant**, in the Valorant style. The CS2 style and the Fortnite modes look and play as before.
-- **Rules**: 30 s buy phase behind barriers (Enter: ready, go in 3 s), 4 s to plant, 45 s until the bomb goes off, 7 s to defuse with half of it kept. Money: 200 a kill, 300 to every attacker for a plant, 3000 for a win, 1900 to 2900 for a loss. A short match goes to 5 (Settings > Training).
+- **Rules**: 30 s buy phase behind barriers (Enter: ready, go in 3 s), 4 s to plant, 45 s until the bomb goes off, 7 s to defuse with half of it kept. Money: 200 a kill, 300 to every attacker for a plant, 3000 for a win, 1900 to 2900 for a loss. A short match goes to 5 (Settings > Game).
 - **Shields**: light (25 points, 400) and heavy (50 points, 1000). They take two thirds of the damage until they are gone, and what is left stays for the next round.
 - **Shop** in six columns. Right click sells what you bought this round. It also shows what you have at least in the next round.
 - **Five more guns to buy**, own designs with the published numbers of the gun each one stands for: Anvil (heavy pistol, 800, the Sheriff since v7.0), Wasp (SMG, 1600), Breaker (pump shotgun, 850), Stag (semi-automatic rifle, 2250) and Kestrel (light sniper, 950). Damage falls with distance as in the tables. All but the Breaker can be picked in the Loadout for the other modes too. The bots buy, drop and pick up all of them.
@@ -62,7 +70,7 @@ New in v5.9: **5v5 plays like Valorant**, in the Valorant style. The CS2 style a
 - **Team**: your teammates call out who they see and where, how much damage they did and where the attack goes. The map shows which way they look, the place you are in, and a question mark where an enemy was last seen. Z puts a marker where you aim.
 - **Skill Test** (Combat tab): thirty bots, one at a time, each up for 3, 1.5 or 0.8 s (Bot difficulty: Easy, Normal, Hard).
 - **Ropes** at both sites of Split: E to hold on, forward and back to climb, jump to let go.
-- **Look**: a charm hangs from the gun and swings with it (duck, die, target or none), and the edge round enemies can be red, purple or yellow. Both in Settings > Graphics.
+- **Look**: a charm hangs from the gun and swings with it (duck, die, target or none), and the edge round enemies can be red, purple or yellow. Settings > Weapons and Settings > Video.
 - Fixed: 5v5 picked after a Deathmatch and then the Loadout opened read past the player table and could crash. On custom maps about one bullet in 6,000 slipped through a wall where two grid cells meet.
 - Shortcuts: no abilities, as before. Bots don't climb the ropes and don't sell. Easy, Normal and Hard times of the Skill Test are my estimates, no exact ones are published. In 2,160 test rounds with bots only (four against four) on the six Valorant-style maps the attackers won 56%: Relay 44%, Terrace 45%, Vane 46%, Haven 60%, Corrode 67%, Split 74%. On the three CS2 maps, with the CS2 rules, it was 46% of 1,080.
 
@@ -90,15 +98,15 @@ New in v5.6: **movement and shooting rebuilt from the real numbers of both games
 - **Valorant movement**: stops as fast as Riot says: 0.16 s from a full run to standing with the opposite key, 0.17 s without. Shift walks at 56%, crouching at 33%. No gain in the air.
 - **Valorant shooting**: recoil and spread curves from the weapon files. The kick builds at 12 degrees a second, changes sides by chance after the 6th (Vandal) or 8th (Hush) bullet, and is gone 0.375 or 0.35 s after you let go. Walking, running, jumping and landing add their own spread.
 - **Aim down sights** (hold right click, Valorant rifles): 1.25x, slower fire, less kick, tighter first shot.
-- **Bullet camera**: the shot that wins a round in Match or 5v5 plays in slow motion, along the bullet. Click skips it. Settings > Training turns it off.
-- **Speed graph**: your speed over the last 4 seconds, the zone where shots are exact, every shot in green or red, and your last stop against the best possible one. Always on in Counter-Strafe, everywhere else in Settings > Training.
+- **Bullet camera**: the shot that wins a round in Match or 5v5 plays in slow motion, along the bullet. Click skips it. Settings > Game turns it off.
+- **Speed graph**: your speed over the last 4 seconds, the zone where shots are exact, every shot in green or red, and your last stop against the best possible one. Always on in Counter-Strafe, everywhere else in Settings > HUD.
 - **F6** in Spray Control and Counter-Strafe changes between CS2 and Valorant, to feel the difference.
 - **Real spread crosshair** (Settings > Crosshair): opens up as far as the next bullet can miss. "Recoil crosshair" is on in the CS2 style now, as in the game.
 - `AimMaster.exe --feel` measures the running code against the published numbers. The self-test does the same.
 - Not published, so estimates: how much of Valorant's kick the view shows (60% here), how fast you speed up there, and how recovery time and tap efficiency combine. The knife and the Fortnite modes keep their old rules.
 
 New in v5.5: **realistic graphics**.
-- **Quality "Realistic"** (Settings > Graphics, now the default; an older "High" moves up once). The four levels below it look as before. It needs a real graphics card: go back to High or Medium if the frame rate drops.
+- **Quality "Realistic"** (Settings > Video, now the default; an older "High" moves up once). The four levels below it look as before. It needs a real graphics card: go back to High or Medium if the frame rate drops.
 - **Surfaces** are scans with relief and roughness: stone blocks, concrete, brick, plaster, planks, asphalt. They get worn patches, dirt at the foot of walls, and puddles on the maps with clouds.
 - **Light** comes from six photographed skies, one per map: sun, ambient light and reflections all match the picture. Shading is done in linear light with the usual physically based model, and shadows are twice as sharp.
 - **Buildings** have windows with glass that mirrors the sky, shutters, pipes, cables, fuse boxes, lamps and air conditioners. They are only drawn: they never stop you or a bullet, and stay flat or above reach.
@@ -110,14 +118,14 @@ New in v5.4: **5v5, a full round game with bots on both teams**.
 - **A round**: 8 s to buy (the menu stays open to you for 20 s), 100 s to plant, 40 s until the bomb goes off. Hold Use for 3.2 s on a site to plant, for 5 s at the bomb to defuse. In the Valorant style half a defuse stays done. The bomb hurts everyone within 16 m, whichever team they are on.
 - **The bomb is carried** by one player. If they die it lies on the ground, with a marker for the attackers; walk over it to take it. When you carry it, the line under the clock says so, and which site the team goes to.
 - **Money** for both teams: kills, wins, a loss bonus that grows, less for running out of time. The bots buy as a team or save together. Weapons stay on the ground when somebody dies: Use swaps yours.
-- **The bots** walk up on one or two ways and wait out of sight, throw smokes and flashes over the site, go in together, plant, spread out and guard the bomb. Defenders hold the ways in, rotate when they see or hear where the others are, block them with fire and smoke, and take the site back together with one defusing. They turn to steps and shots, side-step between bursts, go round fire and leave when the bomb is about to blow. Settings > Training > Bot difficulty sets both teams.
+- **The bots** walk up on one or two ways and wait out of sight, throw smokes and flashes over the site, go in together, plant, spread out and guard the bomb. Defenders hold the ways in, rotate when they see or hear where the others are, block them with fire and smoke, and take the site back together with one defusing. They turn to steps and shots, side-step between bursts, go round fire and leave when the bomb is about to blow. Settings > Game > Bot difficulty sets both teams.
 - **After you die** you watch a teammate until the round ends (click: the next one). Teammates' names show through walls, the radar shows your team and every enemy one of you sees, hold TAB for all ten players with kills, deaths, assists, and your team's money and weapons.
 - 5v5 uses the nine big maps. Teammates' bullets and grenades don't hurt you or each other; your own grenades hurt you.
 - **Speed**: sight lines are checked about five times and grenade paths twenty times faster on every map, with the same results.
 - Shortcuts: every seat but yours is a bot, there is no 5v5 over the network. No radio commands, and no key to drop the bomb or a weapon. Bots don't use the gates on Relay. In test runs with four bots on each side the attackers won 55% of 648 rounds, from 41% on Relay to 77% on Haven.
 
 New in v5.3: **a match against a bot team, six maps, seven modes, own weapon models, a progress page**.
-- **Match** (Combat tab): rounds until someone has 13. Plant or clear the site within 100 s. You die, they defuse, or time runs out: the bots get the round. Two, three or four bots (Settings > Training > Bot difficulty). They remember where they saw or heard you, two walk up together and wait for each other, one throws a flash, then they go in at once; kill one and the others come right away. After a plant everybody still alive goes for the bomb, unless there is no time left to defuse it. They have money too: rifle and armor when they can afford both, otherwise they save and play with pistols. You keep your gear if you survive the round. No side swap at half time.
+- **Match** (Combat tab): rounds until someone has 13. Plant or clear the site within 100 s. You die, they defuse, or time runs out: the bots get the round. Two, three or four bots (Settings > Game > Bot difficulty). They remember where they saw or heard you, two walk up together and wait for each other, one throws a flash, then they go in at once; kill one and the others come right away. After a plant everybody still alive goes for the bomb, unless there is no time left to defuse it. They have money too: rifle and armor when they can afford both, otherwise they save and play with pistols. You keep your gear if you survive the round. No side swap at half time.
 - **Maps**: Saltworks, Ironyard and Sunkeep for the CS2 style, Relay, Vane and Terrace for the Valorant style. Own layouts with two or more sites; each style lists its own maps first. Relay has two gates that carry you across the map. Vane has two doors that turn when you press Use, and bots open them too. `assets/maps/make.py` holds the rooms and writes `src/ownmaps.h`.
 - **Box Fight** (Fortnite tab): a closed zone and a bot that builds, takes your walls, edits and shoots. **Edit and Shoot**: open the wall, hit the target behind it, close it again; the results show the time for each step.
 - **Pump shotgun** (slot 2 in the Fortnite modes): ten pellets in a fixed pattern, five shells, loaded one by one. You have 100 shield on top of your health there.
@@ -127,7 +135,7 @@ New in v5.3: **a match against a bot team, six maps, seven modes, own weapon mod
 - **Weapon models** in the Valorant style: Hush (silenced rifle), Moth (silenced pistol) and Heron (bolt-action sniper) replace the CS2 models. The Breaker is the Fortnite shotgun. Own shapes and names, made by `assets/weapons/make.py`.
 - **Any crosshair color**: red, green and blue sliders in Settings > Crosshair. Codes from Valorant and CS2 keep their exact color. A share code now holds the color as `RRGGBB` when it is not one of the six presets; v5.2 can't read those.
 - **Progress** (home screen, skill profile > Progress per week): a graph per skill with the average level of every week, up to two years back, from `history.csv`.
-- **Speed**: soldiers are posed on the graphics card instead of the processor (that was 2 to 3.5 ms per frame on our test machine), and bots that are off screen are not drawn. Settings > Display > Show FPS also shows the average and the slowest of the last 256 frames.
+- **Speed**: soldiers are posed on the graphics card instead of the processor (that was 2 to 3.5 ms per frame on our test machine), and bots that are off screen are not drawn. Settings > HUD > Show FPS also shows the average and the slowest of the last 256 frames.
 - Shortcuts: the bots don't buy smokes or molotovs. Nothing in this version is traced from another game's maps or weapons.
 
 New in v5.2: **settings in AppData, two Fortnite drills, crosshair codes, and the same feel at every frame rate**.
@@ -137,14 +145,14 @@ New in v5.2: **settings in AppData, two Fortnite drills, crosshair codes, and th
 - **Crosshair codes**: Settings > Crosshair > Paste code also takes a crosshair code from Valorant (`0;P;...`) or CS2 (`CS...`, and the older `CSGO-...`). It keeps length, gap, thickness, dot and outline in whole pixels and picks the nearest of our six colors (exact since v5.3). Outer lines and movement or firing error are left out.
 - **Same feel at every frame rate**: movement runs in steps of 2 ms or less, and automatic fire no longer loses time between frames. The Vandal shot 7.5 times a second at 30 fps and 9.4 at 75; now it is 9.75 at any frame rate. Run distance, stopping and jump height now match too.
 - **Tagging**: getting shot slows you down for half a second, by up to half in the CS2 style and 72.5% in the Valorant style. The curve is an approximation.
-- **Moving shots**: when a shot was off because you were running or in the air, the game says so under the crosshair ("MOVING 58%"). Settings > Training turns it off.
+- **Moving shots**: when a shot was off because you were running or in the air, the game says so under the crosshair ("MOVING 58%"). Settings > HUD turns it off.
 - **Fixed**: Creative could start with 0 health after dying in another mode. Bots from the last combat round stayed standing in Creative. A long hitch threw the view and the gun around. Dying to your own grenade after the last kill restarted the round twice. Targets that shrink or expire got extra time after a pause; drawing, bolt and inspect animations and growing builds jumped ahead. A grenade thrown in Creative hung in the air. Changing the game style in a pause left more rounds than the magazine holds.
 
 New in v5.1: **new home screen, new settings, a Fortnite tab, and a fixed Creative camera**.
 - **Home screen**: tabs for Aim Drills, Combat and Fortnite, every mode on screen at once without scrolling. Point at a card to read about it, click to play. Combat cards show the soldiers, maps are picked right above them.
 - **Fortnite tab**: Creative has moved here from Combat, with your build keys, sensitivity and a build in the background. A click on a piece or on your setup opens its settings.
-- **Settings**: nine tabs (Aim, Fortnite, Weapons, Crosshair, Keys, Display, Graphics, Audio, Training). Gun models, knife, gloves and finish are only in the Loadout now. Reset Defaults asks for a second click. Your saved settings stay.
-- **Settings > Fortnite**: sensitivity in Fortnite's percent, separate sensitivity while building and while editing, confirm edit on release, build keys. Settings > Aim > Sensitivity from has Fortnite as a third game.
+- **Settings**: nine tabs (sorted anew in v7.3). Gun models, knife, gloves and finish are only in the Loadout now. Reset Defaults asks for a second click. Your saved settings stay.
+- **Settings > Fortnite**: sensitivity in Fortnite's percent, separate sensitivity while building and while editing, confirm edit on release, build keys. Settings > Mouse > Sensitivity from has Fortnite as a third game.
 - **Third-person camera** (Creative, and F5 on the maps): sits behind the right shoulder with your body left of the crosshair, uses Fortnite's 80 degree view, and a wall beside you no longer pushes it into your head. Epic publishes no camera distances, so those are set by eye.
 - **Placing**: pieces follow the crosshair, not the direction from your eyes. Before, the two were apart in third person. Point clearly at the tile beside yours and the piece goes there. Shots in third person hit what the crosshair is on.
 - **Creative HUD**: pieces, materials and ammo are at the bottom right, so they no longer cover your character.
@@ -163,7 +171,7 @@ New in v4.9: **Split, Corrode and Haven, and the Vandal** in the Valorant style.
 - **Heights**: you walk up ramps and stairs and stand on heavens; bots hold them, find their way up and drop down. Bullets, grenades and shadows use the real floor height.
 - **Site modes** (Site Clear, Bomb Plant, Peek Duel, Prefire, Sound Hunt) take another site every round. In Bomb Plant every site takes the bomb. Deathmatch has 12 bots there.
 - **Radar**: the whole map with its sites, buildings and heavens.
-- **Vandal**: its own model, with a curved magazine that rocks out on reload. The rifle model follows Settings > Training > Rifle, and the Loadout names the rifles Vandal and Hush (Phantom before v5.3).
+- **Vandal**: its own model, with a curved magazine that rocks out on reload. The rifle model follows Settings > Weapons > Rifle, and the Loadout names the rifles Vandal and Hush (Phantom before v5.3).
 - Shortcuts: no ropes, opening doors, teleporters or breakable walls. Small height differences are flat, crates are placed by eye. The second rifle, the pistol and the sniper still used the CS2 models then (own ones since v5.3). For a 1v1 between the two styles, the Valorant player has to pick one of the older four maps.
 
 New in v4.8: **Cones, triple and quad edits, infinite building**.
@@ -182,7 +190,7 @@ New in v4.7: **Creative movement and placing follow Fortnite**, from the Fortnit
 - Not published by Epic, so approximations: the exact tile rules, backwards speed, energy per sprint-jump, how fast repeated jumps weaken, top slide speed. Not included: boosted ledge jump, repair and upgrade, traps, Simple Build and Simple Edit.
 
 New in v4.6: **Creative building and editing follow Fortnite**.
-- **Editing** (G): the piece turns into its blue tile grid; tiles you take out are crossed, a shape that doesn't exist is red and never confirms. Let go to confirm (or G, see Settings > Training), right click resets to the full piece, prompts sit beside the crosshair. Fast flicks don't skip tiles.
+- **Editing** (G): the piece turns into its blue tile grid; tiles you take out are crossed, a shape that doesn't exist is red and never confirms. Let go to confirm (or G, see Settings > Fortnite), right click resets to the full piece, prompts sit beside the crosshair. Fast flicks don't skip tiles.
   - Walls 3x3: exactly Fortnite's 18 shapes and their mirror images: full, medium, low, column, medium and low half; side, middle and two windows; side and middle door, door and window, medium wall with a side or middle door; arch, half arch; both diagonals (a true diagonal edge).
   - Floors 2x2: one, two side by side, two diagonal or three tiles out, with a low railing along every cut.
   - Cones 2x2, grid flat at the base: picked tiles become raised corners.
@@ -203,7 +211,7 @@ New in v4.5:
 - **Loadout** previews are centred and show knives side on. Gloves look like cloth, not dark skin.
 - Shortcuts: reflections on weapons are a fixed studio light, not the room you stand in. The M4 is a look: it shoots like the rifle pattern you picked. Bots carry your rifle model.
 
-New in v4.4: **two complete game styles**, switched on the home screen (CS2 | VALORANT) or in Settings > Gameplay > Game style. Switching also sets that game's sensitivity unit and FOV, and its default arena and gun finish unless you picked your own.
+New in v4.4: **two complete game styles**, switched on the home screen (CS2 | VALORANT) or in Settings > Game > Game style. Switching also sets that game's sensitivity unit and FOV, and its default arena and gun finish unless you picked your own.
 
 | | CS2 | Valorant |
 |---|---|---|
@@ -217,7 +225,7 @@ New in v4.4: **two complete game styles**, switched on the home screen (CS2 | VA
 | Smoke | Drifting cloud | Solid ball, nearly blind inside |
 
 - Approximations: leg damage. Bots have 100 health; Valorant damage is scaled from 150. Where the other numbers come from: "Movement and shooting" below.
-- Settings > Weapons > Rifle picks Vandal or Hush (CS2 style: AK or M4 pattern). Settings > Gameplay > Movement in aim drills turns walking off for the drills; maps always move.
+- Settings > Weapons > Rifle picks Vandal or Hush (CS2 style: AK or M4 pattern). Settings > Game > Movement in aim drills turns walking off for the drills; maps always move.
 - Shortcuts: both styles share the same bots, sounds and the knives (the Vandal and three maps came in v4.9, the other guns and three more maps in v5.3); the four grenades stand in for abilities. No files are taken from either game. In the 1v1 arena each player keeps their own style.
 
 New in v4.3:
@@ -254,12 +262,12 @@ CS2 feel (v3.8):
 
 New in v3.9:
 - **Modes**: Deathmatch (8 roaming bots that respawn out of your sight), Bomb Plant (hold E on the site for 3.2 s, then hold it 40 s while 3 bots rotate in from spawn and try to defuse; money and a buy menu), Peek Duel (bots jiggle and wide-swing), Sound Hunt (no radar, bots walk: find them by their steps), Prefire (a bot on every angle; time left is the bonus), Daily (Gridshot seeded by the date, always 60 s, today's best kept).
-- **Maps**: Dust, Night Yard (moonlit, three-door divider, tall crates), Harbor and Old Town (v4.1). Settings > Training > Map (1v1: both players pick the same). Valorant style: Split, Corrode and Haven, see v4.9.
+- **Maps**: Dust, Night Yard (moonlit, three-door divider, tall crates), Harbor and Old Town (v4.1). Settings > Game > Map (1v1: both players pick the same). Valorant style: Split, Corrode and Haven, see v4.9.
 - **Grenades** on the map modes: G throws, X picks HE (up to 98 damage in 5 m), flash (blinds you if you look, bots that see it can't shoot for 3 s), smoke (blocks sight for 15 s), molotov (burns 7 s, 32 damage a second). Unlimited with a short cooldown, except in Bomb Plant.
 - **Buy menu** (Bomb Plant): start with $800, +$300 a kill, +$3500 a won round, +$1900 a lost one. B opens it for the first 20 s of a round, number keys buy: rifle $2700, sniper $4750, Kevlar + helmet $1000, HE $300, flash $200 (2 max), smoke $300, molotov $400. Dying loses what you bought, so you play eco rounds with the pistol.
 - **Armor and helmets**: you start with Kevlar + helmet (100), it cuts bot damage to ~78% while it lasts. Bots wear helmets: a pistol head shot does 90, rifle and sniper still one-tap.
 - **Wallbangs**: bullets go through crates (not walls) at half damage, with a hole on both sides.
-- **Spray**: an M4-style pattern next to the AK one (Settings > Training), the pistol spreads out when you spam it, and an optional crosshair that follows the spray.
+- **Spray**: an M4-style pattern next to the AK one (Settings > Weapons), the pistol spreads out when you spam it, and an optional crosshair that follows the spray.
 - **Damage direction**: a red arc around the crosshair points to whoever hit you. Blood splats on the wall behind a bot you hit.
 - **Killcam**: after the death cam, 3 s replay of your last moves from the killer's eyes.
 - **Ranks**: Bronze I to Legend per mode, from your points per second (shown on the cards and the results). The thresholds are estimates.
@@ -283,7 +291,7 @@ Fixed in v3.9.2:
 - A broken value in `settings.txt` (huge number or `nan`) no longer crashes the game.
 
 New in v3.9.3:
-- **CS2 sensitivity**: Settings > Gameplay > Sensitivity from: Valorant or CS2. Type your CS2 sens as is (CS2 = Valorant x 3.18).
+- **CS2 sensitivity**: Settings > Mouse > Sensitivity from: Valorant or CS2. Type your CS2 sens as is (CS2 = Valorant x 3.18).
 - No more dark screen corners (vignette removed) and no dark shading in the room corners.
 
 New in v4.0:
@@ -305,7 +313,7 @@ New in v4.1:
 - **Guns sit further out** and lower right, like CS2: less of the screen covered.
 - **Butterfly knife rebuilt**: skeleton channel handles with screws, latch, pivot pins, clip-point blade with a polished bevel, swedge and choil. Draw flips it open from closed (safe handle swings out, blade and handle rotate round together, handle claps shut in the palm). F inspect: close, flip open again, then an aerial spin and catch. No free realistic butterfly model exists online (CGTrader / TurboSquid ones are paid or no-redistribute), so it is built in.
 - **Loadout screen like CS2**: Main menu > Loadout shows a card per slot (Primary, Rifle, Sniper, Pistol, Knife, Gloves, Finish) with the equipped item turning in it. Click a card to pick. Primary (AK-47 / AWP) is set here too; switching it mid-game swaps the gun in your hands.
-- **Two new maps**: Harbor (container yard, overcast) and Old Town (brick plaza with three arches, late afternoon). Settings > Training > Map.
+- **Two new maps**: Harbor (container yard, overcast) and Old Town (brick plaza with three arches, late afternoon). Settings > Game > Map.
 - **Real surface textures on every map**: CC0 photo textures from Poly Haven (sandstone blocks, sand, concrete, asphalt, brick, plaster, pavement, wood planks, container metal) laid at real size. Barrels are the Poly Haven "Barrel 03" model.
 - **Shooting feel**: view jolts up a little per shot and settles on a spring (aim is not moved), the gun snaps back into the shoulder and settles, brass casings fly out to the right and tink on the floor, a light smoke puff at the muzzle, and a low thump under every shot.
 - **Real-time sun shadows** on every map (Graphics Medium and up): walls, crates, containers, barrels and bots cast soft shadows, and you, your gun and the bots darken when you stand in shade. Sky dome with a haze at the horizon and a sun (moon on Night Yard), soft vignette.
@@ -359,7 +367,7 @@ Check: `AimMaster.exe --selftest`. Only the movement and shooting numbers: `AimM
 Font: Rajdhani (SIL Open Font License, see `assets/OFL-Rajdhani.txt`).
 
 ## Movement and shooting (CS2 / Valorant)
-The game style (home screen or Settings > Aim) picks the numbers; Settings > Aim > Movement in aim drills turns walking off outside the maps. WASD move, Shift walk, Space jump. The code is in `src/feel.h` and `move_player` in `src/main.c`.
+The game style (home screen or Settings > Game) picks the numbers; Settings > Game > Movement in aim drills turns walking off outside the maps. WASD move, Shift walk, Space jump. The code is in `src/feel.h` and `move_player` in `src/main.c`.
 Results show "Moving shots" (lower is better).
 
 Where the numbers come from:
@@ -373,12 +381,12 @@ Original attack-site map: spawn in the south, two doors (main lane and mid) into
 ### Custom map (e.g. your own CS2 install)
 1. Install [Source 2 Viewer](https://valveresourceformat.github.io), open `Counter-Strike Global Offensive/game/csgo/maps/<map>.vpk` and export the map as glTF (`.glb`).
 2. Rename it `map.glb` (or `map.gltf` / `map.obj` with UVs and normals) and put it next to `AimMaster.exe`.
-3. Settings > TRAINING > CUSTOM MAP IN SITE CLEAR. CUSTOM MAP SCALE fixes a map that loads too big or small (applies on restart). The row shows the triangle and walkable-spot count once it loads.
+3. Settings > GAME > CUSTOM MAP IN SITE CLEAR. CUSTOM MAP SCALE fixes a map that loads too big or small (applies on restart). The row shows the triangle and walkable-spot count once it loads.
 
 Scale and up axis are detected (Source units, Z-up, or meters, Y-up). Walkable floor is found by casting down a 1.25 m grid and keeping the largest connected area, so roofs and the skybox are skipped. Each life puts you on a random spot and 4 bots 12-70 m away, out of sight of your spawn. Maps belong to their owners: keep them local, never share or commit them.
 
 ## Arenas
-Settings > Graphics > Arena: Midnight, Studio, Synthwave, Sandstone, Arctic, Ember.
+Settings > Video > Arena: Midnight, Studio, Synthwave, Sandstone, Arctic, Ember.
 
 ## Music player
 Make a folder called `music` next to `AimMaster.exe` and put songs in it (mp3, ogg, wav, flac).

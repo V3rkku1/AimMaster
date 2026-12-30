@@ -276,12 +276,12 @@ static void banner(int k, Rectangle r) { // Valorant: seat k as a hanging banner
     float tip = r.width * 0.34f, x1 = r.x + r.width, y1 = r.y + r.height - tip, cx = r.x + r.width / 2;
     Vector2 e[5] = {{r.x, r.y}, {r.x, y1}, {cx, r.y + r.height}, {x1, y1}, {x1, r.y}};
     if (k >= seat_n) { // empty: a click opens the party, or copies its code
+        r = (Rectangle){r.x + r.width * 0.08f, r.y, r.width * 0.84f, r.height * 0.36f};
         int over = hover_track(HLOB + 30 + k, r);
-        float h = hov[HLOB + 30 + k];
-        DrawRectangleGradientV((int)r.x, (int)r.y, (int)r.width, (int)(r.height - tip), Fade((Color){70, 130, 140, 255}, 0.1f + 0.1f * h), Fade((Color){70, 130, 140, 255}, 0));
-        DrawRectangleRec((Rectangle){r.x, r.y, r.width, 2 * U}, Fade(WHITE, 0.25f + 0.4f * h)), DrawRectangleRec((Rectangle){r.x, r.y, 1, r.height * 0.6f}, Fade(WHITE, 0.12f)), DrawRectangleRec((Rectangle){x1 - 1, r.y, 1, r.height * 0.6f}, Fade(WHITE, 0.12f));
-        ctxt("+", cx, r.y + r.height * 0.36f, 44, Fade(WHITE, 0.6f + 0.4f * h));
-        if (h > 0.02f) ctxt(netOn ? "Copy the code" : "Open a party", cx, r.y + r.height * 0.36f + 50 * U, 18, Fade(C_TEXT, h));
+        float h = hov[HLOB + 30 + k], m = r.y + r.height / 2;
+        DrawRectangleRec(r, Fade((Color){70, 130, 140, 255}, 0.1f + 0.14f * h)), DrawRectangleLinesEx(r, 1.5f * U, Fade(WHITE, 0.16f + 0.4f * h));
+        DrawRectangleRec((Rectangle){cx - 14 * U, m - 24 * U, 28 * U, 3 * U}, Fade(WHITE, 0.6f + 0.4f * h)), DrawRectangleRec((Rectangle){cx - 1.5f * U, m - 36.5f * U, 3 * U, 28 * U}, Fade(WHITE, 0.6f + 0.4f * h));
+        ctxt(!netOn ? "INVITE" : netHost ? "COPY CODE" : "OPEN SEAT", cx, m + 12 * U, 19, Fade(C_TEXT, 0.6f + 0.4f * h));
         if (over && LPRESS) { ui(FX_TICK); if (!netOn) lobby_open(); else if (netHost) copy_code(), msg = "Code copied", msgT = (float)GetTime(); }
         return;
     }
@@ -309,13 +309,18 @@ static void banner(int k, Rectangle r) { // Valorant: seat k as a hanging banner
     kick_btn(k, i, x1 - 34 * U, r.y + 14 * U);
 }
 static void seat_strip(int k, int i, Rectangle r) { // one line of the ten-player lobby. k -1: empty
-    if (k < 0) { DrawRectangleRec(r, Fade(WHITE, 0.035f)), DrawRectangleLinesEx(r, 1, Fade(WHITE, 0.09f)), ctxt("+", r.x + r.width / 2, r.y + r.height / 2 - 17 * U, 34, Fade(WHITE, 0.3f)); return; }
+    if (k < 0) { // free: the host's click copies the code
+        int id = HLOB + 170 + i, over = hover_track(id, r) && netHost;
+        DrawRectangleRec(r, Fade(WHITE, 0.035f + 0.05f * hov[id] * netHost)), DrawRectangleLinesEx(r, 1, Fade(WHITE, 0.1f)), ctxt(over ? "Copy the code" : "Free seat", r.x + r.width / 2, r.y + r.height / 2 - 12 * U, 22, Fade(WHITE, over ? 0.9f : 0.3f));
+        if (over && LPRESS) ui(FX_TICK), copy_code(), msg = "Code copied", msgT = (float)GetTime();
+        return;
+    }
     const PInfo *p = &P[i].i;
     int own = i == net.id;
     float m = r.y + r.height / 2;
     card_art(r, p->card, 0.95f), DrawRectangleGradientH((int)r.x, (int)r.y, (int)r.width, (int)r.height, Fade(BLACK, 0.55f), Fade(BLACK, 0.1f));
     BeginScissorMode((int)r.x, (int)r.y, (int)r.width, (int)r.height);
-    if (seatKey[k]) draw_rt(&seatRT[k], (Rectangle){r.x + r.width - 200 * U, r.y - 14 * U, 190 * U, r.height * 3.6f}, WHITE);
+    if (seatKey[k]) draw_rt(&seatRT[k], (Rectangle){r.x + r.width - 230 * U, r.y - 82 * U, 190 * U, r.height * 3.6f}, WHITE);
     EndScissorMode();
     DrawRectangleRec((Rectangle){r.x, r.y, 5 * U, r.height}, own ? C_GOLD : CARDS[p->card & 7].line);
     txt(p->name, r.x + 22 * U, m - 27 * U, fminf(28, 28 * (r.width - 250 * U) / fmaxf(tw(p->name, 28), 1)), own ? C_GOLD : V_CREAM);
@@ -343,22 +348,49 @@ static int clip_code(char *out, int cap) { // a party code in the clipboard: loo
     }
     return snprintf(out, cap, "%s", c), *c != 0;
 }
-static void lobby_controls(float x, float y, float w) { // what is played, the map, the code of the party, joining another one
+static float sec_head(float x, float y, float w, const char *s) { // a heading in the lobby's panels; returns where its rows start
+    txt(s, x, y, 18, Fade(C_TEXT, 0.6f)), DrawRectangleRec((Rectangle){x + tw(s, 18) + 12 * U, y + 9 * U, w - tw(s, 18) - 12 * U, 1}, Fade(WHITE, 0.14f));
+    return y + 32 * U;
+}
+static float quick_starts(float x, float y, float w) { // one click and you train: the warm-up, today's challenge, what you are worst at
+    int wk = weakest(skill, NSK), m[3] = {WARM[0], DAILY, SK_DRILL[wk < 0 ? 0 : wk]};
+    const char *t[3] = {"Warm-up", "Daily challenge", MODES[m[2]].name};
+    y = sec_head(x, y, w, "QUICK START");
+    for (int i = 0; i < 3; i++, y += 66 * U) {
+        const Mode *M = &MODES[m[i]];
+        Rectangle r = {x, y, w, 60 * U};
+        int over = hover_track(HLOB + 182 + i, r);
+        float h = hov[HLOB + 182 + i];
+        DrawRectangleRec(r, Fade(WHITE, 0.05f + 0.07f * h)), DrawRectangleGradientH((int)r.x, (int)r.y, (int)(r.width * 0.6f), (int)r.height, Fade(M->a, 0.5f + 0.4f * h), Fade(M->a, 0));
+        tri((Vector2){x + 28 * U, y + 30 * U}, (22 + 4 * h) * U, 1, WHITE);
+        txt(t[i], x + 58 * U, y + 9 * U, 25, C_TEXT);
+        txt(!i ? "Six drills, a level for every skill" : i == 1 ? S.dailyDay == today() ? TextFormat("Best today %d", S.dailyBest) : "Everybody gets the same targets" : wk < 0 ? "New here? Start with this one" : TextFormat("Your weakest skill: %s, %.0f", SK_NAMES[wk], skill[wk]), x + 58 * U, y + 36 * U, 16, C_MUTED);
+        if (over && LPRESS) { ui(FX_TICK); if (!i) warm_go(0); else select_mode(m[i]), start_round(); }
+    }
+    return y;
+}
+static void lobby_controls(float x, float y, float w, int quick) { // what is played, the map, the code of the party, joining another one
     static char joinTo[64];
-    static float copyT = -9;
-    float now = (float)GetTime();
+    static float copyT = -9, tall; // tall: of the panel behind, from the last frame
+    float now = (float)GetTime(), y0 = y;
     int host = netOn && netHost, d;
+    panel((Rectangle){x - 16 * U, y - 16 * U, w + 32 * U, tall + 32 * U}, 0.72f);
     if (netOn) {
         if ((d = pick_row(40, x, y, w, "MODE", KINDS[net.kind], host))) S.srvKind = (S.srvKind + (d == -1 ? NKIND - 1 : 1)) % NKIND, srv_rules();
         y += 66 * U;
-    } else {
-        if ((d = pick_row(40, x, y, w, "MODE", MODES[S.mode].name, 1)) == 2) page_go(PG_MODES);
-        else if (d) { // the next one of the same tab
+    } else { // the mode as its card: a click shows them all, the arrows go through its tab
+        Rectangle c = {x, y, w, 172 * U};
+        int over = hover_track(HLOB + 40, c);
+        card(S.mode, c, hov[HLOB + 40] * 0.5f, 0);
+        d = 0;
+        for (int i = 0; i < 2; i++) if (plain(180 + i, (Rectangle){x + w - (i ? 50 : 90) * U, y + 122 * U, 36 * U, 36 * U}, i ? ">" : "<", 22, Fade(BLACK, 0.45f), 0)) d = i ? 1 : -1;
+        txt("CHANGE MODE", x + 18 * U, y + 14 * U, 17, Fade(WHITE, 0.55f + 0.45f * hov[HLOB + 40]));
+        if (d) {
             int m = S.mode;
             do m = (m + d + NM) % NM; while (m == ARENA || menu_tab(m) != menu_tab(S.mode));
             select_mode(m);
-        }
-        y += 66 * U;
+        } else if (over && LPRESS) page_go(PG_MODES);
+        y += 182 * U;
     }
     if (ONMAP && !FNITE) { if ((d = pick_row(41, x, y, w, "MAP", MAP_NAMES[S.siteMap], !netOn || host))) map_turn(d == -1 ? -1 : 1); y += 66 * U; }
     if (!netOn && BOTTED) { if ((d = pick_row(115, x, y, w, "BOTS", LEVELS[S.botLevel], 1))) S.botLevel = (S.botLevel + (d == -1 ? 2 : 1)) % 3, save_settings(); y += 66 * U; }
@@ -382,9 +414,16 @@ static void lobby_controls(float x, float y, float w) { // what is played, the m
         }
         y += 66 * U;
     }
+    if (netOn && net.kind && net.phase == PH_LOBBY) { if (plain(48, (Rectangle){x, y + 4 * U, w, 42 * U}, "SWITCH TEAM", 20, Fade(WHITE, 0.12f), !team_room(!P[net.id].i.team))) net.wish = !P[net.id].i.team; y += 58 * U; }
+    if (quick && !netOn) y = quick_starts(x, y + 10 * U, w);
+    y = sec_head(x, y + 10 * U, w, netOn ? host ? "SEND THIS CODE TO FRIENDS" : "YOU ARE ON" : "PLAY WITH FRIENDS");
     if (host) {
         const char *c = my_code();
-        if (pick_row(44, x, y, w, now - copyT < 2 ? "COPIED" : "PARTY CODE   click to copy", *c ? c : "No network", 0) || clicked((Rectangle){x, y, w, 58 * U})) copy_code(), copyT = now, ui(FX_TICK);
+        Rectangle r = {x, y, w, 58 * U};
+        int over = hover_track(HLOB + 44, r);
+        DrawRectangleRec(r, Fade(C_GOLD, 0.14f + 0.14f * hov[HLOB + 44])), DrawRectangleLinesEx(r, 1.5f * U, Fade(C_GOLD, 0.7f));
+        txt(*c ? c : "No network", x + 16 * U, y + 11 * U, 36, C_GOLD), txt(now - copyT < 2 ? "COPIED" : "COPY", x + w - 16 * U - tw(now - copyT < 2 ? "COPIED" : "COPY", 20), y + 19 * U, 20, C_TEXT);
+        if (over && LPRESS) copy_code(), copyT = now, ui(FX_TICK);
         char m[160];
         snprintf(m, sizeof m, "%s", *hub.code ? "Works from anywhere" : upnp_msg());
         char *l2 = strstr(m, ". "); // two lines
@@ -392,32 +431,37 @@ static void lobby_controls(float x, float y, float w) { // what is played, the m
         txt(m, x, y + 62 * U, 15, C_MUTED), y += 106 * U;
     } else if (netOn) pick_row(44, x, y, w, "SERVER", *net.name ? net.name : "...", 0), y += 66 * U;
     else {
-        if (plain(45, (Rectangle){x, y + 4 * U, w, 46 * U}, "OPEN A PARTY", 21, Fade(C_ACCENT, 0.55f), 0)) lobby_open();
-        y += 64 * U;
+        if (plain(45, (Rectangle){x, y, w, 50 * U}, "OPEN A PARTY", 24, Fade(C_ACCENT, 0.55f), 0)) lobby_open();
+        y += 60 * U;
         if (!*joinTo && typeId != HLOB + 46) { char c[16]; if (clip_code(c, sizeof c) && plain(47, (Rectangle){x, y, w, 46 * U}, TextFormat("JOIN  %s", c), 24, Fade(C_GOLD, 0.55f), 0)) *joinPass = 0, srv_join(c); else if (*c) { y += 62 * U; goto named; } } // copied from a chat: one click
         int go2 = field(46, (Rectangle){x, y, w - 92 * U, 46 * U}, joinTo, sizeof joinTo, "Code of a friend", 0);
         if ((plain(47, (Rectangle){x + w - 84 * U, y, 84 * U, 46 * U}, "JOIN", 21, Fade(WHITE, 0.14f), !*joinTo) || go2) && *joinTo) *joinPass = 0, srv_join(joinTo);
         y += 62 * U;
     }
-    if (netOn && net.kind && net.phase == PH_LOBBY) { if (plain(48, (Rectangle){x, y + 4 * U, w, 42 * U}, "SWITCH TEAM", 20, Fade(WHITE, 0.12f), !team_room(!P[net.id].i.team))) net.wish = !P[net.id].i.team; y += 58 * U; }
 named:
     txt("YOUR NAME", x, y, 17, C_MUTED);
     static int typing;
     field(49, (Rectangle){x, y + 22 * U, w, 42 * U}, myName, sizeof myName, "Player", 0);
     if (typing && typeId != HLOB + 49) { if (!*myName) strcpy(myName, "Player"); profile_save(); }
-    typing = typeId == HLOB + 49;
+    typing = typeId == HLOB + 49, tall = y + 64 * U - y0;
+}
+static const char *match_line(void) { // the map, the bots and the length of what START starts
+    static char s[96];
+    if (netOn) return snprintf(s, sizeof s, "%s   |   first to %d", MAP_NAMES[S.siteMap], net.limit), s;
+    snprintf(s, sizeof s, "%s%s%s%s%s", ONMAP && !FNITE ? MAP_NAMES[S.siteMap] : "", ONMAP && !FNITE ? "   |   " : "", BOTTED ? LEVELS[S.botLevel] : "", BOTTED ? " bots   |   " : "", UNTIMED(S.mode) ? "no time limit" : S.mode == MATCH || S.mode == TAC ? TextFormat("first to %d", WINS) : TextFormat("%.0f seconds", RLEN));
+    return s;
 }
 static int start_state(void) { return !netOn ? 1 : netHost ? net.phase == PH_LOBBY : 0; }
 static const char *start_label(int cs) { return !netOn || netHost ? cs ? "GO" : "START" : netLink ? "WAITING FOR HOST" : "CONNECTING"; }
 static void start_go(void) { if (netOn) host_start(); else start_round(); }
 static void lobby_leave(void) { net_leave(NULL); }
 static void lobby_val(int W, int H) {
-    float wide = W / U, x0 = 40 * U, lw = 320 * U, gap = 16 * U, now = (float)GetTime();
+    float wide = W / U, x0 = 40 * U, lw = 326 * U, gap = 16 * U, now = (float)GetTime();
     float ax = x0 + lw + 40 * U, aw = (wide > 1750 ? W - 400 * U : W - 24 * U) - ax;
     seats();
     int ten = netOn && netLink && (net.max > 5 || net.kind);
     if (!ten) { // five banners, yours in the middle and larger
-        float k = fminf(1, aw / (1096 * U)), cw = 200 * U * k, mw = 236 * U * k, x = ax + (aw - 4 * cw - mw - 4 * gap) / 2, y = 176 * U, h = 640 * U * fminf(1, k + 0.12f);
+        float k = fminf(1, aw / (1096 * U)), cw = 200 * U * k, mw = 236 * U * k, x = ax + (aw - 4 * cw - mw - 4 * gap) / 2, y = 204 * U, h = 640 * U * fminf(1, k + 0.12f);
         int seatsN = netOn && netLink ? net.max : 5;
         for (int c = 0; c < 5; c++) {
             int s = (int[]){3, 1, 0, 2, 4}[c]; // seat numbers from left to right
@@ -426,35 +470,40 @@ static void lobby_val(int W, int H) {
             x += w + gap;
         }
     } else { // the custom game lobby: five and five
-        float cw = (aw - 64 * U) / 2, rh = 96 * U, y = 196 * U;
+        float cw = (aw - 64 * U) / 2, rh = 96 * U, y = 226 * U;
         int n[2] = {0};
         for (int t = 0; t < 2; t++) {
             float x = ax + t * (cw + 64 * U);
             Color c = t ? V_RED : (Color){70, 200, 180, 255};
             const char *h = net.kind ? t ? "TEAM B" : "TEAM A" : t ? "" : "PLAYERS";
-            txt(h, x, y - 40 * U, 26, net.kind ? c : V_CREAM), DrawRectangleRec((Rectangle){x, y - 8 * U, cw, 3 * U}, net.kind ? c : Fade(V_CREAM, 0.5f));
+            int in = 0;
+            for (int k = 0; k < seat_n; k++) in += !net.kind || P[seat[k]].i.team == t;
+            const char *of = net.kind ? TextFormat("%d / %d", in, net.size[t]) : t ? "" : TextFormat("%d / %d", in, net.max);
+            txt(h, x, y - 42 * U, 28, net.kind ? c : V_CREAM), txt(of, x + cw - tw(of, 24), y - 40 * U, 24, Fade(V_CREAM, 0.7f)), DrawRectangleRec((Rectangle){x, y - 8 * U, cw, 3 * U}, net.kind ? c : Fade(V_CREAM, 0.5f));
         }
         for (int i = 0, m = 0; i < NPL; i++) for (int k = 0; k < seat_n; k++) if (seat[k] == i) {
             int t = net.kind ? P[i].i.team : m++ >= 5;
             if (n[t] < 5) seat_strip(k, i, (Rectangle){ax + t * (cw + 64 * U), y + n[t]++ * (rh + 8 * U), cw, rh}); // shortcut: a team of more than five shows five names here; everybody plays all the same
         }
-        for (int t = 0, left = net.max - seat_n; t < 2; t++) for (; n[t] < (net.kind ? net.size[t] : 5) && left > 0; left--) seat_strip(-1, 0, (Rectangle){ax + t * (cw + 64 * U), y + n[t]++ * (rh + 8 * U), cw, rh});
+        for (int t = 0, left = net.max - seat_n; t < 2; t++) for (; n[t] < (net.kind ? net.size[t] : 5) && left > 0; left--) seat_strip(-1, t * 5 + n[t], (Rectangle){ax + t * (cw + 64 * U), y + n[t]++ * (rh + 8 * U), cw, rh});
         if (net.kind) ctxt("VS", ax + aw / 2, y + 0.5f * (net.size[0] > net.size[1] ? net.size[0] : net.size[1]) * (rh + 8 * U) - 26 * U, 40, V_CREAM);
     }
-    lobby_controls(x0, 150 * U, lw);
-    if (wide > 1750) media_player(W - 380 * U, 108 * U, 356 * U);
-    else media_player(x0, H - 130 * U, lw);
-    ctxt(netOn ? net.name : MODES[S.mode].name, ax + aw / 2, 98 * U, 30, V_CREAM);
-    float by = H - 112 * U, cx = ax + aw / 2, bw = 280 * U, sw = fminf(220 * U, (aw - bw - 40 * U) / 2);
+    lobby_controls(x0, 112 * U, lw, wide <= 1750);
+    if (wide > 1750) {
+        float qx = W - 380 * U;
+        media_player(qx, 96 * U, 356 * U);
+        if (!netOn) panel((Rectangle){qx, 216 * U, 356 * U, 260 * U}, 0.72f), quick_starts(qx + 16 * U, 232 * U, 324 * U);
+    } else media_player(x0 - 16 * U, H - 130 * U, lw + 32 * U);
+    float by = H - 154 * U, cx = ax + aw / 2, bw = 360 * U;
+    ctxt(netOn ? rules_str(net.kind, net.size[0], net.size[1]) : MODES[S.mode].name, cx, 88 * U, 46, V_CREAM), ctxt(match_line(), cx, 138 * U, 21, Fade(V_CREAM, 0.65f));
     int can = start_state();
-    if (plain(50, (Rectangle){cx - bw / 2, by, bw, 64 * U}, start_label(0), can ? 42 : 24, V_RED, !can) || (can && typeId < 0 && state == MENU && IsKeyPressed(KEY_ENTER))) start_go();
-    if (plain(51, (Rectangle){cx - bw / 2 - 20 * U - sw, by + 11 * U, sw, 42 * U}, "WARM-UP", 20, (Color){52, 78, 92, 255}, netOn)) warm_go(0);
-    if (plain(52, (Rectangle){cx + bw / 2 + 20 * U, by + 11 * U, sw, 42 * U}, netOn ? netHost ? "CLOSE PARTY" : "LEAVE PARTY" : "FIND A SERVER", 20, (Color){52, 78, 92, 255}, 0)) { if (netOn) lobby_leave(); else page_go(PG_SRV); }
+    if (plain(50, (Rectangle){cx - bw / 2, by, bw, 76 * U}, start_label(0), can ? 50 : 26, V_RED, !can) || (can && typeId < 0 && state == MENU && IsKeyPressed(KEY_ENTER))) start_go();
+    if (plain(52, (Rectangle){cx - bw / 2, by + 86 * U, bw, 42 * U}, netOn ? netHost ? "CLOSE PARTY" : "LEAVE PARTY" : "FIND A SERVER", 20, (Color){52, 78, 92, 255}, 0)) { if (netOn) lobby_leave(); else page_go(PG_SRV); }
     if (now - msgT < 5) ctxt(msg, cx, by - 38 * U, 22, C_GOLD);
 }
 static void lobby_cs(int W, int H) {
     float now = (float)GetTime(), lw = 340 * U, rw = 340 * U, rx = W - rw - 24 * U, cx = W / 2.0f, top = 0;
-    DrawRectangleGradientH(0, 0, (int)(W * 0.32f), H, Fade(BLACK, 0.72f), Fade(BLACK, 0)), DrawRectangleGradientH((int)(W * 0.7f), 0, (int)(W * 0.3f) + 1, H, Fade(BLACK, 0), Fade(BLACK, 0.66f));
+    DrawRectangleGradientH(0, 0, (int)(W * 0.32f), H, Fade(BLACK, 0.5f), Fade(BLACK, 0)), DrawRectangleGradientH((int)(W * 0.7f), 0, (int)(W * 0.3f) + 1, H, Fade(BLACK, 0), Fade(BLACK, 0.66f));
     for (int k = 0; k < seat_n; k++) { // names over their heads
         Vector2 q = GetWorldToScreenEx(seatAt[k], lobCam, W, H);
         if (k == 0) top = q.y;
@@ -464,7 +513,7 @@ static void lobby_cs(int W, int H) {
         DrawRectangleRec((Rectangle){q.x - w / 2, q.y - 34 * U, w, 32 * U}, Fade(BLACK, 0.55f)), card_art((Rectangle){q.x - w / 2, q.y - 34 * U, 32 * U, 32 * U}, p->card, 1);
         txt(p->name, q.x - w / 2 + 40 * U, q.y - 28 * U, 20, seat[k] == net.id ? C_GOLD : WHITE);
     }
-    lobby_controls(32 * U, 112 * U, lw - 8 * U);
+    lobby_controls(36 * U, 112 * U, lw - 14 * U, 1);
     float y = 112 * U; // the party
     txt(netOn ? *net.name ? net.name : "Connecting..." : "YOUR PARTY", rx, y, 22, C_TEXT), y += 36 * U;
     for (int t = 0; t < 2; t++) {
@@ -493,9 +542,10 @@ static void lobby_cs(int W, int H) {
     if (netOn && plain(53, (Rectangle){rx, y + 4 * U, rw, 38 * U}, netHost ? "CLOSE THE SERVER" : "LEAVE", 18, Fade(WHITE, 0.1f), 0)) lobby_leave();
     int can = start_state();
     if (plain(50, (Rectangle){rx, H - 118 * U, rw, 88 * U}, start_label(1), can ? 58 : 28, GO_GREEN, !can) || (can && typeId < 0 && state == MENU && IsKeyPressed(KEY_ENTER))) start_go();
-    if (plain(51, (Rectangle){rx, H - 170 * U, rw, 42 * U}, "WARM-UP", 20, Fade(WHITE, 0.12f), netOn)) warm_go(0);
-    media_player(32 * U, H - 134 * U, lw);
-    ctxt(netOn ? TextFormat("%s   %s", rules_str(net.kind, net.size[0], net.size[1]), MAP_NAMES[S.siteMap]) : MODES[S.mode].name, cx, 92 * U, 30, C_TEXT);
+    Rectangle go = {rx, H - 214 * U, rw, 88 * U}; // what GO starts
+    DrawRectangleRec(go, Fade(BLACK, 0.55f)), DrawRectangleRec((Rectangle){rx, go.y, 3 * U, go.height}, GO_GREEN);
+    txt(netOn ? rules_str(net.kind, net.size[0], net.size[1]) : MODES[S.mode].name, rx + 18 * U, go.y + 12 * U, 34, C_TEXT), txt(match_line(), rx + 18 * U, go.y + 54 * U, 18 * fminf(1, (rw - 34 * U) / tw(match_line(), 18)), C_TEXT);
+    media_player(20 * U, H - 134 * U, lw + 18 * U);
     if (now - msgT < 5) { float w = tw(msg, 22) + 36 * U; rrect((Rectangle){cx - w / 2, H - 126 * U, w, 38 * U}, 5 * U, Fade(BLACK, 0.7f)), ctxt(msg, cx, H - 118 * U, 22, C_GOLD); }
 }
 
@@ -511,7 +561,7 @@ static void servers_page(int W, int H) {
     float X[5] = {x0 + 24 * U, x0 + lw * 0.46f, x0 + lw * 0.7f, x0 + lw * 0.84f, x0 + lw - 110 * U};
     static const char *HD[4] = {"NAME", "MODE", "PLAYERS", "PING"};
     panel(b, 0.72f);
-    for (int i = 0; i < 4; i++) txt(HD[i], X[i], y0 + 18 * U, 17, C_MUTED);
+    for (int i = 0; nsrv && i < 4; i++) txt(HD[i], X[i], y0 + 18 * U, 17, C_MUTED);
     int rows = (int)((b.height - 60 * U) / (58 * U));
     static int top;
     if (CheckCollisionPointRec(GetMousePosition(), b)) top -= (int)GetMouseWheelMove();
@@ -535,7 +585,11 @@ static void servers_page(int W, int H) {
             if (srv_join(to)) homePg = PG_HOME;
         }
     }
-    if (!nsrv) ctxt(ONHUB ? "Nobody is waiting right now. QUICK PLAY opens a server and others find it here." : "No servers in your network yet. Host one, or type a friend's code.", b.x + b.width / 2, b.y + b.height * 0.4f, 24, C_MUTED);
+    if (!nsrv) {
+        float cx = b.x + b.width / 2, cy = b.y + b.height * 0.4f;
+        ctxt(ONHUB ? "Nobody is waiting right now" : "No servers in your network yet", cx, cy, 40, C_TEXT);
+        ctxt(ONHUB ? "QUICK PLAY opens a server, and the next player lands in it" : "Pick a size on the right to open one, or type a friend's code", cx, cy + 54 * U, 24, C_MUTED);
+    }
     Rectangle h = {rx, y0, rw, 452 * U}, j = {rx, y0 + 470 * U, rw, 214 * U};
     float in = rx + 22 * U, iw = rw - 44 * U, y = h.y + 58 * U;
     if (netOn) { // already on one
@@ -569,6 +623,7 @@ static void home_screen(int W, int H) { // state MENU
     static float ask;
     float now = (float)GetTime();
     if (netOn && homePg == PG_MODES) homePg = PG_HOME;
+    if (typeId == HLOB + FIND_ID) typeId = -1; // a server closed while you were in the settings
     if (homePg == PG_SRV && now > ask) { // look around
         ask = now + 2;
         if (netOn || !net_open(0)) srv_search(now);
@@ -577,7 +632,7 @@ static void home_screen(int W, int H) { // state MENU
     if (homePg != PG_HOME && typeId < 0 && IsKeyPressed(KEY_ESCAPE)) page_go(PG_HOME);
     if (homePg == PG_MODES) menu_screen(W, H);
     else {
-        if (VAL) DrawRectangleGradientV(0, 0, W, H, (Color){9, 34, 48, 226}, (Color){8, 20, 32, 244}), DrawCircleGradient(W / 2, (int)(H * 0.42f), H * 0.62f, Fade((Color){40, 120, 134, 255}, 0.3f), Fade((Color){40, 120, 134, 255}, 0));
+        if (VAL) DrawRectangleGradientV(0, 0, W, H, (Color){9, 34, 48, 196}, (Color){8, 20, 32, 236}), DrawCircleGradient(W / 2, (int)(H * 0.42f), H * 0.62f, Fade((Color){40, 120, 134, 255}, 0.3f), Fade((Color){40, 120, 134, 255}, 0));
         else if (homePg == PG_SRV) DrawRectangle(0, 0, W, H, Fade((Color){12, 14, 18, 255}, 0.82f));
         if (homePg == PG_SRV) servers_page(W, H);
         else if (VAL) lobby_val(W, H);

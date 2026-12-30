@@ -110,17 +110,17 @@ static void group(float x, float y, float w, int n, float rh) { // iOS grouped l
     for (int i = 1; i < n; i++) DrawRectangle((int)(x + 20 * U), (int)(y + i * rh), (int)(w - 20 * U), 1, Fade(WHITE, 0.07f));
 }
 
+static const char *hintNow; // what the row under the mouse does, for the line at the bottom of the settings
 static void row_base(Rectangle row, const char *label, const char *hint) {
-    if (CheckCollisionPointRec(GetMousePosition(), row)) rrect((Rectangle){row.x + 4 * U, row.y + 4 * U, row.width - 8 * U, row.height - 8 * U}, 10 * U, Fade(WHITE, 0.035f));
-    if (label) txt(label, row.x + 20 * U, row.y + (hint ? 9 : 19) * U, 26, C_TEXT);
-    if (hint) txt(hint, row.x + 20 * U, row.y + 37 * U, 18, C_MUTED);
+    if (CheckCollisionPointRec(GetMousePosition(), row)) rrect((Rectangle){row.x + 4 * U, row.y + 3 * U, row.width - 8 * U, row.height - 6 * U}, 10 * U, Fade(WHITE, 0.05f)), hintNow = hint;
+    txt(label, row.x + 20 * U, row.y + row.height / 2 - 13 * U, 25, C_TEXT);
 }
 
 // Drag, scroll or click the number to type a value.
 static void slider(int id, Rectangle row, const char *label, const char *hint, float *v, float mn, float mx, float step, const char *fmt) {
     row_base(row, label, hint);
     Vector2 m = GetMousePosition();
-    Rectangle vb = {row.x + row.width - 112 * U, row.y + 13 * U, 92 * U, row.height - 26 * U};
+    Rectangle vb = {row.x + row.width - 112 * U, row.y + 5 * U, 92 * U, row.height - 10 * U};
     Rectangle tr = {row.x + row.width * 0.45f, row.y + row.height / 2 - 2 * U, vb.x - 28 * U - row.x - row.width * 0.45f, 4 * U};
     if (clicked((Rectangle){tr.x - 12 * U, row.y, tr.width + 24 * U, row.height})) dragId = id, typeId = -1;
     if (dragId == id) {
@@ -155,16 +155,16 @@ static void slider(int id, Rectangle row, const char *label, const char *hint, f
 // Popup-style value: click the right half for next, the left arrow for previous.
 static int cycler(int id, Rectangle row, const char *label, const char *hint, const char *val, int *idx, int n) {
     row_base(row, label, hint);
-    Rectangle vb = {row.x + row.width - 280 * U, row.y + 13 * U, 260 * U, row.height - 26 * U};
+    Rectangle vb = {row.x + row.width - 280 * U, row.y + 5 * U, 260 * U, row.height - 10 * U};
     Rectangle l = {vb.x, vb.y, 50 * U, vb.height};
     int over = hover_track(id, vb), changed = 0;
     if (clicked(l)) *idx = (*idx - 1 + n) % n, changed = 1;
     else if (clicked(vb)) *idx = (*idx + 1) % n, changed = 1;
     if (changed) ui(FX_TICK);
     rrect(vb, 9 * U, Fade(WHITE, 0.07f + 0.05f * hov[id]));
-    txt("<", vb.x + 16 * U, vb.y + 7 * U, 24, over ? C_ACCENT : C_MUTED);
-    txt(">", vb.x + vb.width - 28 * U, vb.y + 7 * U, 24, over ? C_ACCENT : C_MUTED);
-    ctxt(val, vb.x + vb.width / 2, vb.y + 7 * U, 24, C_TEXT);
+    txt("<", vb.x + 16 * U, vb.y + 6 * U, 24, over ? C_ACCENT : C_MUTED);
+    txt(">", vb.x + vb.width - 28 * U, vb.y + 6 * U, 24, over ? C_ACCENT : C_MUTED);
+    ctxt(val, vb.x + vb.width / 2, vb.y + 6 * U, 24, C_TEXT);
     return changed;
 }
 
@@ -331,7 +331,8 @@ static float even_time(float t) { // with VSync each picture is on screen for wh
 static void apply_vsync(void) { if (S.vsync) SetWindowState(FLAG_VSYNC_HINT); else ClearWindowState(FLAG_VSYNC_HINT); hzV = S.vsync ? GetMonitorRefreshRate(GetCurrentMonitor()) : 0; }
 static int prevW, prevH, prevFs, prevMap, prevSite;
 #define NETLOCK (netOn && (!netHost || settingsReturn == PAUSE)) // on a server: its host picks map and style, before the match
-static void open_settings(int from) { settingsReturn = from, prevW = S.w, prevH = S.h, prevFs = S.fullscreen, prevMap = S.customMap, prevSite = S.siteMap, typeId = dragId = bindWait = -1, go(SETTINGS); }
+static char findS[24]; // what is typed into the search box
+static void open_settings(int from) { *findS = 0, settingsReturn = from, prevW = S.w, prevH = S.h, prevFs = S.fullscreen, prevMap = S.customMap, prevSite = S.siteMap, typeId = dragId = bindWait = -1, go(SETTINGS); }
 static void fix_prim(void) { // the primary may have changed (AK <-> AWP) under the gun in your hands
     int p = PRIM < 0 ? 1 : PRIM;
     if ((wep == 0 || wep == 3) && wep != p) wep = p, drawT = (float)GetTime();
@@ -355,19 +356,19 @@ static void set_icon(int i, Vector2 c, float r) { // the tab's sign, drawn in wh
     else if (i == T_GUNS) for (int k = -1; k < 2; k++) BAR(k * 0.6f - 0.2f, -0.35f, 0.4f, 1.15f), DrawCircleV(V(k * 0.6f, -0.4f), r * 0.2f, WHITE), DrawTriangle(V(k * 0.6f - 0.2f, -0.45f), V(k * 0.6f + 0.2f, -0.45f), V(k * 0.6f, -0.95f), WHITE); // rounds
     else if (i == T_XH) BAR(-0.95f, -0.12f, 0.65f, 0.24f), BAR(0.3f, -0.12f, 0.65f, 0.24f), BAR(-0.12f, -0.95f, 0.24f, 0.65f), BAR(-0.12f, 0.3f, 0.24f, 0.65f);
     else if (i == T_KEYS) { rline((Rectangle){c.x - r, c.y - 0.65f * r, 2 * r, 1.3f * r}, 0.25f * r, 0.18f * r, WHITE); for (int k = 0; k < 6; k++) BAR(-0.65f + k % 3 * 0.5f, -0.35f + k / 3 * 0.35f, 0.25f, 0.2f); BAR(-0.4f, 0.33f, 0.8f, 0.14f); }
-    else if (i == T_DISP) rline((Rectangle){c.x - r, c.y - 0.8f * r, 2 * r, 1.25f * r}, 0.2f * r, 0.18f * r, WHITE), BAR(-0.12f, 0.45f, 0.24f, 0.35f), BAR(-0.5f, 0.75f, 1, 0.18f);
-    else if (i == T_GFX) { rline((Rectangle){c.x - r, c.y - 0.75f * r, 2 * r, 1.5f * r}, 0.2f * r, 0.18f * r, WHITE), DrawCircleV(V(-0.45f, -0.25f), 0.2f * r, WHITE), DrawTriangle(V(0.3f, -0.3f), V(-0.4f, 0.6f), V(0.85f, 0.6f), WHITE); }
+    else if (i == T_VIDEO) rline((Rectangle){c.x - r, c.y - 0.8f * r, 2 * r, 1.25f * r}, 0.2f * r, 0.18f * r, WHITE), BAR(-0.12f, 0.45f, 0.24f, 0.35f), BAR(-0.5f, 0.75f, 1, 0.18f);
+    else if (i == T_HUD) rline((Rectangle){c.x - r, c.y - 0.75f * r, 2 * r, 1.5f * r}, 0.2f * r, 0.18f * r, WHITE), BAR(-0.7f, -0.45f, 0.55f, 0.2f), BAR(0.35f, 0.3f, 0.35f, 0.2f), DrawCircleV(c, 0.16f * r, WHITE);
     else if (i == T_AUDIO) BAR(-0.9f, -0.3f, 0.4f, 0.6f), DrawTriangle(V(0, -0.8f), V(-0.7f, 0), V(0, 0.8f), WHITE), DrawRing(V(0.1f, 0), 0.4f * r, 0.58f * r, -50, 50, 16, WHITE), DrawRing(V(0.1f, 0), 0.75f * r, 0.93f * r, -50, 50, 16, WHITE);
     else DrawRing(V(0, 0.1f), 0.68f * r, 0.88f * r, 0, 360, 32, WHITE), BAR(-0.2f, -1, 0.4f, 0.2f), LN(V(0, 0.1f), V(0.3f, -0.3f)); // stopwatch
 #undef V
 #undef BAR
 #undef LN
 }
-static void sens_row(Rectangle row, int g) { // the sensitivity as game g counts it. Stored as Valorant's; written back only on a change, so it never drifts
+static void sens_row(int id, Rectangle row, int g) { // the sensitivity as game g counts it. Stored as Valorant's; written back only on a change, so it never drifts
     static const char *L[3] = {"Valorant sensitivity", "CS2 sensitivity", "Fortnite sensitivity"}, *H[3] = {"Same number as in Valorant", "Same number as in CS2", "Percent, as in Fortnite's mouse settings"}, *F[3] = {"%.3f", "%.2f", "%.1f %%"};
     static const float MN[3] = {0.05f, 0.15f, 0.5f}, MX[3] = {3, 9.5f, 38}, ST[3] = {0.01f, 0.01f, 0.1f};
     float v = S.sens * SENS_K[g];
-    slider(0, row, L[g], H[g], &v, MN[g], MX[g], ST[g], F[g]);
+    slider(id, row, L[g], H[g], &v, MN[g], MX[g], ST[g], F[g]);
     if (v != S.sens * SENS_K[g]) S.sens = v / SENS_K[g];
 }
 static void bind_catch(void) { // a key box waits: the next key, mouse button 2-5 or wheel step is it. DELETE clears, ESC cancels
@@ -382,53 +383,198 @@ static void bind_catch(void) { // a key box waits: the next key, mouse button 2-
     S.bind[bindWait] = nk, bindWait = -1, ui(FX_TICK);
 }
 static void bind_row(Rectangle r, int i, const char *label) {
-    Rectangle kb = {r.x + r.width - 186 * U, r.y + 8 * U, 170 * U, r.height - 16 * U};
-    row_base(r, NULL, NULL), txt(label, r.x + 20 * U, r.y + r.height / 2 - 13 * U, 25, C_TEXT);
+    Rectangle kb = {r.x + r.width - 186 * U, r.y + 5 * U, 170 * U, r.height - 10 * U};
+    row_base(r, label, "Click the box, then press a key, a mouse button or scroll. DELETE clears it, ESC cancels");
     int over = hover_track(100 + i, kb);
     if (clicked(kb)) bindWait = i, ui(FX_TICK);
     rrect(kb, 9 * U, bindWait == i ? Fade(C_ACCENT, 0.35f) : Fade(WHITE, 0.07f + 0.05f * hov[100 + i]));
     ctxt(bindWait == i ? "PRESS A KEY" : key_name(S.bind[i]), kb.x + kb.width / 2, kb.y + kb.height / 2 - 12 * U, 22, bindWait == i || over ? C_ACCENT : C_TEXT);
 }
-static const char *TAB_NAMES[NTAB] = {"Aim", "Fortnite", "Weapons", "Crosshair", "Keys", "Display", "Graphics", "Audio", "Training"};
-static void settings_screen(int W, int H) {
-    static const char *SUB[NTAB] = {"Sensitivity, view and which game it plays like", "Building, editing and their keys", "Recoil and your custom gun", "Shape, color and share codes", "Click a box, then press a key, a mouse button or scroll. DELETE clears, ESC cancels", "Window, resolution and frame rate", "Looks of the room and what shows on screen", "Volume, shots, kills and music", "Rounds, bots and maps"};
-    static const Color IC[NTAB] = {{10, 132, 255, 255}, {112, 92, 255, 255}, {255, 69, 58, 255}, {255, 159, 10, 255}, {120, 122, 134, 255}, {48, 176, 88, 255}, {191, 90, 242, 255}, {255, 55, 95, 255}, {40, 170, 200, 255}};
+static int field(int id, Rectangle r, char *s, int cap, const char *hint, int hide); // lobby.h
+#define FIND_ID 190
+static const char *TAB_NAMES[NTAB] = {"Mouse", "Crosshair", "Keys", "Game", "Weapons", "Fortnite", "Video", "HUD", "Audio"};
+enum { O_FROM, O_SENS, O_DPI, O_FOV, O_COL, O_RGB, O_DOT = O_RGB + 3, O_LINE, O_LEN, O_GAP, O_THICK, O_XHREC, O_XHDYN, O_STYLE, O_MOVE, O_COUNT, O_LONG, O_SHORT, O_BOTS, O_MAP, O_CMAP, O_CMAPK, O_KCAM, O_RECOIL, O_RIFLE, O_LOAD, O_CHARM, O_CG, O_FNS = O_CG + 5, O_FNB, O_FNE, O_FNREL,
+       O_WIN, O_RES, O_FPS, O_VSYNC, O_QUAL, O_ENV, O_TCOL, O_EDGE, O_HITM, O_PTS, O_SCORE, O_SHOWFPS, O_SPEED, O_WARN, O_HEAD, O_VOL, O_GUNS, O_KILLS, O_MENUS, O_MUSV, O_SHUF, O_BIND }; // from O_BIND on: a key
+static const struct { short o, tab; const char *sec, *name, *more; } OPTS[] = { // every setting, in the order it shows. more: other words people type to find it
+    {O_FROM, T_AIM, "Sensitivity", "Sensitivity from", "game valorant cs2 fortnite convert"}, {O_SENS, T_AIM, "Sensitivity", "Sensitivity", "mouse speed aim edpi"}, {O_DPI, T_AIM, "Sensitivity", "Mouse DPI", "cm 360 edpi"},
+    {O_FOV, T_AIM, "View", "Field of view", "fov"},
+    {O_COL, T_XH, "Color", "Color", "colour green cyan yellow pink"}, {O_RGB, T_XH, "Color", "Red", "rgb"}, {O_RGB + 1, T_XH, "Color", "Green", "rgb"}, {O_RGB + 2, T_XH, "Color", "Blue", "rgb"},
+    {O_DOT, T_XH, "Shape", "Center dot", "middle"}, {O_LINE, T_XH, "Shape", "Outline", "border"}, {O_LEN, T_XH, "Shape", "Line length", "size"}, {O_GAP, T_XH, "Shape", "Gap", "offset"}, {O_THICK, T_XH, "Shape", "Thickness", "size width"},
+    {O_XHREC, T_XH, "While shooting", "Follow the recoil", "spray"}, {O_XHDYN, T_XH, "While shooting", "Show the real spread", "dynamic moving error"},
+    {O_BIND + B_FWD, T_KEYS, "Moving", "Forward", "wasd"}, {O_BIND + B_BACK, T_KEYS, "Moving", "Back", "wasd"}, {O_BIND + B_LEFT, T_KEYS, "Moving", "Left", "wasd"}, {O_BIND + B_RIGHT, T_KEYS, "Moving", "Right", "wasd"},
+    {O_BIND + B_JUMP, T_KEYS, "Moving", "Jump", "space"}, {O_BIND + B_JUMP2, T_KEYS, "Moving", "Jump (second key)", "bhop bunny scroll wheel"}, {O_BIND + B_CROUCH, T_KEYS, "Moving", "Crouch", "duck"}, {O_BIND + B_WALK, T_KEYS, "Moving", "Walk (Fortnite: sprint)", "shift run"},
+    {O_BIND + B_RIFLE, T_KEYS, "Weapons", "Primary weapon", "rifle gun"}, {O_BIND + B_PISTOL, T_KEYS, "Weapons", "Pistol", "secondary gun"}, {O_BIND + B_KNIFE, T_KEYS, "Weapons", "Knife", "melee"}, {O_BIND + B_LAST, T_KEYS, "Weapons", "Last weapon", "switch"},
+    {O_BIND + B_RELOAD, T_KEYS, "Weapons", "Reload", "turn piece"}, {O_BIND + B_INSPECT, T_KEYS, "Weapons", "Inspect", "look"},
+    {O_BIND + B_NADE, T_KEYS, "Grenades and 5v5", "Throw grenade", "smoke flash nade ability"}, {O_BIND + B_NEXTNADE, T_KEYS, "Grenades and 5v5", "Next grenade", "smoke flash nade ability"}, {O_BIND + B_USE, T_KEYS, "Grenades and 5v5", "Use / plant", "defuse bomb spike"}, {O_BIND + B_BUY, T_KEYS, "Grenades and 5v5", "Buy menu", "shop"}, {O_BIND + B_PING, T_KEYS, "Grenades and 5v5", "Ping", "mark"},
+    {O_BIND + B_RESTART, T_KEYS, "Round", "Restart round", "again"}, {O_BIND + B_SCORE, T_KEYS, "Round", "Scoreboard", "tab score"}, {O_BIND + B_THIRD, T_KEYS, "Round", "Third person", "camera view first"},
+    {O_STYLE, T_GAME, "Play like", "Game style", "cs2 valorant"}, {O_MOVE, T_GAME, "Play like", "Movement in aim drills", "walk wasd"},
+    {O_COUNT, T_GAME, "Rounds", "Countdown", "start seconds"}, {O_LONG, T_GAME, "Rounds", "Round length", "time seconds duration"}, {O_SHORT, T_GAME, "Rounds", "5v5 match length", "short rounds"}, {O_KCAM, T_GAME, "Rounds", "Bullet camera", "slow motion killcam"},
+    {O_BOTS, T_GAME, "Bots and maps", "Bot difficulty", "easy normal hard enemy level"}, {O_MAP, T_GAME, "Bots and maps", "Map", "dust haven split"}, {O_CMAP, T_GAME, "Bots and maps", "Custom map in Site Clear", "own model"}, {O_CMAPK, T_GAME, "Bots and maps", "Custom map scale", "size"},
+    {O_RECOIL, T_GUNS, "Shooting", "Recoil", "kick spread spray"}, {O_RIFLE, T_GUNS, "Shooting", "Rifle", "vandal hush phantom ak m4 gun pattern"},
+    {O_LOAD, T_GUNS, "Looks", "Skins, knife, gloves", "loadout finish model inventory"}, {O_CHARM, T_GUNS, "Looks", "Gun charm", "buddy duck"},
+    {O_CG, T_GUNS, "Your own gun model", "Custom scale", "size"}, {O_CG + 1, T_GUNS, "Your own gun model", "Custom position X", "left right"}, {O_CG + 2, T_GUNS, "Your own gun model", "Custom position Y", "up down"}, {O_CG + 3, T_GUNS, "Your own gun model", "Custom position Z", "forward back"}, {O_CG + 4, T_GUNS, "Your own gun model", "Custom rotation", "turn"},
+    {O_FNS, T_FN, "Building and editing", "Fortnite sensitivity", "mouse"}, {O_FNB, T_FN, "Building and editing", "While building", "sensitivity multiplier"}, {O_FNE, T_FN, "Building and editing", "While editing", "sensitivity multiplier"}, {O_FNREL, T_FN, "Building and editing", "Confirm edit on release", ""},
+    {O_BIND + B_WALL, T_FN, "Build keys", "Wall", ""}, {O_BIND + B_FLOOR, T_FN, "Build keys", "Floor", ""}, {O_BIND + B_RAMP, T_FN, "Build keys", "Ramp", "stairs"}, {O_BIND + B_CONE, T_FN, "Build keys", "Cone", "roof"}, {O_BIND + B_EDIT, T_FN, "Build keys", "Edit", ""}, {O_BIND + B_RELOAD, T_FN, "Build keys", "Turn the piece", "rotate reload"},
+    {O_WIN, T_VIDEO, "Window", "Display mode", "fullscreen borderless screen"}, {O_RES, T_VIDEO, "Window", "Resolution", "stretched 4:3 1920x1080 screen size"}, {O_FPS, T_VIDEO, "Window", "FPS limit", "frame rate hz max"}, {O_VSYNC, T_VIDEO, "Window", "VSync", "tearing input lag"},
+    {O_QUAL, T_VIDEO, "Look", "Quality", "graphics low high realistic fps performance shadows"}, {O_ENV, T_VIDEO, "Look", "Arena", "room theme background"}, {O_TCOL, T_VIDEO, "Look", "Target color", "colour ball"}, {O_EDGE, T_VIDEO, "Look", "Enemy edge", "outline highlight color colour"},
+    {O_HITM, T_HUD, "When you hit", "Hit marker", "x"}, {O_PTS, T_HUD, "When you hit", "Points popup", "score numbers"},
+    {O_SCORE, T_HUD, "While you play", "Score counter", "points box"}, {O_SHOWFPS, T_HUD, "While you play", "Show FPS", "frame rate counter ms"}, {O_SPEED, T_HUD, "While you play", "Speed graph", "velocity meter"}, {O_WARN, T_HUD, "While you play", "Warn about moving shots", "running message"}, {O_HEAD, T_HUD, "While you play", "Head-height line", "level gold"},
+    {O_VOL, T_AUDIO, "Sound", "Master volume", "loud"}, {O_GUNS, T_AUDIO, "Sound", "Gun sound", "shot custom"}, {O_KILLS, T_AUDIO, "Sound", "Kill sound", "ding custom"}, {O_MENUS, T_AUDIO, "Sound", "Menu sounds", "click ui"}, {O_MUSV, T_AUDIO, "Music", "Music volume", "songs loud"}, {O_SHUF, T_AUDIO, "Music", "Shuffle", "songs random"}};
+#define NOPT (int)(sizeof OPTS / sizeof *OPTS)
+#define SET_RH 46.0f // heights of a row and of a heading, 1080p
+#define SET_HD 38.0f
+static int opt_on(int o) { return o < O_CG || o >= O_CG + 5 || (S.rifleModel == 2 && customName) || (S.sniperModel == 1 && snName); }
+static int opt_find(int i, const char *q) { // every word typed starts a word of the setting, its heading, its tab or its other names
+    char hay[200], w[24];
+    int used;
+    snprintf(hay, sizeof hay, " %s %s %s %s %s", OPTS[i].name, OPTS[i].sec, TAB_NAMES[OPTS[i].tab], OPTS[i].o >= O_BIND ? "key bind" : "", OPTS[i].more);
+    for (char *c = hay; *c; c++) *c = (char)tolower((unsigned char)*c);
+    for (w[0] = ' '; sscanf(q, "%22s%n", w + 1, &used) == 1; q += used) if (!strstr(hay, TextToLower(w))) return 0;
+    return 1;
+}
+static int opt_sec(int i, int *at, char *seen) { // the rows that show of the section starting at i; returns where the next one starts
+    int n = 0, j = i;
+    for (; j < NOPT && OPTS[j].tab == OPTS[i].tab && !strcmp(OPTS[j].sec, OPTS[i].sec); j++)
+        if (opt_on(OPTS[j].o) && (*findS ? !seen[OPTS[j].o] && opt_find(j, findS) : OPTS[j].tab == tab)) seen[OPTS[j].o] = 1, at[n++] = j;
+    return at[n] = -1, j;
+}
+static void opt_row(int o, const char *n, Rectangle r) {
+    if (o >= O_BIND) { bind_row(r, o - O_BIND, n); return; }
+    if (o >= O_CG && o < O_CG + 5) {
+        static const char *H[5] = {"Auto-fitted to rifle size. 1 = default", "Left / right", "Down / up", "Forward (-) / back (+)", "Try 180 if the gun faces backwards"};
+        float *v[5] = {&S.cScale, &S.cX, &S.cY, &S.cZ, &S.cRot};
+        int k = o - O_CG;
+        slider(39 + k, r, n, H[k], v[k], k == 4 ? 0 : k ? -1 : 0.1f, k == 4 ? 360 : k ? 1 : 3, k == 4 ? 15 : 0.01f, k == 4 ? "%.0f" : "%.2f");
+        return;
+    }
+    if (o >= O_RGB && o < O_RGB + 3) {
+        Color c = ch_col();
+        float v[3] = {c.r, c.g, c.b}, was = v[o - O_RGB];
+        slider(160 + o - O_RGB, r, n, "Any color you like: move it and the color above says Custom", &v[o - O_RGB], 0, 255, 1, "%.0f");
+        if (v[o - O_RGB] != was) S.chColor = 6, memcpy(S.chCol, v, sizeof v); // stays Custom while you drag past a preset
+        return;
+    }
+    switch (o) {
+    case O_FROM: if (seg(16, r, n, "Type the number from the game you play. Also sets that game's field of view", (const char *[]){"Valorant", "CS2", "Fortnite"}, &S.sensCs, 3)) S.fov = S.sensCs == 1 ? cs_fov() : S.sensCs ? 80 : 103; break;
+    case O_SENS: sens_row(0, r, S.sensCs); break;
+    case O_FNS: sens_row(HSET + 10, r, 2); break;
+    case O_DPI: slider(1, r, n, "Only used for the cm/360 readout", &S.dpi, 100, 6400, 50, "%.0f"); break;
+    case O_FOV: slider(2, r, n, TextFormat("Valorant 103, Fortnite 80, CS2 here %.0f", cs_fov()), &S.fov, 70, 130, 1, "%.0f"); break;
+    case O_COL: cycler(8, r, n, "Six presets, or your own below", CH_NAMES[S.chColor], &S.chColor, 7); break;
+    case O_DOT: toggle(9, r, n, "A dot in the middle", &S.chDot); break;
+    case O_LINE: toggle(10, r, n, "A dark edge, so it shows on bright walls", &S.chOutline); break;
+    case O_LEN: slider(11, r, n, "In pixels. 0: only the dot", &S.chLen, 0, 20, 1, "%.0f"); break;
+    case O_GAP: slider(12, r, n, "In pixels, from the middle to a line", &S.chGap, 0, 20, 1, "%.0f"); break;
+    case O_THICK: slider(13, r, n, "In pixels", &S.chThick, 1, 8, 1, "%.0f"); break;
+    case O_XHREC: toggle(65, r, n, "The crosshair goes where the spray lands. On in today's CS2, not in Valorant", &S.recoilXh); break;
+    case O_XHDYN: toggle(HSET + 26, r, n, "Opens up as shots get less exact", &S.chDyn); break;
+    case O_STYLE: { int st = S.style; if (seg(14, r, n, st ? "Look, HUD, movement and gunplay like Valorant" : "Look, HUD, movement and gunplay like CS2", (const char *[]){"CS2", "Valorant"}, &st, 2) && !NETLOCK) set_style(st); break; }
+    case O_MOVE: toggle(159, r, n, "WASD, Shift walk, Space jump. Shots while running are inaccurate. Maps always move", &S.movement); break;
+    case O_COUNT: seg(54, r, n, "Seconds before a round starts", (const char *[]){"0", "1", "2", "3"}, &S.countdown, 4); break;
+    case O_LONG: seg(55, r, n, "All modes. Best scores are kept per mode, not per length", (const char *[]){"30 s", "60 s", "120 s"}, &S.roundLen, 3); break;
+    case O_SHORT: seg(HSET + 27, r, n, "First to 5: sides change after 4 rounds, about 10 minutes", (const char *[]){"First to 13", "First to 5"}, &S.shortM, 2); break;
+    case O_BOTS: seg(56, r, n, "How fast bots react and how well they shoot", LEVELS, &S.botLevel, 3); break;
+    case O_MAP: { int k = map_slot(VAL, S.siteMap); if (k < 0) k = 0; if (cycler(63, r, n, NETLOCK ? "The server picks it" : "Combat modes and your server", MAP_NAMES[S.siteMap], &k, map_count(VAL)) && !NETLOCK) S.siteMap = MAP_ORDER[VAL][k]; break; }
+    case O_CMAP: toggle(53, r, n, cmapMsg, &S.customMap); break;
+    case O_CMAPK: slider(58, r, n, "Multiplies the auto size. Applies on restart", &S.mapScale, 0.25f, 4, 0.05f, "%.2f"); break;
+    case O_KCAM: toggle(HSET + 25, r, n, "Slow motion along the shot that wins a round against bots", &S.killCam); break;
+    case O_RECOIL: seg(62, r, n, S.recoil ? "Every gun kicks and spreads like the real one, except in hold-fire drills" : "Aim drills: no kick, no spread. Map modes always have both", (const char *[]){"Off", "On"}, &S.recoil, 2); break;
+    case O_RIFLE: seg(64, r, n, VAL ? "Vandal: one-tap at any range. Hush: less kick. Stag: single shots. Wasp: fast and light" : "The rifle's kick and speed", VAL ? (const char *[]){"Vandal", "Hush", "Stag", "Wasp"} : (const char *[]){"AK", "M4"}, &S.recoilPat, VAL ? 4 : 2), val_rifle(); break;
+    case O_LOAD: {
+        Rectangle b = {r.x + r.width - 280 * U, r.y + 5 * U, 260 * U, r.height - 10 * U};
+        row_base(r, n, "Pick them with a preview in the Loadout");
+        int over = hover_track(HSET + 23, b);
+        rrect(b, 9 * U, Fade(WHITE, 0.07f + 0.08f * hov[HSET + 23])), ctxt("Open Loadout", b.x + b.width / 2, b.y + b.height / 2 - 12 * U, 24, over ? C_ACCENT : C_TEXT);
+        if (over && LPRESS) ui(FX_TICK), typeId = -1, *findS = 0, invReturn = SETTINGS, go(INVENTORY);
+        break; }
+    case O_CHARM: seg(HSET + 29, r, n, "Valorant style: hangs from your gun and swings as you move", (const char *[]){"Off", "Duck", "Die", "Target"}, &S.charm, 4); break;
+    case O_FNB: case O_FNE: { float *p = o == O_FNB ? &S.sensB : &S.sensE, v = *p * 100; slider(HSET + 20 + (o == O_FNE), r, n, o == O_FNB ? "Times the sensitivity above, with a piece in hand" : "Times the sensitivity above, in an edit", &v, 10, 300, 1, "%.0f %%"), *p = v / 100; break; }
+    case O_FNREL: toggle(HSET + 22, r, n, "Let go of the mouse button to confirm. Off: press the edit key", &S.editRelease); break;
+    case O_WIN: seg(3, r, n, (const char *[]){"A normal window, shrunk to fit the screen", "Exclusive. Switches the monitor resolution, slower Alt-Tab", "Windowed fullscreen: instant Alt-Tab. Other resolutions stretch"}[S.fullscreen], (const char *[]){"Windowed", "Fullscreen", "Borderless"}, &S.fullscreen, 3); break;
+    case O_RES: {
+        int ri = -1;
+        for (int i = 0; i < NRES; i++) if (RES[i][0] == S.w && RES[i][1] == S.h) ri = i;
+        if (cycler(4, r, n, S.fullscreen == 2 ? "Render resolution. 4:3 = stretched like Valorant" : "Applied when you leave settings", TextFormat("%d x %d", S.w, S.h), &ri, NRES)) S.w = RES[ri][0], S.h = RES[ri][1];
+        break; }
+    case O_FPS: {
+        int fi = 0;
+        for (int i = 0; i < 8; i++) if (FPS_OPTS[i] == S.fps) fi = i;
+        if (cycler(5, r, n, "Higher feels quicker. Unlimited works the graphics card hardest", S.fps ? TextFormat("%d", S.fps) : "Unlimited", &fi, 8)) S.fps = FPS_OPTS[fi], SetTargetFPS(S.fps);
+        break; }
+    case O_VSYNC: if (toggle(47, r, n, "Smoother, no tearing. Off = lowest input delay", &S.vsync)) apply_vsync(); break;
+    case O_QUAL: seg(31, r, n, (const char *[]){"Flat colors, no room, no effects", "Lit room, no extras", "Sun shadows, glow, smooth edges, particles, bullet holes", "Floor reflections and corner shading too", "Scanned surfaces, real skies and light. Needs a good graphics card"}[S.quality], (const char *[]){"Minimal", "Low", "Medium", "High", "Realistic"}, &S.quality, 5); break;
+    case O_ENV: cycler(34, r, n, "Room of the aim drills. Grid and glow need Low / Medium", ENV_NAMES[S.env], &S.env, NENV); break;
+    case O_TCOL: cycler(33, r, n, "The balls in the aim drills", TG_NAMES[S.targetColor], &S.targetColor, 6), DrawCircleV((Vector2){r.x + r.width - 306 * U, r.y + r.height / 2}, 12 * U, TG_COLORS[S.targetColor]); break;
+    case O_EDGE: seg(HSET + 28, r, n, "Valorant style: colour of the line around enemies", (const char *[]){"Red", "Purple", "Yellow"}, &S.edgeCol, 3); break;
+    case O_HITM: toggle(48, r, n, "X on the crosshair when you hit", &S.hitMarker); break;
+    case O_PTS: toggle(49, r, n, "+points next to the crosshair", &S.pointsPopup); break;
+    case O_SCORE: toggle(50, r, n, "Score box in the top left while playing", &S.scoreHud); break;
+    case O_SHOWFPS: toggle(6, r, n, "Also the average and the slowest frame, in milliseconds", &S.showFps); break;
+    case O_SPEED: toggle(HSET + 24, r, n, "Your speed over the last 4 seconds, and which shots were exact. Always on in Counter-Strafe", &S.speedGraph); break;
+    case O_WARN: toggle(68, r, n, "Says under the crosshair how fast you ran when a shot was off because of it", &S.shotHint); break;
+    case O_HEAD: toggle(57, r, n, "Gold line on the walls at your eye level, on the maps", &S.headLine); break;
+    case O_VOL: slider(7, r, n, "Everything the game plays", &S.volume, 0, 100, 1, "%.0f"), SetMasterVolume(S.volume / 100); break;
+    case O_GUNS: if (cycler(35, r, n, S.gunSound != 4 ? "Click to hear it" : shotName ? TextFormat("Loaded %s", shotName) : "Put shoot.wav / .ogg / .mp3 next to the exe", (const char *[]){"Its own", "Pistol", "Silenced", "Off", "Custom"}[S.gunSound], &S.gunSound, 5)) load_custom_sounds(), play_gun(0); break;
+    case O_KILLS: if (cycler(36, r, n, S.hitSound != 4 ? "Click to hear it" : killName ? TextFormat("Loaded %s", killName) : "Put kill.wav / .ogg / .mp3 next to the exe", (const char *[]){"Chime", "Ding", "Click", "Off", "Custom"}[S.hitSound], &S.hitSound, 5)) load_custom_sounds(), play_hit(); break;
+    case O_MENUS: toggle(37, r, n, "Clicks and ticks of the buttons", &S.uiSounds); break;
+    case O_MUSV: slider(44, r, n, songs.count ? TextFormat("%d songs in the music folder", songs.count) : "Put songs in a folder called music next to the exe", &S.musicVol, 0, 100, 1, "%.0f"); break;
+    case O_SHUF: toggle(45, r, n, "Songs in a random order", &S.shuffle); break;
+    }
+}
+static void settings_screen(int W, int H) { // tabs at the left, a search box over them; the line at the bottom explains the row under the mouse
+    static const char *SUB[NTAB] = {"How fast you turn and how much you see", "Shape, color and share codes", "Click a box, then press a key, a mouse button or scroll", "Game style, rounds, bots and maps", "Recoil, rifle and how guns look", "Building, editing and their keys", "Window, frame rate and graphics", "What shows on screen while you play", "Volume, shots, kills and music"}, *GRP[3] = {"CONTROLS", "PLAYING", "SCREEN AND SOUND"};
+    static const Color IC[NTAB] = {{10, 132, 255, 255}, {255, 159, 10, 255}, {120, 122, 134, 255}, {40, 170, 200, 255}, {255, 69, 58, 255}, {112, 92, 255, 255}, {48, 176, 88, 255}, {191, 90, 242, 255}, {255, 55, 95, 255}};
     static float resetT = -9;
-    float pw = fminf(1320 * U, W - 80 * U), px = W / 2 - pw / 2, py = H * 0.07f, sbw = 270 * U, cx = px + sbw + 34 * U, cw = pw - sbw - 34 * U;
+    int esc = IsKeyPressed(KEY_ESCAPE), number = typeId >= 0 && typeId != HLOB + FIND_ID, wait = bindWait >= 0;
+    float pw = fminf(1320 * U, W - 80 * U), px = W / 2 - pw / 2, py = H * 0.07f, sbw = 270 * U, cx = px + sbw + 34 * U, cw = pw - sbw - 34 * U, rh = SET_RH * U, hd = SET_HD * U;
+    hintNow = NULL, bind_catch();
     panel((Rectangle){px - 24 * U, py - 24 * U, pw + 48 * U, H - 2 * py + 48 * U}, 0.86f); // window
     rrect((Rectangle){px - 12 * U, py - 12 * U, sbw + 12 * U, H - 2 * py + 24 * U}, 14 * U, Fade(WHITE, 0.03f)); // sidebar
-    txt("Settings", px + 8 * U, py, 40, C_TEXT);
+    txt("Settings", px + 8 * U, py - 2 * U, 40, C_TEXT);
+    if (typeId < 0 && !wait && dragId < 0) typeId = HLOB + FIND_ID; // just type, no click needed
+    if (!wait) field(FIND_ID, (Rectangle){px, py + 54 * U, sbw - 12 * U, 44 * U}, findS, sizeof findS, "Search", 0);
+    else txt(findS, px + 12 * U, py + 63 * U, 23, C_MUTED);
+    if (!*findS) txt("Type to search", px + 26 * U, py + 63 * U, 22, C_MUTED);
     for (int i = 0; i < NTAB; i++) {
-        Rectangle r = {px, py + 66 * U + i * 56 * U, sbw - 12 * U, 50 * U};
-        int over = hover_track(HSET + i, r);
-        if (over && LPRESS && tab != i) tab = i, typeId = dragId = bindWait = -1, ui(FX_TICK);
-        rrect(r, 10 * U, tab == i ? Fade(WHITE, 0.16f) : Fade(WHITE, 0.07f * hov[HSET + i]));
-        if (tab == i) rrect((Rectangle){r.x, r.y + 12 * U, 4 * U, r.height - 24 * U}, 2 * U, C_ACCENT);
-        Rectangle t = {r.x + 14 * U, r.y + 8 * U, 34 * U, 34 * U};
-        rrect(t, 9 * U, IC[i]), set_icon(i, (Vector2){t.x + t.width / 2, t.y + t.height / 2}, 10 * U);
-        txt(TAB_NAMES[i], r.x + 62 * U, r.y + 12 * U, 25, tab == i ? WHITE : Fade(C_TEXT, 0.8f));
+        Rectangle r = {px, py + (142 + i * 46 + i / 3 * 40) * U, sbw - 12 * U, 44 * U};
+        int over = hover_track(HSET + i, r), on = tab == i && !*findS;
+        if (i % 3 == 0) txt(GRP[i / 3], px + 8 * U, r.y - 28 * U, 16, C_MUTED);
+        if (over && LPRESS && !on) tab = i, *findS = 0, dragId = bindWait = -1, ui(FX_TICK);
+        rrect(r, 10 * U, on ? Fade(WHITE, 0.16f) : Fade(WHITE, 0.07f * hov[HSET + i]));
+        if (on) rrect((Rectangle){r.x, r.y + 10 * U, 4 * U, r.height - 20 * U}, 2 * U, C_ACCENT);
+        Rectangle t = {r.x + 14 * U, r.y + 6 * U, 32 * U, 32 * U};
+        rrect(t, 9 * U, IC[i]), set_icon(i, (Vector2){t.x + t.width / 2, t.y + t.height / 2}, 9.5f * U);
+        txt(TAB_NAMES[i], r.x + 60 * U, r.y + 9 * U, 25, on ? WHITE : Fade(C_TEXT, 0.8f));
     }
     Rectangle sf = {px, H - py - 62 * U, sbw - 12 * U, 62 * U}; // where they are saved, click to open it
     int sfo = hover_track(HSET + NTAB, sf);
     rrect(sf, 10 * U, Fade(WHITE, 0.07f * hov[HSET + NTAB]));
     txt("Changes save automatically", px + 8 * U, sf.y + 8 * U, 18, C_MUTED), txt("Open the settings folder", px + 8 * U, sf.y + 32 * U, 20, sfo ? C_ACCENT : Fade(C_TEXT, 0.8f));
     if (sfo && LPRESS) ui(FX_TICK), OpenURL(dataDir);
-    txt(TAB_NAMES[tab], cx, py - 6 * U, 40, C_TEXT), txt(SUB[tab], cx + 2 * U, py + 38 * U, 20, C_MUTED);
-    float ry = py + 76 * U, rh = 64 * U, rw = tab == T_XH ? cw * 0.58f : cw;
-#define ROW(i) ((Rectangle){cx, ry + (i) * rh, rw, rh})
-    if (tab == T_AIM) {
-        group(cx, ry, rw, 6, rh);
-        int was = S.sensCs;
-        seg(16, ROW(0), "Sensitivity from", "Type the number from the game you play. Also sets that game's field of view", (const char *[]){"Valorant", "CS2", "Fortnite"}, &S.sensCs, 3);
-        if (S.sensCs != was) S.fov = S.sensCs == 1 ? cs_fov() : S.sensCs ? 80 : 103;
-        sens_row(ROW(1), S.sensCs);
-        slider(1, ROW(2), "Mouse DPI", "Only used for the cm/360 readout", &S.dpi, 100, 6400, 50, "%.0f");
-        slider(2, ROW(3), "Field of view", TextFormat("Valorant 103, Fortnite 80, CS2 here %.0f", cs_fov()), &S.fov, 70, 130, 1, "%.0f");
-        int st = S.style;
-        seg(14, ROW(4), "Game style", st ? "Look, HUD, movement and gunplay like Valorant" : "Look, HUD, movement and gunplay like CS2", (const char *[]){"CS2", "Valorant"}, &st, 2);
-        if (st != S.style && !NETLOCK) set_style(st);
-        toggle(159, ROW(5), "Movement in aim drills", "WASD, Shift walk, Space jump. Shots while running are inaccurate. Maps always move", &S.movement);
-        Rectangle info = {cx, ry + 6 * rh + 24 * U, rw, 150 * U};
+    if (tab == T_GUNS) load_custom_gun(); // picks up a file dropped in while the game runs
+    if (tab == T_AUDIO) load_custom_sounds();
+
+    int find = *findS, at[24], shown = 0, more = 0; // the rows, section by section
+    char seen[O_BIND + NB] = {0};
+    float y = py + 76 * U, end = H - py - 106 * U, xw = tab == T_XH && !find ? cw * 0.62f : cw;
+    for (int i = 0, next; i < NOPT; i = next) {
+        next = opt_sec(i, at, seen);
+        int n = 0, two = OPTS[i].o >= O_BIND, o = OPTS[i].tab; // keys: two in a line
+        while (at[n] >= 0) n++;
+        if (!n) continue;
+        int lines = two ? (n + 1) / 2 : n;
+        if (y + hd + lines * rh > end) { more += n; continue; }
+        Rectangle h = {cx, y, xw, hd};
+        if (find && clicked(h)) { tab = o, *findS = 0, uiEat = 1, ui(FX_TICK); break; } // over to its tab
+        txt(find ? TextFormat("%s  >  %s", TAB_NAMES[o], OPTS[i].sec) : OPTS[i].sec, cx + 4 * U, y + 11 * U, 20, find && CheckCollisionPointRec(GetMousePosition(), h) ? C_ACCENT : Fade(C_TEXT, 0.65f)), y += hd;
+        group(cx, y, xw, lines, rh);
+        for (int k = 0; k < n; k++) opt_row(OPTS[at[k]].o, OPTS[at[k]].name, two ? (Rectangle){cx + k % 2 * xw / 2, y + k / 2 * rh, xw / 2, rh} : (Rectangle){cx, y + k * rh, xw, rh});
+        y += lines * rh, shown += n;
+    }
+    txt(find ? "Search" : TAB_NAMES[tab], cx, py - 6 * U, 40, C_TEXT);
+    txt(!find ? SUB[tab] : !shown && !more ? "Nothing found. Try one word: sens, fov, fps, jump, volume" : TextFormat("%d found%s", shown + more, more ? TextFormat(", %d of them don't fit here: type another word", more) : ""), cx + 2 * U, py + 38 * U, 20, C_MUTED);
+    if (!find && tab == T_AIM) {
+        Rectangle info = {cx, y + 24 * U, cw, 150 * U};
         rrect(info, 14 * U, Fade(C_GLASS, 0.88f));
         const char *lab[3] = {"eDPI", "cm / 360", "inches / 360"};
         const char *val[3] = {TextFormat("%.0f", S.sens * S.dpi), TextFormat("%.1f", cm360(S.sens, S.dpi)), TextFormat("%.1f", cm360(S.sens, S.dpi) / 2.54f)};
@@ -437,131 +583,19 @@ static void settings_screen(int W, int H) {
             txt(val[i], info.x + 24 * U + i * info.width / 3, info.y + 40 * U, 52, i == 1 ? C_ACCENT : C_TEXT);
         }
         txt(TextFormat("Same feel    Valorant %.3f    CS2 / Apex %.3f    Fortnite %.1f %%    Overwatch 2 %.2f", S.sens, S.sens * CS_SENS, S.sens * FN_SENS, S.sens * 10.6061f), info.x + 24 * U, info.y + 108 * U, 22, C_MUTED); // yaw 0.07, 0.022, 0.005555, 0.0066 deg/count
-    } else if (tab == T_FN) {
-        bind_catch();
-        group(cx, ry, rw, 4, rh);
-        sens_row(ROW(0), 2);
-        float b = S.sensB * 100, e = S.sensE * 100;
-        slider(HSET + 20, ROW(1), "While building", "Times the sensitivity above, with a piece in hand", &b, 10, 300, 1, "%.0f %%"), S.sensB = b / 100;
-        slider(HSET + 21, ROW(2), "While editing", "Times the sensitivity above, in an edit", &e, 10, 300, 1, "%.0f %%"), S.sensE = e / 100;
-        toggle(HSET + 22, ROW(3), "Confirm edit on release", "Let go of the mouse button to confirm. Off: press the edit key", &S.editRelease);
-        static const int K[8] = {B_WALL, B_FLOOR, B_RAMP, B_CONE, B_EDIT, B_RELOAD, B_WALK, B_THIRD};
-        static const char *KN[8] = {"Wall", "Floor", "Ramp", "Cone", "Edit", "Turn the piece (reload)", "Sprint (walk)", "Third / first person"};
-        float hw = cw / 2 - 8 * U, y0 = ry + 4 * rh + 20 * U, kh = 58 * U;
-        group(cx, y0, hw, 4, kh), group(cx + hw + 16 * U, y0, hw, 4, kh);
-        for (int i = 0; i < 8; i++) bind_row((Rectangle){cx + i / 4 * (hw + 16 * U), y0 + i % 4 * kh, hw, kh}, K[i], KN[i]);
-        txt("Click a key box, then press a key, a mouse button or scroll.", cx, y0 + 4 * kh + 16 * U, 20, C_MUTED);
-        txt("Third person uses 80 degrees, as Fortnite does. Build keys may double as weapon keys: in Creative building wins.", cx, y0 + 4 * kh + 42 * U, 20, C_MUTED);
-    } else if (tab == T_GUNS) {
-        load_custom_gun(); // picks up a file dropped in while the game runs
-        int cust = (S.rifleModel == 2 && customName) || (S.sniperModel == 1 && snName);
-        group(cx, ry, rw, cust ? 9 : 4, rh);
-        seg(62, ROW(0), "Recoil", S.recoil ? "Every gun kicks and spreads like the real one, except in hold-fire drills" : "Aim drills: no kick, no spread. Map modes always have both", (const char *[]){"Off", "On"}, &S.recoil, 2);
-        seg(64, ROW(1), VAL ? "Rifle" : "Spray pattern", VAL ? "Vandal: one-tap at any range. Hush: less kick. Stag: single shots. Wasp: fast and light" : "The rifle's kick and speed", VAL ? (const char *[]){"Vandal", "Hush", "Stag", "Wasp"} : (const char *[]){"AK", "M4"}, &S.recoilPat, VAL ? 4 : 2), val_rifle();
-        toggle(65, ROW(2), "Recoil crosshair", "Crosshair follows where the spray lands. On in today's CS2, not in Valorant", &S.recoilXh);
-        Rectangle lr = ROW(3), lb = {lr.x + lr.width - 280 * U, lr.y + 13 * U, 260 * U, lr.height - 26 * U};
-        row_base(lr, "Models, knife, gloves, finish", "Pick them with a preview in the Loadout");
-        int over = hover_track(HSET + 23, lb);
-        rrect(lb, 9 * U, Fade(WHITE, 0.07f + 0.08f * hov[HSET + 23])), ctxt("Open Loadout", lb.x + lb.width / 2, lb.y + 7 * U, 24, over ? C_ACCENT : C_TEXT);
-        if (over && LPRESS) ui(FX_TICK), invReturn = SETTINGS, go(INVENTORY);
-        if (cust) {
-            slider(39, ROW(4), "Custom scale", "Auto-fitted to rifle size. 1 = default", &S.cScale, 0.1f, 3, 0.01f, "%.2f");
-            slider(40, ROW(5), "Custom position X", "Left / right", &S.cX, -1, 1, 0.01f, "%.2f");
-            slider(41, ROW(6), "Custom position Y", "Down / up", &S.cY, -1, 1, 0.01f, "%.2f");
-            slider(42, ROW(7), "Custom position Z", "Forward (-) / back (+)", &S.cZ, -1, 1, 0.01f, "%.2f");
-            slider(43, ROW(8), "Custom rotation", "Try 180 if the gun faces backwards", &S.cRot, 0, 360, 15, "%.0f");
-        }
-    } else if (tab == T_KEYS) {
-        bind_catch();
-        float hw = cw / 2 - 8 * U, krh = 54 * U;
-        group(cx, ry, hw, 11, krh), group(cx + hw + 16 * U, ry, hw, 11, krh);
-        for (int i = 0; i < B_WALL; i++) bind_row((Rectangle){cx + i / 11 * (hw + 16 * U), ry + i % 11 * krh, hw, krh}, i, BIND_NAMES[i]);
-        txt("Build keys are on the Fortnite tab.", cx, ry + 11 * krh + 14 * U, 20, C_MUTED);
-        txt("Jump on WHEEL DOWN makes bunny hops possible: press jump the moment you land.", cx, ry + 11 * krh + 40 * U, 20, C_MUTED);
-    } else if (tab == T_TRAIN) {
-        rh = 58 * U;
-        group(cx, ry, rw, 10, rh);
-        const char *ml[2] = {"First to 13", "First to 5"}, *cd[4] = {"0", "1", "2", "3"}, *rl[3] = {"30 s", "60 s", "120 s"};
-        seg(54, ROW(0), "Countdown", "Seconds before a round starts", cd, &S.countdown, 4);
-        seg(55, ROW(1), "Round length", "All modes. Best scores are kept per mode, not per length", rl, &S.roundLen, 3);
-        seg(56, ROW(2), "Bot difficulty", "How fast bots react and how well they shoot", LEVELS, &S.botLevel, 3);
-        { int k = map_slot(VAL, S.siteMap); if (k < 0) k = 0; if (cycler(63, ROW(3), "Map", NETLOCK ? "The server picks it" : "Combat modes and your server", MAP_NAMES[S.siteMap], &k, map_count(VAL)) && !NETLOCK) S.siteMap = MAP_ORDER[VAL][k]; }
-        toggle(53, ROW(4), "Custom map in Site Clear", cmapMsg, &S.customMap);
-        slider(58, ROW(5), "Custom map scale", "Multiplies the auto size. Applies on restart", &S.mapScale, 0.25f, 4, 0.05f, "%.2f");
-        toggle(68, ROW(6), "Warn about moving shots", "Says under the crosshair how fast you ran when a shot was off because of it", &S.shotHint);
-        toggle(HSET + 24, ROW(7), "Speed graph", "Your speed over the last 4 seconds, and which shots were exact. Always on in Counter-Strafe", &S.speedGraph);
-        seg(HSET + 27, ROW(9), "5v5 match length", "First to 5: sides change after 4 rounds, about 10 minutes", ml, &S.shortM, 2);
-        toggle(HSET + 25, ROW(8), "Bullet camera", "Slow motion along the shot that wins a round against bots", &S.killCam);
-    } else if (tab == T_DISP) {
-        group(cx, ry, rw, 5, rh);
-        const char *dm[3] = {"Windowed", "Fullscreen", "Borderless"}, *dh[3] = {"A normal window, shrunk to fit the screen", "Exclusive. Switches the monitor resolution, slower Alt-Tab", "Windowed fullscreen: instant Alt-Tab. Other resolutions stretch"};
-        seg(3, ROW(0), "Display mode", dh[S.fullscreen], dm, &S.fullscreen, 3);
-        int ri = -1;
-        for (int i = 0; i < NRES; i++) if (RES[i][0] == S.w && RES[i][1] == S.h) ri = i;
-        if (cycler(4, ROW(1), "Resolution", S.fullscreen == 2 ? "Render resolution. 4:3 = stretched like Valorant" : "Applied when you leave settings", TextFormat("%d x %d", S.w, S.h), &ri, NRES)) S.w = RES[ri][0], S.h = RES[ri][1];
-        int fi = 0;
-        for (int i = 0; i < 8; i++) if (FPS_OPTS[i] == S.fps) fi = i;
-        if (cycler(5, ROW(2), "FPS limit", NULL, S.fps ? TextFormat("%d", S.fps) : "Unlimited", &fi, 8)) S.fps = FPS_OPTS[fi], SetTargetFPS(S.fps);
-        if (toggle(47, ROW(3), "VSync", "Smoother, no tearing. Off = lowest input delay", &S.vsync)) apply_vsync();
-        toggle(6, ROW(4), "Show FPS", "Also the average and the slowest frame, in milliseconds", &S.showFps);
-    } else if (tab == T_GFX) {
-        rh = 60 * U, group(cx, ry, rw, 9, rh);
-        const char *q[5] = {"Minimal", "Low", "Medium", "High", "Realistic"};
-        const char *qh[5] = {"Flat colors, no room, no effects", "Lit room, no extras", "Sun shadows, glow, smooth edges, particles, bullet holes", "Floor reflections and corner shading too", "Scanned surfaces, real skies and light. Needs a good graphics card"};
-        seg(31, ROW(0), "Quality", qh[S.quality], q, &S.quality, 5);
-        cycler(34, ROW(1), "Arena", "Room of the aim drills. Grid and glow need Low / Medium", ENV_NAMES[S.env], &S.env, NENV);
-        cycler(33, ROW(2), "Target color", NULL, TG_NAMES[S.targetColor], &S.targetColor, 6);
-        Rectangle sw = ROW(2);
-        DrawCircleV((Vector2){sw.x + sw.width - 312 * U, sw.y + sw.height / 2}, 13 * U, TG_COLORS[S.targetColor]);
-        toggle(48, ROW(3), "Hit marker", "X on the crosshair when you hit", &S.hitMarker);
-        toggle(49, ROW(4), "Points popup", "+points next to the crosshair", &S.pointsPopup);
-        toggle(50, ROW(5), "Score counter", "Score box in the top left while playing", &S.scoreHud);
-        toggle(57, ROW(6), "Head-height line", "Gold line on the walls at your eye level, on the maps", &S.headLine);
-        const char *ec[3] = {"Red", "Purple", "Yellow"}, *cn[4] = {"Off", "Duck", "Die", "Target"};
-        seg(HSET + 28, ROW(7), "Enemy edge", "Valorant style: colour of the line around enemies", ec, &S.edgeCol, 3);
-        seg(HSET + 29, ROW(8), "Gun charm", "Valorant style: hangs from your gun and swings as you move", cn, &S.charm, 4);
-    } else if (tab == T_AUDIO) {
-        group(cx, ry, rw, 6, rh);
-        slider(7, ROW(0), "Master volume", NULL, &S.volume, 0, 100, 1, "%.0f");
-        SetMasterVolume(S.volume / 100);
-        load_custom_sounds(); // picks up a file dropped in while the game runs
-        const char *gs[5] = {"Its own", "Pistol", "Silenced", "Off", "Custom"}, *hs[5] = {"Chime", "Ding", "Click", "Off", "Custom"};
-        const char *gh = S.gunSound != 4 ? NULL : shotName ? TextFormat("Loaded %s", shotName) : "Put shoot.wav / .ogg / .mp3 next to the exe";
-        if (cycler(35, ROW(1), "Gun sound", gh, gs[S.gunSound], &S.gunSound, 5)) load_custom_sounds(), play_gun(0);
-        const char *hh = S.hitSound != 4 ? NULL : killName ? TextFormat("Loaded %s", killName) : "Put kill.wav / .ogg / .mp3 next to the exe";
-        if (cycler(36, ROW(2), "Kill sound", hh, hs[S.hitSound], &S.hitSound, 5)) load_custom_sounds(), play_hit();
-        toggle(37, ROW(3), "Menu sounds", NULL, &S.uiSounds);
-        slider(44, ROW(4), "Music volume", songs.count ? TextFormat("%d songs in the music folder", songs.count) : "Put songs in a folder called music next to the exe", &S.musicVol, 0, 100, 1, "%.0f");
-        toggle(45, ROW(5), "Shuffle", NULL, &S.shuffle);
-    } else {
-        rh = 52 * U;
-        group(cx, ry, rw, 10, rh);
-        cycler(8, ROW(0), "Color", NULL, CH_NAMES[S.chColor], &S.chColor, 7);
-        Color c0 = ch_col();
-        float rgb[3] = {c0.r, c0.g, c0.b};
-        for (int i = 0; i < 3; i++) slider(160 + i, ROW(1 + i), (const char *[]){"Red", "Green", "Blue"}[i], NULL, &rgb[i], 0, 255, 1, "%.0f");
-        if (rgb[0] != c0.r || rgb[1] != c0.g || rgb[2] != c0.b) S.chColor = 6, memcpy(S.chCol, rgb, sizeof rgb); // stays Custom while you drag past a preset
-        toggle(9, ROW(4), "Center dot", NULL, &S.chDot);
-        toggle(10, ROW(5), "Outline", NULL, &S.chOutline);
-        slider(11, ROW(6), "Line length", NULL, &S.chLen, 0, 20, 1, "%.0f");
-        slider(12, ROW(7), "Gap", NULL, &S.chGap, 0, 20, 1, "%.0f");
-        slider(13, ROW(8), "Thickness", NULL, &S.chThick, 1, 8, 1, "%.0f");
-        toggle(HSET + 26, ROW(9), "Show the real spread", "Opens up as shots get less exact", &S.chDyn);
-        Rectangle pv = {cx + rw + 16 * U, ry, cw - rw - 16 * U, 10 * rh};
+    } else if (!find && tab == T_XH) {
+        static float msgAt = -9;
+        static const char *what = "";
+        float x = cx + xw + 16 * U, w = cw - xw - 16 * U, y0 = py + (76 + SET_HD) * U;
+        Rectangle pv = {x, y0, w, 340 * U};
         rrect(pv, 14 * U, (Color){44, 46, 54, 255});
-        txt("Preview", pv.x + 20 * U, pv.y + 14 * U, 20, C_MUTED);
-        crosshair(pv.x + pv.width / 2, pv.y + pv.height * 0.38f, 4, 0);
-        txt("Actual size", pv.x + 20 * U, pv.y + pv.height * 0.72f, 20, C_MUTED);
-        crosshair(pv.x + pv.width / 2, pv.y + pv.height * 0.86f, 1, 0);
-        static float chMsgT = -9;
-        static const char *chMsg = "";
-        float by = ry + 10 * rh + 24 * U;
-        if (button(66, "Copy code", cx, by, 240 * U, 0)) SetClipboardText(ch_code()), chMsg = "Copied to clipboard", chMsgT = (float)GetTime();
-        if (button(67, "Paste code", cx + 256 * U, by, 240 * U, 0)) chMsg = ch_paste(GetClipboardText(), H) ? "Crosshair loaded" : "No crosshair code in the clipboard", chMsgT = (float)GetTime();
-        txt(GetTime() - chMsgT < 2.5f ? chMsg : TextFormat("Your code  %s", ch_code()), cx + 520 * U, by + 18 * U, 22, C_MUTED);
-        txt("Paste also takes the codes Valorant and CS2 give you for a crosshair, color included.", cx, by + 74 * U, 20, C_MUTED);
+        txt("Preview", pv.x + 20 * U, pv.y + 14 * U, 20, C_MUTED), crosshair(pv.x + pv.width / 2, pv.y + pv.height * 0.4f, 4, 0);
+        txt("Actual size", pv.x + 20 * U, pv.y + pv.height * 0.76f, 20, C_MUTED), crosshair(pv.x + pv.width / 2, pv.y + pv.height * 0.88f, 1, 0);
+        if (button(66, "Copy code", x, y0 + 356 * U, w, 0)) SetClipboardText(ch_code()), what = "Copied to clipboard", msgAt = (float)GetTime();
+        if (button(67, "Paste code", x, y0 + 424 * U, w, 0)) what = ch_paste(GetClipboardText(), H) ? "Crosshair loaded" : "No crosshair code in the clipboard", msgAt = (float)GetTime();
+        ctxt(GetTime() - msgAt < 2.5f ? what : ch_code(), x + w / 2, y0 + 494 * U, 20, C_TEXT), ctxt("Codes from Valorant and CS2 work too", x + w / 2, y0 + 520 * U, 18, C_MUTED);
     }
-#undef ROW
+    txt(hintNow ? hintNow : "Point at a setting to see what it does", cx + 4 * U, H - py - 92 * U, 21, hintNow ? C_TEXT : Fade(C_MUTED, 0.6f));
     int sure = GetTime() - resetT < 4;
     if (button(38, sure ? "Click again" : "Reset Defaults", cx + cw - 260 * U, H - py - 58 * U, 260 * U, 0) && !sure) resetT = (float)GetTime();
     else if (sure && hov[38] > 0 && LPRESS && CheckCollisionPointRec(GetMousePosition(), (Rectangle){cx + cw - 260 * U, H - py - 58 * U, 260 * U, 58 * U})) { // keeps display mode, scores, stats
@@ -572,9 +606,11 @@ static void settings_screen(int W, int H) {
         memcpy(S.best, keep.best, sizeof S.best), memcpy(S.recent, keep.recent, sizeof S.recent), memcpy(S.plays, keep.plays, sizeof S.plays);
         SetTargetFPS(S.fps), SetMasterVolume(S.volume / 100), apply_vsync();
     }
-    if (IsKeyPressed(KEY_ESCAPE) && bindWait >= 0) bindWait = -1;
-    else if (button(30, "Done", cx, H - py - 58 * U, 200 * U, 1) || (IsKeyPressed(KEY_ESCAPE) && typeId < 0)) close_settings();
-    if (IsKeyPressed(KEY_ESCAPE)) typeId = -1;
+    int done = button(30, "Done", cx, H - py - 58 * U, 200 * U, 1);
+    if (esc && wait) bindWait = -1;
+    else if (esc && number) typeId = -1;
+    else if (esc && find) *findS = 0;
+    else if (done || esc) *findS = 0, close_settings();
 }
 
 // ---------- media player: songs from the "music" folder next to the exe. M = play/pause, N = next, B = previous ----------
@@ -1088,7 +1124,7 @@ static int chip(int id, float *x, float y, const char *s, int on) { // one of a 
     *x += r.width + 6 * U;
     return over && LPRESS && !on ? ui(FX_TICK), 1 : 0;
 }
-static void map_chips(float x, float y) { // pick the map right on the home screen (same setting as Settings > Training > Map)
+static float map_chips(float x, float y) { // pick the map right on the home screen (same setting as Settings > Game > Map)
     txt("MAP", x, y + 10 * U, 18, C_MUTED);
     x += 60 * U;
     for (int k = 0; MAP_ORDER[VAL][k] >= 0; k++) {
@@ -1096,8 +1132,9 @@ static void map_chips(float x, float y) { // pick the map right on the home scre
         if (S.mode == TAC && i < VMAPS) continue; // big ones only
         if (chip(HMAP + i, &x, y, MAP_NAMES[i], S.siteMap == i)) S.siteMap = i, save_settings();
     }
+    return x;
 }
-static Vector2 modeCard = {240, 430}; // size of a card, from the last frame
+static Vector2 modeCard = {300, 190}; // size of a card, from the last frame
 static void edit_icon(float x, float y, float k) { // a wall in edit view: nine tiles, a door taken out
     for (int t = 0; t < 9; t++) {
         Rectangle q = {x + (t % 3 - 1.5f) * k * 0.62f, y + (t / 3 - 1.5f) * k * 0.56f, k * 0.56f, k * 0.5f};
@@ -1131,7 +1168,7 @@ static void menu_screen(int W, int H) { // the MODES page
     DrawRectangleGradientH(0, 0, (int)(W * 0.6f), H, Fade(C_BG, cat == 2 ? 0.88f : 0.95f), Fade(C_BG, 0));
     DrawRectangleGradientV(0, (int)(H * 0.42f), W, (int)(H * 0.58f) + 1, Fade(C_BG, 0), C_BG);
     DrawRectangleGradientV(0, 0, W, (int)(150 * U), Fade(C_BG, 0.75f), Fade(C_BG, 0));
-    if (cat < 2) DrawRectangle(0, 0, W, H, Fade(C_BG, 0.5f * THEME->clear.g / 255)); // bright arenas: dim the room so the text stays readable
+    if (cat < 2) DrawRectangle(0, 0, W, H, Fade(C_BG, cat ? 0.45f : 0.5f * THEME->clear.g / 255)); // bright arenas: dim the room so the text stays readable
     static const char *TABS[3] = {"Aim Drills", "Combat", "Fortnite"};
     float x = x0 + 6 * U, bw = 12 * U;
     for (int i = 0; i < 3; i++) bw += tw(TABS[i], 26) + 48 * U;
@@ -1182,11 +1219,10 @@ static void menu_screen(int W, int H) { // the MODES page
             }
         }
     }
-    if (cat == 1) map_chips(x0, by + 76 * U);
+    float bx = cat == 1 ? map_chips(x0, by + 78 * U) + 34 * U : x0;
     if (BOTTED) {
-        float bx = x0 + 640 * U;
-        txt("BOTS", bx, by + 34 * U, 18, C_MUTED), bx += 60 * U;
-        for (int i = 0; i < 3; i++) if (chip(HLOB + 116 + i, &bx, by + 24 * U, LEVELS[i], S.botLevel == i)) S.botLevel = i, save_settings();
+        txt("BOTS", bx, by + 88 * U, 18, C_MUTED), bx += 60 * U;
+        for (int i = 0; i < 3; i++) if (chip(HLOB + 116 + i, &bx, by + 78 * U, LEVELS[i], S.botLevel == i)) S.botLevel = i, save_settings();
     }
     Rectangle p = {rx, 232 * U, mw, 226 * U};
     panel(p, 0.8f);

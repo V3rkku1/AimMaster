@@ -1,4 +1,24 @@
 // ---------- in-game HUD, one layout per game style ----------
+static void hud_ads(int W, int H) { // Valorant: the rifles throw a frame of light around the crosshair from their front sight. Sizes from Riot's own clips, the shape is ours
+    static const float R[4][2] = {{0.108f, 0.09f}, {0.102f, 0.075f}, {0.096f, 0.076f}, {0.118f, 0.092f}}; // Vandal, Hush, Stag, Wasp: half its size in screen heights
+    static const Color C[NSKIN] = {{255, 150, 50, 255}, {255, 206, 110, 255}, {255, 120, 210, 255}, {255, 80, 84, 255}, {255, 150, 50, 255}}; // by finish
+    if (adsK <= 0 || S.gun == 2 || (thirdP && ONMAP)) return;
+    int g = gkind(0);
+    float k = 0.7f + 0.3f * adsK, w = R[g][0] * H * k, h = R[g][1] * H * k, q = 0.36f * w, cx = W / 2.0f + sway.x * H, cy = H / 2.0f - sway.y * H;
+    Color c = C[skin_of(wp_of(GID(0), 0))];
+    DrawCircleGradient((int)cx, (int)(cy + 0.12f * H), 0.07f * H, Fade(c, 0.3f * adsK), Fade(c, 0)); // the light at the front sight
+    for (int s = -1; s < 2; s += 2) for (int v = -1; v < 2; v += 2) { // a quarter: from the side round the cut corner to the top
+        Vector2 p[4] = {{cx + s * w, cy + v * 0.12f * h}, {cx + s * w, cy + v * (h - 0.7f * q)}, {cx + s * (w - q), cy + v * h}, {cx + s * 0.2f * w, cy + v * h}};
+        DrawSplineLinear(p, 4, 5 * U, Fade(c, 0.16f * adsK)), DrawSplineLinear(p, 4, 1.8f * U, Fade(c, 0.9f * adsK));
+        DrawLineEx(p[1], p[2], 3.2f * U, Fade(c, adsK));
+    }
+    float f = kick - 0.4f;
+    if (!g && f > 0) for (int s = 0; s < 2; s++) for (int i = 0; i < 2; i++) { // the Vandal's brake blows out to the sides
+        float l = (0.6f - 0.2f * i) * f * H, t = (0.024f - 0.016f * i) * H;
+        Color hot = i ? (Color){255, 220, 170, 235} : (Color){255, 90, 40, 170};
+        DrawRectangleGradientH((int)(cx - !s * l), (int)(cy + 0.165f * H - t / 2), (int)l, (int)t, s ? hot : Fade(hot, 0), s ? Fade(hot, 0) : hot);
+    }
+}
 static RenderTexture iconT[25]; // white side silhouettes, by gun number
 static Shader clipSh; // draws only inside a circle: the round radar
 static int clipLoc;

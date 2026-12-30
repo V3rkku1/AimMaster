@@ -594,6 +594,17 @@ static int selftest(void) {
     demo_build(); // home: nothing in the build behind the Fortnite tab floats or doubles; every mode has a card; 1 Valorant = 12.6 % Fortnite
     for (int i = 0; i < npc; i++) { Piece g = pcs[i]; pcs[i] = pcs[--npc]; if (pc_find(&g) >= 0 || !pc_supported(&g)) printf("demo piece %d floats or doubles\n", i), ok = 0; demo_build(); }
     for (int i = 0, n[3] = {0}; i < NM; i++) if (++n[menu_tab(i)] > 14) printf("too many cards on a home tab\n"), ok = 0;
+    for (int st = 0; st < 2; st++) for (int t = 0; t < NTAB; t++) { // settings: every tab fits a 16:9 screen, every row is found by its own name
+        float y = 0;
+        int at[24];
+        char seen[O_BIND + NB] = {0};
+        S.style = st, tab = t, *findS = 0;
+        for (int i = 0, n; i < NOPT; i = n) { n = opt_sec(i, at, seen); int k = 0; while (at[k] >= 0) k++; if (k) y += SET_HD + SET_RH * (OPTS[i].o >= O_BIND ? (k + 1) / 2 : k); }
+        if (!y || y > 1080 * 0.86f - 182) printf("settings tab %s is %.0f high\n", TAB_NAMES[t], y), ok = 0;
+    }
+    for (int i = 0; i < NOPT; i++) if (!opt_find(i, OPTS[i].name) || !opt_find(i, TextToUpper(OPTS[i].name)) || opt_find(i, "qqq")) printf("setting %s is not found\n", OPTS[i].name), ok = 0;
+    if (!opt_find(1, "sens") || !opt_find(1, "mouse sp") || opt_find(1, "ens")) printf("settings search\n"), ok = 0;
+    S.style = tab = 0;
     if (fabsf(SENS_K[2] - 12.6f) > 0.01f || fabsf(SENS_K[1] - 3.18f) > 0.01f) printf("sensitivity factors\n"), ok = 0;
     npc = demoB = 0;
     { // what counts as on screen: ahead, just off the edge but touching it, off the side, behind, right on top of you

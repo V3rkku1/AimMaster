@@ -165,7 +165,7 @@ static const float SENS_K[3] = {1, CS_SENS, FN_SENS}; // by S.sensCs
 #define CD (warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v7.2"
+#define VERSION "v7.3"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -269,7 +269,6 @@ typedef struct {
     int bind[32]; // raylib key code, 400 + mouse button, 500 wheel up, 501 wheel down, 0 unbound
 } Settings;
 enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_PING, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, B_THIRD, B_RELOAD, B_WALL, B_FLOOR, B_RAMP, B_CONE, B_EDIT, NB };
-static const char *BIND_NAMES[NB] = {"Forward", "Back", "Left", "Right", "Jump", "Jump (second key)", "Crouch", "Walk (Creative: sprint)", "Primary weapon", "Pistol", "Knife", "Ping (5v5)", "Last weapon", "Inspect", "Restart round", "Scoreboard", "Use / plant", "Throw grenade", "Next grenade", "Buy menu", "Third person", "Reload", "Build wall", "Build floor", "Build ramp", "Build cone", "Edit piece"};
 #define DEFAULTS {.srvMax = 10, .srvLimit = 1, .srvA = 5, .srvB = 5, .skin = {[0 ... 18] = -1}, .sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .chCol = {255, 136, 0}, .w = 0, .h = 0, \
                   .fullscreen = 2, .charm = 1, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 4, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .shotHint = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .pistolModel = 1, .recoil = 1, .editRelease = 1, .sensB = 1, .sensE = 1, .killCam = 1, .speedGraph = 0, \
                   .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, KEY_Z, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B, KEY_F5, KEY_R, KEY_Q, KEY_E, KEY_C, KEY_V, KEY_G}}
@@ -1036,7 +1035,7 @@ static float barrelS = 1, barrelY; // scales the barrel model to 0.93 m tall, li
 enum { MENU, SETTINGS, COUNTDOWN, PLAY, RESULTS, PAUSE, INVENTORY, DOWNLOADS, PROGRESS };
 #define LPRESS (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !uiEat)
 static int uiEat, clickHold; // uiEat: screen changed this frame, later widgets ignore the click (DisableCursor warps the mouse onto them). clickHold: the menu click that started play is still held, don't shoot it
-enum { T_AIM, T_FN, T_GUNS, T_XH, T_KEYS, T_DISP, T_GFX, T_AUDIO, T_TRAIN, NTAB }; // settings tabs
+enum { T_AIM, T_XH, T_KEYS, T_GAME, T_GUNS, T_FN, T_VIDEO, T_HUD, T_AUDIO, NTAB }; // settings tabs
 static int state = MENU, settingsReturn = MENU, pausedFrom = PLAY, tab = 0;
 static Vector3 tp[6], trackV;
 static float laneV[6], laneT[6]; // Target Switch: speed along each lane, next turn // target positions; tracking velocity
@@ -2447,7 +2446,7 @@ static void load_custom_map(void) {
         BoundingBox bb = GetModelBoundingBox(cmap);
         Vector3 sz = Vector3Subtract(bb.max, bb.min);
         float sc = fmaxf(fmaxf(sz.x, sz.y), sz.z) > 600 ? EYE / 64 : EYE / 1.63f; // CS2 eye height: 64 units = 1.63 m
-        sc *= S.mapScale; // user multiplier, Training tab
+        sc *= S.mapScale; // user multiplier, Game tab
         cmap.transform = MatrixMultiply(sz.z < sz.y ? MatrixRotateX(-PI / 2) : MatrixIdentity(), MatrixScale(sc, sc, sc));
         int n = 0;
         for (int i = 0; i < cmap.meshCount; i++) n += cmap.meshes[i].triangleCount;
@@ -2908,8 +2907,8 @@ static void draw_gun(Vector3 at, float t, int flash) {
     Vector3 mid = Vector3Scale(Vector3Add(wp_box().min, wp_box().max), 0.3f); // 0.6 scale / 2
     if (preview) rlRotatef(vmSpin, 0, 1, 0), rlRotatef(-8, 0, 0, 1), rlTranslatef(0, custom ? 0 : -mid.y, custom ? 0.08f : -mid.z); // inventory: turn on the spot about the middle of the weapon
     else {
-    float ads = 1 - adsK, wb = walkPh * (VAL || FNITE ? 1 : 0.78f), top = -wp_box().max.y * 0.6f + (mi == WP_M4 || mi == WP_HUSH ? 0.027f : 0.009f); // wb: CS2 bobs once in 0.98 s at full speed. top: red dot or front post on the crosshair
-    bx *= ads, by = Lerp(by, top, adsK), bz = Lerp(bz, -0.4f, adsK);
+    float ads = 1 - adsK, wb = walkPh * (VAL || FNITE ? 1 : 0.78f), top = -wp_box().max.y * 0.6f - (mi == WP_HUSH ? 0.02f : 0.036f); // wb: CS2 bobs once in 0.98 s at full speed. top: Valorant holds the sights a tenth of the screen under the crosshair, the frame of light is on it (hud_ads)
+    bx *= ads, by = Lerp(by, top, adsK), bz = Lerp(bz, -0.26f, adsK);
     float mb = bobK * (1 - 0.5f * duck) * (VAL ? 0.75f : 1) * (0.25f + 0.75f * ads), jv = airV; // CS2-style figure-8 bob; jv: +1 takeoff .. -1 falling
     rlTranslatef(bx + sway.x + sinf(wb) * 0.011f * mb - tiltK * 0.012f * ads, by + sinf(t * 1.6f) * 0.004f + sway.y - sinf(wb) * sinf(wb) * 0.014f * mb - jv * 0.025f - jumpH * 0.012f - land_dip() * 0.035f - (1 - de) * 0.2f, bz + kick * (VSTILL ? kick * 0.006f : 0.02f) + vmK * 0.07f + fabsf(jv) * 0.012f);
     rlRotatef(-(1 - de) * 40, 1, 0, 0);
@@ -3934,7 +3933,7 @@ int main(int argc, char **argv) {
 
         snd_tick(eye, yaw, ONMAP && (state == PLAY || state == COUNTDOWN), state == PLAY ? Clamp((flashT + 3 * flashA - now) / 1.5f, 0, 1) * flashA : 0);
         lobby_render(camLoc, now), inv_render(camLoc, now);
-        for (int i = 0; state == MENU && homePg == 1 && menu_tab(S.mode) == 1 && i < NM; i++) if (menu_tab(i) == 1) render_mode_art(i, camLoc, (int)(modeCard.x * 1.5f), (int)(modeCard.y * 1.5f));
+        for (int i = 0; state == MENU && homePg != PG_SRV && menu_tab(S.mode) == 1 && i < NM; i++) if (homePg ? menu_tab(i) == 1 : i == S.mode) render_mode_art(i, camLoc, (int)(modeCard.x * 1.5f), (int)(modeCard.y * 1.5f));
         static int iconKey;
         int ik = 1 + S.rifleModel + 8 * S.pistolModel + 32 * S.knife + 256 * S.sniperModel + 1024 * S.style;
         if (ik != iconKey && (state == PLAY || state == COUNTDOWN)) { // the loadout changed: redraw the HUD's weapon silhouettes
@@ -3986,8 +3985,8 @@ int main(int argc, char **argv) {
             cam.position = Vector3Add(l, Vector3Add(Vector3Scale(r, Clamp(map_hit((Ray){l, r}) - 0.12f, 0, 0.28f + 0.2f * e)), (Vector3){0, 0.1f + 0.15f * e, 0}));
             cam.target = Vector3Add(q, Vector3Scale(d, 0.4f * (1 - e))), cam.target.y -= 0.7f * e, cam.up = (Vector3){0, 1, 0};
         }
-        adsK = Lerp(adsK, ADS && showGun, Clamp(dt * 18, 0, 1));
-        zoomFov = bcam.t && showGun ? 62 : (SCOPED || ADS) && showGun ? Lerp(zoomFov ? zoomFov : FOV, scope_fov(), Clamp(dt * 25, 0, 1)) : tpv ? FOV : LOBBY3D ? 62 : S.fov; // quick ease into the zoom
+        adsK = !VHUD || wep || !showGun ? 0 : Clamp(adsK + (ADS ? dt : -dt) / 0.083f, 0, 1); // five frames at 60, in a straight line, as in Riot's own clips
+        zoomFov = bcam.t && showGun ? 62 : adsK > 0 ? 2 * atanf(Lerp(tanf(FOV * DEG2RAD / 2), tanf(scope_fov() * DEG2RAD / 2), adsK)) * RAD2DEG : SCOPED && showGun ? Lerp(zoomFov ? zoomFov : FOV, scope_fov(), Clamp(dt * 25, 0, 1)) : tpv ? FOV : LOBBY3D ? 62 : S.fov; // quick ease into the zoom
         cam.fovy = 2 * atanf(tanf(zoomFov * DEG2RAD / 2) / ((float)W / H)) * RAD2DEG; // fixed horizontal FOV like Valorant
         SetShaderValue(sh, camLoc, &eye, SHADER_UNIFORM_VEC3);
         float qf = (float)S.quality;
@@ -4302,6 +4301,7 @@ int main(int argc, char **argv) {
                 static float open; // the gap grows to the circle the next bullet can land in
                 float fo = (W / 2.0f) / tanf(zoomFov * DEG2RAD / 2), ox = S.recoilXh ? tanf(rc.x * (1 - RVIEW) * DEG2RAD) * fo : 0, oy = S.recoilXh ? -tanf(rc.y * (1 - RVIEW) * DEG2RAD) * fo : 0;
                 open = Lerp(open, S.chDyn && !FNITE ? tanf(cone() * DEG2RAD) * fo : 0, Clamp(dt * 30, 0, 1));
+                hud_ads(W, H);
                 crosshair(cx + ox, cy + oy, 1, open);
             }
             float ha = 1 - (now - hitT) / 0.18f;

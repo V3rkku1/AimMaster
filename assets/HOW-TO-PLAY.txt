@@ -7,7 +7,7 @@ START
    The game is not code-signed, so Windows shows this for every new download.
 
 Settings and scores are saved in %APPDATA%\AimMaster (settings.txt, history.csv and lineups.csv), so new versions keep them.
-Open it: Settings > Open the settings folder. To reset, close the game and delete settings.txt there.
+Open it: Settings > Open the settings folder. Looking for a setting? Open Settings and type a word: sens, fov, fps, jump. To reset, close the game and delete settings.txt there.
 Coming from v5.1 or older: copy settings.txt and history.csv from the old folder next to the new AimMaster.exe before the first start.
 
 CONTROLS
@@ -27,14 +27,14 @@ Speeds, stops, jumps, recoil and spread use the numbers of the real games. The V
 CS2: learn the fixed AK pattern, counter-strafe, bunny hop. Valorant: stop before you shoot, tap or short bursts, no bunny hops.
 CS2 maps: Saltworks, Ironyard, Sunkeep. Valorant maps: Relay, Vane, Terrace, Split, Corrode, Haven. Both: Dust, Night Yard, Harbor, Old Town.
 Valorant guns: Collection. Rifles Vandal, Hush (silenced), Stag (one shot per click), Wasp (SMG); pistols Moth, 9mm, Sheriff (revolver, one to the head); snipers Heron, Kestrel (light).
-Gun charm and the colour of the edge round enemies: Settings > Graphics.
+Gun charm: Settings > Weapons. Colour of the edge round enemies: Settings > Video.
 Split: press Use (E) at a rope, forward and back climb, jump lets go. Vane: press Use (E) at a turning door. Relay: walk into a gate to come out of the other one.
 
 5V5 (Combat tab)
 You and four bots against five. First to 13 with a lead of two, sides change after 12 rounds. Guns and grenades only, no abilities.
 Bots easy, normal or hard: in the lobby under the map, or on the Modes page.
 Buy: B in the first 20 s of a round. Attack: hold E on a site for 3.2 s to plant, then keep them off the bomb for 40 s. Defend: kill them, hold out for 100 s, or hold E at the bomb for 5 s.
-Valorant style: 30 s buy phase behind barriers, 4 s to plant, 45 s to the bang, 7 s to defuse, light and heavy shields. A short match to 5: Settings > Training.
+Valorant style: 30 s buy phase behind barriers, 4 s to plant, 45 s to the bang, 7 s to defuse, light and heavy shields. A short match to 5: Settings > Game.
 One player carries the bomb. If it lies on the ground, walk over it. E also swaps your weapon for one on the ground.
 Hold TAB for the scoreboard. After you die you watch a teammate: click for the next one.
 
@@ -46,20 +46,20 @@ GRENADE PRACTICE (Combat tab)
 The line shows where the grenade flies. G throw, X next grenade, B back, E save this throw, Q next saved throw, F path on or off, DELETE removes a saved one.
 
 TRAINING
-Skill Test (Combat tab): 30 bots, one at a time. Settings > Training > Bot difficulty sets how long each stays: 3, 1.5 or 0.8 s.
+Skill Test (Combat tab): 30 bots, one at a time. Settings > Game > Bot difficulty sets how long each stays: 3, 1.5 or 0.8 s.
 Spray Control (Aim Drills): hold fire and follow the dot. Counter-Strafe: run, stop, shoot; it shows how early or late you were. F6 in both: same drill in the other game.
-The graph shows your speed: a shot in the green zone is exact. Settings > Training > Speed graph shows it everywhere.
-The shot that wins a round plays in slow motion (click skips it, Settings > Training turns it off).
-Warm-up (in the lobby, next to START / GO): six drills of 30 s, then a level for each and a button to train the weakest one.
+The graph shows your speed: a shot in the green zone is exact. Settings > HUD > Speed graph shows it everywhere.
+The shot that wins a round plays in slow motion (click skips it, Settings > Game turns it off).
+Warm-up (in the lobby, Quick start): six drills of 30 s, then a level for each and a button to train the weakest one.
 Skill profile (Modes page, right): your level per skill from all rounds. Click a skill to train it, "Progress per week" for the graphs.
 The painted Valorant look needs Quality: Realistic (the default).
-Low frame rate? Settings > Graphics > Quality: High, Medium or Low (Realistic needs a good graphics card). Settings > Display > Show FPS shows the slowest frame too.
+Low frame rate? Settings > Video > Quality: High, Medium or Low (Realistic needs a good graphics card). Settings > HUD > Show FPS shows the slowest frame too.
 
 CROSSHAIR
 Settings > Crosshair > Paste code takes the crosshair code you copy in Valorant or CS2. Red, Green and Blue set any color.
 
 SENSITIVITY
-Settings > Aim > Sensitivity from: Valorant, CS2 or Fortnite, then type the number you use there (same mouse DPI = same feel).
+Settings > Mouse > Sensitivity from: Valorant, CS2 or Fortnite, then type the number you use there (same mouse DPI = same feel).
 
 FORTNITE BUILDING
 Modes page > Fortnite tab: Creative (free building), Edit Course (edit walls, run through), 90s Climb (height), Box Fight (a bot that builds) or Edit and Shoot. 1 rifle, 2 shotgun, 3 knife. Q wall, E floor, C ramp, V cone, G edit, R turns the piece, left click builds.
@@ -81,7 +81,7 @@ Its buttons and M play/pause, N next, B back work like media keys. A browser sho
 Or make a folder called "music" next to AimMaster.exe with mp3/ogg files: the game plays those itself.
 
 DISPLAY
-Starts borderless at your monitor's resolution, so Alt-Tab is instant. Settings > Display to change.
+Starts borderless at your monitor's resolution, so Alt-Tab is instant. Settings > Video to change.
 Modding: change the files in the "data" folder (textures, sounds, models). See MODDING.txt.
 
 Credits: CREDITS.txt. Players' clothes by Mindfront and Elvaerwyn (MakeHuman community, CC BY 4.0, changed).
