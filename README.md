@@ -23,7 +23,7 @@ HUD on the map modes: health, ammo with auto reload and R to reload early, and s
 Sounds: real CC0 gunshot recordings (AK-47, Walther PPQ, Mosin-Nagant from The Free Firearm Sound Library), CC0 reload and bolt sounds, concrete footsteps (CC-BY 3.0). The opponent's shots and steps in the 1v1 arena get louder as they get closer and pan to their side.
 
 New in v5.9: **5v5 plays like Valorant**, in the Valorant style. The CS2 style and the Fortnite modes look and play as before.
-- **Rules**: 30 s buy phase behind barriers (Enter: ready, go in 3 s), 4 s to plant, 45 s until the bomb goes off, 7 s to defuse with half of it kept. Money: 200 a kill, 300 a plant, 3000 for a win, 1900 to 2900 for a loss. A short match goes to 5 (Settings > Training).
+- **Rules**: 30 s buy phase behind barriers (Enter: ready, go in 3 s), 4 s to plant, 45 s until the bomb goes off, 7 s to defuse with half of it kept. Money: 200 a kill, 300 to every attacker for a plant, 3000 for a win, 1900 to 2900 for a loss. A short match goes to 5 (Settings > Training).
 - **Shields**: light (25 points, 400) and heavy (50 points, 1000). They take two thirds of the damage until they are gone, and what is left stays for the next round.
 - **Shop** in six columns. Right click sells what you bought this round. It also shows what you have at least in the next round.
 - **Five more guns to buy**, own designs with the published numbers of the gun each one stands for: Anvil (heavy pistol, 800), Wasp (SMG, 1600), Breaker (pump shotgun, 850), Stag (semi-automatic rifle, 2250) and Kestrel (light sniper, 950). Damage falls with distance as in the tables. All but the Breaker can be picked in the Loadout for the other modes too. The bots buy, drop and pick up all of them.
@@ -33,7 +33,7 @@ New in v5.9: **5v5 plays like Valorant**, in the Valorant style. The CS2 style a
 - **Ropes** at both sites of Split: E to hold on, forward and back to climb, jump to let go.
 - **Look**: a charm hangs from the gun and swings with it (duck, die, target or none), and the edge round enemies can be red, purple or yellow. Both in Settings > Graphics.
 - Fixed: 5v5 picked after a Deathmatch and then the Loadout opened read past the player table and could crash. On custom maps about one bullet in 6,000 slipped through a wall where two grid cells meet.
-- Shortcuts: no abilities, as before. Bots don't climb the ropes and don't sell. Easy, Normal and Hard times of the Skill Test are my estimates, no exact ones are published. In 2,250 test rounds with bots only the attackers won 52%, from 34% on Relay to 70% on Split and Vane.
+- Shortcuts: no abilities, as before. Bots don't climb the ropes and don't sell. Easy, Normal and Hard times of the Skill Test are my estimates, no exact ones are published. In 2,160 test rounds with bots only (four against four) on the six Valorant-style maps the attackers won 56%: Relay 44%, Terrace 45%, Vane 46%, Haven 60%, Corrode 67%, Split 74%. On the three CS2 maps, with the CS2 rules, it was 46% of 1,080.
 
 New in v5.8: **the Valorant style looks like Valorant**. Colour, light and surfaces were measured in about 150 frames of the recordings (list under "Movement and shooting") and matched on all nine Valorant layouts at quality "Realistic".
 - **Painted surfaces** instead of scanned ones: stone, brick, plaster, panels, planks and paving with broad strokes, light upper edges and little grain. Bricks show only in places, the rest of a wall is plain.
