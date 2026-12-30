@@ -645,7 +645,7 @@ static void home_screen(int W, int H) { // state MENU
 // ---------- online, during a match ----------
 static int by_kills(const void *a, const void *b) { const PInfo *x = &P[*(const int *)a].i, *y = &P[*(const int *)b].i; return x->kills != y->kills ? y->kills - x->kills : x->deaths - y->deaths; }
 static float net_board(int W, float y) { // everybody, the best on top. Returns where it ends
-    int o[NPL], n = 0, tm = net.kind;
+    int o[NPL], n = 0, tm = net.kind > 0;
     for (int i = 0; i < NPL; i++) if (P[i].i.used) o[n++] = i;
     qsort(o, n, sizeof *o, by_kills);
     Rectangle b = {W / 2.0f - 400 * U, y, 800 * U, (96 + 46 * n + 60 * tm) * U};

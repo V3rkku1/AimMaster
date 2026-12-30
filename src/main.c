@@ -173,7 +173,7 @@ static int netWins; // online 5v5: rounds to win, 0 while you play none
 #define CD (netWins ? 0 : warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v7.8"
+#define VERSION "v8.0"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -3890,7 +3890,7 @@ int main(int argc, char **argv) {
         static Vector2 swayV;
         float ms = 0.00025f / 144 / fmaxf(dt, 1e-4f); // by how fast the mouse goes, the same at any frame rate
         sway.x = spring(sway.x, Clamp(-md.x * ms, -0.025f, 0.025f), &swayV.x, 14, dt), sway.y = spring(sway.y, Clamp(md.y * ms, -0.02f, 0.02f), &swayV.y, 14, dt);
-        if (state == COUNTDOWN && now - t0 >= CD) tac_shift(now - roundT), state = PLAY, t0 = lastKill = roundT = now, aimYaw = yaw, aimPitch = pitch;
+        if (state == COUNTDOWN && now - t0 >= CD) tac_shift(GUEST ? 0 : now - roundT), state = PLAY, t0 = lastKill = roundT = now, aimYaw = yaw, aimPitch = pitch;
         if (state == PLAY) {
             const Mode *M = &MODES[S.mode];
             if (S.mode == 4) { // tracking: wander, change direction now and then, bounce off the panel edges
@@ -4615,9 +4615,9 @@ int main(int argc, char **argv) {
             for (int i = 0; S.mode == MATCH && i < mt.nb; i++) DrawPoly((Vector2){W / 2.0f + (VAL ? 356 + 28 * i : 248 + 22 * i) * U, (VAL ? 50 : 34) * U}, 4, 8 * U, 0, VAL && bots[i].hp > 0 ? V_CREAM : bots[i].hp > 0 ? C_RED : Fade(C_MUTED, 0.4f));
             if (S.mode == TAC && VAL) hud_faces(W);
             else for (int i = 0; S.mode == TAC && i < 10; i++) { int t = TEAM(i), k = t ? i - 4 : i == ME ? 4 : i; DrawPoly((Vector2){W / 2.0f + (t ? 1 : -1) * (VAL ? 356 + 28 * k : 248 + 22 * k) * U, (VAL ? 50 : 34) * U}, 4, 8 * U, 0, pl[i].up ? VAL ? V_CREAM : tac_col(t) : Fade(C_MUTED, 0.4f)); }
-            if (S.mode == TAC && VAL) { if (!kcam) hud_round(W, H, now); }
+            if (S.mode == TAC && VAL) { if (!kcam && !(netOn && net.phase == PH_OVER)) hud_round(W, H, now); }
             else if (ROUNDS && mt.over && !kcam && VAL) strip(W / 2.0f, H * 0.2f - 8 * U, 900 * U, 92 * U, Fade(mt.won ? (Color){34, 132, 116, 255} : (Color){170, 44, 54, 255}, 0.62f));
-            if (ROUNDS && mt.over && !kcam && !(S.mode == TAC && VAL)) ctxt(mt.won ? "ROUND WON" : "ROUND LOST", W / 2.0f, H * 0.2f, 72, VAL ? V_CREAM : mt.won ? C_ACCENT : C_RED), ctxt(TextFormat("%s     %d : %d", mt.why, mt.you, mt.them), W / 2.0f, H * 0.2f + 84 * U, 30, C_TEXT);
+            if (ROUNDS && mt.over && !kcam && !(netOn && net.phase == PH_OVER) && !(S.mode == TAC && VAL)) ctxt(mt.won ? "ROUND WON" : "ROUND LOST", W / 2.0f, H * 0.2f, 72, VAL ? V_CREAM : mt.won ? C_ACCENT : C_RED), ctxt(TextFormat("%s     %d : %d", mt.why, mt.you, mt.them), W / 2.0f, H * 0.2f + 84 * U, 30, C_TEXT);
             float sy = 0; // score box moves under the radar
             if (ONMAP && !CUSTOM && S.mode != SOUND && S.mode != RANGE && !FNITE) { // top left. CS2: round, turns with you, 36 m across. Valorant: the whole map, fixed. Enemies show while in sight or just after they fire
                 float R0 = (MD->v ? 340 : VAL ? 270 : 240) * U, k = R0 / (VAL ? MD->v ? 1000 * MD->v->s : 42 : 36), ang = VAL ? 0 : yaw, yr = ang * DEG2RAD;
