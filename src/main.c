@@ -248,11 +248,11 @@ typedef struct {
     int chDyn, killCam, speedGraph; // chDyn: the crosshair opens to the real spread; killCam: slow bullet camera on the last kill
     int bind[32]; // raylib key code, 400 + mouse button, 500 wheel up, 501 wheel down, 0 unbound
 } Settings;
-enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_SNIPER, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, B_THIRD, B_RELOAD, B_WALL, B_FLOOR, B_RAMP, B_CONE, B_EDIT, NB };
-static const char *BIND_NAMES[NB] = {"Forward", "Back", "Left", "Right", "Jump", "Jump (second key)", "Crouch", "Walk (Creative: sprint)", "Primary weapon", "Pistol", "Knife", "(unused)", "Last weapon", "Inspect", "Restart round", "Scoreboard", "Use / plant", "Throw grenade", "Next grenade", "Buy menu", "Third person", "Reload", "Build wall", "Build floor", "Build ramp", "Build cone", "Edit piece"};
+enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_PING, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, B_THIRD, B_RELOAD, B_WALL, B_FLOOR, B_RAMP, B_CONE, B_EDIT, NB };
+static const char *BIND_NAMES[NB] = {"Forward", "Back", "Left", "Right", "Jump", "Jump (second key)", "Crouch", "Walk (Creative: sprint)", "Primary weapon", "Pistol", "Knife", "Ping (5v5)", "Last weapon", "Inspect", "Restart round", "Scoreboard", "Use / plant", "Throw grenade", "Next grenade", "Buy menu", "Third person", "Reload", "Build wall", "Build floor", "Build ramp", "Build cone", "Edit piece"};
 #define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .chCol = {255, 136, 0}, .w = 0, .h = 0, \
                   .fullscreen = 2, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 4, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .shotHint = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .pistolModel = 1, .recoil = 1, .editRelease = 1, .sensB = 1, .sensE = 1, .killCam = 1, .speedGraph = 0, \
-                  .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, 0, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B, KEY_F5, KEY_R, KEY_Q, KEY_E, KEY_C, KEY_V, KEY_G}}
+                  .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, KEY_Z, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B, KEY_F5, KEY_R, KEY_Q, KEY_E, KEY_C, KEY_V, KEY_G}}
 #define NMAPS 13
 #define VMAPS 4 // the first big layout
 static const char *MAP_NAMES[NMAPS] = {"Dust", "Night Yard", "Harbor", "Old Town", "Split", "Corrode", "Haven", "Saltworks", "Ironyard", "Sunkeep", "Relay", "Vane", "Terrace"};
@@ -344,7 +344,6 @@ static void load_settings(void) {
     for (int i = 0; i < NB; i++) if (S.bind[i] < 0 || S.bind[i] > 501) S.bind[i] = DEF.bind[i];
     for (int i = B_USE; i < NB && S.bindVer < 39; i++) if (!S.bind[i]) S.bind[i] = DEF.bind[i]; // keys added in v3.9: older files have none; later a cleared key stays cleared
     if (S.bindVer < 40) { // v4.0: three slots (sniper key gone, "Pistol" start weapon became AWP); old default display (exclusive 1920x1440) becomes native borderless
-        if (S.bind[B_SNIPER] == KEY_FOUR) S.bind[B_SNIPER] = 0;
         if (S.gun == 1) S.gun = 0;
         if (S.fullscreen == 1 && S.w == 1920 && S.h == 1440) S.fullscreen = 2, S.w = S.h = 0;
         S.recoil = 1;
@@ -355,7 +354,8 @@ static void load_settings(void) {
     if (S.bindVer < 44 && VAL) S.siteMap = VMAPS; // v4.9: the Valorant style has its own maps
     if (S.bindVer < 55 && S.quality == 3) S.quality = 4; // v5.5: the new top level replaces "High" once
     if (S.bindVer < 56 && !VAL) S.recoilXh = 1; // v5.6: as in CS2 since September 2026
-    S.bindVer = 56;
+    if (S.bindVer < 59) S.bind[B_PING] = KEY_Z; // v5.9: the place of the old sniper key
+    S.bindVer = 59;
     S.siteMap = map_slot(VAL, S.siteMap) < 0 ? VAL ? VMAPS : 0 : S.siteMap, S.recoilPat = abs(S.recoilPat) % 4, S.recoilXh = !!S.recoilXh, S.chDyn = !!S.chDyn, S.killCam = !!S.killCam, S.speedGraph = !!S.speedGraph, S.sensCs = abs(S.sensCs) % 3;
     if (S.gun == 3) S.gun = 0, S.rifleModel = 2; // "Custom" start weapon moved to the inventory
     val_rifle();
@@ -3138,14 +3138,14 @@ static void layout(float at) { // all targets of the selected mode
 typedef struct {
     Vector3 eye, v, at, look, hold; // at: where the other team saw it last. look: turned to until lookT. hold: the angle it watches
     float yaw, pitch, seenT, lookT, fireT, goT;
-    int up, gun, armor, nade[4], money, k, d, a, hurt, tgt, burst, job, stand, miss, post; // gun: weapon number. hurt: a bit for everyone who hit it (assists). job: attack: which way in, defence: which site. miss: grenades it found no throw for
+    int up, gun, armor, nade[4], money, k, d, a, hurt, tgt, burst, job, stand, miss, post, rk, sc; // rk: kills this round, sc: combat score of the match. gun: weapon number. hurt: a bit for everyone who hit it (assists). job: attack: which way in, defence: which site. miss: grenades it found no throw for
 } Plr;
 static Plr pl[10];
-static struct { int atk, carry, who, on, half, spec, shots, pick, by, gun, lost[2]; float live, prog, dropT, beep, specT, steps; int bars; char los[10][10]; } tac; // bars: the barriers of the buy phase stand. atk: the attacking team. carry: who has the bomb, -1 nobody. who: plants or defuses, prog 0..1. live: the round starts. spec: the mate you watch. pick: weapon at your feet. by, gun: what killed you
+static struct { int atk, carry, who, on, half, spec, shots, pick, by, gun, lost[2]; float live, prog, dropT, beep, specT, steps, sayT; int bars, clutch[2], worth[2], callBy; const char *call; char los[10][10]; } tac; // bars: the barriers of the buy phase stand. atk: the attacking team. carry: who has the bomb, -1 nobody. who: plants or defuses, prog 0..1. live: the round starts. spec: the mate you watch. pick: weapon at your feet. by, gun: what killed you
 #define SPEC (S.mode == TAC && tac.spec >= 0) // you watch a mate: the view, the health and the weapon are theirs
 static struct { int site, st; float go, util, think; } side[2]; // what each team is up to, see tac.h
 static int killGun = -1; // what the feed shows for a kill by a grenade: 5 HE, 6 fire
-static void tac_round(float now), tac_shift(float d), tac_dead(int v, int by, int gun, int head, float now), tac_hurt(int v, int dmg, int head, int by, int gun, Vector3 at, float now);
+static void tac_round(float now), tac_shift(float d), tac_dead(int v, int by, int gun, int head, float now), tac_hurt(int v, int dmg, int head, int by, int gun, Vector3 at, float now), tac_mark(int by, int v, int lost, int head), tac_ping(Vector3 eye, float now);
 static float tac_fire(Vector3 p, float now);
 static int tac_test(void);
 
@@ -4590,8 +4590,8 @@ static void settings_screen(int W, int H) {
     } else if (tab == T_KEYS) {
         bind_catch();
         float hw = cw / 2 - 8 * U, krh = 54 * U;
-        group(cx, ry, hw, 11, krh), group(cx + hw + 16 * U, ry, hw, 10, krh);
-        for (int i = 0, j = 0; i < B_WALL; i++) if (i != B_SNIPER) bind_row((Rectangle){cx + j / 11 * (hw + 16 * U), ry + j % 11 * krh, hw, krh}, i, BIND_NAMES[i]), j++; // one primary slot now: no sniper key
+        group(cx, ry, hw, 11, krh), group(cx + hw + 16 * U, ry, hw, 11, krh);
+        for (int i = 0; i < B_WALL; i++) bind_row((Rectangle){cx + i / 11 * (hw + 16 * U), ry + i % 11 * krh, hw, krh}, i, BIND_NAMES[i]);
         txt("Build keys are on the Fortnite tab.", cx, ry + 11 * krh + 14 * U, 20, C_MUTED);
         txt("Jump on WHEEL DOWN makes bunny hops possible: press jump the moment you land.", cx, ry + 11 * krh + 40 * U, 20, C_MUTED);
     } else if (tab == T_TRAIN) {
@@ -6256,8 +6256,11 @@ static void bot_hit(Bot *b, int dmg, int kind, Vector3 at, Vector3 eye, float no
     if (kind == 1) head_fx(at);
     if (S.mode == MATCH && kind != 1 && tb[b - bots].armor) dmg = (int)(dmg * 0.775f);
     Plr *q = &pl[(b - bots) % 10];
+    int had = b->hp + q->armor;
     if (S.mode == TAC) q->hurt |= 1 << ME, q->look = eye, q->lookT = now + 1.5f, dmg = tac_soak(q, dmg, kind == 1);
-    if ((b->hp -= dmg) > 0) return;
+    b->hp -= dmg;
+    if (S.mode == TAC) tac_mark(ME, (int)(b - bots), had - (b->hp > 0 ? b->hp : 0) - q->armor, kind);
+    if (b->hp > 0) return;
     if (S.mode == MATCH) tb[b - bots].rifle = tb[b - bots].armor = tb[b - bots].flash = 0;
     b->p = Vector3Subtract(bot_head(b, now), (Vector3){0, EYE, 0}), b->deadT = now; // freeze where it died, then fall
     float ttk = b->seen ? now - b->seen : 0.3f; // time from first contact
@@ -7018,6 +7021,7 @@ static void tac_hud(int W, int H, float now, Camera3D cam) { // 5v5: what to do,
         if (bomb) ctxt("BOMB", q.x, q.y - 32 * U, 18, col); else if (d < 30) ctxt(tac_name(i), q.x, q.y - 26 * U, 17, Fade(col, 0.9f));
     }
 }
+static void hud_said(int H, float now), hud_ping(int W, int H, float now, Camera3D cam), hud_report(int W, int H); // tacui.h
 static void tac_board(int W, int H) { // the ten players while you hold the scoreboard key
     Rectangle b = {W / 2 - 430 * U, H * 0.14f, 860 * U, 590 * U};
     static const char *HD[7] = {"", "K", "D", "A", "MONEY", "", ""};
@@ -7048,6 +7052,7 @@ static void plate(float x0, float x1, float y0, float y1, Color c) { // Valorant
     DrawRectangleRec((Rectangle){x0 + d, y0, x1 - x0 - 2 * d, y1 - y0}, c);
     DrawTriangle((Vector2){x0 + d, y0}, (Vector2){x0, m}, (Vector2){x0 + d, y1}, c), DrawTriangle((Vector2){x1 - d, y1}, (Vector2){x1, m}, (Vector2){x1 - d, y0}, c);
 }
+#include "tacui.h"
 static void hud_feed(int W, float now) {
     for (int i = 0; i < nfeed; i++) {
         float a = Clamp(5 - (now - feed[i].t), 0, 1), h = 34 * U, y = VHUD ? (96 + 38 * i) * U : (24 + 40 * i) * U;
@@ -7056,7 +7061,7 @@ static void hud_feed(int W, float now) {
         const char *us = !tm5 ? "You" : own ? "" : tac_name(by), *them = tm5 ? tac_name(who) : S.mode == ARENA ? "Enemy" : "Bot", *deg = S.mode == ARENA || tm5 ? "" : TextFormat("%.1f deg", feed[i].err); // deg: how far off you aimed when it came into view
         int g = feed[i].head == 2 ? 2 : feed[i].gun, hs = feed[i].head == 1;
         Color teal = {70, 160, 140, 255}, red = {200, 70, 78, 255}, blue = {150, 195, 245, 255}, sand = {232, 200, 110, 255};
-        float ih = 26 * U, iw = ih * 4 * ((g & 7) > 4 ? 0.3f : (g & 7) == 1 || g == 2 ? 0.5f : 1), mid = iw + (hs ? 40 : 0) * U + 24 * U, l = tw(us, 22) + 28 * U, r = tw(them, 22) + tw(deg, 18) + (*deg ? 40 : 28) * U, x = W - 24 * U - l - mid - r;
+        float ih = 26 * U, iw = ih * 4 * ((g & 7) > 4 ? 0.3f : (g & 7) == 1 || g == 2 ? 0.5f : 1), mid = iw + (hs ? 40 : 0) * U + 24 * U, fc = VHUD && tm5 ? 34 * U : 0, l = tw(us, 22) + 28 * U + (own ? 0 : fc), r = tw(them, 22) + tw(deg, 18) + (*deg ? 40 : 28) * U + fc, x = W - 24 * U - l - mid - r;
         int mine = !tm5 || by == ME || who == ME;
         if (VHUD) { // the killer's side points into the other one, yellow edge: you are in it
             float e = x + l + mid + r, q = x + l + mid + 2 * U;
@@ -7065,7 +7070,9 @@ static void hud_feed(int W, float now) {
             DrawRectangleRec((Rectangle){x, y, q - 10 * U - x, h}, Fade(ta ? red : teal, a)), DrawTriangle((Vector2){q - 10 * U, y}, (Vector2){q - 10 * U, y + h}, (Vector2){q, y + h / 2}, Fade(ta ? red : teal, a));
             for (int s2 = -1; s2 <= 1; s2 += 2) DrawLineEx((Vector2){q - 10 * U, y + h / 2 + s2 * h / 2}, (Vector2){q, y + h / 2}, 2 * U, Fade(V_CREAM, 0.8f * a));
         } else rrect((Rectangle){x, y, l + mid + r, h}, 5 * U, Fade(BLACK, 0.7f * a)), rline((Rectangle){x, y, l + mid + r, h}, 5 * U, 2 * U, Fade((Color){215, 40, 40, 255}, mine ? a : 0)); // red frame: your own kill, or you
-        txt(us, x + 14 * U, y + 5 * U, 22, Fade(VHUD ? V_CREAM : ta ? sand : blue, a));
+        if (fc > 0 && !own) face(by, x, y, h, a, 1);
+        if (fc > 0) face(who, x + l + mid + r - h, y, h, a, 1);
+        txt(us, x + 14 * U + (own ? 0 : fc), y + 5 * U, 22, Fade(VHUD ? V_CREAM : ta ? sand : blue, a));
         if (g == 7) rrect((Rectangle){x + l + 14 * U, y + 9 * U, 26 * U, 16 * U}, 3 * U, Fade(C_GOLD, a)); // the bomb
         else if ((g & 7) > 4 && VHUD) nade_glyph(g == 5 ? 0 : 3, (Vector2){x + l + 28 * U, y + h / 2}, 0.65f * U, Fade(WHITE, a));
         else if ((g & 7) > 4) buy_icon(g == 5 ? 3 : 6, (Vector2){x + l + 28 * U, y + h / 2}, 0.42f * U);
@@ -7500,6 +7507,7 @@ int main(int argc, char **argv) {
             if (wb) wh = 0;
             if (buyOpen && IsKeyPressed(KEY_ESCAPE)) buyOpen = 0; // ESC closes the buy menu first, like CS2
             else if (S.mode == TAC && VAL && IsKeyPressed(KEY_ENTER) && now < tac.live) tac_ready(now);
+            else if (S.mode == TAC && VAL && BPRESS(B_PING) && !deadUntil) tac_ping(eye, now);
             else if (BUYS && BPRESS(B_BUY)) buyOpen = !buyOpen && now - roundT < BUY_T && !bombT, PlaySound(sTick);
             if (buyOpen && (now - roundT >= BUY_T || bombT)) buyOpen = 0;
             if (buyOpen) for (int i = 0; i < 9; i++) if (IsKeyPressed(KEY_ONE + i)) buy_item(i, now); // number keys buy while the menu is open (clicks: buy_menu)
@@ -7802,7 +7810,8 @@ int main(int argc, char **argv) {
             for (int j = 0; j < (VAL ? 10 : 5); j++) { int k = (int[]){0, 1, 2, 3, 4, 8, 16, 24, 9, 11}[j], w = k & 7; render_preview(&iconT[k], w == 4 ? 7 : w, item_of(k), camLoc, now, 1024, 256, w == 1 || w == 2 ? 1.15f : 1.65f), GenTextureMipmaps(&iconT[k].texture), SetTextureFilter(iconT[k].texture, TEXTURE_FILTER_TRILINEAR); }
             iconPass = 0, SetShaderValue(sh, olLoc, &no, SHADER_UNIFORM_VEC2);
         }
-        static int shopKey;
+        static int shopKey, faceKey;
+        if (S.mode == TAC && VAL && state != MENU && faceKey != 1 + S.quality) faces_render(camLoc), faceKey = 1 + S.quality;
         if (state == PLAY && buyOpen && (!VAL || shopKey != ik + 65536 * S.gunSkin)) { // buy menu cards: the AK and the AWP turning. Valorant: all of them from the side, drawn once
             float zero = 0;
             SetShaderValue(sh, shOnLoc, &zero, SHADER_UNIFORM_FLOAT);
@@ -8265,7 +8274,11 @@ int main(int argc, char **argv) {
                     float bx = W / 2.0f - (tw(bl, 22) + 22 * U) / 2;
                     DrawPoly((Vector2){bx + 7 * U, (VAL ? 122 : 96) * U}, 4, 7 * U, 0, left ? C_RED : C_MUTED), txt(bl, bx + 22 * U, (VAL ? 110 : 84) * U, 22, C_TEXT);
                 }
-                else if (S.mode == TAC) tac_hud(W, H, now, cam);
+                else if (S.mode == TAC) {
+                    tac_hud(W, H, now, cam);
+                    if (VAL) hud_ping(W, H, now, cam), hud_said(H, now);
+                    if (VAL && deadUntil && !kcam && now - deathT > 1) hud_report(W, H);
+                }
                 else if (BUYS) { // plant prompt and progress, then the bomb timer and any defuse
                     float df = 0;
                     for (int i = 0; i < NBOT; i++) df = fmaxf(df, bots[i].hp > 0 ? bots[i].defuse / 5 : 0);
@@ -8313,11 +8326,13 @@ int main(int argc, char **argv) {
             else snprintf(rs, sizeof rs, "%.1f%%", acc);
             int untimed = UNTIMED(S.mode);
             if (FNITE && S.mode != BOXF) snprintf(ls, sizeof ls, "%d", untimed ? npc : kills), untimed ? snprintf(rs, sizeof rs, "%.0f m", fmaxf(0, pos.y) / GS) : snprintf(rs, sizeof rs, "%.2f s", kills ? ttkSum / kills : 0);
-            hud_top(W, S.mode == ARENA || S.mode == BOXF || S.mode == MATCH ? "YOU" : S.mode == TAC ? "YOUR TEAM" : S.mode == LINEUP ? "THROWN" : S.mode == EDSH ? "HITS" : S.mode == SPRAY ? "SPRAYS" : S.mode == COURSE ? "WALLS" : S.mode == CLIMB ? "LEVEL" : FNITE ? "PIECES" : "KILLS", ls, S.mode == ARENA ? "1V1" : S.mode == CREATIVE ? "BUILD" : S.mode == LINEUP ? "PRACTICE" : TextFormat("%d:%04.1f", (int)left / 60, fmodf(left, 60)), S.mode == ARENA ? "ENEMY" : S.mode == BOXF ? "BOT" : S.mode == MATCH ? "BOTS" : S.mode == TAC ? "ENEMIES" : S.mode == CREATIVE ? "HEIGHT" : S.mode == LINEUP ? "ON SPOT" : FNITE ? "AVERAGE" : "ACCURACY", rs, untimed ? -1 : left / full, !untimed && left < 10);
+            hud_top(W, S.mode == ARENA || S.mode == BOXF || S.mode == MATCH ? "YOU" : S.mode == TAC ? VAL ? "" : "YOUR TEAM" : S.mode == LINEUP ? "THROWN" : S.mode == EDSH ? "HITS" : S.mode == SPRAY ? "SPRAYS" : S.mode == COURSE ? "WALLS" : S.mode == CLIMB ? "LEVEL" : FNITE ? "PIECES" : "KILLS", ls, S.mode == ARENA ? "1V1" : S.mode == CREATIVE ? "BUILD" : S.mode == LINEUP ? "PRACTICE" : TextFormat("%d:%04.1f", (int)left / 60, fmodf(left, 60)), S.mode == ARENA ? "ENEMY" : S.mode == BOXF ? "BOT" : S.mode == MATCH ? "BOTS" : S.mode == TAC ? "ENEMIES" : S.mode == CREATIVE ? "HEIGHT" : S.mode == LINEUP ? "ON SPOT" : FNITE ? "AVERAGE" : "ACCURACY", rs, untimed ? -1 : left / full, !untimed && left < 10);
             for (int i = 0; S.mode == MATCH && i < mt.nb; i++) DrawPoly((Vector2){W / 2.0f + (VAL ? 356 + 28 * i : 248 + 22 * i) * U, (VAL ? 50 : 34) * U}, 4, 8 * U, 0, VAL && bots[i].hp > 0 ? V_CREAM : bots[i].hp > 0 ? C_RED : Fade(C_MUTED, 0.4f));
-            for (int i = 0; S.mode == TAC && i < 10; i++) { int t = TEAM(i), k = t ? i - 4 : i == ME ? 4 : i; DrawPoly((Vector2){W / 2.0f + (t ? 1 : -1) * (VAL ? 356 + 28 * k : 248 + 22 * k) * U, (VAL ? 50 : 34) * U}, 4, 8 * U, 0, pl[i].up ? VAL ? V_CREAM : tac_col(t) : Fade(C_MUTED, 0.4f)); }
-            if (ROUNDS && mt.over && !kcam && VAL) strip(W / 2.0f, H * 0.2f - 8 * U, 900 * U, 92 * U, Fade(mt.won ? (Color){34, 132, 116, 255} : (Color){170, 44, 54, 255}, 0.62f));
-            if (ROUNDS && mt.over && !kcam) ctxt(mt.won ? "ROUND WON" : "ROUND LOST", W / 2.0f, H * 0.2f, 72, VAL ? V_CREAM : mt.won ? C_ACCENT : C_RED), ctxt(TextFormat("%s     %d : %d", mt.why, mt.you, mt.them), W / 2.0f, H * 0.2f + 84 * U, 30, C_TEXT);
+            if (S.mode == TAC && VAL) hud_faces(W);
+            else for (int i = 0; S.mode == TAC && i < 10; i++) { int t = TEAM(i), k = t ? i - 4 : i == ME ? 4 : i; DrawPoly((Vector2){W / 2.0f + (t ? 1 : -1) * (VAL ? 356 + 28 * k : 248 + 22 * k) * U, (VAL ? 50 : 34) * U}, 4, 8 * U, 0, pl[i].up ? VAL ? V_CREAM : tac_col(t) : Fade(C_MUTED, 0.4f)); }
+            if (S.mode == TAC && VAL) { if (!kcam) hud_round(W, H, now); }
+            else if (ROUNDS && mt.over && !kcam && VAL) strip(W / 2.0f, H * 0.2f - 8 * U, 900 * U, 92 * U, Fade(mt.won ? (Color){34, 132, 116, 255} : (Color){170, 44, 54, 255}, 0.62f));
+            if (ROUNDS && mt.over && !kcam && !(S.mode == TAC && VAL)) ctxt(mt.won ? "ROUND WON" : "ROUND LOST", W / 2.0f, H * 0.2f, 72, VAL ? V_CREAM : mt.won ? C_ACCENT : C_RED), ctxt(TextFormat("%s     %d : %d", mt.why, mt.you, mt.them), W / 2.0f, H * 0.2f + 84 * U, 30, C_TEXT);
             float sy = 0; // score box moves under the radar
             if (ONMAP && !CUSTOM && S.mode != SOUND && !FNITE) { // top left. CS2: round, turns with you, 36 m across. Valorant: the whole map, fixed. Enemies show while in sight or just after they fire
                 float R0 = (MD->v ? 340 : VAL ? 270 : 240) * U, k = R0 / (VAL ? MD->v ? 1000 * MD->v->s : 42 : 36), ang = VAL ? 0 : yaw, yr = ang * DEG2RAD;
@@ -8351,9 +8366,12 @@ int main(int argc, char **argv) {
                     Vector3 p = t ? pl[i].at : i == ME ? pos : bots[i].p;
                     Vector2 q = RP(p.x, p.z);
                     float a = (pl[i].yaw - ang) * DEG2RAD;
-                    if (!t) DrawLineEx(q, (Vector2){q.x + sinf(a) * 12 * U, q.y - cosf(a) * 12 * U}, 2.5f * U, WHITE);
+                    if (!t && VAL) { Vector2 v1 = {q.x + sinf(a - hf) * 44 * U, q.y - cosf(a - hf) * 44 * U}, v2 = {q.x + sinf(a + hf) * 44 * U, q.y - cosf(a + hf) * 44 * U}; DrawTriangle(q, v2, v1, Fade(C_ACCENT, 0.16f)), DrawTriangle(q, v1, v2, Fade(C_ACCENT, 0.16f)); } // what your mates look at
+                    else if (!t) DrawLineEx(q, (Vector2){q.x + sinf(a) * 12 * U, q.y - cosf(a) * 12 * U}, 2.5f * U, WHITE);
                     DrawCircleV(q, 6 * U, tac.carry == i && !t ? C_GOLD : tac_col(t)), DrawCircleLinesV(q, 6 * U, BLACK);
                 }
+                for (int i = 4; i < ME && VAL && S.mode == TAC; i++) if (pl[i].up && now - pl[i].seenT > 1.5f && now - pl[i].seenT < 5) ctxt("?", RP(pl[i].at.x, pl[i].at.z).x, RP(pl[i].at.x, pl[i].at.z).y - 13 * U, 26, Fade(C_RED, Clamp(5 - (now - pl[i].seenT), 0, 1))); // last seen there
+                if (VAL && S.mode == TAC && ping.t > 0 && now - ping.t < 6) DrawPolyLinesEx(RP(ping.p.x, ping.p.z), 4, 10 * U, 0, 3 * U, ping.foe ? C_RED : C_ACCENT);
                 if (S.mode == TAC && !tac.atk && tac.carry < 0 && !bombT) DrawPoly(RP(bombP.x, bombP.z), 4, 7 * U, 0, C_GOLD);
                 for (int i = 0; i < NBOT && S.mode != TAC; i++) {
                     Bot *b = &bots[i];
@@ -8371,9 +8389,10 @@ int main(int argc, char **argv) {
                 if (VAL) DrawCircleV(me, 8 * U, V_NAVY), DrawCircleV(me, 6 * U, C_ACCENT);
                 else DrawTriangle((Vector2){c.x, c.y - 10 * U}, (Vector2){c.x - 7 * U, c.y + 7 * U}, (Vector2){c.x + 7 * U, c.y + 7 * U}, WHITE), EndShaderMode(), DrawRing(c, R0 / 2 - 2 * U, R0 / 2, 0, 360, 64, Fade(CS_HUD, 0.5f));
 #undef RP
+                if (VAL && S.mode == TAC) ctxt(place(pos), c.x, c.y + 216 * U, 24, Fade(V_CREAM, 0.9f));
                 sy = VAL ? 456 * U : R0 + 12 * U;
             }
-            if (S.scoreHud && S.mode != CREATIVE && S.mode != LINEUP) {
+            if (S.scoreHud && S.mode != CREATIVE && S.mode != LINEUP && !(S.mode == TAC && VAL)) { // Valorant 5v5: the combat score on the board is the score
                 hbox((Rectangle){24 * U, 16 * U + sy, 150 * U, 62 * U}, 0.55f);
                 txt("SCORE", 38 * U, 22 * U + sy, 16, Fade(WHITE, 0.65f));
                 txt(TextFormat("%d", (int)roundf(dispScore)), 38 * U, 36 * U + sy, 36, WHITE);
@@ -8386,7 +8405,7 @@ int main(int argc, char **argv) {
                 if (warm >= 0) ctxt(MODES[S.mode].name, W / 2.0f, H / 2 + 92 * U, 56, C_TEXT), ctxt(MODES[S.mode].desc, W / 2.0f, H / 2 + 156 * U, 24, C_MUTED);
                 if (warm > 0) ctxt(TextFormat("%s: level %.0f", MODES[WARM[warm - 1]].name, warmLv[warm - 1]), W / 2.0f, H / 2 + 200 * U, 22, C_GOLD);
             }
-            if (S.mode == TAC && (state == PLAY || state == COUNTDOWN) && BDOWN(B_SCORE)) tac_board(W, H);
+            if (S.mode == TAC && (state == PLAY || state == COUNTDOWN) && BDOWN(B_SCORE)) { if (VAL) val_board(W, H); else tac_board(W, H); }
             else if ((state == PLAY || state == COUNTDOWN) && BDOWN(B_SCORE)) { // CS2-style scoreboard while held
                 Rectangle sb = {W / 2 - 420 * U, H * 0.2f, 840 * U, (ONMAP && !FNITE ? 250 : 190) * U};
                 panel(sb, 0.88f);
@@ -8463,6 +8482,11 @@ int main(int argc, char **argv) {
             else if (button(6, "Warm Up Again", px + bw + 16 * U, by, bw, 0)) warm_go(0);
             else if (button(5, "Main Menu", px + 2 * (bw + 16 * U), by, bw, 0) || IsKeyPressed(KEY_ESCAPE)) go(MENU);
             ctxt("Weakest drill in red. SPACE trains it now.", W / 2.0f, by + 70 * U, 20, C_MUTED);
+        } else if (state == RESULTS && S.mode == TAC && VAL) {
+            float bw = 260 * U, by = H - 92 * U, x0 = W / 2 - bw - 8 * U;
+            val_end(W, H, now - resultT);
+            if (button(4, "Play Again", x0, by, bw, 1) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) start_round();
+            else if (button(5, "Main Menu", x0 + bw + 16 * U, by, bw, 0) || IsKeyPressed(KEY_ESCAPE)) go(MENU);
         } else if (state == RESULTS) {
             float k = Clamp((now - resultT) / 0.9f, 0, 1), shown = score * (1 - powf(1 - k, 3));
             int best = S.best[S.mode], prev = S.recent[S.mode][1];
