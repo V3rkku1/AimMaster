@@ -1,4 +1,4 @@
-// The Valorant style at quality "Realistic": every map's palette and what is built round its walls (ivy, eaves, crate braces, site letters, houses behind). Only drawn, nothing here is solid. Included by main.c
+// What is built round the walls of the maps: doors, eaves, ivy, wires, posters, crate braces, site letters, houses behind; and the palettes of the Valorant style. Only drawn, nothing here is solid. Included by main.c
 typedef struct { Color wall, side, floor, band, trim, wood, roof; } Pal;
 static const Pal PALS[NMAPS + 1] = { // order of MAPS
     {{196, 204, 180, 255}, {240, 224, 188, 255}, {240, 218, 164, 255}, {70, 156, 158, 255}, {240, 156, 74, 255}, {190, 140, 92, 255}, {84, 132, 112, 255}},   // Lagoon
@@ -130,7 +130,7 @@ static void site_letters(void) { // each on the nearest wall that looks at its s
         dtB = &MAP[signs[s].b], dtSd = signs[s].sd, dtTaken[signs[s].b] |= 16 << dtSd;
         Vector3 n = dt_out();
         float fl = Vector3DotProduct(Vector3CrossProduct((Vector3){0, 1, 0}, n), Vector3Subtract(DP(1, 0, 0), DP(0, 0, 0))) > 0 ? 1 : -1; // which way is right for the reader
-        Color wc = signs[s].b < MD->nOut ? PAL->wall : PAL->side;
+        Color wc = signs[s].b < MD->nOut ? PALT ? PAL->wall : MD->v->wall : PALT ? PAL->side : MD->v->side;
         int ink = wc.r + wc.g + wc.b > 590 ? T_SIGN1 : T_SIGN; // dark paint on light walls
         for (int k = 0; k < 2; k++)
             for (const float *p = LETTER[s][k]; p[0] >= 0 && p[2] >= 0; p += 2) {
@@ -153,6 +153,11 @@ static void door(float a, int kind) { // shut for good: two wooden wings under a
     }
     vg_put(G_ROLL, dt_box(a, h / 2, w, h, 0, 0.06f)), vg_put(G_METAL, dt_box(a, 0.16f, w, 0.1f, 0.06f, 0.1f));
     Vector3 n = dt_out(), up = {n.x * 0.5f, 1, n.z * 0.5f};
+    if (!PALT) { // the board of a shop that is gone
+        vt_bar(T_AWN, DP(a, h + 0.32f, 0), DP(a, h + 0.92f, 0), n, w + 0.5f, 0.07f);
+        for (int k = 0; k < 5; k++) { float x = a + (k - 2) * 0.42f; vt_bar(T_AWN1, DP(x, h + 0.45f + 0.12f * (k % 2), 0.07f), DP(x, h + 0.78f, 0.07f), n, 0.24f, 0.01f); }
+        return;
+    }
     for (int k = 0; k < 7; k++) { // striped cloth
         float x0 = a - w / 2 - 0.3f + k * (w + 0.6f) / 7, x1 = x0 + (w + 0.6f) / 7;
         vt_face(k % 2 ? T_AWN1 : T_AWN, DP(x0, h + 0.95f, 0.02f), DP(x1, h + 0.95f, 0.02f), DP(x1, h + 0.45f, 1.05f), DP(x0, h + 0.45f, 1.05f), up, 0);
@@ -368,6 +373,45 @@ static void skyline(void) {
         }
     }
 }
+static void wire(Vector3 a, Vector3 b, float sag, int lamps) { // hangs from wall to wall
+    Vector3 p = a;
+    for (int i = 1; i <= 10; i++) {
+        float t = i / 10.0f;
+        Vector3 q = Vector3Lerp(a, b, t);
+        q.y -= sag * 4 * t * (1 - t), beam(T_BRACE, p, q, 0.04f), p = q;
+        if (lamps && i < 10) vg_put(G_LIT, (Blk){{q.x, q.y - 0.13f, q.z}, {0.13f, 0.17f, 0.13f}});
+    }
+}
+static void patch(float a, float y, float w, float h) { // the plaster has come off: bricks
+    for (float v = 0.07f - h / 2; v < h / 2; v += 0.14f) {
+        float k = w / 2 * sqrtf(1 - 4 * v * v / (h * h)), l = -k * vr(0.6f, 1.1f), r = k * vr(0.6f, 1.1f);
+        vg_put(G_PATCH, dt_box(a + (l + r) / 2, y + v, r - l, 0.14f, 0, 0.012f));
+    }
+}
+static void clutter(float L, float top) { // a side of a wall in the CS2 style: posters, pallets, broken plaster, rubble. All flat or below the knee: nothing you could take for cover
+    Vector3 n = dt_out();
+    int brick = (dtB - MAP < MD->nOut || !MD->v ? MD->mWall : MD->mSide) == MT_BRICK;
+    for (int k = 0; !brick && k < (int)(L / 5) + 1; k++) {
+        float w = vr(0.7f, 2), h = vr(0.5f, 1.5f), a = vr(-0.5f, 0.5f) * fmaxf(0, L - w), y = vr(0, 1) < 0.5f ? h / 2 + vr(0.3f, 0.7f) : vr(2.5f, fmaxf(2.6f, top - 1.5f));
+        if (y + h / 2 < top && dt_free(a, y, w, h)) patch(a, y, w, h);
+    }
+    if (L > 2 && vr(0, 1) < 0.35f) for (int k = 0, m = 1 + (vr(0, 1) < 0.5f); k < m; k++) { // posters, side by side
+        float a = vr(-0.2f, 0.2f) * L + k * 1.05f, y = vr(1.7f, 1.9f);
+        if (!dt_free(a, y, 1, 1.4f)) break;
+        vt_bar(T_SIGN, DP(a, y - 0.65f, 0.012f), DP(a, y + 0.65f, 0.012f), n, 0.9f, 0.01f), vt_bar(k ? T_SIGN1 : T_AWN, DP(a, y + 0.02f, 0.022f), DP(a, y + 0.55f, 0.022f), n, 0.74f, 0.006f);
+        for (int j = 0; j < 4; j++) vt_bar(T_BRACE, DP(a, y - 0.18f - j * 0.11f, 0.022f), DP(a, y - 0.14f - j * 0.11f, 0.022f), n, 0.7f - 0.12f * (j % 3), 0.004f);
+    }
+    if (L > 2.5f && vr(0, 1) < 0.25f) { // a pallet leans on the wall
+        float a = vr(-0.5f, 0.5f) * (L - 1.4f);
+        if (dt_free(a, 0.6f, 1.2f, 1.1f)) { for (int k = 0; k < 6; k++) vg_put(G_CRATE, dt_box(a - 0.5f + k * 0.2f, 0.6f, 0.13f, 1.2f, 0.11f, 0.135f)); for (int k = 0; k < 3; k++) vg_put(G_CRATE, dt_box(a, 0.1f + k * 0.5f, 1.13f, 0.1f, 0.012f, 0.11f)); }
+    }
+    for (int k = 0; k < (int)(L * 1.2f); k++) { // rubble
+        float s = vr(0.05f, 0.17f), a = vr(-0.5f, 0.5f) * L;
+        if (vr(0, 1) < 0.5f || !open_at(DP(a, 0.2f, 0.3f))) continue;
+        Blk b = dt_box(a, s * 0.4f, s, s * 0.8f, 0.05f, 0.05f + s);
+        b.yaw = vr(0, 3), vg_put(vr(0, 1) < 0.5f ? G_PATCH : G_STONE, b);
+    }
+}
 static void dress(void) { // everything round the walls
     vrS = 77 + S.siteMap, memset(dtTaken, 0, sizeof dtTaken);
     if (MD->v) site_letters(), skyline();
@@ -390,9 +434,15 @@ static void dress(void) { // everything round the walls
                 continue;
             }
             if (b->k != MB_CRATE || b->s.y < 4) continue;
-            int z = 0, up = MD->v && part_at(DP(0, 0, 0.5f), &z) ? part_at(DP(0, 0, 0.5f), &z)->up : 0, nb = (int)fmaxf(1, L / 3.3f);
+            int z = 0, up = PALT && MD->v && part_at(DP(0, 0, 0.5f), &z) ? part_at(DP(0, 0, 0.5f), &z)->up : 0, nb = (int)fmaxf(1, L / 3.3f);
             int seen = open_at(DP(0, top - 0.6f, 0.5f)) || open_at(DP(0.4f * L, top - 0.6f, 0.5f)) || open_at(DP(-0.4f * L, top - 0.6f, 0.5f));
-            if (seen && top > (MD->v ? 8 : 4.2f) && L > 0.8f) eave(L, top);
+            if (seen && top > (MD->v ? 8 : 4.2f) && L > 0.8f && (PALT || MD->mWall != MT_CONCRETE)) eave(L, top);
+            if (seen && MD->v && top > 8 && L > 2.5f && vr(0, 1) < 0.3f) { // a wire to the wall across
+                Vector3 p = DP(vr(-0.3f, 0.3f) * L, vr(6, 7.6f), 0.02f), n = Vector3RotateByAxisAngle(dt_out(), (Vector3){0, 1, 0}, vr(-0.5f, 0.5f));
+                float l = open_at(Vector3Add(p, Vector3Scale(n, 0.1f))) ? map_hit((Ray){p, n}) : 99;
+                if (l > 5 && l < 22) wire(p, Vector3Add(p, Vector3Scale(n, l)), l * 0.05f, up & UP_TIMBER && vr(0, 1) < 0.6f);
+            }
+            if (!PALT && bot < 0.1f && seen) clutter(L, top);
             if (seen && up & UP_TIMBER && top > 8.5f && L > 1) { // light plaster between beams, the posts beside the windows
                 float w = L / nb, lo = 5, hi = top - 0.25f;
                 vg_put(G_STONE, dt_box(0, (lo + hi) / 2, L, hi - lo, 0, 0.008f)), vg_put(G_FRAME, dt_box(0, lo, L + 0.1f, 0.3f, 0, 0.16f)), vg_put(G_FRAME, dt_box(0, hi - 0.1f, L, 0.22f, 0, 0.1f));
@@ -418,13 +468,13 @@ static void dress(void) { // everything round the walls
                 int kind = vr(0, 1) > (up & UP_TIMBER ? 0.85f : 0.5f);
                 if (dt_free(a, 1.7f, 3.2f, 2.6f)) door(a, kind), dtTaken[i] |= 1 << sd;
             }
-            if (seen && L > 2.5f && !(dtTaken[i] >> sd & 0x11) && vr(0, 1) < 0.35f) {
+            if (seen && L > 2.5f && !(dtTaken[i] >> sd & 0x11) && vr(0, 1) < (PALT ? 0.35f : 0.15f)) {
                 float w = vr(1.6f, fminf(L, 5)), a = vr(-0.5f, 0.5f) * (L - w), y = top > 8 && vr(0, 1) < 0.6f ? top - 0.3f : fminf(top, vr(4.6f, 6.4f)), h = vr(1.2f, fminf(3.6f, y - 2.3f));
                 if (dt_free(a, y - h / 2, w * 0.9f, h * 0.8f)) ivy(a, y, w, h);
             }
             if (bot < 0.1f && L > 1.5f && !(z && part_n(z)->mf == MT_WOOD)) for (int k = 0; k < (int)(L * 0.5f); k++) { // grass at the foot of the wall
                 float a = vr(-0.5f, 0.5f) * L;
-                if (vr(0, 1) < 0.55f || !open_at(DP(a, 0.3f, 0.2f))) continue;
+                if (vr(0, 1) < (PALT ? 0.55f : 0.75f) || !open_at(DP(a, 0.3f, 0.2f))) continue;
                 for (int j = 0; j < 14; j++) {
                     Vector3 p = DP(a + vr(-0.22f, 0.22f), 0, vr(0.04f, 0.2f)), n = dt_out(), t = {p.x + vr(-0.1f, 0.1f) + n.x * 0.08f, p.y + vr(0.1f, 0.32f), p.z + vr(-0.1f, 0.1f) + n.z * 0.08f}, r = Vector3Scale(Vector3CrossProduct(n, (Vector3){0, 1, 0}), 0.022f);
                     vt_face(j % 3 ? T_LEAF1 : T_LEAF2, Vector3Add(p, r), Vector3Subtract(p, r), t, t, Vector3Add(n, (Vector3){0, 0.8f, 0}), 1);

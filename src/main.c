@@ -168,7 +168,9 @@ static const float SENS_K[3] = {1, CS_SENS, FN_SENS}; // by S.sensCs
 #define ROUND 60.0f
 #endif
 #define VM_FOV 74.0f // horizontal view-model FOV
-#define CD (warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
+static int netOn, netHost, netLink; // on a server, it is ours, it has answered. See server.h
+static int netWins; // online 5v5: rounds to win, 0 while you play none
+#define CD (netWins ? 0 : warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
 #define VERSION "v7.8"
@@ -203,7 +205,7 @@ static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}
 #define RANGE 29 // Skill Test: thirty bots one after another, each gone after RANGE_UP seconds
 #define RANGE_UP (S.botLevel == 2 ? 0.8f : S.botLevel ? 1.5f : 3.0f)
 #define ROUNDS (S.mode == MATCH || S.mode == TAC) // a score of rounds, first to 13
-#define WINS (S.shortM && S.mode == TAC ? 5 : 13) // rounds to win; 5v5 has a short match
+#define WINS (S.mode == TAC && (netWins ? netWins == 5 : S.shortM) ? 5 : 13) // rounds to win; 5v5 has a short match
 #define HALF (WINS - 1) // rounds before the sides change
 #define ROUND_T 100.0f // seconds to plant or clear the site
 #define PLANT_T (VAL ? 4.0f : 3.2f)
@@ -385,7 +387,7 @@ static void load_settings(void) {
     if (S.bindVer < 59) S.bind[B_PING] = KEY_Z; // v5.9: the place of the old sniper key
     S.bindVer = 59;
     S.siteMap = map_slot(VAL, S.siteMap) < 0 ? MAP_ORDER[VAL][0] : S.siteMap, S.recoilPat = abs(S.recoilPat) % 4, S.recoilXh = !!S.recoilXh, S.chDyn = !!S.chDyn, S.killCam = !!S.killCam, S.speedGraph = !!S.speedGraph, S.sensCs = abs(S.sensCs) % 3;
-    S.srvKind = abs(S.srvKind) % 3, S.srvA = S.srvA < 1 || S.srvA > 5 ? 5 : S.srvA, S.srvB = S.srvB < 1 || S.srvB > 5 ? 5 : S.srvB, S.srvOpen = !!S.srvOpen, S.srvMax = S.srvMax < 2 || S.srvMax > 10 ? 10 : S.srvMax, S.srvLimit = abs(S.srvLimit) % 4, S.card = abs(S.card) % 8;
+    S.srvKind = abs(S.srvKind) % 4, S.srvA = S.srvA < 1 || S.srvA > 5 ? 5 : S.srvA, S.srvB = S.srvB < 1 || S.srvB > 5 ? 5 : S.srvB, S.srvOpen = !!S.srvOpen, S.srvMax = S.srvMax < 2 || S.srvMax > 10 ? 10 : S.srvMax, S.srvLimit = abs(S.srvLimit) % 4, S.card = abs(S.card) % 8;
     if (S.mode == ARENA) S.mode = 0; // the game ended while on a server
     if (S.gun == 3) S.gun = 0, S.rifleModel = 2; // "Custom" start weapon moved to the inventory
     val_rifle();
@@ -835,7 +837,7 @@ static void real_frame(int on) { // once a frame: the right pictures on the map 
         }
     }
     static int once;
-    if (cur && !once) once = 1, load_soldier();
+    if (S.quality && !once) once = 1, load_soldier();
     int k = THEME->sky, slot = 11, slotN = 12, pk = PAINT ? 6 : k;
     float f = (float)on, wet = PAINT ? 0 : SKY_WET[k], ex = SKY_EXPO[k], pt = on && PAINT;
     SetShaderValue(sh, realLoc, &f, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, pntLoc, &pt, SHADER_UNIFORM_FLOAT);
@@ -1037,7 +1039,7 @@ static int roomy(Vector3 p) { // no wall within 0.5 m at chest height
 }
 #include "pieces.h"
 #include "nav.h"
-static int netOn, netHost, netLink, shotCnt, throwCnt; // on a server, it is ours, it has answered. See server.h
+static int shotCnt, throwCnt;
 static int homePg; // the menu: 0 lobby, 1 modes, 2 servers
 static Vector3 throwP, throwV; // last grenade you threw, sent to the other players
 static int throwT;
@@ -1618,8 +1620,8 @@ static int bone_under(int j, int root) { // j is root or one of its descendants
     for (; j >= 0; j = botM.bones[j].parent) if (j == root) return 1;
     return 0;
 }
-static Model solM; // the players of the Realistic quality, same skeleton
-#define SOLDIER (REAL && solM.meshCount)
+static Model solM; // the players, same skeleton as the simple figure of the Minimal quality
+#define SOLDIER (S.quality && solM.meshCount)
 static void bot_bones(void) { Transform *p = botPose; UpdateModelAnimationBones(SOLDIER ? solM : botM, (ModelAnimation){botM.boneCount, 1, botM.bones, &p}, 0); } // botPose to the shader
 static const unsigned char *embedP;
 static int embedN;
@@ -2104,10 +2106,13 @@ typedef struct {
     Vector3 eye, v, push, at, look, hold; // push: side steps, on top of the way. at: where the other team saw it last. look: turned to until lookT. hold: the angle it watches
     float yaw, pitch, seenT, lookT, fireT, goT, loadT, tossT; // loadT: reloading until then. tossT: threw a grenade of type toss
     int toss;
-    int up, gun, armor, nade[4], money, k, d, a, hurt, tgt, burst, job, stand, miss, post, rk, sc, shots; // rk: kills this round, sc: combat score of the match. shots: gone from the magazine. gun: weapon number. hurt: a bit for everyone who hit it (assists). job: attack: which way in, defence: which site. miss: grenades it found no throw for
+    int up, gun, armor, nade[4], money, k, d, a, hurt, tgt, burst, job, stand, miss, post, rk, sc, shots, hum, use, nShot, nThrow, killBy, killGun, killHead, paid; Nade thr; // hum: a person at another computer plays it, paid: what they earned so far (their game keeps the purse), use: who holds the Use key. nShot, nThrow, thr, kill*: what the host tells the others about a bot: shots and throws so far, the last throw, who killed it. rk: kills this round, sc: combat score of the match. shots: gone from the magazine. gun: weapon number. hurt: a bit for everyone who hit it (assists). job: attack: which way in, defence: which site. miss: grenades it found no throw for
 } Plr;
 static Plr pl[10];
-static struct { int atk, carry, who, on, half, spec, shots, pick, by, gun, lost[2]; float live, prog, dropT, beep, specT, steps, sayT; int bars, clutch[2], worth[2], callBy; const char *call; char los[10][10]; } tac; // bars: the barriers of the buy phase stand. atk: the attacking team. carry: who has the bomb, -1 nobody. who: plants or defuses, prog 0..1. live: the round starts. spec: the mate you watch. pick: weapon at your feet. by, gun: what killed you
+#define GUEST (netOn && !netHost) // on somebody else's server: its host plays the bots and the rounds
+#define AFAR(i) (netWins && (GUEST || pl[(i)].hum)) // bots[i] is moved by another computer
+#define BOTUP(i, t) (TEAM(i) == (t) && bots[i].hp > 0 && !pl[i].hum) // a bot of team t that is still up
+static struct { int atk, carry, who, on, half, spec, shots, pick, took, left, nTook, by, gun, lost[2]; float live, prog, dropT, beep, specT, steps, sayT; int bars, clutch[2], worth[2], callBy; const char *call; char los[10][10]; } tac; // bars: the barriers of the buy phase stand. atk: the attacking team. carry: who has the bomb, -1 nobody. who: plants or defuses, prog 0..1. live: the round starts. spec: the mate you watch. pick: weapon at your feet. by, gun: what killed you
 #define SPEC ((S.mode == TAC || S.mode == ARENA) && tac.spec >= 0) // you watch a mate: the view, the health and the weapon are theirs
 static struct { int site, st; float go, util, think; } side[2]; // what each team is up to, see tac.h
 static int killGun = -1; // what the feed shows for a kill by a grenade: 5 HE, 6 fire
@@ -2126,8 +2131,7 @@ static float bot_strafe(const Bot *b, float now) {
     return 0.35f * Clamp(1.6f * sinf(now * 1.7f + b->phase), -1, 1); // ADAD: move, pause at each end
 }
 static Vector3 bot_head(const Bot *b, float now) { // strafes across your line of sight
-    if (S.mode == TAC) return (Vector3){b->p.x, b->p.y + EYE, b->p.z};
-    if (FOE) return (Vector3){b->p.x, b->p.y + EYE_AT(opp[b - bots].duck), b->p.z};
+    if (FOE || S.mode == TAC) return (Vector3){b->p.x, b->p.y + EYE_AT(opp[b - bots].duck), b->p.z};
     Vector3 d = Vector3Normalize((Vector3){pos.x - b->p.x, 0, pos.z - b->p.z});
     float o = bot_strafe(b, now);
     return (Vector3){b->p.x - d.z * o, b->p.y + EYE, b->p.z + d.x * o};
@@ -2403,9 +2407,11 @@ static void start_round(void) {
     if (BUYS) money = 800, own_none(), memset(&mt, 0, sizeof mt), memset(tb, 0, sizeof tb);
     for (int i = 0; i < 4; i++) tb[i].money = 800;
     php = 100, memset(bots, 0, sizeof bots); // nobody left over from the last mode
+    if (S.mode == TAC) memset(opp, 0, sizeof opp);
     if (BOTS) site_reset();
     doors_reset(), gateIn = 1;
-    if (S.mode == ARENA) arena_reset(), vdOpen[0] = vdOpen[1] = 1, doors_set(1e9f); // online: stay open, the other games can't see them turn
+    if (S.mode == ARENA) arena_reset();
+    if (netOn) vdOpen[0] = vdOpen[1] = 1, doors_set(1e9f); // online: stay open, the other games can't see them turn
     npc = nfix = demoB = 0, buildP = editI = -1, buildRot = preDir = 0, memset(preEdit, 0, sizeof preEdit), memset(gone, 0, sizeof gone);
     thirdP = FNITE; // the other modes start in first person
     if (FNITE) pos = (Vector3){BW / 2, 0, BW / 2}; // middle of a tile, not on a corner of the grid
@@ -2419,7 +2425,7 @@ static void start_round(void) {
 static void warm_go(int i) { warm = i, S.mode = WARM[i], start_round(); }
 
 static void resume(void) {
-    float d = S.mode == ARENA ? 0 : (float)GetTime() - pausedAt; // shift all timers by the paused time; a server does not wait for you
+    float d = netOn ? 0 : (float)GetTime() - pausedAt; // shift all timers by the paused time; a server does not wait for you
     t0 += d, lastKill += d, nextT += d, turnT += d, skipDelta = 1;
     for (int i = 0; i < 6; i++) spawnT[i] += d, laneT[i] += d;
     if (clearAt) clearAt += d;
@@ -2946,7 +2952,7 @@ static void draw_gear(Color vest, float flash) {
 static int fitI; // Valorant style: which outfit the next soldier wears, 0 .. 4 friends, 5 .. enemies
 static void draw_soldier(Color suit, float flash, int legs) { // meshes: shirt, trousers, vest, helmet, gloves, boots, hood, gear, lens. legs: only what you see of yourself
     Color cloth = ColorLerp(ColorLerp(suit, (Color){104, 102, 92, 255}, 0.6f), WHITE, flash), vest = ColorLerp(ColorBrightness(ColorLerp(suit, (Color){84, 78, 66, 255}, 0.45f), -0.15f), WHITE, flash), legsC = cloth;
-    if (PAINT) { // clear plain colours, a different agent every time: top, trousers, vest and helmet
+    if (VHUD) { // clear plain colours, a different agent every time: top, trousers, vest and helmet
         static const Color FIT[2][5][3] = {{{{226, 232, 234}, {58, 72, 92}, {40, 150, 160}}, {{70, 120, 168}, {52, 58, 72}, {232, 226, 210}}, {{46, 62, 86}, {150, 140, 124}, {86, 190, 176}}, {{120, 176, 184}, {60, 66, 86}, {48, 78, 122}}, {{212, 196, 168}, {54, 82, 98}, {60, 112, 146}}},
                                            {{{236, 226, 214}, {66, 58, 72}, {202, 62, 64}}, {{92, 60, 118}, {48, 46, 60}, {236, 168, 66}}, {{52, 50, 62}, {166, 130, 100}, {214, 92, 52}}, {{198, 92, 70}, {74, 64, 70}, {70, 66, 84}}, {{226, 178, 96}, {84, 52, 62}, {130, 56, 92}}}};
         const Color *f = FIT[fitI > 4][fitI % 5];
@@ -2956,7 +2962,7 @@ static void draw_soldier(Color suit, float flash, int legs) { // meshes: shirt, 
     for (int m = 0; m < solM.meshCount; m++) {
         if (legs && m != 1 && m != 5) continue;
         Material mt = solM.materials[solM.meshMaterial[m]];
-        float c = m < 2 && !PAINT ? 1 : m < 4 ? 0.5f : 0;
+        float c = m < 2 && !VHUD ? 1 : m < 4 ? 0.5f : 0;
         SetShaderValue(sh, camoLoc, &c, SHADER_UNIFORM_FLOAT);
         mt.maps[MATERIAL_MAP_ALBEDO].color = !m ? cloth : m < 2 ? legsC : m < 4 ? vest : WHITE;
         DrawMesh(solM.meshes[m], mt, solM.transform);
@@ -2967,7 +2973,7 @@ static void draw_soldier(Color suit, float flash, int legs) { // meshes: shirt, 
 #include "body.h"
 static const Color TG_COLORS[6] = {{0, 212, 255, 255}, {255, 70, 80, 255}, {255, 220, 40, 255}, {40, 255, 130, 255}, {255, 80, 220, 255}, {235, 240, 248, 255}};
 static Body self_body(Vector3 eye, float now) { return (Body){pos, vel, eye, yaw, pitch, duck, walkPh, GID(wep), airborne, S.knife, {70, 78, 64, 255}, {40, 150, 255, 255}, 1 + skin_of(wp_of(GID(wep), S.knife)), BID_ME, lastShotT, .throwT = nadeT, .rel = reloadT ? 1 - (reloadT - now) / RELOAD(wep) : 0, .swingT = swingT}; } // olive suit, blue joints: not a bot
-static Body opp_body(int i, float now) { Opp *o = &opp[i]; return (Body){bots[i].p, o->vel, bot_head(&bots[i], now), o->yaw, o->pitch, o->duck, o->ph, o->wep, bots[i].p.y - (MD->v && !FNITE ? floor_h(bots[i].p.x, bots[i].p.z) : 0) > 0.05f + 0.25f * !!MD->v, -1, WHITE, WHITE, S.mode == ARENA ? 1 + o->skin : 0, .rel = o->rel, .throwT = o->throwT, .swingT = (o->wep & 7) == 2 ? bots[i].shotT : 0}; }
+static Body opp_body(int i, float now) { Opp *o = &opp[i]; return (Body){bots[i].p, o->vel, bot_head(&bots[i], now), o->yaw, o->pitch, o->duck, o->ph, o->wep, bots[i].p.y - (MD->v && !FNITE ? floor_h(bots[i].p.x, bots[i].p.z) : 0) > 0.05f + 0.25f * !!MD->v, -1, WHITE, WHITE, netOn ? 1 + o->skin : 0, .rel = o->rel, .throwT = o->throwT, .swingT = (o->wep & 7) == 2 ? bots[i].shotT : 0}; }
 static Body recB[128];
 static struct { Vector3 a, b; float t; } trails[2][32]; // where the outer blade (middle, tip) and the free handle of the butterfly were, newest first
 static void slash_trail(int id, Matrix vm, Vector3 mid, Vector3 tip, float t, float since, float life) { // ribbon swept by the blade
@@ -3364,7 +3370,7 @@ static void nade_go(Nade *n, Vector3 eye, float now) { // detonate
         for (int i = 0; i < NNADE; i++) if (areas[i].type == 2 && area_on(&areas[i], now) && Vector3Distance(areas[i].p, n->p) < 250 * UNIT) smk[i].hole = n->p, smk[i].holeT = now;
         pen = 0.6f, wear = 0.2f;
         for (int i = 0; i < NBOT && !n->remote; i++) if (bots[i].hp > 0) nade_hurt(i, he_dmg(n->p, bots[i].p), n->by, 5, Vector3Add(bots[i].p, (Vector3){0, 1.2f, 0}), eye, now);
-        int d = BOTS ? he_dmg(n->p, pos) : 0;
+        int d = BOTS && !n->remote ? he_dmg(n->p, pos) : 0;
         if (d) nade_you(d, n->by, 5, n->p, now);
         pen = 0.775f, wear = 0.5f;
     } else if (n->type == 1) {
@@ -3374,7 +3380,7 @@ static void nade_go(Nade *n, Vector3 eye, float now) { // detonate
             flash_len(ang_to(eye, n->p), Vector3Distance(eye, n->p), &full, &all);
             if (now + all > flashT + flashAll) flashT = now, flashFull = full, flashAll = all; // a weaker one does not end a stronger one
         }
-        for (int i = 0; i < NBOT && !n->remote; i++) {
+        for (int i = 0; i < NBOT && (!n->remote || netHost); i++) { // the host's bots are blinded by everybody's
             Vector3 h = bot_head(&bots[i], now), to = Vector3Subtract(n->p, h);
             if (bots[i].hp <= 0 || MATES(i, n->by) || !clear_line(n->p, h)) continue;
             flash_len(S.mode == TAC ? Vector3Angle(forward_dir(pl[i].yaw, pl[i].pitch), to) * RAD2DEG : 0, Vector3Length(to), &full, &all);
@@ -3409,7 +3415,7 @@ static void nades_tick(float now, Vector3 eye) {
         while (n->live && n->age < now - n->t) {
             int was = n->hits, go = nade_step(n);
             if (n->hits != was && Vector3Length(n->v) > 0.8f) snd_put(sNade[1], &n->p, fminf(0.25f + Vector3Length(n->v) * 0.08f, 1), (n->type == 1 ? 1.15f : n->type ? 0.9f : 1) * (0.94f + frand() * 0.12f), 9, 0.6f);
-            if (S.mode != ARENA && S.mode != LINEUP) nade_meet(n, eye, now);
+            if (!netOn && S.mode != LINEUP) nade_meet(n, eye, now);
             for (int k = 0; n->type == 2 && k < NNADE; k++) go |= FIRE(areas[k].type) && area_on(&areas[k], now) && fire_at(&areas[k], n->p, now); // smoke that comes down in a fire goes off at once
             if (go) nade_go(n, eye, now);
         }
@@ -3437,7 +3443,7 @@ static void gates_doors(float now) { // walk into a gate: out of the other one. 
     if (vdMap != S.siteMap) doors_find();
     int nd = -1;
     for (int i = 0; i < nvd; i++) {
-        if (S.mode != ARENA && Vector2Distance((Vector2){pos.x, pos.z}, (Vector2){vdoor[i]->c.x, vdoor[i]->c.z}) < DOOR_R + 1.4f) nd = i;
+        if (!netOn && Vector2Distance((Vector2){pos.x, pos.z}, (Vector2){vdoor[i]->c.x, vdoor[i]->c.z}) < DOOR_R + 1.4f) nd = i;
         for (int j = 0; j < NBOT; j++) if (bots[j].hp > 0 && bots[j].moving && !vdOpen[i] && Vector2Distance((Vector2){bots[j].p.x, bots[j].p.z}, (Vector2){vdoor[i]->c.x, vdoor[i]->c.z}) < DOOR_R + (S.mode == TAC ? 6 : 1.5f)) door_turn_v(i, now); // 5v5: they run, the wing takes 1.4 s
     }
     doorNear = nd >= 0 && now - vdT[nd] > 1.4f ? now : doorNear;
@@ -3617,7 +3623,7 @@ static void bots_tick(float now, float dt, Vector3 eye) { // walking, deathmatch
 #include "tac.h"
 static Body bot_body(int i, float now, Vector3 eye) { // bots[i], whoever it is in this mode. Once dead it sinks into the floor; where rounds are played it lies there until the next one
     Bot *b = &bots[i];
-    Body o = S.mode == TAC ? tac_body(i, now) : FOE ? opp_body(i, now) : match_body(i, now, eye);
+    Body o = S.mode == TAC && !AFAR(i) ? tac_body(i, now) : FOE || S.mode == TAC ? opp_body(i, now) : match_body(i, now, eye);
     if (!FOE && !ROUNDS) o.wep = 0, o.skin = 1, o.low = !b->seen || b->hp <= 0 ? 1 : 1 - Clamp((now - b->seen) / bot_react(b, bot_head(b, now), eye) * 3, 0, 1);
     o.id = BID_BOT(i), o.shotT = b->shotT, o.hitT = b->hitT, o.deadT = b->hp > 0 ? 0 : b->deadT;
     if (b->hp <= 0 && !ROUNDS) o.p.y -= 3.5f * fmaxf(0, now - b->deadT - 1.9f);
@@ -3845,7 +3851,7 @@ int main(int argc, char **argv) {
             pitch = Clamp(pitch - md.y * deg, -89, 89);
             if (buyOpen) md = (Vector2){0, 0};
             if ((IsKeyPressed(KEY_ESCAPE) && !buyOpen) || !IsWindowFocused()) pausedFrom = state, pausedAt = now, buyOpen = 0, EnableCursor(), go(PAUSE);
-            else if (S.mode != ARENA && BPRESS(B_RESTART) && !(AMMO && S.bind[B_RESTART] == S.bind[B_RELOAD])) start_round(); // same key: reloads on maps (CS2), restarts elsewhere
+            else if (!netOn && BPRESS(B_RESTART) && !(AMMO && S.bind[B_RESTART] == S.bind[B_RELOAD])) start_round(); // same key: reloads on maps (CS2), restarts elsewhere
             else if (MV && !deadUntil && !(S.mode == TAC && now < tac.live && !tac.bars) && !(S.mode == ARENA && net.kind == K_ARENA && state == COUNTDOWN)) {
                 jumpHit |= BPRESS(B_JUMP) || BPRESS(B_JUMP2);
                 int n = (int)ceilf(dt * 512); // steps of 2 ms or less: same accel, friction and jump at any frame rate
@@ -3859,7 +3865,7 @@ int main(int argc, char **argv) {
             for (int i = 0; i < NB; i++) wb |= S.bind[i] == (wh > 0 ? 500 : 501);
             if (wb) wh = 0;
             if (buyOpen && IsKeyPressed(KEY_ESCAPE)) buyOpen = 0; // ESC closes the buy menu first, like CS2
-            else if (S.mode == TAC && VAL && IsKeyPressed(KEY_ENTER) && now < tac.live) tac_ready(now);
+            else if (S.mode == TAC && VAL && IsKeyPressed(KEY_ENTER) && now < tac.live && !netOn) tac_ready(now);
             else if (S.mode == TAC && VAL && BPRESS(B_PING) && !deadUntil) tac_ping(eye, now);
             else if (BUYS && BPRESS(B_BUY)) buyOpen = !buyOpen && now - roundT < BUY_T && !bombT, play(fxS[FX_TICK]);
             if (buyOpen && (now - roundT >= BUY_T || bombT)) buyOpen = 0;
@@ -3958,7 +3964,7 @@ int main(int argc, char **argv) {
             int kn = wep == 2 && !building && !deadUntil && !buyOpen && !clickHold && now - drawT > 0.3f ? IsMouseButtonPressed(MOUSE_BUTTON_LEFT) ? 1 : IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) ? 2 : 0 : 0;
             if (kn && now - swingT > (swingHeavy ? 0.9f : 0.4f)) { // knife: left slash 55, right stab 200, reach 2.2 m
                 swingSide = now - swingT < 0.6f && !swingHeavy ? -swingSide : 1, swingT = now, swingHeavy = kn == 2, inspT = -9; // back and forth while you go on
-                play_me(kn == 2 ? sStab : swingSide > 0 ? sWhoosh : sWhoosh2, 1, 1), shotCnt += S.mode == ARENA;
+                play_me(kn == 2 ? sStab : swingSide > 0 ? sWhoosh : sWhoosh2, 1, 1), shotCnt += netOn;
                 Bot *hb = 0;
                 float hd = 2.2f;
                 for (int i = 0; ONMAP && i < NBOT; i++) {
@@ -4105,7 +4111,7 @@ int main(int argc, char **argv) {
                     if (S.quality >= 3) burst(p, (Color){255, 200, 120, 255}, 5, 2.5f);
                 }
             }
-            if ((now - t0 >= RLEN && !UNTIMED(S.mode)) || mt.done) {
+            if (!netOn && ((now - t0 >= RLEN && !UNTIMED(S.mode)) || mt.done)) {
                 float len = ROUNDS ? now - t0 : RLEN;
                 mt.done = 0;
                 newBest = warm < 0 && score > S.best[S.mode]; // warm-up rounds are short: no records
@@ -4685,7 +4691,8 @@ int main(int argc, char **argv) {
                 if (warm >= 0) ctxt(MODES[S.mode].name, W / 2.0f, H / 2 + 92 * U, 56, C_TEXT), ctxt(MODES[S.mode].desc, W / 2.0f, H / 2 + 156 * U, 24, C_MUTED);
                 if (warm > 0) ctxt(TextFormat("%s: level %.0f", MODES[WARM[warm - 1]].name, warmLv[warm - 1]), W / 2.0f, H / 2 + 200 * U, 22, C_GOLD);
             }
-            if (S.mode == TAC && (state == PLAY || state == COUNTDOWN) && BDOWN(B_SCORE)) { if (VAL) val_board(W, H); else tac_board(W, H); }
+            if (S.mode == TAC && netOn && net.phase == PH_OVER) net_over(W, H);
+            else if (S.mode == TAC && (state == PLAY || state == COUNTDOWN) && BDOWN(B_SCORE)) { if (VAL) val_board(W, H); else tac_board(W, H); }
             else if (S.mode == ARENA) { if (net.phase == PH_OVER) net_over(W, H); else if (BDOWN(B_SCORE)) net_board(W, H * 0.16f); }
             else if ((state == PLAY || state == COUNTDOWN) && BDOWN(B_SCORE)) { // CS2-style scoreboard while held
                 Rectangle sb = {W / 2 - 420 * U, H * 0.2f, 840 * U, (ONMAP && !FNITE ? 250 : 190) * U};
@@ -4735,12 +4742,12 @@ int main(int argc, char **argv) {
             ctxt("Paused", W / 2.0f, p.y + 26 * U, 52, C_TEXT);
             float bx = p.x + 36 * U, bw = p.width - 72 * U, by = p.y + 104 * U;
             if (button(14, "Resume", bx, by, bw, 1)) resume();
-            if (S.mode != ARENA) { if (button(15, "Restart", bx, by + 70 * U, bw, 0)) start_round(); }
+            if (!netOn) { if (button(15, "Restart", bx, by + 70 * U, bw, 0)) start_round(); }
             else if (netHost && button(15, "End the match", bx, by + 70 * U, bw, 0)) net.phase = PH_LOBBY, net_home();
             else if (!netHost && button(15, "Leave the server", bx, by + 70 * U, bw, 0)) net_leave(NULL);
             if (button(16, "Settings", bx, by + 140 * U, bw, 0)) open_settings(PAUSE);
             if (button(88, "Loadout", bx, by + 210 * U, bw, 0)) invReturn = PAUSE, go(INVENTORY);
-            if (button(17, S.mode == ARENA ? netHost ? "Close the server" : "Quit" : "Main Menu", bx, by + 280 * U, bw, 0)) { if (S.mode != ARENA) go(MENU); else if (netHost) net_leave(NULL); else quit = 1; }
+            if (button(17, netOn ? netHost ? "Close the server" : "Quit" : "Main Menu", bx, by + 280 * U, bw, 0)) { if (!netOn) go(MENU); else if (netHost) net_leave(NULL); else quit = 1; }
             media_player(p.x, p.y + p.height + 16 * U, p.width);
         } else if (state == RESULTS && warm >= 0) { // warm-up report
             float k = 1 - powf(1 - Clamp((now - resultT) / 0.9f, 0, 1), 3), sum = 0, pw = fminf(900 * U, W * 0.9f), px = W / 2 - pw / 2, py = H * 0.1f + 210 * U;

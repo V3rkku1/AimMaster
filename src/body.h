@@ -353,8 +353,8 @@ static void draw_body(const Body *B, float now, int mode) { // mode 0: shadow (w
         if (mode == 1 && botM.meshMaterial[m] == 2) continue; // first person: no glowing joints in your view
         Material mt = botM.materials[botM.meshMaterial[m]];
         int jn = botM.meshMaterial[m] == 2;
-        mt.maps[MATERIAL_MAP_ALBEDO].color = jn ? B->joint : ColorLerp(botM.meshMaterial[m] == 1 ? B->suit : mt.maps[MATERIAL_MAP_ALBEDO].color, WHITE, fl * 0.35f); // 1 uniform (tinted), 2 gloves (glow), 3+ skin / hair / eyes as loaded
-        set_em(jn && mode == 2 && !dead ? 0.8f : 0);
+        mt.maps[MATERIAL_MAP_ALBEDO].color = jn ? ColorLerp(B->joint, (Color){44, 48, 54, 255}, 0.7f) : ColorLerp(botM.meshMaterial[m] == 1 ? B->suit : mt.maps[MATERIAL_MAP_ALBEDO].color, WHITE, fl * 0.35f); // 1 uniform (tinted), 2 gloves (a dull glow), 3+ skin / hair / eyes as loaded
+        set_em(jn && mode == 2 && !dead ? 0.3f : 0);
         DrawMesh(botM.meshes[m], mt, botM.transform);
     }
     set_em(0), set_bones(0);

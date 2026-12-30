@@ -84,7 +84,7 @@ static void hud_round(int W, int H, float now) { // the end of a round, a change
     } else if (!rd && e < 5 && now < tac.live) { // who plays, where, on which side
         float a = Clamp(5 - e, 0, 1) * Clamp(e * 3, 0, 1), s = 150 * U;
         DrawRectangle(0, 0, W, H, Fade(V_NAVY, 0.78f * a));
-        ctxt(TextToUpper(MAP_NAMES[S.siteMap]), cx, H * 0.16f, 120, Fade(V_CREAM, a)), ctxt(S.shortM ? "5V5   FIRST TO 5" : "5V5   FIRST TO 13", cx, H * 0.16f + 122 * U, 28, Fade(C_MUTED, a));
+        ctxt(TextToUpper(MAP_NAMES[S.siteMap]), cx, H * 0.16f, 120, Fade(V_CREAM, a)), ctxt(WINS == 5 ? "5V5   FIRST TO 5" : "5V5   FIRST TO 13", cx, H * 0.16f + 122 * U, 28, Fade(C_MUTED, a));
         for (int k = 0; k < 5; k++) { // they slide in one after the other
             int i = k == 2 ? ME : k > 2 ? k - 1 : k;
             float in = Clamp((e - 0.3f - 0.12f * k) * 3, 0, 1), x = cx + (k - 2.5f) * (s + 14 * U) + 7 * U, yy = H * 0.42f + (1 - in) * 60 * U;

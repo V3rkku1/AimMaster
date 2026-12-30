@@ -1,6 +1,8 @@
 // Quality "Realistic": photographed skies light the maps, scanned surfaces with relief and roughness, light in linear space. Included by main.c; pictures: assets/real/make.py
 #include "sky.h"
 #define REAL (S.quality == 4)
+#define DECOR (S.quality >= 2) // doors, windows, roofs, wires: from Medium on
+#define PALT (DECOR && VHUD) // the Valorant palettes
 #define PAINT (REAL && VHUD) // the Valorant style at this level: painted surfaces (assets/real/paint.py), clear colours, bright violet shade. shc then holds shade, its change towards the sky, zenith, horizon, lit and shaded cloud
 #define REAL_FN \
     "uniform float real; uniform sampler2D skyT; uniform vec3 sunD; uniform vec3 sunE; uniform vec3 shc[9]; uniform float wet; uniform float expo; uniform float camo; uniform float pnt; uniform sampler2D noiseT;\n"\

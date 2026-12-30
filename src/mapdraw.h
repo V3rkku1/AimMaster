@@ -311,7 +311,7 @@ static Blk blk_part(const Blk *b, Vector3 off, Vector3 s) { // a box sitting on 
     o.c = Vector3Add(b->c, (Vector3){off.x * c + off.z * n, off.y, off.z * c - off.x * n}), o.s = s;
     return o;
 }
-enum { G_FLOOR, G_WALL, G_SIDE, G_CRATE, G_CONT, G_DARK, G_CAP, G_TRIM, G_STONE, G_FRAME, G_GLASS, G_LIT, G_SHUT, G_METAL, G_AC, G_BAND, G_PIPE, G_GLOW, G_FOOT, G_ROLL, G_NEON, NG };
+enum { G_FLOOR, G_WALL, G_SIDE, G_CRATE, G_CONT, G_DARK, G_CAP, G_TRIM, G_STONE, G_FRAME, G_GLASS, G_LIT, G_SHUT, G_METAL, G_AC, G_BAND, G_PIPE, G_GLOW, G_FOOT, G_ROLL, G_NEON, G_PATCH, NG };
 #define NZONE 8 // parts of a map that can look different, see LOOKS
 static struct { Blk *b; int n, cap; } vgs[NG * NZONE];
 static int vg_zone(int k, Vector3 p);
@@ -331,7 +331,7 @@ static int in_vmap(const VMap *v, float px, float py) { // inside the outlines, 
     }
     return in;
 }
-static unsigned char dtTaken[4096]; // painted style, a bit per side of a wall: low nibble a door is there, high nibble a site letter
+static unsigned char dtTaken[4096]; // a bit per side of a wall: low nibble a door is there, high nibble a site letter
 static int open_at(Vector3 p) { // in the air inside the map
     if (MD->v ? !in_vmap(MD->v, 512 + p.z / MD->v->s, 512 - p.x / MD->v->s) : fabsf(p.x) > 15 || p.z < -22 || p.z > 18) return 0;
     for (int i = 0; i < NMAP; i++) {
@@ -342,7 +342,7 @@ static int open_at(Vector3 p) { // in the air inside the map
     }
     return 1;
 }
-// Quality "Realistic": windows, shutters, pipes, cables, air conditioners and lamps on the walls. Only drawn: flat, or above reach
+// From quality "Medium" on: windows, shutters, pipes, cables, air conditioners and lamps on the walls. Only drawn: flat, or above reach
 static const Blk *dtB;
 static int dtSd; // the wall and which of its four sides
 static Blk dt_box(float a, float y, float w, float h, float d0, float d1) { // a along the wall, y above the ground there, d0 to d1 in front of it
@@ -358,15 +358,15 @@ static int dt_free(float a, float y, float w, float h) { // nothing in front of 
     return 1;
 }
 #include "paint.h"
-static int vg_zone(int k, Vector3 p) { int z = 0; if (PAINT && MD->v && k != G_GLASS && k != G_LIT) part_at(p, &z); return z; }
+static int vg_zone(int k, Vector3 p) { int z = 0; if (PALT && MD->v && k != G_GLASS && k != G_LIT) part_at(p, &z); return z; }
 static void dt_wall(const Blk *b, int id) {
     float top = b->c.y + b->s.y / 2 - b->f, bot = b->c.y - b->s.y / 2 - b->f, row0 = top > 8 ? 5.75f : top - 1.5f;
     for (int sd = 0; sd < 4; sd++) {
         dtB = b, dtSd = sd;
         float L = sd & 2 ? b->s.z : b->s.x;
-        if (L < 2 || (PAINT && MD->v && dtTaken[id] >> (4 + sd) & 1)) continue;
+        if (L < 2 || (MD->v && dtTaken[id] >> (4 + sd) & 1)) continue;
         unsigned h = (id * 7919u + sd * 104729u + 12345u) * 2654435761u;
-        int low = !PAINT || !(dtTaken[id] >> sd & 1), nb = (int)fmaxf(1, L / 3.3f), kind = h >> 28; // one kind of window per wall, as builders do
+        int low = !(dtTaken[id] >> sd & 1), nb = (int)fmaxf(1, L / 3.3f), kind = h >> 28; // one kind of window per wall, as builders do
         float w = kind & 1 ? 1.15f : 1.7f, wh = kind & 2 ? 1.7f : 1.25f;
 #define DT(G, ...) vg_put(G, dt_box(__VA_ARGS__))
         for (int i = 0; i < nb; i++) {
@@ -375,7 +375,7 @@ static void dt_wall(const Blk *b, int id) {
                 h = (h ^ h >> 15) * 2246822519u + 3266489917u;
                 int r = h >> 27;
                 if (y - wh / 2 - 0.3f < bot || L / nb < w + 0.7f || !dt_free(a, y, w + 0.5f, wh + 0.5f)) continue;
-                if (r < (PAINT ? 20 : 5)) { // blind wall, sometimes with a grille
+                if (r < (PALT ? 20 : 12)) { // blind wall, sometimes with a grille
                     if (r < 2) for (int k = 0; k < 7; k++) DT(G_METAL, a, y - 0.3f + k * 0.1f, 0.8f, 0.05f, 0, 0.05f);
                     continue;
                 }
@@ -409,12 +409,12 @@ static void dt_wall(const Blk *b, int id) {
             vg_put(G_PIPE, p), p.yaw += PI / 4, vg_put(G_PIPE, p);
             for (float y = bot + 0.6f; y < top - 0.3f; y += 2) DT(G_PIPE, e, y, 0.17f, 0.05f, 0, 0.17f);
         }
-        if (!PAINT && L > 5 && bot < 0.5f && top > 4) // cable along the wall
+        if (!PALT && L > 5 && bot < 0.5f && top > 4) // cable along the wall
             for (int i = 0; i < nb; i++) { float a = (i + 0.5f) * L / nb - L / 2; if (dt_free(a, 3.95f, L / nb, 0.1f)) DT(G_METAL, a, 3.95f, L / nb, 0.035f, 0, 0.035f); }
 #undef DT
     }
 }
-#define VG_KEY (S.siteMap + (REAL + PAINT) * 100 + VAL * 1000) // the radar picture depends on the style too
+#define VG_KEY (S.siteMap + (REAL + DECOR) * 100 + VAL * 1000) // the radar picture depends on the style too
 static void vg_radar(void) {
     static const Color RC[2][2] = {{{34, 46, 60, 170}, {88, 104, 122, 200}}, {{128, 132, 136, 215}, {176, 180, 182, 225}}};
     Image im = GenImageColor(256, 256, BLANK); // radar: the ground inside the outlines, the higher the brighter
@@ -446,9 +446,8 @@ static void vg_build(void) {
     nvg = 0, vgMap = VG_KEY;
     for (int i = 0; i < NT; i++) vt[i].n = 0;
     for (int i = 0; i < NA(vgs); i++) vgs[i].n = 0;
-    if (PAINT) dress();
-    else if (REAL && MD->v) vrS = 77, skyline();
-    if (REAL) for (int i = 0; i < NMAP; i++) if ((MAP[i].k == MB_CRATE || MAP[i].k == MB_ROOF) && MAP[i].s.y >= 4) dt_wall(&MAP[i], i);
+    if (DECOR) dress();
+    if (DECOR) for (int i = 0; i < NMAP; i++) if ((MAP[i].k == MB_CRATE || MAP[i].k == MB_ROOF) && MAP[i].s.y >= 4) dt_wall(&MAP[i], i);
 #define PUT(G, ...) vg_put(G, blk_part(b, __VA_ARGS__))
     for (int i = 0; i < NMAP && MD->v; i++) {
         const Blk *b = &MAP[i];
@@ -457,10 +456,11 @@ static void vg_build(void) {
         if (b->k == MB_BARREL || b->k == MB_DOOR) continue; // real models, doors that turn: drawn on their own
         if (wall) {
             PUT(i < MD->nOut ? G_WALL : G_SIDE, o, z);
-            PUT(PAINT ? G_FOOT : G_DARK, (Vector3){0, 0.2f - z.y / 2, 0}, (Vector3){z.x + 0.06f, 0.4f, z.z + 0.06f});
+            PUT(PALT ? G_FOOT : G_DARK, (Vector3){0, 0.2f - z.y / 2, 0}, (Vector3){z.x + 0.06f, 0.4f, z.z + 0.06f});
             PUT(G_CAP, (Vector3){0, z.y / 2, 0}, (Vector3){z.x + 0.12f, 0.16f, z.z + 0.12f});
-            if (PAINT && z.y > 5) PUT(G_BAND, (Vector3){0, 0.75f - z.y / 2, 0}, (Vector3){z.x + 0.04f, 1.1f, z.z + 0.04f}), PUT(G_TRIM, (Vector3){0, 1.34f - z.y / 2, 0}, (Vector3){z.x + 0.07f, 0.08f, z.z + 0.07f});
-            else if (i >= MD->nOut && !PAINT) PUT(G_TRIM, (Vector3){0, 4.2f - z.y / 2, 0}, (Vector3){z.x + 0.05f, 0.22f, z.z + 0.05f}); // painted line round the buildings
+            if (PALT && z.y > 5) PUT(G_BAND, (Vector3){0, 0.75f - z.y / 2, 0}, (Vector3){z.x + 0.04f, 1.1f, z.z + 0.04f}), PUT(G_TRIM, (Vector3){0, 1.34f - z.y / 2, 0}, (Vector3){z.x + 0.07f, 0.08f, z.z + 0.07f});
+            else if (DECOR && i >= MD->nOut && z.y > 5 && !PALT) PUT(G_BAND, (Vector3){0, 0.8f - z.y / 2, 0}, (Vector3){z.x + 0.03f, 1.6f, z.z + 0.03f}); // darker paint up to the hip
+            else if (i >= MD->nOut && !PALT) PUT(G_TRIM, (Vector3){0, 4.2f - z.y / 2, 0}, (Vector3){z.x + 0.05f, 0.22f, z.z + 0.05f}); // painted line round the buildings
         } else if (b->k == MB_FLOOR && z.y > 0.75f && z.x > 1 && z.z > 1) { // raised floor: walls below, a slab on top
             PUT(G_SIDE, o, (Vector3){z.x, z.y - 0.02f, z.z});
             PUT(G_FLOOR, (Vector3){0, z.y / 2 - 0.08f, 0}, (Vector3){z.x + 0.04f, 0.16f, z.z + 0.04f});
@@ -468,7 +468,7 @@ static void vg_build(void) {
         else if (b->k == MB_ROOF) PUT(G_SIDE, o, z);
         else if (b->k == MB_LOW) PUT(G_SIDE, o, z), PUT(G_CAP, (Vector3){0, z.y / 2 - 0.04f, 0}, (Vector3){z.x + 0.08f, 0.1f, z.z + 0.08f});
         else {
-            PUT(small && b->k == MB_CRATE ? PAINT && i * 7 % 5 < 2 ? G_GLOW : G_CRATE : G_CONT, o, z);
+            PUT(small && b->k == MB_CRATE ? PALT && i * 7 % 5 < 2 ? G_GLOW : G_CRATE : G_CONT, o, z);
             for (int e = 0; e < 12; e++) { // a beam along every edge
                 int a = e / 4, u = (a + 1) % 3, v = (a + 2) % 3;
                 float d[3], q[3] = {0.14f, 0.14f, 0.14f}, zz[3] = {z.x, z.y, z.z};
@@ -482,7 +482,7 @@ static void vg_build(void) {
     int z = 0;
     Color tn = MD->tint;
     int wood = MD->mWall == MT_SANDBLK || MD->mSide == MT_SANDBLK;
-    if (PAINT) {
+    if (PALT) {
         const Pal *P = PAL;
         const float w = MD->v ? 1024 * MD->v->s : 0;
         const struct Part *lk = 0;
@@ -516,15 +516,18 @@ static void vg_build(void) {
     VG(G_STONE, MT_CONCRETE, tn), VG(G_FRAME, -1, wood ? (Color){84, 58, 38, 255} : MD->mWall == MT_CONCRETE ? (Color){52, 56, 60, 255} : (Color){206, 202, 190, 255}), VG(G_GLASS, -2, (Color){40, 46, 50, 255}), VG(G_LIT, -3, (Color){255, 196, 120, 255});
     VG(G_SHUT, MT_WOOD, wood ? (Color){104, 140, 150, 255} : (Color){120, 150, 122, 255}), VG(G_METAL, -1, (Color){104, 106, 106, 255}), VG(G_PIPE, -1, (Color){104, 106, 106, 255});
     VG(G_AC, -1, (Color){196, 194, 186, 255});
+    Color old = ColorLerp(MD->v ? MD->v->trim : (Color){150, 90, 60, 255}, (Color){120, 116, 108, 255}, 0.45f); // paint that has seen some summers
+    vt_add(T_AWN, -1, old, 0), vt_add(T_AWN1, -1, ColorBrightness(old, 0.45f), 0), vt_add(T_SIGN1, -1, ColorBrightness(old, -0.35f), 0), vt_add(T_ROOF, MT_CONT, (Color){126, 84, 66, 255}, 0), vt_add(T_UNDER, -1, (Color){72, 58, 46, 255}, 0), vt_add(T_BRACE, -1, (Color){58, 60, 62, 255}, 0), vt_add(T_SIGN, -1, (Color){206, 202, 192, 255}, 0);
+    VG(G_ROLL, MT_CONT, ColorLerp(old, (Color){150, 152, 150, 255}, 0.6f)), VG(G_PATCH, MT_BRICK, ColorBrightness(tn, -0.1f)), VG(G_CRATE, MT_WOOD, tn);
+    vt_add(T_LEAF, -1, (Color){44, 66, 36, 255}, 0), vt_add(T_LEAF1, -1, (Color){66, 90, 44, 255}, 0), vt_add(T_LEAF2, -1, (Color){92, 114, 56, 255}, 0);
     if (!MD->v) { VG(G_DARK, -1, (Color){40, 40, 42, 255}); return; }
     int flat = REAL ? MT_CONCRETE : -1;
-    Color tr = REAL ? ColorLerp(MD->v->trim, (Color){120, 116, 108, 255}, 0.45f) : MD->v->trim; // old paint
+    Color tr = DECOR ? old : MD->v->trim;
     float w = 1024 * MD->v->s;
     vg_put(G_FLOOR, (Blk){{0, -0.05f, 0}, {w, 0.1f, w}});
-    vt_add(T_FAR, MD->mWall, MD->v->wall, 1), vt_add(T_FAR1, MD->mSide, MD->v->side, 1), vt_add(T_STONE, MT_CONCRETE, tn, 0), vt_add(T_ROOF, MT_CONT, (Color){112, 82, 70, 255}, 0), vt_add(T_FARROOF, MT_CONT, (Color){112, 82, 70, 255}, 1);
-    vt_add(T_UNDER, -1, (Color){72, 58, 46, 255}, 0), vt_add(T_BRACE, -1, (Color){70, 74, 78, 255}, 0), vt_add(T_AWN, -1, tr, 0), vt_add(T_SIGN, -1, (Color){206, 202, 192, 255}, 0);
-    vt_add(T_LEAF, -1, (Color){44, 66, 36, 255}, 0), vt_add(T_LEAF1, -1, (Color){66, 90, 44, 255}, 0), vt_add(T_LEAF2, -1, (Color){92, 114, 56, 255}, 0), vt_hills(ColorBrightness(THEME->clear, -0.35f));
-    VG(G_FLOOR, S.siteMap == 13 ? MT_PLASTER : MD->mFloor, MD->v->floor), VG(G_WALL, MD->mWall, MD->v->wall), VG(G_SIDE, MD->mSide, MD->v->side), VG(G_CRATE, MT_WOOD, tn), VG(G_CONT, MT_CONT, ColorLerp(tr, tn, 0.35f));
+    vt_add(T_FAR, MD->mWall, MD->v->wall, 1), vt_add(T_FAR1, MD->mSide, MD->v->side, 1), vt_add(T_STONE, MT_CONCRETE, tn, 0), vt_add(T_FARROOF, MT_CONT, (Color){112, 82, 70, 255}, 1);
+    vt_hills(ColorBrightness(THEME->clear, -0.35f));
+    VG(G_FLOOR, S.siteMap == 13 ? MT_PLASTER : MD->mFloor, MD->v->floor), VG(G_WALL, MD->mWall, MD->v->wall), VG(G_SIDE, MD->mSide, MD->v->side), VG(G_BAND, MD->mSide, ColorBrightness(MD->v->side, -0.25f)), VG(G_CONT, MT_CONT, ColorLerp(tr, tn, 0.35f));
     VG(G_DARK, flat, ColorBrightness(tn, REAL ? -0.4f : -0.62f)), VG(G_CAP, flat, ColorBrightness(tn, -0.12f)), VG(G_TRIM, -1, tr);
     vg_radar();
 }
@@ -602,8 +605,8 @@ static void draw_map(const Theme *T) {
         }
         Color tn = MD->tint, frame = ColorBrightness((Color){92, 62, 36, 255}, -0.1f), plinth = ColorBrightness(tn, -0.55f), cap = ColorBrightness(tn, -0.15f);
         static const Color CONT[4] = {{176, 64, 48, 255}, {52, 96, 156, 255}, {66, 128, 78, 255}, {206, 146, 56, 255}}; // container paint
-        if (MD->v || REAL) draw_vmap();
-        if (!MD->v && !shadowPass) mbox((Vector3){0, -0.05f, -2}, (Vector3){31, 0.1f, 41}, PAINT ? PAL->floor : tn, MD->mFloor);
+        if (MD->v || DECOR) draw_vmap();
+        if (!MD->v && !shadowPass) mbox((Vector3){0, -0.05f, -2}, (Vector3){31, 0.1f, 41}, PALT ? PAL->floor : tn, MD->mFloor);
         for (int i = 0; i < NMAP && !MD->v; i++) {
             Vector3 c = MAP[i].c, z = MAP[i].s;
             if (MAP[i].k == 2) { // barrels: real models in a grid over the footprint
@@ -629,26 +632,26 @@ static void draw_map(const Theme *T) {
                 continue;
             }
             if (z.y < 4 && MAP[i].k != 3) { // crate: planks plus 12 edge beams
-                mbox(c, z, PAINT ? PAL->wood : tn, MT_WOOD);
+                mbox(c, z, PALT ? PAL->wood : tn, MT_WOOD);
                 for (int a = 0; a < 3; a++)
                     for (int u = -1; u <= 1; u += 2)
                         for (int v = -1; v <= 1; v += 2) {
                             Vector3 o = c, sz = {0.14f, 0.14f, 0.14f};
                             float *op = &o.x, *sp = &sz.x, *zp = &z.x;
                             sp[a] = zp[a] + 0.02f, op[(a + 1) % 3] += u * zp[(a + 1) % 3] / 2, op[(a + 2) % 3] += v * zp[(a + 2) % 3] / 2;
-                            box(o, sz, PAINT ? P_FRAME : ColorTint(frame, tn));
+                            box(o, sz, PALT ? P_FRAME : ColorTint(frame, tn));
                         }
                 continue;
             }
-            mbox(c, z, !PAINT ? tn : i < 4 ? PAL->wall : PAL->side, i < 4 ? MD->mWall : MD->mSide);
+            mbox(c, z, !PALT ? tn : i < 4 ? PAL->wall : PAL->side, i < 4 ? MD->mWall : MD->mSide);
             Vector3 p1 = {c.x, 0.2f, c.z}, s1 = {z.x + 0.06f, 0.4f, z.z + 0.06f}, p2 = {c.x, c.y + z.y / 2, c.z}, s2 = {z.x + 0.12f, 0.16f, z.z + 0.12f};
-            if (PAINT) mbox(p1, s1, PAL->band, MT_CONCRETE), mbox(p2, s2, ColorBrightness(PAL->wall, 0.2f), MT_CONCRETE);
+            if (PALT) mbox(p1, s1, PAL->band, MT_CONCRETE), mbox(p2, s2, ColorBrightness(PAL->wall, 0.2f), MT_CONCRETE);
             else if (REAL) mbox(p1, s1, ColorBrightness(plinth, 0.2f), MT_CONCRETE), mbox(p2, s2, cap, MT_CONCRETE);
             else box(p1, s1, plinth), box(p2, s2, cap);
         }
         set_surf(0);
         if (shadowPass) return;
-        Color paint = PAINT ? (Color){240, 228, 190, 255} : (Color){196, 70, 40, 255}; // bomb site marking on the floor
+        Color paint = PALT ? (Color){240, 228, 190, 255} : (Color){196, 70, 40, 255}; // bomb site marking on the floor
         for (int i = 0; i < NSITE; i++) {
             Rectangle q = site_rc(i);
             float x = q.x + q.width / 2, z = q.y + q.height / 2, y = (MD->v ? vm_gnd(MD->v, 512 + z / MD->v->s, 512 - x / MD->v->s) : 0) + 0.012f;

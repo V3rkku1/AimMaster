@@ -900,13 +900,13 @@ static int selftest(void) {
     S.mode = SITE, S.quality = 4;
     for (S.style = 0; S.style < 2; S.style++) for (S.siteMap = 0; S.siteMap < NMAPS; S.siteMap++) { // Realistic: windows on every map, each one in the open and none beside a wall it should be on
         for (int i = 0; i < NA(vgs); i++) vgs[i].n = 0;
-        if (PAINT) { // the painted style: a letter for every site, no broken face, roof tiles look up
+        { // a letter for every site, no broken face, roof tiles look up; plants and eaves everywhere only in the Valorant style
             int sg = 0, wrong = 0;
             for (int i = 0; i < NT; i++) vt[i].n = 0;
             dress(), vgs[G_GLASS].n = vgs[G_LIT].n = 0; // those of the skyline are not on the map
             for (int i = 0; i < NMAP; i++) for (int k = 4; k < 8; k++) sg += dtTaken[i] >> k & 1;
             for (int k = 0; k < NT; k++) for (int i = 0; i < vt[k].n; i += 6) { const float *v = &vt[k].v[i]; wrong += !(fabsf(v[3] * v[3] + v[4] * v[4] + v[5] * v[5] - 1) < 0.01f && v[1] > -5 && v[1] < 140) || (k == T_ROOF && v[4] < 0.3f); }
-            if (wrong || sg != (MD->v ? NSITE : 0) || NMAP > NA(dtTaken) || !vt[T_LEAF1].n || !vt[T_ROOF].n) printf("painted map %d: %d letters, %d bad corners\n", S.siteMap, sg, wrong), ok = 0;
+            if (wrong || sg != (MD->v ? NSITE : 0) || NMAP > NA(dtTaken) || (VHUD && (!vt[T_LEAF1].n || !vt[T_ROOF].n))) printf("painted map %d: %d letters, %d bad corners\n", S.siteMap, sg, wrong), ok = 0;
         }
         for (int i = 0; i < NMAP; i++) if (MAP[i].k == MB_CRATE && MAP[i].s.y >= 4) dt_wall(&MAP[i], i);
         int gl = 0, bad = !open_at((Vector3){SITE_SPAWN.x, SITE_SPAWN.y + 1, SITE_SPAWN.z}) || open_at(MAP[0].c);
@@ -934,6 +934,7 @@ static int tac_soak(Plr *p, int dmg, int head) { // what gets through the shield
 }
 static void bot_hit(Bot *b, int dmg, int kind, Vector3 at, Vector3 eye, float now) { // kind: 0 body, 1 head, 2 knife
     if (S.mode == TAC && VAL && now < tac.live) return; // not through the barriers
+    if (S.mode == TAC && AFAR(b - bots)) { arena_hit((int)(b - bots), dmg, kind, at, now); return; } // whoever keeps its health takes it off
     hitT = now;
     play_hit();
     if (S.quality >= 2) burst(at, kind == 1 ? WHITE : VAL ? (Color){120, 240, 220, 255} : (Color){255, 90, 90, 255}, kind ? 14 : 6, 4);
@@ -953,7 +954,7 @@ static void bot_hit(Bot *b, int dmg, int kind, Vector3 at, Vector3 eye, float no
     if (BUYS) money = (int)fminf(VAL ? 9000 : 16000, money + (VAL ? 200 : 300));
     int left = 0;
     for (int i = S.mode == TAC ? 4 : 0; i < (S.mode == TAC ? 9 : 3); i++) left += bots[i].hp > 0;
-    if (S.killCam && !left && (S.mode == MATCH || S.mode == TAC) && !bombT && kind != 2 && killGun < 0 && Vector3Distance(eye, at) > 5) bcam.a = Vector3Lerp(eye, at, 0.6f / Vector3Distance(eye, at)), bcam.b = at, bcam.t = 1e-3f, bcamHead = kind == 1;
+    if (S.killCam && !netOn && !left && (S.mode == MATCH || S.mode == TAC) && !bombT && kind != 2 && killGun < 0 && Vector3Distance(eye, at) > 5) bcam.a = Vector3Lerp(eye, at, 0.6f / Vector3Distance(eye, at)), bcam.b = at, bcam.t = 1e-3f, bcamHead = kind == 1;
     kills++, heads += kind == 1, streak++, bestStreak = streak > bestStreak ? streak : bestStreak, ttkSum += ttk;
     lastPts = kill_points(ttk, shotsFired ? (float)hits / shotsFired : 1) + 50 * kind, score += lastPts; // knife kill +100
     pops[popIdx++ % 8] = (Pop){bot_head(b, now), now, 0.3f};

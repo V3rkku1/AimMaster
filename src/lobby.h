@@ -256,14 +256,14 @@ static const char *rank_str(int r) { return r > 0 && r < 19 ? RANKS[r - 1] : "Un
 static void name_fit(const char *s, float cx, float y, float size, float w, Color c) { size = fminf(size, size * w / fmaxf(tw(s, size), 1)), ctxt(s, cx, y, size, c); }
 static void copy_code(void) { SetClipboardText(TextFormat("Join me in AimMaster. Code: %s", my_code())); }
 static void lobby_open(void) { if (!netOn && srv_open()) msg = "Your party is open. Send the code to your friends", msgT = (float)GetTime(); }
-static void quick_host(int a, int b) { // an arena of a against b on a map that fits, or everybody against everybody (a 0)
+static void quick_host(int a, int b) { // an arena of a against b on a map that fits, five against five with the bomb, or everybody against everybody (a 0)
     if (netOn && !netHost) return;
-    S.srvKind = a ? K_ARENA : K_DM;
-    if (a) S.srvA = a, S.srvB = b;
+    S.srvKind = a == 5 ? K_TAC : a ? K_ARENA : K_DM;
+    if (a && a < 5) S.srvA = a, S.srvB = b;
     if (!netOn && !srv_open()) return;
     srv_rules(), S.siteMap = a && a + b < 6 ? DUEL : MAP_ORDER[VAL][0], homePg = PG_HOME, uiEat = 1, msg = "Your server is open. Send the code to your friends", msgT = (float)GetTime();
 }
-static const char *rules_str(int kind, int a, int b) { return kind == K_DM ? KINDS[0] : TextFormat("%s   %dv%d", KINDS[kind], a, b); }
+static const char *rules_str(int kind, int a, int b) { return kind == K_DM || kind == K_TAC ? KINDS[kind] : TextFormat("%s   %dv%d", KINDS[kind], a, b); }
 static int kick_btn(int k, int i, float x, float y) { // the host's x on a player
     if (!netHost || !netOn || i == net.id) return 0;
     Rectangle r = {x, y, 28 * U, 28 * U};
@@ -311,7 +311,7 @@ static void banner(int k, Rectangle r) { // Valorant: seat k as a hanging banner
 static void seat_strip(int k, int i, Rectangle r) { // one line of the ten-player lobby. k -1: empty
     if (k < 0) { // free: the host's click copies the code
         int id = HLOB + 170 + i, over = hover_track(id, r) && netHost;
-        DrawRectangleRec(r, Fade(WHITE, 0.035f + 0.05f * hov[id] * netHost)), DrawRectangleLinesEx(r, 1, Fade(WHITE, 0.1f)), ctxt(over ? "Copy the code" : "Free seat", r.x + r.width / 2, r.y + r.height / 2 - 12 * U, 22, Fade(WHITE, over ? 0.9f : 0.3f));
+        DrawRectangleRec(r, Fade(WHITE, 0.035f + 0.05f * hov[id] * netHost)), DrawRectangleLinesEx(r, 1, Fade(WHITE, 0.1f)), ctxt(over ? "Copy the code" : net.kind == K_TAC ? "Bot" : "Free seat", r.x + r.width / 2, r.y + r.height / 2 - 12 * U, 22, Fade(WHITE, over ? 0.9f : 0.3f));
         if (over && LPRESS) ui(FX_TICK), copy_code(), msg = "Code copied", msgT = (float)GetTime();
         return;
     }
@@ -330,7 +330,7 @@ static void seat_strip(int k, int i, Rectangle r) { // one line of the ten-playe
     kick_btn(k, i, r.x + r.width - 36 * U, r.y + 8 * U);
 }
 static void map_turn(int d) { // the next map of this style. A server also has the small arena
-    int n = map_count(VAL), k = S.siteMap == DUEL ? n : map_slot(VAL, S.siteMap), all = n + netOn;
+    int n = map_count(VAL), k = S.siteMap == DUEL ? n : map_slot(VAL, S.siteMap), all = n + (netOn && net.kind != K_TAC);
     k = (k + d + all) % all;
     S.siteMap = k == n ? DUEL : MAP_ORDER[VAL][k];
     if (!netOn) save_settings();
@@ -395,9 +395,10 @@ static void lobby_controls(float x, float y, float w, int quick) { // what is pl
     if (ONMAP && !FNITE) { if ((d = pick_row(41, x, y, w, "MAP", MAP_NAMES[S.siteMap], !netOn || host))) map_turn(d == -1 ? -1 : 1); y += 66 * U; }
     if (!netOn && BOTTED) { if ((d = pick_row(115, x, y, w, "BOTS", LEVELS[S.botLevel], 1))) S.botLevel = (S.botLevel + (d == -1 ? 2 : 1)) % 3, save_settings(); y += 66 * U; }
     if (netOn) {
-        if ((d = pick_row(42, x, y, w, net.kind == K_ARENA ? "ROUNDS TO WIN" : net.kind ? "TEAM KILLS TO WIN" : "KILLS TO WIN", TextFormat("%d", net.limit), host))) S.srvLimit = (S.srvLimit + (d == -1 ? 3 : 1)) % 4, srv_rules();
+        if ((d = pick_row(42, x, y, w, net.kind >= K_ARENA ? "ROUNDS TO WIN" : net.kind ? "TEAM KILLS TO WIN" : "KILLS TO WIN", TextFormat("%d", net.limit), host))) S.srvLimit = (S.srvLimit + (d == -1 ? 3 : 1)) % 4, srv_rules();
         y += 66 * U;
-        if (net.kind) for (int t = 0; t < 2; t++) { // 1v1, 1v2 .. 5v5
+        if (net.kind == K_TAC) { if (host && (d = pick_row(115, x, y, w, "BOTS", LEVELS[S.botLevel], 1))) S.botLevel = (S.botLevel + (d == -1 ? 2 : 1)) % 3; if (!host) y -= 66 * U; } // the teams are always five
+        else if (net.kind) for (int t = 0; t < 2; t++) { // 1v1, 1v2 .. 5v5
             int *z = t ? &S.srvB : &S.srvA;
             float hw = w / 2 - 8 * U;
             if ((d = pick_row(93 + t, x + t * (w - hw), y, hw, t ? "TEAM B" : "TEAM A", TextFormat("%d", net.size[t]), host))) {
@@ -600,8 +601,8 @@ static void servers_page(int W, int H) {
     }
     panel(h, 0.72f), txt("Play with friends", in, h.y + 14 * U, 30, C_TEXT);
     float hw = iw / 2 - 6 * U;
-    static const struct { int a, b; const char *n; } Q[6] = {{1, 1, "1 V 1"}, {1, 2, "1 V 2"}, {2, 2, "2 V 2"}, {3, 3, "3 V 3"}, {5, 5, "5 V 5"}, {0, 0, "DEATHMATCH"}};
-    for (int i = 0; i < 6; i++) if (plain(96 + (i > 2 ? i - 3 : i) + 3 * (i > 2), (Rectangle){in + (i & 1) * (hw + 12 * U), y + i / 2 * 66 * U, hw, 58 * U}, Q[i].n, i == 5 ? 24 : 32, i ? Fade(WHITE, 0.14f) : VAL ? V_RED : GO_GREEN, 0)) quick_host(Q[i].a, Q[i].b);
+    static const struct { int a, b; const char *n; } Q[6] = {{1, 1, "1 V 1"}, {1, 2, "1 V 2"}, {2, 2, "2 V 2"}, {3, 3, "3 V 3"}, {5, 5, "5 V 5 BOMB"}, {0, 0, "DEATHMATCH"}};
+    for (int i = 0; i < 6; i++) if (plain(96 + (i > 2 ? i - 3 : i) + 3 * (i > 2), (Rectangle){in + (i & 1) * (hw + 12 * U), y + i / 2 * 66 * U, hw, 58 * U}, Q[i].n, i > 3 ? 24 : 32, i ? Fade(WHITE, 0.14f) : VAL ? V_RED : GO_GREEN, 0)) quick_host(Q[i].a, Q[i].b);
     y += 204 * U;
     txt("One click opens your server and gives you a code to send.", in, y, 15, C_MUTED), txt("Change team sizes (1 to 5), map and rules in the lobby.", in, y + 19 * U, 15, C_MUTED), y += 50 * U;
     field(56, (Rectangle){in, y, hw, 42 * U}, srvName, sizeof srvName, TextFormat("%.13s's server", myName), 0);
@@ -664,7 +665,7 @@ static float net_board(int W, float y) { // everybody, the best on top. Returns 
             Rectangle q = {b.x + 20 * U, y, b.width - 40 * U, 42 * U};
             DrawRectangleRec(q, Fade(c, own ? 0.34f : 0.13f)), card_art((Rectangle){q.x, q.y, 42 * U, 42 * U}, p->card, 1);
             txt(p->name, X[0], y + 8 * U, 25, own ? C_GOLD : C_TEXT);
-            txt(TextFormat("%d", p->kills), X[1], y + 8 * U, 25, C_TEXT), txt(TextFormat("%d", p->deaths), X[2], y + 8 * U, 25, C_TEXT), txt(o[k] ? TextFormat("%d", p->ping) : "host", X[3], y + 10 * U, 20, C_MUTED);
+            txt(TextFormat("%d", p->kills), X[1], y + 8 * U, 25, C_TEXT), txt(TextFormat("%d", p->deaths), X[2], y + 8 * U, 25, C_TEXT), txt(p->used == 2 ? "bot" : o[k] ? TextFormat("%d", p->ping) : "host", X[3], y + 10 * U, 20, C_MUTED);
             y += 46 * U;
         }
     }
