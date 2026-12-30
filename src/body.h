@@ -6,24 +6,28 @@ static const char *CLIPS[NCL] = {"Pistol_Aim_Neutral", "Walk_Loop", "Jog_Fwd_Loo
 enum { BN_HIPS, BN_S1, BN_S2, BN_S3, BN_NECK, BN_HEAD, BN_THR, BN_THL, BN_SHR, BN_SHL, BN_FTR, BN_FTL, BN_MIDR, BN_MIDL, BN_IDXR, BN_IDXL, BN_PNKR, BN_PNKL, NBN };
 static const char *BONES[NBN] = {"DEF-hips", "DEF-spine.001", "DEF-spine.002", "DEF-spine.003", "DEF-neck", "DEF-head", "DEF-thigh.R", "DEF-thigh.L", "DEF-shin.R", "DEF-shin.L", "DEF-foot.R", "DEF-foot.L",
     "DEF-f_middle.01.R", "DEF-f_middle.01.L", "DEF-f_index.01.R", "DEF-f_index.01.L", "DEF-f_pinky.01.R", "DEF-f_pinky.01.L"};
-typedef struct { // id: whose movement this continues, 0: a still picture. shotT, hitT, throwT: times. rel: reload 0..1, 0: none. low: 1 gun down, not aiming. deadT: falls since then
-    Vector3 p, v, eye; float yaw, pitch, duck, ph; int wep, air, knife; Color suit, joint; int skin; int id; float shotT, hitT, throwT, rel, low, deadT, swingT;
+typedef struct { // soft: turns at once in the game, shown with a turn. id: whose movement this continues, 0: a still picture. shotT, hitT, throwT: times. rel: reload 0..1, 0: none. low: 1 gun down, not aiming. deadT: falls since then
+    Vector3 p, v, eye; float yaw, pitch, duck, ph; int wep, air, knife; Color suit, joint; int skin; int id; float shotT, hitT, throwT, rel, low, deadT, swingT; int soft;
 } Body;
 #define BID_BOT(i) (1 + (i))
 #define BID_ME (1 + NBOT)
 #define BID_SEAT(i) (2 + NBOT + (i))
 #define NBID (13 + NBOT)
 typedef struct {
-    float t, ph, leg, mv, air, landT, wepT, low, foot[2], dip; // leg: where the hips point (yaw), foot: height of the ground under each
-    Vector3 v; int wep, inAir, back, turn, gun, dead;
+    float t, ph, leg, legV, mv, air, landT, wepT, low, yaw, yawV, pitch, pitchV, stepT; // leg: where the hips point (yaw)
+    Vector3 v, vs, lean, leanV, off, foot[2], footV[2], at[2], slip[2], slipV[2], slip0; float footY[2], lift[2], liftV[2], sink, sinkV, airV; int up[2], wep, inAir, back, turn, gun, dead, stepF; // vs: v, slower. lean: into every start and stop. off: the head in the clips over their feet. foot: where each stands on the map (m), footY: where it points. slip: how far that is from where the clip wants it, y: degrees. at: that place, y: how high the foot was. lift: more than in the clip. up: on its way there. stepF: the foot that puts it right with a step, 1 or 2, stepT: how far it is. sink: the hips, so that the legs reach
+
     Transform pose[56], fell[56]; Matrix rm; // fell: how they stood when they died
     Vector3 root, mag, magR; float ry, bolt, cyl; int parts;
 } Anim;
 static Anim anims[NBID];
 static int bn[NBN], clipI[NCL], bodyOK; // -1: not there
 static unsigned char upperB[56], fingerB[56], under[56][56];
+static float clipN[NCL]; // stored frames in one round of the clip
 static int fing[2][4][3]; // right, left; index finger .. little finger; joints
 static Vector3 fingAx[2][4][3]; // what they curl about, in their own frame
+static Quaternion qmix(Quaternion a, Quaternion b, float w) { return QuaternionNlerp(a, a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? (Quaternion){-b.x, -b.y, -b.z, -b.w} : b, w); }
+static float wrap180(float a) { return remainderf(a, 360); }
 static void body_init(void) { // after the bot is loaded
     bodyOK = botAN > 0 && botM.meshCount && botM.boneCount <= 53;
     for (int i = 0; i < NBN && bodyOK; i++) if ((bn[i] = bone_of(&botM, BONES[i])) < 0) bodyOK = 0;
@@ -31,6 +35,19 @@ static void body_init(void) { // after the bot is loaded
         clipI[i] = -1;
         for (int k = 0; k < botAN; k++) if (!strcmp(botA[k].name, CLIPS[i])) clipI[i] = k;
         if (clipI[i] < 0) clipI[i] = clipI[CL_AIM]; // a modded body without the newer clips: stands
+    }
+    for (int i = 0; i < NCL && bodyOK; i++) { // the walk comes with every frame twice: the mean with both neighbours makes even steps of that. Only once for a clip that stands in for others
+        const ModelAnimation *an = &botA[clipI[i]];
+        int n = an->frameCount, done = 0;
+        clipN[i] = n - 1 + (i != CL_DEATH && Vector3Distance(an->framePoses[0][bn[BN_FTR]].translation, an->framePoses[n - 1][bn[BN_FTR]].translation) > 0.02f); // its last frame is the first again, or the one before that
+        for (int k = 0; k < i; k++) done |= clipI[k] == clipI[i];
+        for (int j = 0; j < botM.boneCount && i != CL_DEATH && !done && n > 2; j++) {
+            Transform f0 = an->framePoses[0][j], p = an->framePoses[clipN[i] < n ? n - 2 : n - 1][j];
+            for (int f = 0; f < n; f++) {
+                Transform *t = &an->framePoses[f][j], was = *t, nx = f < n - 1 ? an->framePoses[f + 1][j] : f0;
+                t->translation = Vector3Lerp(t->translation, Vector3Lerp(p.translation, nx.translation, 0.5f), 0.5f), t->rotation = qmix(t->rotation, qmix(p.rotation, nx.rotation, 0.5f), 0.5f), p = was;
+            }
+        }
     }
     for (int s = 0; s < 2; s++) for (int k = 0; k < 3; k++) if (bArm[s][k] < 0) bodyOK = 0;
     for (int j = 0; j < botM.boneCount && bodyOK; j++) {
@@ -50,8 +67,14 @@ static void body_init(void) { // after the bot is loaded
         fingAx[s][f][j] = Vector3RotateByQuaternion(Vector3Scale(across, sg * (s ? -1 : 1)), QuaternionInvert(t[b].rotation));
     }
 }
-static Quaternion qmix(Quaternion a, Quaternion b, float w) { return QuaternionNlerp(a, a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? (Quaternion){-b.x, -b.y, -b.z, -b.w} : b, w); }
-static float wrap180(float a) { return remainderf(a, 360); }
+static const Transform *clip_at(int i, float u) { // u 0..1 of the clip, between two stored frames: on the nearest one legs tick
+    static Transform o[NCL][56];
+    const ModelAnimation *an = &botA[clipI[i]];
+    float f = u * clipN[i];
+    const Transform *a = an->framePoses[(int)f % an->frameCount], *b = an->framePoses[((int)f + 1) % an->frameCount];
+    for (int j = 0; j < botM.boneCount; j++) o[i][j] = (Transform){Vector3Lerp(a[j].translation, b[j].translation, f - floorf(f)), qmix(a[j].rotation, b[j].rotation, f - floorf(f)), {1, 1, 1}};
+    return o[i];
+}
 static void turn_bone(int root, Quaternion q) { // a bone and all below it, about its own joint
     Vector3 pv = botPose[root].translation;
     for (int j = 0; j < botM.boneCount; j++) if (under[root][j]) botPose[j].translation = Vector3Add(pv, Vector3RotateByQuaternion(Vector3Subtract(botPose[j].translation, pv), q)), botPose[j].rotation = QuaternionNormalize(QuaternionMultiply(q, botPose[j].rotation));
@@ -95,34 +118,41 @@ static void body_hand(int side, Grip g, Matrix rm, Vector3 pole, float w) { // s
     turn_bone(arm[2], qmix(QuaternionIdentity(), QuaternionMultiply(to, QuaternionInvert(at)), w)), body_fingers(side, g.a);
 }
 static const Reload *reload_mi(int mi) { return mi == WP_PUMP ? &RL_PUMP : SNIP(mi) ? &RL_AWP : mi == WP_SHERIFF ? &RL_REV : PIST(mi) ? &RL_PISTOL : mi == WP_AK ? &RL_AK : &RL_BOX; }
-static void body_pose(const Body *B, Anim *a, float now) { // fills a->pose, a->rm
+static void body_pose(const Body *B0, Anim *a, float now) { // fills a->pose, a->rm
+    Body T = *B0, *B = &T;
     float sc = EYE / 1.7f, dt = now - a->t, tau = 1;
     int n = botM.boneCount, still = !B->id || dt < 0 || dt > 0.4f || a->t <= 0;
     a->t = now;
-    if (still) dt = 0, a->v = B->v, a->leg = B->yaw, a->ph = B->ph / 3, a->wep = B->wep, a->wepT = a->landT = -9, a->low = B->low, a->inAir = B->air, a->air = B->air, a->back = a->turn = 0, a->foot[0] = a->foot[1] = a->dip = 0, a->dead = 0;
+    if (still) dt = 0, a->v = a->vs = B->v, a->leg = B->yaw, a->ph = B->ph / 3, a->wep = B->wep, a->wepT = a->landT = -9, a->low = B->low, a->inAir = B->air, a->air = B->air, a->back = a->turn = a->dead = a->stepF = 0, a->yaw = B->yaw, a->pitch = B->pitch, a->legV = a->yawV = a->pitchV = a->airV = a->sinkV = 0, a->slip[0] = a->slip[1] = (Vector3){0};
     else tau = 1 - expf(-dt * 12);
+    if (B->id != BID_ME && !still) { // turns have a start and an end
+        float w = B->soft ? 14 : 45;
+        a->yaw = B->yaw - wrap180(B->yaw - a->yaw);
+        B->yaw = a->yaw = spring(a->yaw, B->yaw, &a->yawV, w, dt), B->pitch = a->pitch = spring(a->pitch, B->pitch, &a->pitchV, w, dt);
+    }
 
     // ---- where they go
-    a->v = Vector3Lerp(a->v, B->v, tau);
-    float hs = hypotf(a->v.x, a->v.z) / sc, rel = hs > 0.3f ? wrap180(atan2f(a->v.x, -a->v.z) * RAD2DEG - B->yaw) : 0; // m/s of a real person; walking direction off the view
+    a->v = Vector3Lerp(a->v, B->v, 1 - expf(-dt * 20)), a->vs = Vector3Lerp(a->vs, a->v, 1 - expf(-dt * 5));
+    float hs = hypotf(a->v.x, a->v.z) / sc, go = atan2f(a->v.x, -a->v.z) * RAD2DEG, rel = hs > 0.3f ? wrap180(go - B->yaw) : 0; // m/s of a real person; walking direction off the view
     int mi = wp_of(B->wep, B->knife >= 0 && B->knife < 5 ? B->knife : 2), kind = B->wep & 7, longG = kind == 0 || kind > 2, armed = wpModel[mi].meshCount > 0;
-    a->back = hs > 0.3f && fabsf(rel) > (a->back ? 80 : 100);
-    if (a->back) rel = wrap180(rel + 180);
-    float mv = Clamp(hs / 0.9f, 0, 1), stand = longG ? 24 : kind == 1 ? 8 : 18, want = B->yaw + (mv > 0.05f ? Clamp(rel, -72, 72) : stand), diff = wrap180(want - a->leg);
+    int back = hs > 0.5f ? fabsf(rel) > (a->back ? 68 : 112) : a->back, flip = !still && back != a->back; // straight to the side: as before, no turn of the hips to the other side
+    if (back) rel = wrap180(rel + 180);
+    float mv = Clamp(hs / 0.9f, 0, 1), stand = longG ? 24 : kind == 1 ? 8 : 18, want = B->yaw + (mv > 0.05f ? Lerp(stand, Clamp(rel, -72, 72), sstep(0.2f, 2.2f, hs)) : stand), diff = wrap180(want - a->leg);
     if (still) a->leg = want, a->mv = mv;
     a->mv = Lerp(a->mv, mv, tau);
-    if (mv > 0.05f) a->leg += diff * (1 - expf(-dt * 9)), a->turn = 0;
-    else { // stands: the feet stay until the body has turned too far, then step after it
-        if (fabsf(diff) > 50) a->turn = 1;
-        if (a->turn) a->leg += Clamp(diff, -260 * dt, 260 * dt), a->turn = fabsf(diff) > 5;
-        if (fabsf(diff) > 75) a->leg += diff - copysignf(75, diff);
-    }
-    float m = fmaxf(a->mv, a->turn && !still ? 0.45f : 0), tw = wrap180(a->leg - B->yaw), c = Clamp(B->duck, 0, 1) * 0.74f; // tw: from the legs to the view, about +y
-    float run = Clamp((hs - 1.1f) / 4.84f, 0, 1), spr = Clamp((hs - 5.94f) / 2.7f, 0, 1), step = Lerp(Lerp(1.47f, 5.55f, run), 1.4f, c), hz = m > 0.02f ? fmaxf(hs, a->turn ? 1.1f : 0) / fmaxf(step, 0.5f) : 0, longer = 1;
-    if (hz > 1.45f) longer = fminf(hz / 1.45f, 1.7f), hz = 1.45f; // longer steps before frantic ones
-    a->ph += (a->back ? -1 : 1) * dt * hz, a->ph -= floorf(a->ph);
+    if (mv > 0.05f) a->turn = 0;
+    else if (fabsf(diff) > 50) a->turn = 1; // stands: the feet stay until the body has turned too far, then step after it
+    else if (fabsf(diff) < 3) a->turn = 0;
+    if (mv > 0.05f || a->turn) a->leg = spring(a->leg, a->leg + diff, &a->legV, mv > 0.05f ? 13 : 10, dt), diff = wrap180(want - a->leg);
+    else a->leg += a->legV * dt, a->legV *= expf(-dt * 20);
+    float m = a->mv, tw = Clamp(wrap180(a->leg - B->yaw), -88, 88), c = sstep(0, 1, B->duck) * 0.74f; // tw: from the legs to the view, about +y
+    a->leg = B->yaw + tw; // the back turns no further
+    float run = Clamp((hs - 1.1f) / 4.84f, 0, 1), spr = Clamp((hs - 5.94f) / 2.7f, 0, 1);
+    float step = Lerp(Lerp(Lerp(1.5f, 5.4f, run), 5.6f, spr), 1.45f, c), hz = fmaxf(fminf(0.7f + 0.19f * hs, 1.7f), hs / (1.8f * step)), longer = hs / (hz * step); // step: m the clips go in one round of two steps. longer: their steps stretched until the feet stand still on the ground
+    if (flip) a->back = back, a->ph = Lerp(2.4f, 2.22f, run) - a->ph; // the same step the other way: the foot on the ground stays the one it is
+    a->ph += (back ? -1 : 1) * dt * hz, a->ph -= floorf(a->ph);
     if (a->inAir && !B->air) a->landT = now;
-    a->inAir = B->air, a->air = Lerp(a->air, B->air, still ? 1 : 1 - expf(-dt * 14)), a->low = Lerp(a->low, B->low, tau);
+    a->inAir = B->air, a->air = still ? B->air : spring(a->air, B->air, &a->airV, 24, dt), a->low = Lerp(a->low, B->low, tau);
     if (B->wep != a->wep) a->wep = B->wep, a->wepT = now;
 
     // ---- clips, mixed bone by bone relative to the parent
@@ -131,13 +161,12 @@ static void body_pose(const Body *B, Anim *a, float now) { // fills a->pose, a->
     w[CL_JUMP] = a->air;
     Transform loc[56] = {0};
     Vector3 foot[2] = {0};
+    float reach[2] = {0}; // how far ahead of the hips the step is
     Quaternion footQ[2] = {0};
     const Transform *fr[NCL];
     for (int i = 0; i < CL_DEATH; i++) {
-        const ModelAnimation *an = &botA[clipI[i]];
-        float u = i == CL_AIM ? 0 : i == CL_JUMP ? fmodf(now * 0.4f, 1) : i == CL_CROUCH ? fmodf(now / 2.93f, 1) : a->ph;
-        fr[i] = an->framePoses[(int)(u * (an->frameCount - 1) + 0.5f) % an->frameCount];
-        if (w[i] < 1e-3f) continue;
+        if (w[i] < 1e-3f && i != CL_AIM) continue;
+        fr[i] = clip_at(i, i == CL_AIM ? 0 : i == CL_JUMP ? fmodf(now * 0.4f, 1) : i == CL_CROUCH ? fmodf(now / 2.93f, 1) : a->ph);
         for (int j = 0; j < n; j++) {
             int p = botM.bones[j].parent;
             Vector3 t = fr[i][j].translation;
@@ -148,7 +177,9 @@ static void body_pose(const Body *B, Anim *a, float now) { // fills a->pose, a->
         }
         for (int s = 0; s < 2; s++) { // where the clips themselves put the feet
             Quaternion q = fr[i][bn[BN_FTR + s]].rotation;
-            foot[s] = Vector3Add(foot[s], Vector3Scale(fr[i][bn[BN_FTR + s]].translation, w[i])), footQ[s] = QuaternionAdd(footQ[s], QuaternionScale(q, footQ[s].x * q.x + footQ[s].y * q.y + footQ[s].z * q.z + footQ[s].w * q.w < 0 ? -w[i] : w[i]));
+            Vector3 f = fr[i][bn[BN_FTR + s]].translation;
+            if (i != CL_AIM && i != CL_CROUCH && i != CL_JUMP) reach[s] += (f.z - fr[i][bn[BN_HIPS]].translation.z) * w[i], f.z = fr[i][bn[BN_HIPS]].translation.z;
+            foot[s] = Vector3Add(foot[s], Vector3Scale(f, w[i])), footQ[s] = QuaternionAdd(footQ[s], QuaternionScale(q, footQ[s].x * q.x + footQ[s].y * q.y + footQ[s].z * q.z + footQ[s].w * q.w < 0 ? -w[i] : w[i]));
         }
     }
     for (int j = 0; j < n; j++) {
@@ -157,6 +188,12 @@ static void body_pose(const Body *B, Anim *a, float now) { // fills a->pose, a->
         if (upperB[j] && p >= 0) q = qmix(q, QuaternionMultiply(QuaternionInvert(fr[CL_AIM][p].rotation), fr[CL_AIM][j].rotation), fingerB[j] ? 1 : kind == 2 && j != bn[BN_S1] ? 0.55f : 0.72f); // the back stays calm over the legs
         botPose[j] = p < 0 ? (Transform){loc[j].translation, q, {1, 1, 1}} : (Transform){Vector3Add(botPose[p].translation, Vector3RotateByQuaternion(loc[j].translation, botPose[p].rotation)), QuaternionMultiply(botPose[p].rotation, q), {1, 1, 1}};
     }
+
+    // ---- the weight goes with every start, stop and turn
+    float lg = a->leg * DEG2RAD, k1 = 3.2f * DEG2RAD * (1 - a->air) * (1 - 0.6f * c), ax = Clamp((a->v.x - a->vs.x) / sc, -4, 4) * k1, az = Clamp((a->v.z - a->vs.z) / sc, -4, 4) * k1;
+    a->lean.x = spring(a->lean.x, ax * sinf(lg) - az * cosf(lg), &a->leanV.x, 18, dt), a->lean.z = spring(a->lean.z, ax * cosf(lg) + az * sinf(lg), &a->leanV.z, 18, dt);
+    if (still) a->lean = a->leanV = (Vector3){0};
+    turn_bone(bn[BN_HIPS], QuaternionMultiply(QuaternionFromAxisAngle((Vector3){1, 0, 0}, a->lean.x), QuaternionFromAxisAngle((Vector3){0, 0, 1}, a->lean.z)));
 
     // ---- back and head toward the aim
     Vector3 up = {0, 1, 0}, side = Vector3RotateByAxisAngle((Vector3){1, 0, 0}, up, tw * DEG2RAD); // side: bending about it by + leans forward
@@ -168,27 +205,62 @@ static void body_pose(const Body *B, Anim *a, float now) { // fills a->pose, a->
         turn_bone(bn[BN_NECK + k], qmix(QuaternionIdentity(), QuaternionMultiply(q, QuaternionInvert(botPose[bn[BN_NECK + k]].rotation)), k ? 1 : 0.5f));
     }
 
-    // ---- head on its hitbox, feet on the ground
-    float ld = now - a->landT, dip = ld >= 0 && ld < 0.45f ? 0.13f * sinf(sstep(0, 0.45f, sqrtf(ld / 0.45f) * 0.45f) * PI) : 0;
+    // ---- head on its hitbox but for a little bounce, feet on the ground
+    float ld = now - a->landT, dip = ld >= 0 && ld < 0.45f ? 0.13f * sinf(sstep(0, 0.45f, sqrtf(ld / 0.45f) * 0.45f) * PI) : 0, drop = 0, r0 = (180 - a->leg) * DEG2RAD, cr = cosf(r0), sr = sinf(r0);
     Vector3 e = Vector3Subtract(botPose[bn[BN_HEAD]].translation, (Vector3){0, (B->eye.y - B->p.y) / sc - 0.18f, 0});
-    float drop = 0, r0 = (180 - a->leg) * DEG2RAD, cr = cosf(r0), sr = sinf(r0);
+    a->off = still ? e : Vector3Lerp(a->off, e, 1 - expf(-dt * 4));
+    e = (Vector3){Lerp(e.x, a->off.x, 0.6f), Lerp(e.y, a->off.y, 0.25f), Lerp(e.z, a->off.z, 0.6f)};
+    float k2 = (back ? -1 : 1) / (hz * step * fmaxf(m, 0.05f) * sc), sx = (a->v.x * cr - a->v.z * sr) * k2, sz = (a->v.x * sr + a->v.z * cr) * k2; // the step goes where they go, also when the hips do not point there
+    if (a->stepF && (a->stepT += dt / 0.22f) >= 1) a->slip[a->stepF - 1] = (Vector3){0}, a->stepF = 0;
+    if (a->stepF && (m > 0.35f || B->air || flip)) a->up[a->stepF - 1] = 3, a->stepF = 0; // they walk off in the middle of it
     for (int s = 0; s < 2; s++) {
-        foot[s].z = (foot[s].z - loc[bn[BN_HIPS]].translation.z) * Lerp(1, longer, m) + loc[bn[BN_HIPS]].translation.z;
-        foot[s].x -= e.x, foot[s].z -= e.z;
-        float g = 0;
-        if (B->id && ONMAP && MD->v && !FNITE && !B->air) { // steps and slopes
-            Vector3 q = {B->p.x + (foot[s].x * cr + foot[s].z * sr) * sc, 0, B->p.z + (foot[s].z * cr - foot[s].x * sr) * sc};
-            g = floor_h(q.x, q.z) - B->p.y, g = fabsf(g) < 0.6f ? g / sc : 0;
+        float t1 = fmaxf(dt, 1e-4f);
+        foot[s] = (Vector3){foot[s].x + reach[s] * sx - e.x, 0.103f + (foot[s].y - 0.103f) * Lerp(1, Clamp(longer, 0.5f, 1), m), foot[s].z + reach[s] * sz - e.z};
+        Vector3 at = {B->p.x / sc + foot[s].x * cr + foot[s].z * sr, a->at[s].y, B->p.z / sc + foot[s].z * cr - foot[s].x * sr}, was = a->foot[s], *o = &a->slip[s], *ov = &a->slipV[s], *fv = &a->footV[s];
+        Vector3 av = flip ? (Vector3){0} : Vector3Scale(Vector3Subtract(at, a->at[s]), 1 / t1); // how fast that place moves
+        int down = !B->air && (m < 0.35f || foot[s].y < 0.16f), *up1 = &a->up[s];
+        a->at[s] = at;
+        float up2 = 0;
+        if (flip) a->lift[s] = at.y - foot[s].y;
+        if (still) a->liftV[s] = 0;
+        if (*up1 == 3) *up1 = 2, *ov = (Vector3){fv->x - av.x, 0, fv->z - av.z};
+        if (*up1 == 1 && down) *up1 = 0;
+        if (*up1 == 2 && !down) *up1 = 1;
+        if (*up1 && flip) *o = (Vector3){was.x - at.x, o->y, was.z - at.z}, *ov = *fv;
+        if (still || Vector2Distance((Vector2){was.x, was.z}, (Vector2){at.x, at.z}) > 1) *o = *ov = *fv = (Vector3){0}, *up1 = 0; // somewhere else at once
+        else if (a->stepF == s + 1) *o = Vector3Scale(a->slip0, 1 - sstep(0, 1, a->stepT)), up2 = 0.07f * sinf(a->stepT * PI), *fv = (Vector3){(at.x + o->x - was.x) / t1, 0, (at.z + o->z - was.z) / t1};
+        else if (!*up1) { // on the ground: stays where it came down
+            *fv = Vector3Scale(*fv, expf(-dt * 40)), *o = (Vector3){was.x + fv->x * dt - at.x, Clamp(wrap180(a->footY[s] - a->leg), -45, 45), was.z + fv->z * dt - at.z};
+            if (!down || (m >= 0.35f && hypotf(o->x, o->z) > 0.3f)) *up1 = 1 + down, *ov = (Vector3){fv->x - av.x, 0, fv->z - av.z}; // lifts off, or is dragged along
         }
-        a->foot[s] = still ? g : Lerp(a->foot[s], g, 1 - expf(-dt * 18)), drop = fminf(drop, a->foot[s]);
+        if (*up1) {
+            o->x = spring(o->x, 0, &ov->x, 15, dt), o->y = spring(o->y, 0, &ov->y, 15, dt), o->z = spring(o->z, 0, &ov->z, 15, dt), up2 = *up1 == 2 ? fminf(0.06f, 0.2f * hypotf(o->x, o->z)) : 0;
+            *fv = (Vector3){(at.x + o->x - was.x) / t1, 0, (at.z + o->z - was.z) / t1};
+        }
+        float g = B->p.y, x = at.x + o->x, zz = at.z + o->z;
+        if (B->id && ONMAP && MD->v && !FNITE && !B->air) g = floor_h(x * sc, zz * sc), g = fabsf(g - B->p.y) < 0.6f ? g : B->p.y; // steps and slopes
+        a->foot[s] = (Vector3){x, still ? g / sc : Lerp(was.y, g / sc, 1 - expf(-dt * 18)), zz}, a->footY[s] = a->leg + o->y;
+        foot[s].x += o->x * cr - o->z * sr, foot[s].z += o->x * sr + o->z * cr, foot[s].y += a->lift[s] = still ? 0 : spring(a->lift[s], up2, &a->liftV[s], 32, dt), a->at[s].y = foot[s].y, drop = fminf(drop, a->foot[s].y - B->p.y / sc);
     }
-    float dy = -e.y * (1 - a->air) - dip * (1 - a->air) + drop * 0.7f;
-    for (int j = 0; j < n; j++) botPose[j].translation = Vector3Add(botPose[j].translation, (Vector3){-e.x, a->air > 0.5f ? -e.y : dy, -e.z});
-    if (a->air < 0.98f) for (int s = 0; s < 2; s++) {
+    for (int s = 0; s < 2 && !a->stepF && m < 0.35f && !B->air; s++) { // stopped or turned: one foot after the other goes to its place
+        float l[2]; for (int k = 0; k < 2; k++) l[k] = hypotf(a->slip[k].x, a->slip[k].z) + fabsf(a->slip[k].y) / 300;
+        if (l[s] > 0.06f && l[s] >= l[!s]) a->stepF = s + 1, a->stepT = 0, a->slip0 = a->slip[s];
+    }
+    float dy = -e.y - (dip - drop * 0.7f) * (1 - a->air), need = 0;
+    for (int s = 0; s < 2; s++) { // the hips come down when a foot on the ground is too far for the leg
+        Vector3 *t = &botPose[bn[BN_THR + s]].translation;
+        float l = 0.96f * (Vector3Distance(*t, botPose[bn[BN_SHR + s]].translation) + Vector3Distance(botPose[bn[BN_SHR + s]].translation, botPose[bn[BN_FTR + s]].translation)), x = t->x - e.x - foot[s].x, z = t->z - e.z - foot[s].z;
+        if (!a->up[s]) need = fmaxf(need, t->y + dy - foot[s].y - a->foot[s].y + B->p.y / sc - sqrtf(fmaxf(l * l - x * x - z * z, 0)));
+    }
+    a->sink = still ? Clamp(need, 0, 0.09f) : spring(a->sink, Clamp(need, 0, 0.09f) * (1 - a->air), &a->sinkV, 14, dt), dy -= a->sink;
+    for (int j = 0; j < n; j++) botPose[j].translation = Vector3Add(botPose[j].translation, (Vector3){-e.x, dy, -e.z});
+    for (int s = 0; s < 2; s++) {
         int th = bn[BN_THR + s], sn = bn[BN_SHR + s], ft = bn[BN_FTR + s];
-        Vector3 to = Vector3Lerp(Vector3Add(foot[s], (Vector3){0, a->foot[s], 0}), botPose[ft].translation, a->air);
-        limb_ik(th, sn, ft, to, Vector3Add(botPose[sn].translation, (Vector3){0, 0, 0.35f}));
-        turn_bone(ft, QuaternionMultiply(QuaternionNormalize(footQ[s]), QuaternionInvert(botPose[ft].rotation)));
+        Vector3 A = botPose[th].translation, to = Vector3Lerp(Vector3Add(foot[s], (Vector3){0, a->foot[s].y - B->p.y / sc, 0}), botPose[ft].translation, a->air);
+        float l = Vector3Distance(A, botPose[sn].translation) + Vector3Distance(botPose[sn].translation, botPose[ft].translation), d = Vector3Distance(A, to), d0 = 0.94f * l, d1 = 0.05f * l;
+        if (d > d0) to = Vector3Lerp(A, to, (d0 + d1 * (1 - expf((d0 - d) / d1))) / d); // never quite straight: there the knee would jump
+        limb_ik(th, sn, ft, to, Vector3Add(A, (Vector3){s ? 0.1f : -0.1f, -0.4f, 1})); // knees forward
+        turn_bone(ft, QuaternionMultiply(QuaternionMultiply(QuaternionFromAxisAngle(up, -a->slip[s].y * DEG2RAD), QuaternionNormalize(footQ[s])), QuaternionInvert(botPose[ft].rotation)));
     }
 
     // ---- weapon and arms
@@ -248,11 +320,9 @@ static void body_pose(const Body *B, Anim *a, float now) { // fills a->pose, a->
     a->ry = 180 - a->leg, a->root = B->p;
 }
 static void body_fall(const Body *B, Anim *a, float now) { // from how they stood into the fall
-    const ModelAnimation *an = &botA[clipI[CL_DEATH]];
     if (!a->dead) memcpy(a->fell, a->pose, sizeof a->fell), a->dead = 1;
     float t = now - B->deadT, k = a->t > 0 ? sstep(0, 0.22f, t) : 1;
-    int f = (int)(fmaxf(t, 0) * 60);
-    const Transform *d = an->framePoses[f < an->frameCount ? f : an->frameCount - 1];
+    const Transform *d = clip_at(CL_DEATH, Clamp(t * 60 / clipN[CL_DEATH], 0, 0.9999f));
     for (int j = 0; j < botM.boneCount; j++) a->pose[j].translation = Vector3Lerp(a->fell[j].translation, d[j].translation, k), a->pose[j].rotation = qmix(a->fell[j].rotation, d[j].rotation, k), a->pose[j].scale = (Vector3){1, 1, 1};
 }
 static void draw_body(const Body *B, float now, int mode) { // mode 0: shadow (whole body), 1: first person (head, chest and arms gone: look down to see legs and feet), 2: whole body seen from outside

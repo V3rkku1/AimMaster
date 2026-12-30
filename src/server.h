@@ -286,16 +286,24 @@ static void look_add(int i, float now) { // keeps where player i was
     else P[i].off = off < P[i].off ? off : Lerp(P[i].off, off, 0.003f); // the fastest packet sets the clock
     P[i].h[P[i].hn++ % 16] = (Look){t, {s->x / QS, s->y / QS, s->z / QS}, s->yaw / 90.0f, Clamp(s->pitch / 90.0f, -89, 89), s->duck / 255.0f};
 }
-static Look look_at(int i, float now, Vector3 *v) { // where to show player i, between two packets; up to 60 ms further on if the next one is late
+static Vector3 look_v(int i, int k) { // their speed at moment k, from the ones around it
+    int n = P[i].hn, a = k > 0 && k > n - 15 ? k - 1 : k, b = k < n - 1 ? k + 1 : k;
+    Look p = P[i].h[a % 16], q = P[i].h[b % 16];
+    return a == b || Vector3Distance(p.p, q.p) > 3 ? (Vector3){0} : Vector3Scale(Vector3Subtract(q.p, p.p), 1 / (q.t - p.t));
+}
+static Look look_at(int i, float now, Vector3 *v) { // where to show player i: on a curve through their packets, up to 60 ms further on if the next one is late
     float t = now - P[i].off - LAG;
     *v = (Vector3){0};
     for (int n = P[i].hn, k = n - 1; k > 0 && k > n - 15; k--) {
         Look a = P[i].h[(k - 1) % 16], b = P[i].h[k % 16];
         if (t < a.t) continue;
-        float d = b.t - a.t, u = fminf(t - a.t, d + 0.06f) / d;
+        float d = b.t - a.t, u = fminf((t - a.t) / d, 1), u2 = u * u, u3 = u2 * u;
         if (Vector3Distance(a.p, b.p) > 3) return b; // came back somewhere else
-        if (t < b.t + 0.15f) *v = Vector3Scale(Vector3Subtract(b.p, a.p), 1 / d);
-        return (Look){t, Vector3Lerp(a.p, b.p, u), a.yaw + wrap180(b.yaw - a.yaw) * fminf(u, 1), Lerp(a.pitch, b.pitch, fminf(u, 1)), Lerp(a.duck, b.duck, fminf(u, 1))};
+        Vector3 va = look_v(i, k - 1), vb = look_v(i, k), s = Vector3Subtract(b.p, a.p);
+        Vector3 p = Vector3Add(Vector3Add(a.p, Vector3Scale(s, 3 * u2 - 2 * u3)), Vector3Scale(Vector3Add(Vector3Scale(va, u3 - 2 * u2 + u), Vector3Scale(vb, u3 - u2)), d));
+        if (t < b.t + 0.15f) *v = Vector3Add(Vector3Scale(s, 6 * (u - u2) / d), Vector3Add(Vector3Scale(va, 3 * u2 - 4 * u + 1), Vector3Scale(vb, 3 * u2 - 2 * u)));
+        if (t > b.t) p = Vector3Add(p, Vector3Scale(vb, fminf(t - b.t, 0.06f)));
+        return (Look){t, p, a.yaw + wrap180(b.yaw - a.yaw) * u, Lerp(a.pitch, b.pitch, u), Lerp(a.duck, b.duck, u)};
     }
     return P[i].h[P[i].hn > 15 ? (P[i].hn + 2) % 16 : 0];
 }
@@ -310,7 +318,11 @@ static void net_player(int i, float now, float dt) { // what changed about playe
     Look l = look_at(i, now, &v0);
     if (!P[i].shown) P[i].shown = 1, *w = *s, P[i].hurt = s->dealt[net.id], b->hp = 0, b->deadT = 0;
     o->yaw = l.yaw, o->pitch = l.pitch, o->duck = l.duck, o->wep = gun_ok(s->gun) ? s->gun : 0, o->skin = s->skin % 5, o->pos = l.p;
-    if (s->hp) b->p = l.p; // the dead lie where they fell
+    if (s->hp) { // the dead lie where they fell
+        float dy = l.p.y - b->p.y - o->lag, fl = MD->v ? floor_h(l.p.x, l.p.z) : 0;
+        o->lag = l.p.y - fl < 0.3f && fabsf(dy) > 9 * dt && fabsf(dy) < 1 ? o->lag + dy : o->lag, o->lag *= expf(-dt * 14); // a stair comes at once: shown as a climb
+        b->p = l.p, b->p.y -= o->lag;
+    }
     if (s->act && !w->act) play_at(s->gun == 9 && VAL ? fxS[FX_RVOPEN] : sRl[(s->gun & 7) != 1][0], b->p);
     o->rel = s->act ? (s->act - 1) / 254.0f + 1e-3f : 0;
     unsigned short d = s->dealt[net.id] - P[i].hurt;
@@ -334,7 +346,7 @@ done:
     if (s->hp) b->deadT = 0;
     b->hp = s->hp, *w = *s;
     if (b->hp <= 0) return;
-    o->vel = Vector3Lerp(o->vel, v0, Clamp(dt * 20, 0, 1)), o->spd = hypotf(o->vel.x, o->vel.z);
+    o->vel = Vector3Lerp(o->vel, v0, 1 - expf(-dt * 40)), o->spd = hypotf(o->vel.x, o->vel.z);
     int ground = b->p.y - (MD->v ? floor_h(b->p.x, b->p.z) : 0) < 0.3f;
     if (step_due(&o->stepT, BID_BOT(k), dt * o->spd / 2.2f, now) && ground && o->spd > 2.5f) step_at(b->p); // you hear them run
 }

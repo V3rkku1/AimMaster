@@ -22,6 +22,13 @@ Kills on the map modes show a banner (Valorant style; the CS2 style shows a card
 HUD on the map modes: health, ammo with auto reload and R to reload early, and silhouettes of what you carry (layout per game style, see v4.4). Muzzle flashes light up the room on High.
 Sounds: every gun has its own shots, made by `assets/sfx/make.py` from CC0 recordings (The Free Firearm Sound Library). Hits, kills, casings, bullets flying by, rounds and menus are synthesized by the same script. `src/snd.h` mixes them: see New in v7.0.
 
+New in v7.1: **smooth movement**.
+- **Other players and bots**: feet stay where they come down instead of sliding, hips and shoulders turn with a start and an end, a stop ends in a real step, and a change of direction no longer snaps. The walking and running clips are filtered and played between their stored frames.
+- **Bots** speed up, slow down and turn with a weight and walk straight lines instead of going from cell to cell.
+- **Online** players move on a curve through their packets, not on straight pieces, and climb stairs instead of jumping up them.
+- **Your own view and gun**: crouching eases in and out, stairs are a ramp for your eyes, and the gun no longer jolts at every step, at takeoff and when you stop. How far the gun trails the mouse no longer depends on the frame rate. With VSync on, every frame counts as whole screen refreshes, so tiny timing errors do not show as judder. Speeds, acceleration, jump height and accuracy are unchanged.
+- Shortcut: a foot that has to be put down somewhere else in the middle of a fast strafe can still slide a little.
+
 New in v7.0: **arena rounds from 1v1 to 5v5, moving players, Sheriff and Desert Eagle, new sound**.
 - **Other players** move with a new animator (`src/body.h`): legs step where they really go, in time with the ground, the upper body aims on its own, and starting, stopping, turning, crouching, jumping, landing, reloading, throwing and dying blend into each other. Online they are drawn 50 ms in the past between two packets, so a lost or late packet does not make them jump.
 - **Arena**: rounds without coming back. Two teams of 1 to 5 each, also uneven (1v2), sides change every round, 5 to 13 rounds to win. Whoever is out watches a mate. The new small map Pit is made for 1v1 and 2v2.

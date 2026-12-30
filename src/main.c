@@ -165,7 +165,7 @@ static const float SENS_K[3] = {1, CS_SENS, FN_SENS}; // by S.sensCs
 #define CD (warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v7.0"
+#define VERSION "v7.1"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -1329,7 +1329,7 @@ static int in_block(float x, float z, float r) { // something in the way of a bo
 }
 typedef struct {
     Vector3 p; int hp; float seen, react, phase, hitT, deadT, err, shotT; // err: degrees off the head when first seen
-    int walk, moving, nwp, iwp; Vector2 wp[4]; float stepT, blindT, defuse, face, ph; int plan; // plan: see team_tick; ph: step phase; walk: roams spots or follows wp[]; blindT: flashed until; face: heading while walking
+    int walk, moving, nwp, iwp; Vector2 wp[4]; float stepT, blindT, defuse, face, ph; int plan; Vector2 v; // v: their speed, x and z; plan: see team_tick; ph: step phase; walk: roams spots or follows wp[]; blindT: flashed until; face: heading while walking
 } Bot;
 #define NBOT 16
 static struct { int cx, cz, nx, nz, st, side, pumped, blind; float t, react, place, shot; } foe; // the box fight bot's plan. cx, cz: its cell. st 0: boxed in, 1: a wall edited open or being shot, 2: walking to cell (nx, nz). t: next change, react: first shot, place: next piece, blind: tries since it last saw you
@@ -1370,13 +1370,42 @@ static void nav_to(int i, float x, float z) { // count from the goal
     for (int k = 0; k < n; k++)
         for (int e = 0; e < 4; e++) { int t = q[k] + (const int[4]){1, -1, NVN, -NVN}[e]; if (D[t] == 65535 && nav_link(q[k], t)) D[t] = D[q[k]] + 1, q[n++] = t; }
 }
+static int nav_ok(int c, int t) { // one step from c to a cell beside it, no cutting corners
+    int dx = t % NVN - c % NVN, dz = t / NVN - c / NVN;
+    return c == t || navH[c] < 0 || (abs(dx) < 2 && abs(dz) < 2 && nav_link(c, t) && nav_link(c, c + dx) && nav_link(c, c + dz * NVN));
+}
 static Vector2 nav_next(int i, float x, float z) { // centre of the neighbour cell nearest the goal
     int c = nav_cell(x, z), b = c;
     for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) {
         int t = c + dz * NVN + dx;
-        if (navD[i][t] < navD[i][b] && (navH[c] < 0 || (nav_link(c, t) && nav_link(c, c + dx) && nav_link(c, c + dz * NVN)))) b = t; // no cutting corners
+        if (navD[i][t] < navD[i][b] && nav_ok(c, t)) b = t;
     }
     return nav_at(b);
+}
+static Vector2 nav_lean(float x, float z) { // how far off the middle of its cell toward one that is blocked, on each axis: only the middles are sure to be clear of the walls
+    int c = nav_cell(x, z), sx = 1, sz = NVN;
+    Vector2 m = nav_at(c), o = {x - m.x, z - m.y};
+    if (navH[c] < 0) return (Vector2){0};
+    if (o.x < 0) sx = -sx;
+    if (o.y < 0) sz = -sz;
+    int bx = !nav_link(c, c + sx), bz = !nav_link(c, c + sz);
+    if (!bx && !bz && !nav_link(c, c + sx + sz)) fabsf(o.x) < fabsf(o.y) ? (bx = 1) : (bz = 1);
+    return (Vector2){bx ? o.x : 0, bz ? o.y : 0};
+}
+static Vector2 nav_ahead(int i, float x, float z) { // the furthest of the next steps with a straight line to it: no zigzag from cell to cell
+    Vector2 p = {x, z}, g = nav_next(i, x, z), q = g;
+    for (int k = 0; k < 6; k++) {
+        q = nav_next(i, q.x, q.y);
+        int n = (int)(Vector2Distance(p, q) / (NVC * 0.4f)) + 1, c = nav_cell(x, z);
+        for (int j = 1; j <= n; j++) {
+            Vector2 r = Vector2Lerp(p, q, (float)j / n), l = nav_lean(r.x, r.y);
+            int t = nav_cell(r.x, r.y);
+            if (!nav_ok(c, t) || (j > 1 && fmaxf(fabsf(l.x), fabsf(l.y)) > 0.2f)) return g;
+            c = t;
+        }
+        g = q;
+    }
+    return g;
 }
 // the spots this mode uses: on a Valorant layout the ones round this round's site, roaming modes all of them
 #define SP0 (MD->v && S.mode != DM && S.mode != ARENA ? MD->v->st[siteI].a : 0)
@@ -1394,7 +1423,7 @@ static int netOn, netHost, netLink, shotCnt, throwCnt; // on a server, it is our
 static int homePg; // the menu: 0 lobby, 1 modes, 2 servers
 static Vector3 throwP, throwV; // last grenade you threw, sent to the other players
 static float deadUntil;
-typedef struct { Vector3 pos, vel; float yaw, pitch, duck, spd, stepT, ph, rel, throwT; int wep, skin; } Opp;
+typedef struct { Vector3 pos, vel; float yaw, pitch, duck, spd, stepT, ph, rel, throwT, lag; int wep, skin; } Opp;
 static Opp opp[NBOT]; // how the whole players among the bots[] stand, look and move: people on a server, the one of Box Fight
 static int net_mates(int a, int b), net_test(void);
 static int deaths, heads, php = 100; // php: player health in Site Clear
@@ -2171,6 +2200,7 @@ static Vector3 pos, vel; // feet position (y = jump height) and velocity
 static float footT, moveFrac, jumpH, duck, walkPh, vmTilt, landT = -9, landV, stamina, jumpBuf = -9; // stamina: CS2 sv_stamina*, 0..80; jumpBuf: time of the last jump press
 // jumpH: feet above the floor; walkPh: step phase; vmTilt: strafe lean of the gun
 static int airborne;
+static float airV, bobK, tiltK; // eased for the gun in your hands: rising 1 .. falling -1, how much it bobs, strafe lean
 static float tag; // just shot: 1, back to 0 in 0.25 s (Valorant) or 1.5 s (CS2). Hits slow you down in both games
 static float mvT, landAt, pressT = -9, duckT = -9, duckSp = 8; // the clock of move_player, and on it: the last landing, jump press and crouch press. duckSp: crouch spam gets slower
 static Vector2 landVel;
@@ -2193,7 +2223,12 @@ static int bcamHead;
 static struct { float v[256], top, stop; unsigned char on[256]; int n; } spd; // speed graph: share of the run speed, 64 a second. on: 1 shot, 2 shot while moving, 4 in the air; top: when you last ran at full speed, stop: how long the last stop took
 static Vector3 bcam_at(void) { return Vector3Lerp(bcam.a, bcam.b, sinf(fminf(bcam.t / BCAM_FLY, 1) * PI / 2)); }
 static float adsK; // 0 hip .. 1 looking down the sights
-static float land_dip(void) { float k = ((float)GetTime() - landT) / 0.28f; return k < 1 ? landV * sinf(k * PI) : 0; } // 0..1, down and back up
+static float spring(float x, float to, float *v, float w, float dt) { // to the place without overshooting, with a soft start and end. w: how fast (rad/s), exact at any frame rate
+    float d = x - to, e = expf(-w * dt), t = (*v + w * d) * dt;
+    return *v = (*v - w * t) * e, to + (d + t) * e;
+}
+static float sstep(float a, float b, float x) { x = Clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }
+static float land_dip(void) { float k = ((float)GetTime() - landT) / 0.28f; k = k < 1 ? sinf(powf(k, 0.7f) * PI) : 0; return landV * k * k; } // 0..1, down and back up
 // Builder movement (Creative). Tuning in cm and seconds
 #define MB_WALK UC(548) // run: measured (Fortnite Wiki)
 #define MB_BACK 0.85f // backwards: a guess, not published
@@ -2215,7 +2250,8 @@ static float land_dip(void) { float k = ((float)GetTime() - landT) / 0.28f; retu
 #define MB_HURDLE UC(130) // jump key while running at something this low, or a window: over it, speed kept
 #define PC_STEP UC(45) // walked over without jumping
 static int sliding;
-static float stepLag; // eyes trail a step-up and catch up, so hurdles don't jolt the view
+static float stepLag, stepV; // eyes trail a step-up and catch up, so hurdles don't jolt the view
+static void step_ease(float dt) { if (!stepLag) stepV = 0; stepLag = spring(stepLag, 0, &stepV, 17, dt); }
 static float pc_top(void) { return pos.y + PH * (1 - 0.28f * duck); } // top of the head
 static int pc_far(const Piece *p, float x, float z) { return p->wait || fabsf(x - (p->cx + 0.5f) * BW) > 1.1f * BW || fabsf(z - (p->cz + 0.5f) * BW) > 1.1f * BW; }
 static float part_out(const Part *q, float x, float z, float y0, float y1, float side, Vector2 *n) { // distance from (x, z) to what the plate fills between heights y0 and y1, seen from above; 1e9 none, below 0 inside. n: the way out; side: the side of a wall to leave it on, 0 = the nearest
@@ -2395,7 +2431,7 @@ static void move_builder(float dt) {
     Vector3 wish = Vector3Add(Vector3Scale(f, fw), Vector3Scale(rt, sw));
     float wl = Vector3Length(wish);
     if (wl > 0) wish = Vector3Scale(wish, 1 / wl);
-    stamina = 0, stepLag *= expf(-dt * 14);
+    stamina = 0, step_ease(dt);
     if (hurdleT) { // over the obstacle and down behind it
         float k = (now - hurdleT) / hurdleL;
         if (k < 1) { pos = Vector3Lerp(hurdleA, hurdleB, k), pos.y += (hurdleY - hurdleA.y) * fminf(1, 1.7f * sinf(k * PI)), airborne = 1; return; }
@@ -2456,14 +2492,15 @@ static void move_builder(float dt) {
     wasAir = airborne;
     moveFrac = hs / MB_WALK;
     if (!airborne) walkPh += dt * hs * 1.5f;
-    vmTilt = Lerp(vmTilt, (vel.x * rt.x + vel.z * rt.z) / MB_WALK, Clamp(dt * 8, 0, 1));
+    vmTilt = Lerp(vmTilt, (vel.x * rt.x + vel.z * rt.z) / MB_WALK, Clamp(dt * 14, 0, 1));
     if (!airborne && moveFrac > 0.6f && !sliding && (footT += dt * hs / 2.2f) > 1) footT = 0, step_sound();
 }
 static float vstop(float f, int counter) { // Valorant: how fast you lose speed at this part of the run speed (parts a second). Riot's times from a full run to 61 % / 25 % / standing: 55 / 104 / 160 ms with the opposite key, 65 / 110 / 170 without
     static const float V[2][3] = {{6, 8, 4.167f}, {7.091f, 7.347f, 4.464f}};
     return V[counter][f > 0.61f ? 0 : f > 0.25f ? 1 : 2];
 }
-static float eye_y(void) { return EYE * (1 - 0.28f * duck) + pos.y - (VAL || FNITE ? 0.05f : 0.02f) * land_dip() - stepLag; } // CS2 dips the view by angle instead, see cs_landed
+#define EYE_AT(duck) (EYE * (1 - 0.28f * sstep(0, 1, duck))) // eases into a crouch and out of it
+static float eye_y(void) { return EYE_AT(duck) + pos.y - (VAL || FNITE ? 0.05f : 0.02f) * land_dip() - stepLag; } // CS2 dips the view by angle instead, see cs_landed
 static int ropeOn; // 1 + the rope you hang on
 static int rope_near(void) { // the rope in reach, -1 none
     for (int i = 0; i < 2 && ONMAP && MD->v && !FNITE && !CUSTOM; i++) {
@@ -2513,7 +2550,7 @@ static void move_player(float dt) {
         pressT = mvT;
     }
     stamina = fmaxf(0, stamina - 60 * dt); // sv_staminarecoveryrate 60
-    stepLag *= expf(-dt * 14);
+    step_ease(dt);
     float wl = Vector3Length(wish), top = mv->maxSpeed * wep_speed(SCOPED || ADS), mod = Lerp(walk ? cs ? 0.52f : 0.56f : 1, cs ? 0.34f : 0.33f, duck), slow = 1 - stamina / 100; // shift = walk; crouching overrides it
     if (cs) top *= (1 - 0.6f * tag) * slow * slow; // a rifle hit leaves 40 % (m_flFlinchVelocityModifierLarge)
     else if (tag > 0) top = Clamp((1 - tag) * 5, 0.15f * top, top); // the weapon files' tagging curve: up to 5 m/s within 0.25 s, never under 15 %
@@ -2592,7 +2629,7 @@ static void move_player(float dt) {
     float hs = hspeed();
     moveFrac = hs / mv->maxSpeed, jumpH = pos.y - fl, airborne = jumpH > 0.001f;
     if (!airborne) walkPh += dt * hs * 1.5f; // bob only on the ground
-    vmTilt = Lerp(vmTilt, (vel.x * rt.x + vel.z * rt.z) / mv->maxSpeed, Clamp(dt * 8, 0, 1));
+    vmTilt = Lerp(vmTilt, (vel.x * rt.x + vel.z * rt.z) / mv->maxSpeed, Clamp(dt * 14, 0, 1));
     if (!airborne && hs > 0.6f * mv->maxSpeed * wep_speed(SCOPED || ADS) && (footT += dt * hs / (cs ? 1.64f : 2.2f)) > 1) footT = 0, step_sound(); // walking (shift) is silent. CS2: a step every 0.3 s at full speed
 }
 // Weapon models, embedded in the exe. raylib has no load-from-memory for models, so its file callback serves the bytes.
@@ -2770,7 +2807,7 @@ static Piece pc_ghost(void) { // the slot under the crosshair, facing snapped to
     float u = ax ? pos.x / BW - cx : pos.z / BW - cz;
     if (sg < 0) u = 1 - u; // 0..1: how far through your cell you are, the way you face
     // the crosshair's own line. a: the axis you face, b: across it. From the camera's shoulder in third person, so pieces go where the crosshair is and not where your eyes look
-    Ray v = view_ray((Vector3){pos.x, pos.y + EYE * (1 - 0.28f * duck), pos.z});
+    Ray v = view_ray((Vector3){pos.x, pos.y + EYE_AT(duck), pos.z});
     int a = ax ? 0 : 2, b = 2 - a, own = ax ? cz : cx, col;
     const float *o = &v.position.x, *d = &v.direction.x, *me = &pos.x;
     float a0 = (o[a] - me[a]) * sg, da = fmaxf(d[a] * sg, 0.01f), gd = d[1] < -0.01f ? a0 + (o[1] - pos.y) / -d[1] * da : 1e9f; // gd: how far ahead it meets your ground
@@ -3095,7 +3132,7 @@ static void layout(float at) { // all targets of the selected mode
 #define TEAM(i) ((i) > 3 && (i) < ME) // 0 yours, 1 theirs
 #define MATES(i, j) (S.mode == TAC ? TEAM(i) == TEAM(j) : S.mode == ARENA && net_mates(i, j))
 typedef struct {
-    Vector3 eye, v, at, look, hold; // at: where the other team saw it last. look: turned to until lookT. hold: the angle it watches
+    Vector3 eye, v, push, at, look, hold; // push: side steps, on top of the way. at: where the other team saw it last. look: turned to until lookT. hold: the angle it watches
     float yaw, pitch, seenT, lookT, fireT, goT;
     int up, gun, armor, nade[4], money, k, d, a, hurt, tgt, burst, job, stand, miss, post, rk, sc; // rk: kills this round, sc: combat score of the match. gun: weapon number. hurt: a bit for everyone who hit it (assists). job: attack: which way in, defence: which site. miss: grenades it found no throw for
 } Plr;
@@ -3120,7 +3157,7 @@ static float bot_strafe(const Bot *b, float now) {
 }
 static Vector3 bot_head(const Bot *b, float now) { // strafes across your line of sight
     if (S.mode == TAC) return (Vector3){b->p.x, b->p.y + EYE, b->p.z};
-    if (FOE) return (Vector3){b->p.x, b->p.y + EYE * (1 - 0.28f * opp[b - bots].duck), b->p.z};
+    if (FOE) return (Vector3){b->p.x, b->p.y + EYE_AT(opp[b - bots].duck), b->p.z};
     Vector3 d = Vector3Normalize((Vector3){pos.x - b->p.x, 0, pos.z - b->p.z});
     float o = bot_strafe(b, now);
     return (Vector3){b->p.x - d.z * o, b->p.y + EYE, b->p.z + d.x * o};
@@ -3676,7 +3713,6 @@ static void draw_hand(const Grip *g, int left) { // in the weapon frame
 
 // ---- viewmodel animation: keyframe tracks and what each hand holds when ----
 typedef struct { float t, v[6]; } Key; // t 0..1; x, y, z and pitch, yaw, roll in degrees
-static float sstep(float a, float b, float x) { x = Clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }
 static void track(const Key *k, float u, float *o) { // monotone cubic through the keys (the last one has t 1): smooth, never overshoots a key
     int i = 0, last = 0;
     while (k[last].t < 1) last++;
@@ -3970,11 +4006,11 @@ static void draw_gun(Vector3 at, float t, int flash) {
     else {
     float ads = 1 - adsK, wb = walkPh * (VAL || FNITE ? 1 : 0.78f), top = -wp_box().max.y * 0.6f + (mi == WP_M4 || mi == WP_HUSH ? 0.027f : 0.009f); // wb: CS2 bobs once in 0.98 s at full speed. top: red dot or front post on the crosshair
     bx *= ads, by = Lerp(by, top, adsK), bz = Lerp(bz, -0.4f, adsK);
-    float mb = fminf(moveFrac, 1) * (1 - 0.5f * duck) * (VAL ? 0.75f : 1) * (0.25f + 0.75f * ads), jv = airborne ? Clamp(vel.y / 7.67f, -1, 1) : 0; // CS2-style figure-8 bob; jv: +1 takeoff .. -1 falling
-    rlTranslatef(bx + sway.x + sinf(wb) * 0.011f * mb - vmTilt * 0.012f * ads, by + sinf(t * 1.6f) * 0.004f + sway.y - fabsf(sinf(wb)) * 0.014f * mb - jv * 0.025f - jumpH * 0.012f - land_dip() * 0.035f - (1 - de) * 0.2f, bz + kick * (VSTILL ? kick * 0.006f : 0.02f) + vmK * 0.07f + fabsf(jv) * 0.012f);
+    float mb = bobK * (1 - 0.5f * duck) * (VAL ? 0.75f : 1) * (0.25f + 0.75f * ads), jv = airV; // CS2-style figure-8 bob; jv: +1 takeoff .. -1 falling
+    rlTranslatef(bx + sway.x + sinf(wb) * 0.011f * mb - tiltK * 0.012f * ads, by + sinf(t * 1.6f) * 0.004f + sway.y - sinf(wb) * sinf(wb) * 0.014f * mb - jv * 0.025f - jumpH * 0.012f - land_dip() * 0.035f - (1 - de) * 0.2f, bz + kick * (VSTILL ? kick * 0.006f : 0.02f) + vmK * 0.07f + fabsf(jv) * 0.012f);
     rlRotatef(-(1 - de) * 40, 1, 0, 0);
     if (!FNITE) rlRotatef(rc.y * (1 - RVIEW), 1, 0, 0), rlRotatef(-rc.x * (1 - RVIEW), 0, 1, 0); // the barrel points where the bullets go
-    rlRotatef(-vmTilt * 6 * ads + sinf(wb) * 1.6f * mb, 0, 0, 1), rlRotatef(land_dip() * 6 + jv * 5, 1, 0, 0); // lean into strafes and steps; gun lags down on takeoff, lifts while falling, nods on landing
+    rlRotatef(-tiltK * 6 * ads + sinf(wb) * 1.6f * mb, 0, 0, 1), rlRotatef(land_dip() * 6 + jv * 5, 1, 0, 0); // lean into strafes and steps; gun lags down on takeoff, lifts while falling, nods on landing
     rlRotatef(vmK * (wep > 2 ? 14 : rifle ? 8 : 16) + kick * (VSTILL ? 0.3f : 2) + sway.y * 120, 1, 0, 0);
     float bk = sniper ? (t - boltT + BOLT) / BOLT : 1; // bolt cycle: roll the gun over and pull the bolt
     if (sniper && reloadT) bk = (1 - (reloadT - t) / RELOAD(3) - .54f) / .46f;
@@ -4396,7 +4432,15 @@ static void set_style(int st) { // look, HUD, movement and gunplay follow S.styl
     parmor = fminf(parmor, ARMOR0), scope = 0;
     save_settings();
 }
-static void apply_vsync(void) { if (S.vsync) SetWindowState(FLAG_VSYNC_HINT); else ClearWindowState(FLAG_VSYNC_HINT); }
+static float hzV; // refresh rate of the screen, 0 without VSync
+static float even_time(float t) { // with VSync each picture is on screen for whole refreshes, the measured time only wavers round that. What it is off is paid back bit by bit
+    static float owed;
+    float hz = hzV, n = roundf(t * hz);
+    if (n < 1 || n > 4 || fabsf(t * hz - n) > 0.35f) return owed = 0, t;
+    float e = n / hz;
+    return owed += t - e, e += owed * 0.05f, owed *= 0.95f, e;
+}
+static void apply_vsync(void) { if (S.vsync) SetWindowState(FLAG_VSYNC_HINT); else ClearWindowState(FLAG_VSYNC_HINT); hzV = S.vsync ? GetMonitorRefreshRate(GetCurrentMonitor()) : 0; }
 static int prevW, prevH, prevFs, prevMap, prevSite;
 #define NETLOCK (netOn && (!netHost || settingsReturn == PAUSE)) // on a server: its host picks map and style, before the match
 static void open_settings(int from) { settingsReturn = from, prevW = S.w, prevH = S.h, prevFs = S.fullscreen, prevMap = S.customMap, prevSite = S.siteMap, typeId = dragId = bindWait = -1, go(SETTINGS); }
@@ -5011,7 +5055,7 @@ static void render_mode_art(int m, int camLoc, int pw, int ph) { // the soldiers
     for (int i = 0; i < (int)(sizeof A / sizeof *A); i++) {
         if (A[i].m != m) continue;
         Vector3 p = {A[i].x, 0, A[i].z};
-        Body b = {p, Vector3Scale(forward_dir(A[i].yaw, 0), A[i].run * 4.0f), {p.x, EYE * (1 - 0.28f * A[i].duck), p.z}, A[i].yaw, 0, A[i].duck, 2 + i, A[i].wep, 0, 2, {92, 98, 112, 255}, MODES[m].b};
+        Body b = {p, Vector3Scale(forward_dir(A[i].yaw, 0), A[i].run * 4.0f), {p.x, EYE_AT(A[i].duck), p.z}, A[i].yaw, 0, A[i].duck, 2 + i, A[i].wep, 0, 2, {92, 98, 112, 255}, MODES[m].b};
         fitI = i, draw_body(&b, 0.3f * i, 2), fitI = 0;
     }
     if (m == LINEUP) for (int i = 0; i < 14; i++) ball((Vector3){-0.1f - 0.13f * i, 1.75f + 0.17f * i - 0.0135f * i * i, 0.7f}, i == 13 ? 0.13f : 0.035f, i == 13 ? MODES[m].b : WHITE); // the path of a throw
@@ -5023,8 +5067,8 @@ static Body match_body(int i, float now, Vector3 eye) { // faces you once it see
     Vector3 h = bot_head(b, now), h1 = bot_head(b, now + 0.05f), t = b->seen ? eye : tm.t > 0 ? tm.at : eye, d = {t.x - h.x, 0, t.z - h.z};
     int go = b->walk && b->moving;
     float yw = go && !b->seen ? 180 - b->face * RAD2DEG : atan2f(d.x, -d.z) * RAD2DEG;
-    Vector3 v = go ? Vector3Scale((Vector3){sinf(b->face), 0, cosf(b->face)}, b->plan == 3 || bombT ? 4.4f : 2.4f) : Vector3Scale(Vector3Subtract(h1, h), 20);
-    return (Body){{h.x, b->p.y, h.z}, v, h, yw, b->seen ? atan2f(eye.y - h.y, hypotf(d.x, d.z)) * RAD2DEG : 0, 0, go ? b->ph : now * 2 + b->phase, !tb[i].rifle, 0, -1, WHITE, WHITE};
+    Vector3 v = Vector3Add((Vector3){b->v.x, 0, b->v.y}, Vector3Scale(Vector3Subtract(h1, h), 20));
+    return (Body){{h.x, b->p.y, h.z}, v, h, yw, b->seen ? atan2f(eye.y - h.y, hypotf(d.x, d.z)) * RAD2DEG : 0, 0, go ? b->ph : now * 2 + b->phase, !tb[i].rifle, 0, -1, WHITE, WHITE, .soft = 1};
 }
 static int pill(int id, const char *label, float x, float y, int primary, int play) { // rounded pill button, returns click
     float w = tw(label, 30) + (play ? 92 : 64) * U;
@@ -5117,13 +5161,14 @@ static void render_preview(RenderTexture *rt, int cat, int item, int fin, int ca
     int kw = wep;
     float ky = yaw, kp = pitch, ki = inspT, kd = drawT, ksw = swingT, kk = kick, km = moveFrac, kj = jumpH, kt = vmTilt, kl = landT, kb = boltT;
     Vector2 ks = sway;
+    Vector3 kv = {airV, bobK, tiltK};
     int kg[5];
     memcpy(kg, gk, sizeof gk), *inv_var(cat) = item;
     if (fin >= 0 && mi_of(cat, item) >= 0) S.skin[mi_of(cat, item)] = fin;
     if (VAL && !cat && item != 2) S.recoilPat = (int[]){1, 0, 0, 2, 3}[item];
     gk[0] = S.recoilPat, gk[1] = S.pistolModel == 2, gk[3] = S.sniperModel == 2;
     wep = cat == 7 ? 4 : cat < 4 ? cat : 0;
-    yaw = pitch = kick = moveFrac = jumpH = vmTilt = boltT = 0, inspT = drawT = swingT = landT = -9, sway = (Vector2){0, 0};
+    yaw = pitch = kick = moveFrac = jumpH = vmTilt = airV = bobK = tiltK = boltT = 0, inspT = drawT = swingT = landT = -9, sway = (Vector2){0, 0};
     preview = cat != 4, vmSpin = iconPass ? -90 : 90 + 35 * sinf(now * 0.7f); // gloves: first-person view so the hands show
     float zero = 0, f4[4] = {0};
     SetShaderValue(sh, siteLoc, &zero, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, headLoc, &zero, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, flashLoc, f4, SHADER_UNIFORM_VEC4);
@@ -5139,7 +5184,7 @@ static void render_preview(RenderTexture *rt, int cat, int item, int fin, int ca
     draw_gun((Vector3){0, 0, 0}, now, 0);
     EndMode3D();
     EndTextureMode();
-    memcpy(gk, kg, sizeof gk), S = keep, wep = kw, yaw = ky, pitch = kp, inspT = ki, drawT = kd, swingT = ksw, kick = kk, moveFrac = km, jumpH = kj, vmTilt = kt, landT = kl, boltT = kb, sway = ks, preview = 0;
+    memcpy(gk, kg, sizeof gk), S = keep, wep = kw, yaw = ky, pitch = kp, inspT = ki, drawT = kd, swingT = ksw, kick = kk, moveFrac = km, jumpH = kj, vmTilt = kt, airV = kv.x, bobK = kv.y, tiltK = kv.z, landT = kl, boltT = kb, sway = ks, preview = 0;
 }
 static int item_of(int g) { // the loadout item of a gun number
     int w = g & 7, k = g >> 3;
@@ -6090,6 +6135,13 @@ static int selftest(void) {
     }
     S.siteMap = 0, S.mode = 0, S.quality = q0, S.style = st0, bombT = 0;
     ok &= !memcmp(md_soldier, "glTF", 4) && NA(SKIES) == NA(SKY_WET) && fabsf(Vector3Length((Vector3){SKIES[5].dir[0], SKIES[5].dir[1], SKIES[5].dir[2]}) - 1) < 1e-3f;
+    float a = 1, av = 0, b = 1, bv = 0; // the spring under every movement: the same at any frame rate, never past its end
+    for (int i = 0; i < 20; i++) a = spring(a, 0, &av, 20, 1 / 60.0f);
+    for (int i = 0; i < 100; i++) b = spring(b, 0, &bv, 20, 1 / 300.0f), ok &= b > 0;
+    ok &= fabsf(a - b) < 1e-3f && a < 0.02f;
+    hzV = 100, a = b = 0;
+    for (int i = 0; i < 200; i++) { float t = i % 2 ? 0.012f : 0.008f, e = even_time(t); a += t, b += e, ok &= fabsf(e - 0.01f) < 2.5e-4f; } // uneven frame times come out even, and no time is lost
+    ok &= fabsf(a - b) < 0.004f, hzV = 0;
     ok &= net_test(), ok &= snd_test();
     printf(ok ? "selftest ok\n" : "selftest FAIL\n");
     return !ok;
@@ -6577,6 +6629,26 @@ static void bot_goal(Bot *b) { // roamers: a new spot to walk to
 }
 #define NAV (MD->v || ROUNDS) // bots find their way on the grid; elsewhere they walk straight at their goal
 static int bar_stop(Vector3 *p, int def);
+static int bot_go(Bot *b, Vector2 want, float dt) { // speeds up, slows down and turns like somebody with a weight, slides along walls. 1: stuck
+    float d = Vector2Distance(b->v, want), hit = 0;
+    if (d < 1e-4f && Vector2Length(want) < 1e-4f) return 0;
+    b->v = Vector2MoveTowards(b->v, want, dt * (9 + 6 * d));
+    float nx = b->p.x + b->v.x * dt, nz = b->p.z + b->v.y * dt;
+    if (NAV) {
+        int c = nav_cell(b->p.x, b->p.z);
+        if (!nav_ok(c, nav_cell(nx, b->p.z))) nx = b->p.x, b->v.x = 0, hit++;
+        if (!nav_ok(c, nav_cell(nx, nz))) nz = b->p.z, b->v.y = 0, hit++;
+        Vector2 l = nav_lean(nx, nz);
+        if (fabsf(l.x) > 0.2f) nx -= copysignf(fminf(fabsf(l.x) - 0.2f, 6 * dt), l.x), b->v.x *= b->v.x * l.x < 0;
+        if (fabsf(l.y) > 0.2f) nz -= copysignf(fminf(fabsf(l.y) - 0.2f, 6 * dt), l.y), b->v.y *= b->v.y * l.y < 0;
+    } else {
+        if (in_block(nx, b->p.z, 0.35f)) nx = b->p.x, b->v.x = 0, hit++;
+        if (in_block(nx, nz, 0.35f)) nz = b->p.z, b->v.y = 0, hit++;
+    }
+    b->p.x = nx, b->p.z = nz;
+    if (MD->v) b->p.y = Lerp(b->p.y, floor_h(nx, nz), Clamp(dt * 14, 0, 1)); // steps and ramps
+    return hit > 1;
+}
 static void bots_tick(float now, float dt, Vector3 eye) { // walking, deathmatch respawns, the bomb
     if (S.mode == TAC && now < tac.live && !tac.bars) return;
     for (int i = 0; i < NBOT; i++) {
@@ -6586,25 +6658,19 @@ static void bots_tick(float now, float dt, Vector3 eye) { // walking, deathmatch
             Vector3 p = free_spot(eye, 1);
             *b = (Bot){p, 100, 0, bot_rt(), frand() * 6}, b->walk = 1;
         }
-        if (b->hp <= 0 || !b->walk || (S.mode == TAC ? pl[i].stand : b->seen)) continue; // a bot that sees you stops and fights
-        if (b->iwp >= b->nwp) { if (BUYS) continue; bot_goal(b); }
+        if (b->hp <= 0) continue;
+        if (!b->walk || (S.mode == TAC ? pl[i].stand : b->seen) || (b->iwp >= b->nwp && BUYS)) { bot_go(b, (Vector2){0}, dt); continue; } // a bot that sees you stops and fights
+        if (b->iwp >= b->nwp) bot_goal(b);
         Vector2 g = b->wp[b->iwp], d = {g.x - b->p.x, g.y - b->p.z};
         float l = sqrtf(d.x * d.x + d.y * d.y);
-        if (l < 0.3f || (NAV && l < 0.8f)) { b->iwp++; continue; }
-        if (NAV && l > 1.5f * NVC) g = nav_next(i, b->p.x, b->p.z), d = (Vector2){g.x - b->p.x, g.y - b->p.z}, l = fmaxf(Vector2Length(d), 0.01f);
-        float sp = S.mode == TAC ? b->plan ? 2.4f : 4.9f : b->plan == 3 || (S.mode == MATCH && bombT) ? 4.4f : 2.4f, st = fminf(l, sp * dt); // a push or a retake runs, and you hear it
-        b->face = atan2f(d.x, d.y);
-        float nx = b->p.x + d.x / l * st, nz = b->p.z + d.y / l * st;
-        if (S.mode == TAC && tac_fire((Vector3){nx, b->p.y, nz}, now) > 0 && tac_fire(b->p, now) <= 0) continue; // waits for the fire to burn out
-        Vector3 to = {nx, b->p.y, nz};
-        if (S.mode == TAC && now < tac.live && bar_stop(&to, TEAM(i) != tac.atk)) { b->p.x = to.x, b->p.z = to.z; continue; } // waits at the barrier
-        if (NAV) b->p.x = nx, b->p.z = nz; // the grid already keeps clear of the walls
-        else {
-        if (!in_block(nx, b->p.z, 0.35f)) b->p.x = nx; // slide along blocks
-        if (!in_block(b->p.x, nz, 0.35f)) b->p.z = nz;
-        if (in_block(nx, b->p.z, 0.35f) && in_block(b->p.x, nz, 0.35f)) { if (!BUYS) bot_goal(b); else b->p.x += (frand() - 0.5f) * 0.1f; } // stuck
-        }
-        if (MD->v) b->p.y = Lerp(b->p.y, floor_h(b->p.x, b->p.z), Clamp(dt * 14, 0, 1)); // steps and ramps
+        if (l < 0.3f || (NAV && l < 0.8f)) { b->iwp++, bot_go(b, b->v, dt); continue; }
+        if (NAV && l > 1.5f * NVC) g = nav_ahead(i, b->p.x, b->p.z), d = (Vector2){g.x - b->p.x, g.y - b->p.z}, l = fmaxf(Vector2Length(d), 0.01f);
+        float sp = S.mode == TAC ? b->plan ? 2.4f : 4.9f : b->plan == 3 || (S.mode == MATCH && bombT) ? 4.4f : 2.4f; // a push or a retake runs, and you hear it
+        d = Vector2Scale(d, 1 / l);
+        if (S.mode == TAC && tac_fire((Vector3){b->p.x + d.x * 0.6f, b->p.y, b->p.z + d.y * 0.6f}, now) > 0 && tac_fire(b->p, now) <= 0) { bot_go(b, (Vector2){0}, dt); continue; } // waits for the fire to burn out
+        if (bot_go(b, Vector2Scale(d, sp), dt) && !NAV) { if (!BUYS) bot_goal(b); else b->p.x += (frand() - 0.5f) * 0.1f; } // stuck
+        if (S.mode == TAC && now < tac.live && bar_stop(&b->p, TEAM(i) != tac.atk)) { b->v = (Vector2){0}; continue; } // waits at the barrier
+        sp = Vector2Length(b->v), b->face = sp > 0.5f ? atan2f(b->v.x, b->v.y) : atan2f(d.x, d.y);
         b->moving = 1;
         if (step_due(&b->stepT, BID_BOT(b - bots), dt * sp / 2.2f, now)) step_at(b->p); // footsteps: loud and panned in Sound Hunt
     }
@@ -7205,7 +7271,7 @@ int main(int argc, char **argv) {
     while (!WindowShouldClose() && !quit && !navQuit) {
         uiEat = 0;
         if (typeId < 0) update_music();
-        float raw = fminf(GetFrameTime(), 0.1f);
+        float raw = fminf(even_time(GetFrameTime()), 0.1f);
         slowK = 1;
         if (bcam.t && state == PLAY) {
             bcam.t += raw, slowK = bcam.t < BCAM_FLY ? 0.04f : Lerp(0.15f, 1, (bcam.t - BCAM_FLY) / (BCAM_END - BCAM_FLY));
@@ -7274,7 +7340,11 @@ int main(int argc, char **argv) {
             if (BPRESS(B_NEXTNADE)) nadeType = (nadeType + 1) % 4, play(fxS[FX_TICK]);
             if (nw != wep) lastWep = wep, wep = nw, gun_reset(), drawT = now, inspT = swingT = -9, scope = 0, reloadT = 0, play_me(wep == 2 ? sShing : fxS[FX_EQUIP], 1, 1);
         } else if (state == PAUSE && IsKeyPressed(KEY_ESCAPE)) resume();
-        sway = Vector2Lerp(sway, (Vector2){Clamp(-md.x * 0.00025f, -0.025f, 0.025f), Clamp(md.y * 0.00025f, -0.02f, 0.02f)}, Clamp(dt * 8, 0, 1));
+        static float airVV, bobV, tiltV;
+        airV = spring(airV, airborne ? Clamp(vel.y / 7.67f, -1, 1) : 0, &airVV, 20, dt), bobK = spring(bobK, fminf(moveFrac, 1), &bobV, 14, dt), tiltK = spring(tiltK, vmTilt, &tiltV, 20, dt);
+        static Vector2 swayV;
+        float ms = 0.00025f / 144 / fmaxf(dt, 1e-4f); // by how fast the mouse goes, the same at any frame rate
+        sway.x = spring(sway.x, Clamp(-md.x * ms, -0.025f, 0.025f), &swayV.x, 14, dt), sway.y = spring(sway.y, Clamp(md.y * ms, -0.02f, 0.02f), &swayV.y, 14, dt);
         if (state == COUNTDOWN && now - t0 >= CD) tac_shift(now - roundT), state = PLAY, t0 = lastKill = roundT = now, aimYaw = yaw, aimPitch = pitch;
         if (state == PLAY) {
             const Mode *M = &MODES[S.mode];

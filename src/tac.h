@@ -331,7 +331,7 @@ static void tac_round(float now) { // both teams at their start, everyone buys
         for (int k = 0; k < 5; k++) {
             int i = t ? 4 + k : k < 4 ? k : ME;
             Vector3 p = on_floor(at[k]), w = tac_watch(p, NAV_S(GetRandomValue(0, NSITE - 1)));
-            pl[i].up = 1, pl[i].hurt = pl[i].miss = 0, pl[i].seenT = pl[i].lookT = pl[i].goT = -99, pl[i].fireT = 0, pl[i].v = (Vector3){0}, pl[i].eye = up_eye(p), pl[i].pitch = 0;
+            pl[i].up = 1, pl[i].hurt = pl[i].miss = 0, pl[i].seenT = pl[i].lookT = pl[i].goT = -99, pl[i].fireT = 0, pl[i].v = pl[i].push = (Vector3){0}, pl[i].eye = up_eye(p), pl[i].pitch = 0;
             pl[i].yaw = atan2f(w.x - p.x, p.z - w.z) * RAD2DEG, pl[i].hold = w;
             if (i == ME) pos = p, yaw = pl[i].yaw, vel = (Vector3){0}, pitch = 0;
             else bots[i] = (Bot){p, 100, 0, bot_rt(), frand() * 6};
@@ -407,7 +407,8 @@ static void tac_bot(int i, float now, float dt) {
     int walks = b->walk && !THERE(i) && !p->stand;
     Vector3 to = b->seen ? pl[j].eye : now < p->lookT ? p->look : walks ? Vector3Add(p->eye, (Vector3){sinf(b->face), 0, cosf(b->face)}) : p->hold, d = Vector3Subtract(to, p->eye);
     float r = (b->seen ? TURN[S.botLevel] : 280) * dt, ey = remainderf(atan2f(d.x, -d.z) * RAD2DEG - p->yaw, 360), ep = atan2f(d.y, hypotf(d.x, d.z)) * RAD2DEG - p->pitch;
-    if (now >= b->blindT) p->yaw += Clamp(ey, -r, r), p->pitch += Clamp(ep, -r, r);
+    float r1 = fminf(1, (b->seen ? 24 : 9) * dt); // slows down before it is there
+    if (now >= b->blindT) p->yaw += Clamp(ey * r1, -r, r), p->pitch += Clamp(ep * r1, -r, r);
     if (b->seen && now >= tac.live && now - b->seen > b->react + 0.012f * Vector3Length(d) && now >= p->fireT && fabsf(ey) < r + 3 && fabsf(ep) < r + 3) tac_shoot(i, j, now);
     // side steps between the bursts, a step out of a fire, a step away from a mate
     Vector3 m = {0};
@@ -415,7 +416,8 @@ static void tac_bot(int i, float now, float dt) {
     if (b->seen && (p->gun & 7) != 3 && p->fireT - now > 0.12f) m = Vector3Scale(forward_dir(p->yaw + 90, 0), sinf(now * 2.3f + b->phase * 9) > 0 ? 3 : -3);
     for (int k = 0; in > 0 && k < NNADE; k++) if (areas[k].type == 3 && area_on(&areas[k], now) && hypotf(areas[k].p.x - b->p.x, areas[k].p.z - b->p.z) < areas[k].r + 0.3f) m = Vector3Scale(Vector3Normalize((Vector3){b->p.x - areas[k].p.x + 0.01f, 0, b->p.z - areas[k].p.z}), 4.5f);
     for (int k = 0; k < 10; k++) { Vector3 o = tac_feet(k); float l = hypotf(o.x - b->p.x, o.z - b->p.z), far = k == ME ? 1.3f : 0.9f; if (k != i && pl[k].up && l < far) m = Vector3Add(m, Vector3Scale((Vector3){b->p.x - o.x + 0.01f * (i - k), 0, b->p.z - o.z}, 1.5f / fmaxf(l, 0.1f))); }
-    Vector3 q = Vector3Add(b->p, Vector3Scale(m, dt));
+    p->push = Vector3Lerp(p->push, m, 1 - expf(-dt * 12));
+    Vector3 q = Vector3Add(b->p, Vector3Scale(p->push, dt));
     if (navD[NAV_ATK][nav_cell(q.x, q.z)] != 65535 && nav_link(nav_cell(b->p.x, b->p.z), nav_cell(q.x, q.z))) b->p.x = q.x, b->p.z = q.z, b->p.y = Lerp(b->p.y, floor_h(q.x, q.z), Clamp(dt * 14, 0, 1));
 }
 
@@ -663,7 +665,7 @@ static void tac_tick(float now, float dt, Vector3 *eye) {
         pl[i].up = bots[i].hp > 0;
         if (!pl[i].up) continue;
         Vector3 was = pl[i].eye, e = up_eye(bots[i].p);
-        if (dt > 0 && Vector3Distance(was, e) < 2) pl[i].v = Vector3Lerp(pl[i].v, Vector3Scale(Vector3Subtract(e, was), 1 / dt), Clamp(dt * 12, 0, 1)), pl[i].v.y = 0;
+        if (dt > 0 && Vector3Distance(was, e) < 2) pl[i].v = Vector3Lerp(pl[i].v, Vector3Scale(Vector3Subtract(e, was), 1 / dt), Clamp(dt * 30, 0, 1)), pl[i].v.y = 0;
         pl[i].eye = e, tac_bot(i, now, dt);
     }
     if (now >= tac.live) {
@@ -729,15 +731,20 @@ static int tac_test(void) { // every big map: ways into the sites, room for ten.
         }
     }
     S.siteMap = 10, memset(&mt, 0, sizeof mt), doors_reset(), money = 800, php = 100, tac_next(now);
-    int atk = tac.atk, c = atk ? 5 : 1, foe = atk ? 1 : 5;
+    int atk = tac.atk, c = atk ? 5 : 1, foe = atk ? 1 : 5, jumpy = 0;
+    Vector3 p0[ME] = {0}, v0[ME] = {0};
     while (mt.you + mt.them < 3 && now < 900) { // you stand at your start all the time
         int was = bombT > 0;
         for (int i = 0; mt.you + mt.them == 2 && !mt.over && i < ME; i++) bots[i].blindT = now + 9, tac.carry = tac.carry == ME ? 0 : tac.carry;
         for (int i = 0; i < NNADE; i++) if (now - areas[i].t > 15) areas[i].t = 0; // the smokes are on the clock of the window
         now += dt, eye = up_eye(pos), tac_tick(now, dt, &eye), bots_tick(now, dt, eye), nades_tick(now, eye), plants += bombT && !was;
         for (int i = 0; i < ME; i++) CK(isfinite(bots[i].p.x + bots[i].p.y + bots[i].p.z + pl[i].yaw)), blocked += bots[i].hp > 0 && bots[i].iwp < bots[i].nwp && navH[nav_cell(bots[i].p.x, bots[i].p.z)] < 0;
-    } // blocked: stuck on the way. Standing right against a wall is fine
-    if (mt.you + mt.them != 3 || !plants || strcmp(mt.why, "Bomb defused") || nadeIdx == thrown || blocked > 60 || tac.atk != atk) printf("5v5: %d:%d %s, plants %d grenades %d blocked %d\n", mt.you, mt.them, mt.why, plants, nadeIdx - thrown, blocked), ok = 0;
+        for (int i = 0; i < ME; i++) {
+            Vector3 v = Vector3Scale(Vector3Subtract(bots[i].p, p0[i]), 1 / dt);
+            v.y = 0, jumpy += bots[i].hp > 0 && Vector3Length(v) < 9 && Vector3Distance(v, v0[i]) > 2.5f, p0[i] = bots[i].p, v0[i] = v;
+        }
+    } // blocked: stuck on the way. Standing right against a wall is fine. jumpy: at another speed from one step to the next, not sped up or slowed down
+    if (mt.you + mt.them != 3 || !plants || strcmp(mt.why, "Bomb defused") || nadeIdx == thrown || blocked > 60 || jumpy > 150 || tac.atk != atk) printf("5v5: %d:%d %s, plants %d grenades %d blocked %d jumpy %d\n", mt.you, mt.them, mt.why, plants, nadeIdx - thrown, blocked, jumpy), ok = 0;
     deadUntil = 0, php = 100, mt.you = mt.them = HALF / 2, mt.over = now, money = 5000, tac_tick(now, dt, &eye);
     CK(tac.atk != atk && money == 800 && gun_price(pl[2].gun) <= 800 && pl[2].money <= 800 && ownGun < 0), tac.live = now;
     tac.carry = foe, tac_tick(now, dt, &eye), tac_hurt(foe, 500, 0, c, 0, eye, now), CK(tac.carry == -1 && !pl[foe].up && pl[c].k && Vector3Distance(bombP, bots[foe].p) < 0.1f && !pl[foe].armor);
