@@ -1,10 +1,8 @@
 // 5v5: you and four bots against five. Attack and defend, money, grenades, a bomb that one of them carries.
 // Included by main.c after the bots' legs (bots_tick) and the grenades. Players: 0-3 your team, 4-8 the others (the bots[] of that number), 9 you
 static const char *tac_name(int i) { return ((const char *[10]){"Mika", "Juno", "Taro", "Nils", "Ivar", "Lena", "Bruno", "Kato", "Dara", "You"})[i]; }
-#define FREEZE 8.0f // seconds to buy before the round goes live
+#define FREEZE (VAL ? 30.0f : 8.0f) // seconds to buy before the round goes live
 #define BLOW_R 16.0f // the bomb hurts this far
-#define PLANT_T 3.2f
-#define DEFUSE_T 5.0f
 #define NAV_S(s) (10 + (s)) // steps to a site, to the attackers' start, to the defenders' start, to the bomb: kept in the grids no bot uses
 #define NAV_ATK 13
 #define NAV_DEF 14
@@ -90,13 +88,13 @@ static void tac_shift(float d) { // the clock was stopped for d seconds
 static void tac_dead(int v, int by, int gun, int head, float now) { // gun: weapon number, 5 HE, 6 fire, 7 the bomb
     Plr *p = &pl[v];
     Vector3 at = tac_feet(v);
-    int g = v != ME ? p->gun : ownSniper ? 3 : ownRifle ? 0 : 1;
+    int g = v != ME ? p->gun : MY_GUN;
     p->up = 0, p->d++;
     for (int k = 0; k < 10; k++) if (k != by && p->hurt >> k & 1) pl[k].a++;
     if (by != v) { pl[by].k++, pl[v].seenT = -99; if (by != ME) tac_pay(by, VAL ? 200 : 300); pl[by].at = tac_feet(by), pl[by].seenT = now; }
     if (g != 1) drops[dropN++ % 12] = (typeof(drops[0])){at, g, now};
     p->gun = 1, p->armor = 0, memset(p->nade, 0, sizeof p->nade), p->hurt = 0;
-    if (v == ME) ownRifle = ownSniper = ownArmor = 0, memset(nadeCnt, 0, sizeof nadeCnt), tac.specT = now + (by == ME ? 1.6f : 1.6f + KILLCAM), tac.by = by, tac.gun = gun;
+    if (v == ME) own_none(), tac.specT = now + (by == ME ? 1.6f : 1.6f + KILLCAM), tac.by = by, tac.gun = gun;
     if (tac.carry == v) { tac.carry = -1, tac.dropT = now, bombP = (Vector3){at.x, at.y + 0.05f, at.z}, nav_to(NAV_BOMB, at.x, at.z); if (!tac.atk) msg = "The bomb is on the ground", msgT = now; }
     memmove(feed + 1, feed, 3 * sizeof(Feed)), feed[0] = (Feed){now, 0, head, gun, by, v}, nfeed += nfeed < 4;
 }
@@ -106,7 +104,7 @@ static void tac_hurt(int v, int dmg, int head, int by, int gun, Vector3 at, floa
     if (TEAM(v) != TEAM(by)) p->hurt |= 1 << by, p->look = pl[by].eye, p->lookT = now + 1.5f;
     if (v == ME) { if (player_hurt(dmg, by == ME ? at : pl[by].eye, now)) tac_dead(v, by, gun, head, now); return; }
     Bot *b = &bots[v];
-    b->hitT = now, b->hp -= p->armor && !head ? (int)(dmg * 0.775f) : dmg;
+    b->hitT = now, b->hp -= tac_soak(p, dmg, head);
     if (S.quality >= 2) burst(at, head ? WHITE : (Color){255, 90, 90, 255}, 4, 3);
     if (b->hp <= 0) b->deadT = now, tac_dead(v, by, gun, head, now);
 }
@@ -123,19 +121,28 @@ static void tac_over(int atk, const char *why, int bomb, float now) { // the att
     tac.lost[w] = 0, tac.lost[!w]++;
 }
 static void tac_buy(int t) { // the bots of a team buy together: rifles, armor and grenades, or they save for the next round
-    int n = 0, sum = 0, full = PRICE[0] + PRICE[2], rd = mt.you + mt.them, last = rd == 11 || (t ? mt.you : mt.them) >= WINS - 1 || rd >= 23, awp = 0;
-    for (int i = 0; i < ME; i++) if (TEAM(i) == t) n++, sum += pl[i].money + (pl[i].gun != 1 ? PRICE[0] : 0) + (pl[i].armor ? PRICE[2] : 0), awp |= pl[i].gun == 3;
-    int save = rd % 12 && !last && sum / n < full;
+    int n = 0, sum = 0, full = PRICE[0] + PRICE[2], rd = mt.you + mt.them, last = rd == HALF - 1 || (t ? mt.you : mt.them) >= WINS - 1 || rd >= 2 * HALF - 1, awp = 0;
+    for (int i = 0; i < ME; i++) if (TEAM(i) == t) n++, sum += pl[i].money + (VAL ? gun_price(pl[i].gun) : pl[i].gun != 1 ? PRICE[0] : 0) + (pl[i].armor ? PRICE[2] : 0), awp |= pl[i].gun == 3;
+    int save = rd % HALF && !last && sum / n < full;
     for (int i = 0; i < ME; i++) {
         Plr *p = &pl[i];
         if (TEAM(i) != t) continue;
 #define GET(c, what) if (p->money >= (c)) p->money -= (c), what
-        if (!save) {
+        if (VAL) { // first round: a pistol or a light shield. Saving: only what still leaves a full buy after a lost round
+            int left = save ? p->money + 1900 - full : p->money, r = GetRandomValue(0, 2);
+            if (save ? left >= 2650 : rd % HALF && !awp && r == 0 && p->money >= PRICE[1] + 1500) p->money -= save ? 2250 : PRICE[1], p->gun = save ? 16 : 3, awp |= !save;
+            else if (!save && gun_price(p->gun) < 2000 && rd % HALF && p->money >= 2900) p->money -= 2900, p->gun = r & 1 ? 8 : 0;
+            else if (gun_price(p->gun) < 800 && left >= 2000) p->money -= 1600, p->gun = 24;
+            else if (gun_price(p->gun) < 800 && left >= 950 && r) p->money -= r > 1 ? 950 : 850, p->gun = r > 1 ? 11 : 4;
+            else if (p->gun == 1 && left >= 800 && !r) p->money -= 800, p->gun = 9;
+            if (p->armor < 35 && !save && rd % HALF) GET(1000, p->armor = 50);
+            if (p->armor < 25 && (save ? left >= 2000 : 1)) GET(400, p->armor = 25);
+        } else if (!save) {
             if (!awp && p->gun == 1 && frand() < 0.25f && p->money >= PRICE[1] + PRICE[2] + 500) GET(PRICE[1], p->gun = 3), awp = 1;
             if (p->gun == 1) GET(PRICE[0], p->gun = 0);
-            if (!p->armor && (p->gun != 1 || last)) GET(PRICE[2], p->armor = 1);
+            if (!p->armor && (p->gun != 1 || last)) GET(PRICE[2], p->armor = 100);
         }
-        for (int k = 0, o = GetRandomValue(0, 3); k < 4; k++) if (!p->nade[(o + k) % 4] && (save ? p->money > full + 600 : p->gun != 1 || rd % 12 == 0)) GET(PRICE[3 + (o + k) % 4], p->nade[(o + k) % 4] = 1);
+        for (int k = 0, o = GetRandomValue(0, 3); k < 4; k++) if (!p->nade[(o + k) % 4] && (save ? p->money > full + 600 : p->gun != 1 || rd % HALF == 0)) GET(PRICE[3 + (o + k) % 4], p->nade[(o + k) % 4] = 1);
 #undef GET
     }
 }
@@ -158,10 +165,10 @@ static void tac_round(float now) { // both teams at their start, everyone buys
     int rd = mt.you + mt.them;
     if (!rd || wayMap != S.siteMap) ways_find(); // the settings can change the map in the middle of a match
     if (!rd) memset(pl, 0, sizeof pl), memset(&tac, 0, sizeof tac), tac.atk = GetRandomValue(0, 1);
-    if (!rd || rd == 12 || rd >= 24) { // sides change at half time, then every round of overtime
+    if (!rd || rd == HALF || rd >= 2 * HALF) { // sides change at half time, then every round of overtime
         if (rd) tac.atk = !tac.atk;
-        for (int i = 0; i < 10; i++) pl[i].money = 0, tac_pay(i, i == ME ? -money : 0), tac_pay(i, rd >= 24 ? 6000 : 800), pl[i].gun = 1, pl[i].armor = 0, memset(pl[i].nade, 0, sizeof pl[i].nade);
-        ownRifle = ownSniper = ownArmor = 0, memset(nadeCnt, 0, sizeof nadeCnt), memset(tac.lost, 0, sizeof tac.lost);
+        for (int i = 0; i < 10; i++) pl[i].money = 0, tac_pay(i, i == ME ? -money : 0), tac_pay(i, rd >= 2 * HALF ? 6000 : 800), pl[i].gun = 1, pl[i].armor = 0, memset(pl[i].nade, 0, sizeof pl[i].nade);
+        own_none(), memset(tac.lost, 0, sizeof tac.lost);
         parmor = 0, wep = 1;
     }
     memset(bots, 0, sizeof bots), memset(drops, 0, sizeof drops), memset(tac.los, 0, sizeof tac.los);
@@ -202,7 +209,7 @@ static void tac_round(float now) { // both teams at their start, everyone buys
     }
     tac.carry = tac.atk ? GetRandomValue(4, 8) : GetRandomValue(0, 4), tac.carry = !tac.atk && tac.carry == 4 ? ME : tac.carry;
     static char m[96];
-    snprintf(m, sizeof m, "%s%s", rd == 12 || rd >= 24 ? "Sides change.  " : mt.you == WINS - 1 || mt.them == WINS - 1 ? "Match point.  " : "", tac.atk ? "You defend" : tac.carry == ME ? "You attack and carry the bomb" : "You attack");
+    snprintf(m, sizeof m, "%s%s", rd == HALF || rd >= 2 * HALF ? "Sides change.  " : mt.you == WINS - 1 || mt.them == WINS - 1 ? "Match point.  " : "", tac.atk ? "You defend" : tac.carry == ME ? "You attack and carry the bomb" : "You attack");
     if (!tac.atk) snprintf(m + strlen(m), sizeof m - strlen(m), ".  The team goes %c", 'A' + side[0].site);
     msg = m, msgT = now + 3;
 }
@@ -218,21 +225,24 @@ static int tac_spots(int i, int j, float now) { // i sees j: nothing between the
 static void tac_noise(int by, float r, float now) { // the others within r turn to it
     for (int k = 0; k < ME; k++) if (TEAM(k) != TEAM(by) && bots[k].hp > 0 && !bots[k].seen && now > pl[k].lookT && Vector3Distance(pl[k].eye, pl[by].eye) < r) pl[k].look = pl[by].eye, pl[k].lookT = now + 1.2f;
 }
+static const struct { float hit, far, gap, rnd; } BG[25] = { // a bot's shooting by gun number: chance to hit, the distance (squared) that halves it, seconds between shots
+    [0] = {0.3f, 1600, 0.1f}, [8] = {0.3f, 1600, 0.09f}, [16] = {0.42f, 1600, 0.3f, 0.15f}, [24] = {0.3f, 500, 0.075f}, [1] = {0.38f, 500, 0.24f, 0.12f}, [9] = {0.34f, 900, 0.42f, 0.2f}, [3] = {0.6f, 1e9f, 1.6f}, [11] = {0.5f, 1e9f, 0.9f}, [4] = {0.9f, 150, 0.95f}};
 static void tac_shoot(int i, int j, float now) {
-    static const float HIT[4] = {0.3f, 0.38f, 0, 0.6f}, LV[3] = {0.65f, 1, 1.35f};
+    static const float LV[3] = {0.65f, 1, 1.35f};
     Plr *p = &pl[i];
-    int g = p->gun;
-    float d = Vector3Distance(p->eye, pl[j].eye), run = fminf(Vector3Length(pl[j].v) / 5, 1), own = fminf(Vector3Length(p->v) / 5, 1), h = HIT[g] * LV[S.botLevel] * (1 - 0.25f * run) * (1 - 0.6f * own) * (1 - 0.08f * p->burst) * (j != ME && pl[j].post && THERE(j) && d > 6 ? 0.5f : 1) / (g == 3 ? 1 : 1 + d * d / (g ? 500 : 1600)); // worse from afar, on a runner, on the run, late in a burst, at one behind the cover of its post
-    int hit = frand() < h, head = hit && g != 3 && frand() < 0.2f;
+    int g = p->gun, w = g & 7;
+    float d = Vector3Distance(p->eye, pl[j].eye), run = fminf(Vector3Length(pl[j].v) / 5, 1), own = fminf(Vector3Length(p->v) / 5, 1), h = BG[g].hit * LV[S.botLevel] * (1 - 0.25f * run) * (1 - 0.6f * own) * (1 - 0.08f * p->burst) * (j != ME && pl[j].post && THERE(j) && d > 6 ? 0.5f : 1) / (1 + d * d / BG[g].far); // worse from afar, on a runner, on the run, late in a burst, at one behind the cover of its post
+    int hit = frand() < h, head = hit && w < 3 && frand() < 0.2f;
     p->burst++, bots[i].shotT = now;
-    p->fireT = now + (g == 3 ? 1.6f : g == 1 ? 0.24f + 0.12f * frand() : p->burst < 3 + (d < 14) * 2 + GetRandomValue(0, 1) ? 0.1f : 0.3f + 0.3f * frand());
+    p->fireT = now + (BG[g].gap > 0.2f || p->burst < 3 + (d < 14) * 2 + GetRandomValue(0, 1) ? BG[g].gap + BG[g].rnd * frand() : 0.3f + 0.3f * frand());
     if (p->fireT > now + 0.2f) p->burst = 0;
     Vector3 to = Vector3Add(pl[j].eye, hit ? (Vector3){0, head ? 0 : -0.6f, 0} : (Vector3){(frand() - 0.5f) * 1.4f, frand() * 1.2f - 0.8f, (frand() - 0.5f) * 1.4f}), f = Vector3Normalize(Vector3Subtract(to, p->eye));
-    if (g) play_at(rShot[g == 3 ? 2 : 1], p->eye); else bot_shot(p->eye);
+    if (w) play_at(rShot[w > 2 ? 2 : 1], p->eye); else bot_shot(p->eye);
     tracers[tracerIdx++ % 8] = (Tracer){Vector3Add(p->eye, Vector3Add(Vector3Scale(f, 0.7f), (Vector3){0, -0.12f, 0})), to, now};
     if (i == tac.spec) kick = 1, vmKV += 9, lastShotT = now;
     tac_noise(i, 22, now);
-    if (hit) tac_hurt(j, g == 3 ? 130 : g == 1 ? head ? 90 : 28 : head ? 150 : 34, head, i, g, to, now);
+    int pel = w == 4 ? (int)(11 * Clamp(1.35f - d / 14, 0.2f, 1)) : 1; // shotgun: how many of its pellets
+    if (hit) tac_hurt(j, VAL ? pel * val_dmg(vg_of(g), d, head ? 0 : 1 + (w < 3 && frand() < 0.15f)) : g == 3 ? 130 : g == 1 ? head ? 90 : 28 : head ? 150 : 34, head, i, g, to, now);
 }
 static void tac_bot(int i, float now, float dt) {
     static const float TURN[3] = {380, 560, 820}; // degrees a second onto a target
@@ -250,7 +260,7 @@ static void tac_bot(int i, float now, float dt) {
     if (j >= 0) { Vector3 v = Vector3Subtract(pl[j].eye, p->eye); held = !b->moving && fabsf(remainderf(atan2f(v.x, -v.z) * RAD2DEG - p->yaw, 360)) < 12 ? 0.6f : 1; }
     if (j < 0) { if (b->seen) p->look = up_eye(pl[p->tgt].at), p->lookT = now + 2.5f; b->seen = 0; }
     else if (!b->seen || j != p->tgt) { b->react = bot_rt() * (b->seen ? 0.6f : held), b->seen = now, p->tgt = j, p->burst = 0; if (tac.los[i][ME]) b->err = ang_to(pl[ME].eye, p->eye); }
-    p->stand = b->seen && Vector3Distance(p->eye, pl[p->tgt].eye) < (p->gun == 1 ? 20 : 45) && now - b->seen < 3.5f; // stops to fight; a duel that goes nowhere is fought on the move
+    p->stand = b->seen && Vector3Distance(p->eye, pl[p->tgt].eye) < (BG[p->gun].far < 1000 ? 20 : 45) && now - b->seen < 3.5f; // stops to fight; a duel that goes nowhere is fought on the move
     int walks = b->walk && !THERE(i) && !p->stand;
     Vector3 to = b->seen ? pl[j].eye : now < p->lookT ? p->look : walks ? Vector3Add(p->eye, (Vector3){sinf(b->face), 0, cosf(b->face)}) : p->hold, d = Vector3Subtract(to, p->eye);
     float r = (b->seen ? TURN[S.botLevel] : 280) * dt, ey = remainderf(atan2f(d.x, -d.z) * RAD2DEG - p->yaw, 360), ep = atan2f(d.y, hypotf(d.x, d.z)) * RAD2DEG - p->pitch;
@@ -259,7 +269,7 @@ static void tac_bot(int i, float now, float dt) {
     // side steps between the bursts, a step out of a fire, a step away from a mate
     Vector3 m = {0};
     float in = tac_fire(b->p, now);
-    if (b->seen && p->gun != 3 && p->fireT - now > 0.12f) m = Vector3Scale(forward_dir(p->yaw + 90, 0), sinf(now * 2.3f + b->phase * 9) > 0 ? 3 : -3);
+    if (b->seen && (p->gun & 7) != 3 && p->fireT - now > 0.12f) m = Vector3Scale(forward_dir(p->yaw + 90, 0), sinf(now * 2.3f + b->phase * 9) > 0 ? 3 : -3);
     for (int k = 0; in > 0 && k < NNADE; k++) if (areas[k].type == 3 && area_on(&areas[k], now) && hypotf(areas[k].p.x - b->p.x, areas[k].p.z - b->p.z) < areas[k].r + 0.3f) m = Vector3Scale(Vector3Normalize((Vector3){b->p.x - areas[k].p.x + 0.01f, 0, b->p.z - areas[k].p.z}), 4.5f);
     for (int k = 0; k < 10; k++) { Vector3 o = tac_feet(k); float l = hypotf(o.x - b->p.x, o.z - b->p.z), far = k == ME ? 1.3f : 0.9f; if (k != i && pl[k].up && l < far) m = Vector3Add(m, Vector3Scale((Vector3){b->p.x - o.x + 0.01f * (i - k), 0, b->p.z - o.z}, 1.5f / fmaxf(l, 0.1f))); }
     Vector3 q = Vector3Add(b->p, Vector3Scale(m, dt));
@@ -366,7 +376,7 @@ static void tac_attack(int t, float now) { // st 0: walk up, 1: grenades, 2: in,
             tac_send(i, best, 0), pl[i].post = 1, pl[i].hold = tac_watch(on_floor(bots[i].wp[0]), NAV_DEF), pl[i].goT = 0;
         }
     }
-    if (bombT && 40 - (now - bombT) < 5.5f && tac.who < 0) tac_flee(t);
+    if (bombT && BLAST - (now - bombT) < 5.5f && tac.who < 0) tac_flee(t);
     else if (a->st == 3 && tac.who >= 0 && TEAM(tac.who) != t) for (int i = 0; i < ME; i++) if (TEAM(i) == t && bots[i].hp > 0 && !bots[i].seen) { // they hear the defuse
         pl[i].look = pl[tac.who].eye, pl[i].lookT = now + 1;
         if (!tac.los[i][tac.who] && pl[i].goT != bombT) pl[i].goT = bombT, tac_send(i, bombP, 0);
@@ -400,7 +410,7 @@ static void tac_defend(int t, float now) { // st 0: hold the sites, help where t
         }
         return;
     }
-    float left = 40 - (now - bombT), need = far + DEFUSE_T + 1.5f;
+    float left = BLAST - (now - bombT), need = far + DEFUSE_T + 1.5f;
     if (left < DEFUSE_T && tac.who < 0) { tac_flee(t); return; }
     if (a->st == 0) {
         a->st = 1, a->go = now + 15;
@@ -459,7 +469,7 @@ static void tac_bomb(float now, float dt) {
         if (tac.atk && still && Vector3Distance(pos, bombP) < 1.8f && (tac.who < 0 || tac.who == ME)) d = ME;
         for (int i = 0; i < ME && d < 0; i++) if (TEAM(i) != tac.atk && bots[i].hp > 0 && side[!tac.atk].st == 3 && !bots[i].seen && bots[i].walk && Vector3Distance(bots[i].p, bombP) < 1.8f && (tac.who < 0 || tac.who == i || !pl[tac.who].up)) bots[i].iwp = bots[i].nwp, d = i;
         if (d >= 0 && tac_work(d, DEFUSE_T, dt)) { tac_over(0, "Bomb defused", 1, now); if (d == ME) score += 500; return; }
-        float left = 40 - (now - bombT);
+        float left = BLAST - (now - bombT);
         if (now >= tac.beep) tac.beep = now + (left > 20 ? 1 : left > 10 ? 0.5f : left > 5 ? 0.25f : 0.12f), play_at(sTink, bombP);
         if (left <= 0) {
             PlaySound(sBoom), boomT = now, boomP = bombP;
@@ -475,13 +485,13 @@ static void tac_guns(float now) { // weapons on the ground: Use swaps, a bot wit
     tac.pick = -1;
     for (int k = 0; k < 12; k++) {
         if (!drops[k].t) continue;
-        if (pl[ME].up && Vector3Distance(pos, drops[k].p) < 1.6f && drops[k].gun != (ownSniper ? 3 : ownRifle ? 0 : 1)) tac.pick = k;
-        for (int i = 0; i < ME && drops[k].t; i++) if (bots[i].hp > 0 && pl[i].gun == 1 && Vector3Distance(bots[i].p, drops[k].p) < 1.2f) pl[i].gun = drops[k].gun, drops[k].t = 0;
+        if (pl[ME].up && Vector3Distance(pos, drops[k].p) < 1.6f && ((drops[k].gun & 7) == 1 ? drops[k].gun >> 3 != ownPist : drops[k].gun != ownGun)) tac.pick = k;
+        for (int i = 0; i < ME && drops[k].t; i++) if (bots[i].hp > 0 && Vector3Distance(bots[i].p, drops[k].p) < 1.2f && (pl[i].gun == 1 || (VAL && (drops[k].gun & 7) != 3 && gun_price(drops[k].gun) > gun_price(pl[i].gun) + 600))) { int had = pl[i].gun; pl[i].gun = drops[k].gun, drops[k].gun = had, drops[k].t = had == 1 ? 0 : now; }
     }
     if (tac.pick < 0 || tac.who == ME || !BPRESS(B_USE)) return;
-    int g = drops[tac.pick].gun, had = ownSniper ? 3 : ownRifle ? 0 : 1;
-    drops[tac.pick] = (typeof(drops[0])){pos, had, had == 1 ? 0 : now}, ownSniper = g == 3, ownRifle = g == 0;
-    lastWep = SLOT2, wep = g, drawT = now, reloadT = scope = 0, ammo[g] = mag(g), PlaySound(sShing);
+    int g = drops[tac.pick].gun, had = (g & 7) == 1 ? ownPist ? 9 : -1 : ownGun;
+    drops[tac.pick] = (typeof(drops[0])){pos, had, had < 0 ? 0 : now}, own_gun(g);
+    lastWep = SLOT2, wep = g & 7, drawT = now, reloadT = scope = 0, ammo[wep] = mag(wep), PlaySound(sShing);
 }
 static void tac_next(float now) { site_reset(), tac_shift(now - roundT), msgT += now - roundT, roundT = now; } // tests have their own clock
 static void tac_tick(float now, float dt, Vector3 *eye) {
@@ -528,7 +538,7 @@ static void tac_tick(float now, float dt, Vector3 *eye) {
             int i = ((tac.spec < 0 ? 0 : tac.spec) + k) % 4;
             if (bots[i].hp <= 0) { if (k == 3) tac.spec = -1, php = 0; continue; }
             if (tac.spec != i) tac.spec = i;
-            pos = bots[i].p, vel = pl[i].v, yaw = pl[i].yaw, pitch = pl[i].pitch, wep = pl[i].gun, ammo[wep] = mag(wep), php = bots[i].hp, parmor = pl[i].armor ? ARMOR0 : 0, duck = stepLag = scope = 0, *eye = pl[i].eye;
+            pos = bots[i].p, vel = pl[i].v, yaw = pl[i].yaw, pitch = pl[i].pitch, wep = pl[i].gun & 7, gk[wep] = pl[i].gun >> 3, ammo[wep] = mag(wep), php = bots[i].hp, parmor = pl[i].armor, duck = stepLag = scope = 0, *eye = pl[i].eye;
             break;
         }
     } else tac.spec = -1;
@@ -558,8 +568,8 @@ static int tac_test(void) { // every big map: ways into the sites, room for ten.
         for (int i = 0; i < ME; i++) CK(isfinite(bots[i].p.x + bots[i].p.y + bots[i].p.z + pl[i].yaw)), blocked += bots[i].hp > 0 && bots[i].iwp < bots[i].nwp && navH[nav_cell(bots[i].p.x, bots[i].p.z)] < 0;
     } // blocked: stuck on the way. Standing right against a wall is fine
     if (mt.you + mt.them != 3 || !plants || strcmp(mt.why, "Bomb defused") || nadeIdx == thrown || blocked > 60 || tac.atk != atk) printf("5v5: %d:%d %s, plants %d grenades %d blocked %d\n", mt.you, mt.them, mt.why, plants, nadeIdx - thrown, blocked), ok = 0;
-    deadUntil = 0, php = 100, mt.you = mt.them = 6, mt.over = now, money = 5000, tac_tick(now, dt, &eye);
-    CK(tac.atk != atk && money == 800 && pl[2].gun == 1 && pl[2].money <= 800 && !ownRifle), tac.live = now;
+    deadUntil = 0, php = 100, mt.you = mt.them = HALF / 2, mt.over = now, money = 5000, tac_tick(now, dt, &eye);
+    CK(tac.atk != atk && money == 800 && gun_price(pl[2].gun) <= 800 && pl[2].money <= 800 && ownGun < 0), tac.live = now;
     tac.carry = foe, tac_tick(now, dt, &eye), tac_hurt(foe, 500, 0, c, 0, eye, now), CK(tac.carry == -1 && !pl[foe].up && pl[c].k && Vector3Distance(bombP, bots[foe].p) < 0.1f && !pl[foe].armor);
     tac_hurt(ME, 500, 0, 6, 0, eye, now), CK(deadUntil && !pl[ME].up && tac.spec < 0), now += 1.7f + KILLCAM, tac_tick(now, dt, &eye), CK(tac.spec >= 0 && Vector3Distance(pos, bots[tac.spec].p) < 0.1f && php == bots[tac.spec].hp);
     for (int i = 4; i < ME; i++) tac_hurt(i, 500, 0, 0, 0, eye, now); // the others are all down

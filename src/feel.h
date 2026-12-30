@@ -17,19 +17,28 @@ typedef struct {
     int prot; // shots before the sideways kick may change sides
     float spr[4][2], pit[11][2], yaw[8][2]; // shots in a row, degrees
     float jolt, back; // degrees the view jumps with the shot, seconds until it is back
+    int mag; float reload, pace[2], zoom[2], dmg[3][3], far[2]; // pace: share of the knife's speed, plain and scoped; dmg: head, body, leg up to far[0] metres, up to far[1], beyond. 0: the same at any range
 } ValGun;
-// jolt and back are measured frame by frame in 60 fps recordings of the game. shortcut: the Operator was not in them, its two numbers are a guess
-static const ValGun VG[4] = {
+// jolt and back are measured frame by frame in 60 fps recordings of the game. shortcut: the Operator and everything below it were not in them, those numbers are a guess
+static const ValGun VG[9] = {
     {9.75f, 1, 0.375f, 6, 0.28f, 0.8f, 3, 6, 13, 6, {{0, 0.25f}, {1, 0.3f}, {2, 0.35f}, {5, 1}}, // Vandal
         {{0, 0}, {1, 0.4f}, {2, 0.9f}, {7, 7.6f}, {8.77f, 7.455f}, {10.49f, 8.084f}, {12.8f, 7.535f}, {14.87f, 8.163f}, {17.61f, 7.773f}, {19.82f, 8.362f}, {22.2f, 7.931f}},
-        {{0, 0}, {3, 0.15f}, {12.35f, 2}, {14.95f, 1.938f}, {17.17f, 2.081f}, {19.31f, 1.938f}, {21.81f, 2.119f}, {24.05f, 1.92f}}, 0.74f, 0.088f},
+        {{0, 0}, {3, 0.15f}, {12.35f, 2}, {14.95f, 1.938f}, {17.17f, 2.081f}, {19.31f, 1.938f}, {21.81f, 2.119f}, {24.05f, 1.92f}}, 0.74f, 0.088f, 25, 2.5f, {0.8f, 0.76f}, {1.25f}, {{160, 40, 34}}},
     {11, 1, 0.35f, 4, 0.28f, 0.8f, 3, 6, 13, 8, {{0, 0.2f}, {1, 0.28f}, {2, 0.36f}, {4, 0.9f}}, // Phantom, here the Hush. Its last two sideways keys are left out: they repeat the wobble
         {{0, 0}, {1, 0.3f}, {2, 0.7f}, {7, 6.4f}, {9.08f, 6.767f}, {12.3f, 6.474f}, {15.28f, 6.963f}, {18.2f, 6.673f}, {21.13f, 7.124f}, {24.75f, 6.705f}, {27.91f, 7.092f}},
-        {{0, 0}, {3.16f, 0.092f}, {13, 1.8f}, {15.56f, 1.737f}, {18.19f, 1.835f}, {20.34f, 1.703f}, {22.01f, 1.805f}, {24.02f, 1.699f}}, 0.71f, 0.088f},
-    {6.75f, 0.75f, 0.3f, 4, 0.28f, 0.5f, 1.1f, 2.3f, 7, 99, {{0, 0.3f}, {1, 0.65f}, {3, 1.65f}}, {{0, 0}, {5, 2}}, {{0, 0}}, 1.16f, 0.147f}, // Ghost
-    {0.6f, 1.5f, 0.375f, 1, 0.15f, 7.5f, 10, 15, 15, 99, {{0, 5}, {0.35f, 5.25f}}, {{0, 0}}, {{0, 0}}, 1.5f, 0.25f}, // Operator
+        {{0, 0}, {3.16f, 0.092f}, {13, 1.8f}, {15.56f, 1.737f}, {18.19f, 1.835f}, {20.34f, 1.703f}, {22.01f, 1.805f}, {24.02f, 1.699f}}, 0.71f, 0.088f, 30, 2.5f, {0.8f, 0.76f}, {1.25f}, {{156, 39, 33}, {140, 35, 30}}, {20}},
+    {6.75f, 0.75f, 0.3f, 4, 0.28f, 0.5f, 1.1f, 2.3f, 7, 99, {{0, 0.3f}, {1, 0.65f}, {3, 1.65f}}, {{0, 0}, {5, 2}}, {{0, 0}}, 1.16f, 0.147f, 13, 1.5f, {0.85f}, {0}, {{105, 30, 26}, {88, 25, 21}}, {30}}, // Ghost
+    {0.6f, 1.5f, 0.375f, 1, 0.15f, 7.5f, 10, 15, 15, 99, {{0, 5}, {0.35f, 5.25f}}, {{0, 0}}, {{0, 0}}, 1.5f, 0.25f, 5, 3.7f, {0.76f, 0.72f}, {2.5f, 5}, {{255, 150, 120}}}, // Operator
+    {5.25f, 1, 0.3f, 10, 0.28f, 0.8f, 3, 6, 13.5f, 99, {{0, 0.1f}, {1, 0.3f}, {2, 1.1f}, {3, 1.6f}}, {{0, 0}, {1, 0.25f}, {2, 1}, {6, 5}}, {{0, 0}, {2, -0.1f}, {7, -1.25f}}, 1.05f, 0.15f, 12, 2.5f, {0.8f, 0.76f}, {1.5f}, {{195, 65, 49}}}, // Guardian, here the Stag
+    {13.333f, 0.75f, 0.45f, 3, 0.28f, 0.15f, 1, 2.5f, 10, 8, {{0, 0.4f}, {2, 0.85f}, {5, 1.05f}, {7, 1.4f}}, {{0, 0}, {1, 0.15f}, {2, 0.5f}, {9, 5}, {11, 5.4f}}, {{0, 0}, {6, 0.01f}, {13, 1.25f}}, 0.5f, 0.07f, 30, 2.25f, {0.85f, 0.76f}, {1.15f}, {{78, 26, 22}, {66, 22, 19}, {60, 20, 17}}, {15, 30}}, // Spectre, here the Wasp
+    {4, 1, 0.5f, 2, 0.28f, 0.5f, 1.2f, 3, 7, 99, {{0, 0.25f}, {1, 1.1f}, {2, 2.75f}}, {{0, 0}, {1, 1}, {2, 2}}, {{0, 0}}, 2, 0.2f, 6, 2.25f, {0.8f}, {0}, {{160, 55, 47}, {145, 50, 43}}, {30}}, // Sheriff, here the Anvil
+    {1.5f, 1.25f, 0.375f, 1, 0.15f, 7.5f, 10, 15, 20, 99, {{0, 1}, {0.05f, 1.25f}}, {{0, 0}}, {{0, 0}}, 1.3f, 0.22f, 5, 2.5f, {0.8f, 0.9f}, {3.5f}, {{202, 101, 86}}}, // Marshal, here the Kestrel
+    {1.1f, 1, 0.4f, 1, 0.28f, 0.5f, 1, 2, 4, 99, {{0, 0}}, {{0, 0}}, {{0, 0}}, 2.2f, 0.25f, 5, 2.5f, {0.75f}, {0}, {{34, 17, 14}, {26, 13, 11}, {18, 9, 8}}, {8, 12}}, // Bucky, here the Breaker: fifteen pellets, damage for each
 };
-#define GUN_I (wep == 3 ? 3 : wep == 1 ? 2 : S.recoilPat)
+static int vg_of(int g) { int w = g & 7, k = g >> 3; return w == 4 ? 8 : w == 3 ? k ? 7 : 3 : w == 1 ? k ? 6 : 2 : (int[]){0, 1, 4, 5}[k]; } // a gun number's line in the table above
+static int gun_i(int w) { return !VAL ? w == 3 ? 3 : w == 1 ? 2 : S.recoilPat : vg_of(GID(w == 2 || (w == 4 && FNITE) ? 0 : w)); }
+static int val_dmg(int gi, float d, int part) { const ValGun *g = &VG[gi]; return (int)g->dmg[g->far[0] && d > g->far[0] ? 1 + (g->far[1] && d > g->far[1]) : 0][part]; } // part: 0 head, 1 body, 2 leg
+#define GUN_I gun_i(wep)
 #define CSW (&CSG[GUN_I])
 #define VLW (&VG[GUN_I])
 #define ADS (VAL && !FNITE && wep == 0 && scope) // Valorant rifles: right mouse button, 1.25x
@@ -37,7 +46,7 @@ static const ValGun VG[4] = {
 #define EXACT (!ONMAP && S.mode != SPRAY && S.mode != COUNTER) // aim drills train the hand: the first standing shot goes exactly where you aim
 #define RVIEW rview(rc.y) // how much of the kick the view shows
 #define DEPLOY (!REALGUN || wep == 2 ? 0.25f : VAL ? VLW->deploy : CSW->deploy)
-#define SHOT_GAP (VAL ? 1 / (VLW->rate * (ADS ? 0.9f : 1)) : CSW->cyc)
+#define SHOT_GAP (VAL ? 1 / (VLW->rate * (ADS && gkind(0) != 2 ? 0.9f : 1)) : CSW->cyc)
 #define STILL (MV == 2 ? VLW->still : MOVES[MV].accurate) // part of the run speed below which moving costs no accuracy
 static const float BEST_STOP[4] = {0, 0.074f, 0.1f, 0}; // s from a full run to that, with the opposite key (rifles). The self-test measures it
 static Vector2 aimP, aimV, vpun; // CS2: aim punch (deg) and its speed, view punch
@@ -133,7 +142,7 @@ static float cone(void) { // degrees: the next bullet lands somewhere in a circl
         const ValGun *g = VLW;
         float lk = ((float)GetTime() - landT) / 0.23f, s = key_at(g->spr, 4, stab) * (duck > 0.5f ? wep == 3 ? 0.9f : 0.85f : 1);
         if (EXACT && wep != 3) s = fmaxf(s - g->spr[0][1], 0);
-        if (ADS) s = fmaxf(s * 1.15f - 0.13f, 0);
+        if (ADS) s = fmaxf(s * 1.15f - (gkind(0) == 3 ? 0.21f : 0.13f), 0);
         if (SCOPED) s = 0;
         return s + (airborne ? g->air : f < g->still ? 0 : duck > 0.5f ? g->crouch : f < 0.6f ? g->walk : g->run) + (lk < 1 && landV > 0 ? 0.7f * (1 - lk) : 0);
     }
@@ -152,9 +161,9 @@ static Vector2 miss_by(float r) { // where in the circle. Valorant spreads movin
     return (Vector2){cosf(a) * r, sinf(a) * r};
 }
 static const Vector2 *spray_path(int *n) { // where the bullets of a full magazine go if you do nothing: CS2 all 30, Valorant the ones that are the same every time
-    static Vector2 p[2][2][30];
-    static int made[2][2];
-    int v = VAL, g = S.recoilPat;
+    static Vector2 p[2][4][30];
+    static int made[2][4];
+    int v = VAL, g = v ? gkind(0) : S.recoilPat;
     if (!made[v][g]) {
         int w = wep, sc = scope, fn = sprayN, air = airborne;
         float du = duck, mf = moveFrac, a = apn, ri = rIdx, s1 = stab, s0 = stab0, vs = vSide, vt = vSideTo;
@@ -166,7 +175,8 @@ static const Vector2 *spray_path(int *n) { // where the bullets of a full magazi
         }
         wep = w, scope = sc, sprayN = fn, airborne = air, duck = du, moveFrac = mf, apn = a, rIdx = ri, stab = s1, stab0 = s0, vSide = vs, vSideTo = vt, rc = k[0], aimP = k[1], aimV = k[2], vpun = k[3], rc0 = k[4];
     }
-    *n = v ? VG[g].prot + 1 : 30;
+    const ValGun *q = &VG[gun_i(0)];
+    *n = !v ? 30 : q->prot + 1 < q->mag ? q->prot + 1 : q->mag;
     return p[v][g];
 }
 static void cs_landed(float fall) { // CS2: a landing opens the spread and dips the view, both by how hard it was. fall: units a second
