@@ -231,7 +231,7 @@ static void arena_round(float now) { // everybody back on their feet, for the ne
     for (int i = 0; i < 5; i++) ammo[i] = mag(i);
     wep = PRIM, lastWep = SLOT2, drawT = t0 = now, inspT = swingT = -9, gun_reset(), arena_side(P[net.id].i.team), protT = now + CD;
     if (state == PLAY) go(COUNTDOWN);
-    PlaySound(sShing);
+    play(fxS[FX_GO]);
 }
 static void arena_watch(float now, Vector3 *eye) { // out of the round: through the eyes of a mate
     if (!deadUntil || net.kind != K_ARENA) { tac.spec = -1; return; }
@@ -255,7 +255,7 @@ static void arena_reset(void) {
 static void arena_hit(int b, int dmg, int head, Vector3 at, float now) { // the shooter decides hits; the one who is hit takes them from `dealt`
     if (bots[b].hp <= 0 || net.phase != PH_PLAY || net_mates(ME, b)) return;
     mine.dealt[PID(b)] += dmg, mine.hitHead = head, mine.hitGun = killGun > 0 ? killGun : GID(wep), lastPts = dmg, hitT = now, bots[b].hitT = now;
-    play_hit(hits);
+    play_hit();
     if (S.quality >= 2) burst(at, head == 1 ? WHITE : (Color){255, 90, 90, 255}, head ? 14 : 6, 4);
     if (head == 1) head_fx(at);
 }
@@ -311,7 +311,7 @@ static void net_player(int i, float now, float dt) { // what changed about playe
     if (!P[i].shown) P[i].shown = 1, *w = *s, P[i].hurt = s->dealt[net.id], b->hp = 0, b->deadT = 0;
     o->yaw = l.yaw, o->pitch = l.pitch, o->duck = l.duck, o->wep = gun_ok(s->gun) ? s->gun : 0, o->skin = s->skin % 5, o->pos = l.p;
     if (s->hp) b->p = l.p; // the dead lie where they fell
-    if (s->act && !w->act) play_at(rRl, b->p);
+    if (s->act && !w->act) play_at(s->gun == 9 && VAL ? fxS[FX_RVOPEN] : sRl[(s->gun & 7) != 1][0], b->p);
     o->rel = s->act ? (s->act - 1) / 254.0f + 1e-3f : 0;
     unsigned short d = s->dealt[net.id] - P[i].hurt;
     P[i].hurt = s->dealt[net.id];
@@ -327,9 +327,7 @@ static void net_player(int i, float now, float dt) { // what changed about playe
         Vector3 h = bot_head(b, now), f = forward_dir(o->yaw, o->pitch);
         b->shotT = now;
         if (o->wep == 2) { play_at(sWhoosh2, h); goto done; } // a knife
-        if ((o->wep & 7) == 0) bot_shot(h);
-        else play_at(rShot[(o->wep & 7) == 3 ? 2 : 1], h);
-        tracers[tracerIdx++ % 8] = (Tracer){Vector3Add(h, Vector3Scale(f, 0.6f)), Vector3Add(h, Vector3Scale(f, fminf(map_hit((Ray){h, f}), 60))), now};
+        foe_shot(o->wep, h, Vector3Add(h, Vector3Scale(f, 0.6f)), Vector3Add(h, Vector3Scale(f, fminf(map_hit((Ray){h, f}), 60))), now);
     }
 done:
     if (!s->hp && b->hp > 0) b->deadT = now;
@@ -338,7 +336,7 @@ done:
     if (b->hp <= 0) return;
     o->vel = Vector3Lerp(o->vel, v0, Clamp(dt * 20, 0, 1)), o->spd = hypotf(o->vel.x, o->vel.z);
     int ground = b->p.y - (MD->v ? floor_h(b->p.x, b->p.z) : 0) < 0.3f;
-    if (step_due(&o->stepT, BID_BOT(k), dt * o->spd / 2.2f, now) && ground && o->spd > 2.5f) play_at(rStep, b->p); // you hear them run
+    if (step_due(&o->stepT, BID_BOT(k), dt * o->spd / 2.2f, now) && ground && o->spd > 2.5f) step_at(b->p); // you hear them run
 }
 static void match_go(void) { // into the running match
     if (S.style != net.style) set_style(net.style);
@@ -382,7 +380,7 @@ static void host_packet(const CPkt *p, unsigned ip, int port, float now) {
         for (int i = 0; i < NPL; i++) if (P[i].i.used) t[P[i].i.team]++;
         int more = net.kind ? net.size[1] - t[1] - net.size[0] + t[0] : 0; // the team with more empty places, else the smaller one
         k = free, memset(&P[k], 0, sizeof P[k]), P[k].ip = ip, P[k].port = port, P[k].i.team = more ? more > 0 : t[1] < t[0], P[k].i.used = 1;
-        PlaySound(sShing);
+        play(fxS[FX_JOIN]);
     }
     PInfo *i = &P[k].i;
     memcpy(i->name, p->name, sizeof i->name), clean(i->name, sizeof i->name), i->level = p->level, i->ping = p->ping, i->card = p->card, i->rank = p->rank % 19;
@@ -391,7 +389,7 @@ static void host_packet(const CPkt *p, unsigned ip, int port, float now) {
 }
 static void client_snap(const Snap *p, int n, float now) {
     if (p->id >= NPL || p->map > DUEL || p->style > 1 || p->kind >= NKIND || p->phase > 2 || p->max > NPL || p->max < 2) return;
-    if (!netLink) PlaySound(sShing);
+    if (!netLink) play(fxS[FX_JOIN]);
     int go = p->phase == PH_PLAY && (!net.in || p->match != net.match);
     if (p->phase == PH_OVER && net.phase != PH_OVER) net.overT = now + 8;
     netLink = 1, net.openT = now, net.id = p->id, net.phase = p->phase, net.map = p->map, net.style = p->style, net.kind = p->kind, net.max = p->max, net.limit = p->limit, net.match = p->match, net.win = p->win, net.left = p->left, net.round = p->round, net.rst = p->rst, net.rwin = p->rwin, net.size[0] = p->size[0], net.size[1] = p->size[1], net.tk[0] = p->tk[0], net.tk[1] = p->tk[1];
@@ -447,6 +445,9 @@ static void net_tick(float now, float dt) { // every frame, in the browser too
     }
     if (net.in) {
         kills = score = me->kills;
+        static int wasR;
+        if (net.kind == K_ARENA && net.rst == R_OVER && wasR != R_OVER && net.rwin < 2) play(fxS[net.rwin == me->team ? FX_WIN : FX_LOSE]);
+        wasR = net.rst;
         if (net.kind == K_ARENA && net.round != net.seen) {
             net.seen = net.round;
             if (net.rst == R_WAIT) arena_round(now);

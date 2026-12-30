@@ -33,7 +33,7 @@ static void equip(int c, int i, int f) { // f -1: keep the finish
     if (c == 0) S.gun = 0, S.recoilPat = VAL && i != 2 ? (int[]){1, 0, 0, 2, 3}[i] : S.recoilPat;
     if (c == 3) S.gun = 1;
     if (mi < 0 && c != 4) load_custom_gun();
-    ui(sTick), save_settings(), fix_prim();
+    ui(FX_TICK), save_settings(), fix_prim();
 }
 static int tile(int id, Rectangle r, int c, int i, int f, int on, const char *name) { // an item with its picture; 1: clicked
     const Item *it = inv_item(c, i);
@@ -65,7 +65,7 @@ static void weapon_page(int W, int H, float y0) { // one weapon: finishes on the
     txt("FINISHES", x0, y0 + 10 * U, 20, C_MUTED);
     for (int f = 0; mi >= 0 && f < NSKIN; f++) {
         Rectangle r = {x0 + f % 2 * (gw + gap), y0 + 44 * U + f / 2 * (gh + gap), gw, gh};
-        if (tile(100 + f, r, selC, selI, f, f == fin, FIN_NAMES[f])) S.skin[mi] = f, ui(sTick), save_settings();
+        if (tile(100 + f, r, selC, selI, f, f == fin, FIN_NAMES[f])) S.skin[mi] = f, ui(FX_TICK), save_settings();
         if (wasOver[HLOB + 100 + f]) hovF = f;
     }
     if (mi < 0) txt("This one has no finishes", x0, y0 + 50 * U, 20, C_MUTED);
@@ -98,7 +98,7 @@ static void collection(int W, int H) {
         for (int k = 0; k < 5 && G[c][k][0] != -1; k++) {
             int cat = G[c][k][0], i = G[c][k][1];
             if (cat == -2) { ctxt("SHOTGUNS", x + cw / 2, y + 2 * U, 20, C_MUTED), y += 36 * U; continue; }
-            if (tile(120 + c * 5 + k, (Rectangle){x, y, cw, ch}, cat, i, fin_of(cat, i), on_now(cat, i), TextToUpper(inv_item(cat, i)->name))) selC = cat, selI = i, ui(sTick);
+            if (tile(120 + c * 5 + k, (Rectangle){x, y, cw, ch}, cat, i, fin_of(cat, i), on_now(cat, i), TextToUpper(inv_item(cat, i)->name))) selC = cat, selI = i, ui(FX_TICK);
             y += ch + gap;
         }
     }
@@ -133,7 +133,7 @@ static void cs_loadout(int W, int H) {
     DrawRectangleGradientV((int)x0, (int)y0, (int)(W - 2 * x0), (int)bh, (Color){44, 74, 112, 235}, (Color){24, 40, 64, 235});
     for (int k = 0; k < 2; k++) { // knife and gloves beside you
         int s = k ? 4 : 2;
-        if (tile(140 + k, (Rectangle){x0 + 16 * U, y0 + (18 + 124 * k) * U, 176 * U, 112 * U}, s, *inv_var(s), fin_of(s, *inv_var(s)), c == s, inv_item(s, *inv_var(s))->name)) c = s, i = *inv_var(s), scroll = 0, ui(sTick);
+        if (tile(140 + k, (Rectangle){x0 + 16 * U, y0 + (18 + 124 * k) * U, 176 * U, 112 * U}, s, *inv_var(s), fin_of(s, *inv_var(s)), c == s, inv_item(s, *inv_var(s))->name)) c = s, i = *inv_var(s), scroll = 0, ui(FX_TICK);
     }
     hide_toggle(142, (Rectangle){x0 + 16 * U, y0 + 270 * U, 176 * U, 36 * U});
     if (plain(143, (Rectangle){x0 + 16 * U, y0 + 316 * U, 176 * U, 36 * U}, "ONE FINISH FOR ALL", 16, Fade(WHITE, 0.1f), 0)) { S.gunSkin = fin_of(c, i) < 0 ? S.gunSkin : fin_of(c, i); for (int k = 0; k < NWP; k++) S.skin[k] = -1; save_settings(); }
@@ -164,7 +164,7 @@ static void cs_inventory(int W, int H) {
         Rectangle r = {x, 96 * U, tw(F[i], 21) + 32 * U, 42 * U};
         int over = hover_track(HLOB + 160 + i, r);
         DrawRectangleRec(r, f == i ? Fade(WHITE, 0.2f) : Fade(WHITE, 0.05f + 0.07f * hov[HLOB + 160 + i])), ctxt(F[i], r.x + r.width / 2, r.y + 10 * U, 21, f == i ? WHITE : C_MUTED);
-        if (over && LPRESS) f = i, scroll = 0, ui(sTick);
+        if (over && LPRESS) f = i, scroll = 0, ui(FX_TICK);
         x += r.width + 8 * U;
     }
     inv_grid((Rectangle){40 * U, 156 * U, W - 80 * U, H - 180 * U}, (int[]){-1, 1, 0, 3, 2, 4}[f], -1, &scroll);

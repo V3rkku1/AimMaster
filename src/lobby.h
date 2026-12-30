@@ -8,7 +8,7 @@ static int navQuit, invPg; // invPg: 0 loadout, 1 every item (CS2 style)
 static const char *STYLE_NAMES[2] = {"CS2", "VALORANT"};
 
 static void page_go(int pg) {
-    ui(sTick), typeId = dragId = -1;
+    ui(FX_TICK), typeId = dragId = -1;
     if (pg <= PG_SRV) { homePg = pg, uiEat = 1; if (state != MENU) save_settings(), fix_prim(), go(MENU); }
     else if (pg == PG_LOAD || pg == PG_INV) invReturn = MENU, invPg = pg == PG_INV, go(INVENTORY);
     else if (pg == PG_STATS) load_hist(), go(PROGRESS);
@@ -73,7 +73,7 @@ static void nav_bar(int W, int H, int pg) {
     }
     float rx = VAL ? W - 122 * U : 98 * U;
     if (icon_nav(7, 1, rx)) to = PG_DL;
-    if (icon_nav(8, 2, rx + 46 * U)) ui(sTick), open_settings(MENU);
+    if (icon_nav(8, 2, rx + 46 * U)) ui(FX_TICK), open_settings(MENU);
     if (icon_nav(9, 3, rx + 92 * U)) navQuit = 1;
     if (!busy || (netHost && !net.in)) { // whose look, guns and movement
         float w0 = 48 * U, w1 = 104 * U, x = (VAL ? rx - 34 * U : W - 24 * U) - w0 - w1;
@@ -82,7 +82,7 @@ static void nav_bar(int W, int H, int pg) {
             int over = hover_track(HLOB + 10 + i, r), on = S.style == i;
             DrawRectangleRec(r, on ? Fade(C_ACCENT, 0.9f) : Fade(WHITE, 0.07f + 0.1f * hov[HLOB + 10 + i]));
             ctxt(STYLE_NAMES[i], r.x + r.width / 2, r.y + 9 * U, 17, on && VAL ? (Color){8, 20, 24, 255} : C_TEXT);
-            if (over && LPRESS && !on) ui(sTick), set_style(i), uiEat = 1;
+            if (over && LPRESS && !on) ui(FX_TICK), set_style(i), uiEat = 1;
         }
     }
     if (to >= 0 && to != pg) page_go(to);
@@ -91,7 +91,7 @@ static void nav_bar(int W, int H, int pg) {
 // ---------- small parts ----------
 static int field(int id, Rectangle r, char *s, int cap, const char *hint, int hide) { // one line of text. 1: Enter
     int me = HLOB + id, on = typeId == me, over = hover_track(me, r), n = (int)strlen(s), done = 0;
-    if (over && LPRESS && !on) typeId = me, on = 1, ui(sTick);
+    if (over && LPRESS && !on) typeId = me, on = 1, ui(FX_TICK);
     else if (LPRESS && !over && on) typeId = -1, on = 0;
     if (on) {
         int c;
@@ -119,7 +119,7 @@ static int plain(int id, Rectangle r, const char *s, float size, Color c, int of
     DrawRectangleRec(r, off ? Fade(WHITE, 0.07f) : ColorBrightness(c, 0.14f * h));
     DrawRectangleLinesEx(r, fmaxf(1, 1.5f * U), Fade(WHITE, off ? 0.06f : 0.18f + 0.3f * h));
     ctxt(s, r.x + r.width / 2, r.y + (r.height - size * U) / 2, size, off ? Fade(C_TEXT, 0.35f) : WHITE);
-    return over && LPRESS ? ui(sTick), 1 : 0;
+    return over && LPRESS ? ui(FX_TICK), 1 : 0;
 }
 static int pick_row(int id, float x, float y, float w, const char *label, const char *val, int can) { // label over a value with arrows; -1, 1: turned, 2: the value itself was clicked
     Vector2 m = GetMousePosition();
@@ -135,7 +135,7 @@ static int pick_row(int id, float x, float y, float w, const char *label, const 
     }
     DrawRectangleRec((Rectangle){x, y + 57 * U, w, 1}, Fade(WHITE, 0.1f));
     if (!d && over && LPRESS && m.x < x + w - 66 * U) d = 2;
-    return d ? ui(sTick), d : 0;
+    return d ? ui(FX_TICK), d : 0;
 }
 static const struct { const char *name; Color a, b, line; } CARDS[8] = {
     {"Reactor", {16, 74, 92, 255}, {8, 24, 38, 255}, {80, 226, 214, 255}}, {"Heat", {186, 52, 44, 255}, {58, 14, 30, 255}, {255, 176, 92, 255}}, {"Violet", {92, 54, 176, 255}, {24, 14, 60, 255}, {220, 160, 255, 255}}, {"Harvest", {206, 146, 44, 255}, {82, 44, 18, 255}, {255, 232, 150, 255}},
@@ -269,7 +269,7 @@ static int kick_btn(int k, int i, float x, float y) { // the host's x on a playe
     Rectangle r = {x, y, 28 * U, 28 * U};
     int over = hover_track(HLOB + 20 + k, r);
     DrawRectangleRec(r, Fade(V_RED, 0.25f + 0.7f * hov[HLOB + 20 + k])), ctxt("x", x + 14 * U, y + 1 * U, 24, WHITE);
-    if (over && LPRESS) return host_kick(i), ui(sTick), 1;
+    if (over && LPRESS) return host_kick(i), ui(FX_TICK), 1;
     return 0;
 }
 static void banner(int k, Rectangle r) { // Valorant: seat k as a hanging banner
@@ -282,7 +282,7 @@ static void banner(int k, Rectangle r) { // Valorant: seat k as a hanging banner
         DrawRectangleRec((Rectangle){r.x, r.y, r.width, 2 * U}, Fade(WHITE, 0.25f + 0.4f * h)), DrawRectangleRec((Rectangle){r.x, r.y, 1, r.height * 0.6f}, Fade(WHITE, 0.12f)), DrawRectangleRec((Rectangle){x1 - 1, r.y, 1, r.height * 0.6f}, Fade(WHITE, 0.12f));
         ctxt("+", cx, r.y + r.height * 0.36f, 44, Fade(WHITE, 0.6f + 0.4f * h));
         if (h > 0.02f) ctxt(netOn ? "Copy the code" : "Open a party", cx, r.y + r.height * 0.36f + 50 * U, 18, Fade(C_TEXT, h));
-        if (over && LPRESS) { ui(sTick); if (!netOn) lobby_open(); else if (netHost) copy_code(), msg = "Code copied", msgT = (float)GetTime(); }
+        if (over && LPRESS) { ui(FX_TICK); if (!netOn) lobby_open(); else if (netHost) copy_code(), msg = "Code copied", msgT = (float)GetTime(); }
         return;
     }
     int i = seat[k], own = i == net.id;
@@ -375,7 +375,7 @@ static void lobby_controls(float x, float y, float w) { // what is played, the m
     }
     if (host) {
         const char *c = my_code();
-        if (pick_row(44, x, y, w, now - copyT < 2 ? "COPIED" : "PARTY CODE   click to copy", *c ? c : "No network", 0) || clicked((Rectangle){x, y, w, 58 * U})) copy_code(), copyT = now, ui(sTick);
+        if (pick_row(44, x, y, w, now - copyT < 2 ? "COPIED" : "PARTY CODE   click to copy", *c ? c : "No network", 0) || clicked((Rectangle){x, y, w, 58 * U})) copy_code(), copyT = now, ui(FX_TICK);
         char m[160];
         snprintf(m, sizeof m, "%s", *hub.code ? "Works from anywhere" : upnp_msg());
         char *l2 = strstr(m, ". "); // two lines
@@ -516,7 +516,7 @@ static void servers_page(int W, int H) {
             const unsigned char *a = (const unsigned char *)&srvs[i].ip;
             char to[32];
             snprintf(to, sizeof to, *srvs[i].code ? srvs[i].code : "%d.%d.%d.%d:%d", a[0], a[1], a[2], a[3], srvs[i].port);
-            net_shutdown(), ui(sTick);
+            net_shutdown(), ui(FX_TICK);
             if (srv_join(to)) homePg = PG_HOME;
         }
     }

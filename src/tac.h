@@ -181,7 +181,7 @@ static void tac_ping(Vector3 eye, float now) { // mark what you aim at. Mates wi
     if (now - ping.t < 0.4f || l > 200) return;
     ping.p = Vector3Add(eye, Vector3Scale(f, l - 0.1f)), ping.t = now, ping.foe = 0;
     for (int i = 4; i < ME; i++) if (pl[i].up && tac.los[ME][i] && ang_to(eye, pl[i].eye) < 2.5f) ping.p = pl[i].eye, ping.foe = 1;
-    tac_say(ME, TextFormat(ping.foe ? "Enemy at %s" : "Watch %s", place(ping.p)), now), PlaySound(sTick);
+    tac_say(ME, TextFormat(ping.foe ? "Enemy at %s" : "Watch %s", place(ping.p)), now), play(fxS[FX_TICK]);
     for (int i = 0; i < 4; i++) if (pl[i].up && !bots[i].seen && Vector3Distance(pl[i].eye, ping.p) < 40) pl[i].look = ping.p, pl[i].lookT = now + 2;
 }
 static void tac_call(int w) { // the word for a special round. w: who won it
@@ -200,7 +200,7 @@ static float tac_fire(Vector3 p, float now) { // how deep in a fire it stands, 0
 }
 static void tac_ready(float now) { // no need for more time: live in three seconds
     float d = tac.live - 3 - now;
-    if (d > 0) tac.live -= d, roundT -= d, side[0].go -= d, side[1].go -= d, side[0].util -= d, side[1].util -= d, PlaySound(sTick);
+    if (d > 0) tac.live -= d, roundT -= d, side[0].go -= d, side[1].go -= d, side[0].util -= d, side[1].util -= d, play(fxS[FX_TICK]);
 }
 static void tac_shift(float d) { // the clock was stopped for d seconds
     tac.live += d, tac.beep += d, tac.specT += d;
@@ -249,7 +249,7 @@ static void tac_over(int atk, const char *why, int bomb, float now) { // the att
     if (mt.over) return;
     int won = atk != tac.atk, w = !won; // w: the team that won
     tac_call(w);
-    mt.you += won, mt.them += !won, mt.won = won, mt.why = why, mt.over = fmaxf(now + 4.5f, deadUntil ? deathT + 1.6f + KILLCAM : 0), score += won ? 500 : 0, buyOpen = 0, msgT = -9;
+    play(fxS[won ? FX_WIN : FX_LOSE]), mt.you += won, mt.them += !won, mt.won = won, mt.why = why, mt.over = fmaxf(now + 4.5f, deadUntil ? deathT + 1.6f + KILLCAM : 0), score += won ? 500 : 0, buyOpen = 0, msgT = -9;
     for (int i = 0; i < 10; i++) {
         int t = TEAM(i), l = tac.lost[t] > 4 ? 4 : tac.lost[t];
         tac_pay(i, t == w ? VAL ? 3000 : bomb ? 3500 : 3250 : VAL ? 1900 + 500 * (l > 2 ? 2 : l) : 1400 + 500 * l);
@@ -381,8 +381,7 @@ static void tac_shoot(int i, int j, float now) {
     p->fireT = now + (BG[g].gap > 0.2f || p->burst < 3 + (d < 14) * 2 + GetRandomValue(0, 1) ? BG[g].gap + (BG[g].rnd > 0 ? BG[g].rnd * frand() : 0) : 0.3f + 0.3f * frand());
     if (p->fireT > now + 0.2f) p->burst = 0;
     Vector3 to = Vector3Add(pl[j].eye, hit ? (Vector3){0, head ? 0 : -0.6f, 0} : (Vector3){(frand() - 0.5f) * 1.4f, frand() * 1.2f - 0.8f, (frand() - 0.5f) * 1.4f}), f = Vector3Normalize(Vector3Subtract(to, p->eye));
-    if (w) play_at(rShot[w > 2 ? 2 : 1], p->eye); else bot_shot(p->eye);
-    tracers[tracerIdx++ % 8] = (Tracer){Vector3Add(p->eye, Vector3Add(Vector3Scale(f, 0.7f), (Vector3){0, -0.12f, 0})), to, now};
+    foe_shot(g, p->eye, Vector3Add(p->eye, Vector3Add(Vector3Scale(f, 0.7f), (Vector3){0, -0.12f, 0})), to, now);
     if (i == tac.spec) kick = 1, vmKV += 9, lastShotT = now;
     tac_noise(i, 22, now);
     int pel = w == 4 ? (int)(11 * Clamp(1.35f - d / 14, 0.2f, 1)) : 1; // shotgun: how many of its pellets
@@ -615,9 +614,9 @@ static void tac_bomb(float now, float dt) {
         for (int i = 0; i < ME && d < 0; i++) if (TEAM(i) != tac.atk && bots[i].hp > 0 && side[!tac.atk].st == 3 && !bots[i].seen && bots[i].walk && Vector3Distance(bots[i].p, bombP) < 1.8f && (tac.who < 0 || tac.who == i || !pl[tac.who].up)) bots[i].iwp = bots[i].nwp, d = i;
         if (d >= 0 && tac_work(d, DEFUSE_T, dt)) { tac_over(0, "Bomb defused", 1, now); if (d == ME) score += 500; return; }
         float left = BLAST - (now - bombT);
-        if (now >= tac.beep) tac.beep = now + (left > 20 ? 1 : left > 10 ? 0.5f : left > 5 ? 0.25f : 0.12f), play_at(sTink, bombP);
+        if (now >= tac.beep) tac.beep = now + (left > 20 ? 1 : left > 10 ? 0.5f : left > 5 ? 0.25f : 0.12f), snd_put(fxS[FX_BEEP], &bombP, 1, 1, 16, 0.6f);
         if (left <= 0) {
-            PlaySound(sBoom), boomT = now, boomP = bombP;
+            snd_put(fxS[FX_BOOM], &bombP, 1.8f, 0.7f, 45, 1), boomT = now, boomP = bombP;
             for (int k = 0; k < 3; k++) burst(Vector3Add(bombP, (Vector3){0, 1 + k, 0}), (Color){255, 160, 60, 255}, 40, 12);
             for (int i = 0; i < 10; i++) { float r = Vector3Distance(tac_feet(i), bombP); if (r < BLOW_R) tac_hurt(i, (int)(400 * (1 - r / BLOW_R)), 0, i, 7, bombP, now); }
             tac_over(1, "The bomb went off", 1, now), bombT = 0;
@@ -636,7 +635,7 @@ static void tac_guns(float now) { // weapons on the ground: Use swaps, a bot wit
     if (tac.pick < 0 || tac.who == ME || !BPRESS(B_USE)) return;
     int g = drops[tac.pick].gun, had = (g & 7) == 1 ? ownPist ? 9 : -1 : ownGun;
     drops[tac.pick] = (typeof(drops[0])){pos, had, had < 0 ? 0 : now}, own_gun(g);
-    lastWep = SLOT2, wep = g & 7, drawT = now, reloadT = scope = 0, ammo[wep] = mag(wep), PlaySound(sShing);
+    lastWep = SLOT2, wep = g & 7, drawT = now, reloadT = scope = 0, ammo[wep] = mag(wep), play_me(fxS[FX_EQUIP], 1, 1);
 }
 static void tac_next(float now) { site_reset(), tac_shift(now - roundT), msgT += now - roundT, roundT = now; } // tests have their own clock
 static void tac_tick(float now, float dt, Vector3 *eye) {
@@ -647,7 +646,7 @@ static void tac_tick(float now, float dt, Vector3 *eye) {
         return;
     }
     pl[ME].up = !deadUntil && php > 0;
-    if (tac.bars && now >= tac.live) tac.bars = 0, play_at(sWhoosh2, pos), PlaySound(sShing); // the barriers fall
+    if (tac.bars && now >= tac.live) tac.bars = 0, play(fxS[FX_GO]); // the barriers fall
     if (!tac.worth[0] && now >= tac.live) for (int i = 0; i < 10; i++) tac.worth[TEAM(i)] += 800 + (VAL ? gun_price(i == ME ? MY_GUN : pl[i].gun) : 0) + 20 * (i == ME ? parmor : pl[i].armor);
     if (PREP && pl[ME].up && bar_stop(&pos, tac.atk)) eye->x = pos.x, eye->z = pos.z;
     if (pl[ME].up) pl[ME].eye = *eye, pl[ME].v = vel, pl[ME].yaw = yaw, tac.steps = moveFrac > 0.6f && !airborne ? tac.steps + dt : 0;
