@@ -16,16 +16,18 @@ typedef struct {
     float rate, deploy, rec, eff, still, crouch, walk, run, air; // shots a second, recovery time, tap efficiency; still: exact below this part of the run speed; the rest degrees added while moving
     int prot; // shots before the sideways kick may change sides
     float spr[4][2], pit[11][2], yaw[8][2]; // shots in a row, degrees
+    float jolt, back; // degrees the view jumps with the shot, seconds until it is back
 } ValGun;
+// jolt and back are measured frame by frame in 60 fps recordings of the game. shortcut: the Operator was not in them, its two numbers are a guess
 static const ValGun VG[4] = {
     {9.75f, 1, 0.375f, 6, 0.28f, 0.8f, 3, 6, 13, 6, {{0, 0.25f}, {1, 0.3f}, {2, 0.35f}, {5, 1}}, // Vandal
         {{0, 0}, {1, 0.4f}, {2, 0.9f}, {7, 7.6f}, {8.77f, 7.455f}, {10.49f, 8.084f}, {12.8f, 7.535f}, {14.87f, 8.163f}, {17.61f, 7.773f}, {19.82f, 8.362f}, {22.2f, 7.931f}},
-        {{0, 0}, {3, 0.15f}, {12.35f, 2}, {14.95f, 1.938f}, {17.17f, 2.081f}, {19.31f, 1.938f}, {21.81f, 2.119f}, {24.05f, 1.92f}}},
+        {{0, 0}, {3, 0.15f}, {12.35f, 2}, {14.95f, 1.938f}, {17.17f, 2.081f}, {19.31f, 1.938f}, {21.81f, 2.119f}, {24.05f, 1.92f}}, 0.74f, 0.088f},
     {11, 1, 0.35f, 4, 0.28f, 0.8f, 3, 6, 13, 8, {{0, 0.2f}, {1, 0.28f}, {2, 0.36f}, {4, 0.9f}}, // Phantom, here the Hush. Its last two sideways keys are left out: they repeat the wobble
         {{0, 0}, {1, 0.3f}, {2, 0.7f}, {7, 6.4f}, {9.08f, 6.767f}, {12.3f, 6.474f}, {15.28f, 6.963f}, {18.2f, 6.673f}, {21.13f, 7.124f}, {24.75f, 6.705f}, {27.91f, 7.092f}},
-        {{0, 0}, {3.16f, 0.092f}, {13, 1.8f}, {15.56f, 1.737f}, {18.19f, 1.835f}, {20.34f, 1.703f}, {22.01f, 1.805f}, {24.02f, 1.699f}}},
-    {6.75f, 0.75f, 0.3f, 4, 0.28f, 0.5f, 1.1f, 2.3f, 7, 99, {{0, 0.3f}, {1, 0.65f}, {3, 1.65f}}, {{0, 0}, {5, 2}}, {{0, 0}}}, // Ghost
-    {0.6f, 1.5f, 0.375f, 1, 0.15f, 7.5f, 10, 15, 15, 99, {{0, 5}, {0.35f, 5.25f}}, {{0, 0}}, {{0, 0}}}, // Operator
+        {{0, 0}, {3.16f, 0.092f}, {13, 1.8f}, {15.56f, 1.737f}, {18.19f, 1.835f}, {20.34f, 1.703f}, {22.01f, 1.805f}, {24.02f, 1.699f}}, 0.71f, 0.088f},
+    {6.75f, 0.75f, 0.3f, 4, 0.28f, 0.5f, 1.1f, 2.3f, 7, 99, {{0, 0.3f}, {1, 0.65f}, {3, 1.65f}}, {{0, 0}, {5, 2}}, {{0, 0}}, 1.16f, 0.147f}, // Ghost
+    {0.6f, 1.5f, 0.375f, 1, 0.15f, 7.5f, 10, 15, 15, 99, {{0, 5}, {0.35f, 5.25f}}, {{0, 0}}, {{0, 0}}, 1.5f, 0.25f}, // Operator
 };
 #define GUN_I (wep == 3 ? 3 : wep == 1 ? 2 : S.recoilPat)
 #define CSW (&CSG[GUN_I])
@@ -33,7 +35,7 @@ static const ValGun VG[4] = {
 #define ADS (VAL && !FNITE && wep == 0 && scope) // Valorant rifles: right mouse button, 1.25x
 #define REALGUN (!FNITE && (ONMAP || S.mode == SPRAY || S.mode == COUNTER || (S.recoil && !HOLDFIRE))) // guns that kick as in the game
 #define EXACT (!ONMAP && S.mode != SPRAY && S.mode != COUNTER) // aim drills train the hand: the first standing shot goes exactly where you aim
-#define RVIEW (FNITE || ADS ? 1 : VAL ? 0.6f : 0.45f) // how much of the kick the view shows. CS2: view_recoil_tracking. shortcut: Valorant's share is not published, 0.6 is an estimate
+#define RVIEW rview(rc.y) // how much of the kick the view shows
 #define DEPLOY (!REALGUN || wep == 2 ? 0.25f : VAL ? VLW->deploy : CSW->deploy)
 #define SHOT_GAP (VAL ? 1 / (VLW->rate * (ADS ? 0.9f : 1)) : CSW->cyc)
 #define STILL (MV == 2 ? VLW->still : MOVES[MV].accurate) // part of the run speed below which moving costs no accuracy
@@ -42,6 +44,8 @@ static Vector2 aimP, aimV, vpun; // CS2: aim punch (deg) and its speed, view pun
 static float apn, rIdx; // CS2: spread that builds up and fades (tangent), place in the recoil table
 static float stab, stab0, vSide = 1, vSideTo = 1; // Valorant: shots in a row, as recovery sees them (stab0, rc0: when you let go); which way the gun drifts, -1..1
 static Vector2 rc0;
+static float rview(float up) { return FNITE || ADS ? 1 : VAL ? 0.6f * Clamp((up - 0.4f) / 0.8f, 0, 1) : 0.45f; } // how much of the climb the view shows. CS2: view_recoil_tracking. Valorant: recordings show none after a single shot. shortcut: the 0.6 for a spray is an estimate, players pull against it
+static void val_jolt(float since) { float u = since / VLW->back; vpun.y = u >= 0 && u < 1 ? VLW->jolt * (1 - u * u) * (REALGUN ? 1 : 0.3f) : 0; } // up at once, back before the next shot, so bullets never notice. Aim drills: a third of it
 
 static float key_at(const float (*k)[2], int n, float x) { // straight lines between the keys; unused keys are zero
     int i = 0;
@@ -97,6 +101,7 @@ static void gun_tick(float dt, float idle) { // idle: seconds since the gun coul
     if (VAL) {
         const ValGun *g = VLW;
         float k = duck > 0.5f ? 0.85f : 1, u = Clamp(1 - idle / g->rec, 0, 1);
+        val_jolt(idle + SHOT_GAP);
         vSide += Clamp(vSideTo - vSide, -dt * 2 / 0.6f, dt * 2 / 0.6f); // 0.6 s from one side to the other
         if (idle <= 0 && sprayN) { // the kick builds at 12 degrees a second towards the curve
             float run = !airborne && moveFrac > 0.6f ? 1.8f : 1; // patch 6.11

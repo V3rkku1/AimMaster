@@ -22,7 +22,7 @@ Loadout (main menu): pick primary, knife, gloves, models and finish. Maps: home 
 
 GAME STYLE
 Main menu, top left: CS2 or VALORANT. Changes the look, HUD, movement and gunplay, and sets that game's sensitivity unit and FOV.
-Speeds, stops, jumps, recoil and spread use the numbers of the real games.
+Speeds, stops, jumps, recoil and spread use the numbers of the real games. The Valorant HUD and gun animations are timed on recordings of it.
 CS2: learn the fixed AK pattern, counter-strafe, bunny hop. Valorant: stop before you shoot, tap or short bursts, no bunny hops.
 CS2 maps: Saltworks, Ironyard, Sunkeep. Valorant maps: Relay, Vane, Terrace, Split, Corrode, Haven. Both: Dust, Night Yard, Harbor, Old Town.
 Valorant rifle: Settings > Weapons > Rifle, Vandal or Hush (silenced, faster, less kick).

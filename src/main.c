@@ -128,7 +128,7 @@ static const float SENS_K[3] = {1, CS_SENS, FN_SENS}; // by S.sensCs
 #define CD (warm >= 0 ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v5.6"
+#define VERSION "v5.7"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -235,6 +235,7 @@ static Settings S = DEFAULTS;
 static int map_slot(int st, int m) { for (int i = 0; MAP_ORDER[st][i] >= 0; i++) if (MAP_ORDER[st][i] == m) return i; return -1; }
 static int map_count(int st) { int n = 0; while (MAP_ORDER[st][n] >= 0) n++; return n; }
 #define VAL (S.style == 1)
+#define VHUD (VAL && !FNITE) // Valorant look: HUD, gun in hand
 int file_swap(const char *from, const char *to); // net.c: replaces a file in one step
 static char dataDir[512] = "."; // settings.txt and history.csv live here: %APPDATA%\AimMaster, or next to the exe if that can't be written
 static const char *data_path(const char *f) { return TextFormat("%s/%s", dataDir, f); }
@@ -3629,12 +3630,18 @@ static float bolt_cycle(float x) { // AWP, x 0..1: the hand goes to the knob, up
 static const Key INSPECT[] = {{0}, {.16f, {-.05f, .045f, .03f, -6, 34, 22}}, {.42f, {-.06f, .055f, .03f, -10, 46, 30}}, {.60f, {-.17f, .05f, -.06f, 4, -58, -6}}, {.84f, {-.18f, .06f, -.07f, 9, -70, -16}}, {1}}; // left side, then swung round to the right side
 static const Hold INSPECT_L[] = {{.40f, .56f, AWAY, {.04f, 0, 0}}, {.84f, .97f, L_FORE, {.04f, 0, 0}}, {0}};
 static const Key PI_INSPECT[] = {{0}, {.16f, {-.03f, .04f, .04f, -4, 40, 16}}, {.42f, {-.035f, .05f, .04f, -8, 58, 22}}, {.60f, {-.09f, .045f, .02f, 6, -52, -4}}, {.84f, {-.10f, .055f, .02f, 10, -66, -14}}, {1}};
+#define VSTILL (VHUD && wep < 3) // Valorant: the gun itself hardly moves when it fires, the slide and the bolt do
+static float act_u(float t) { // how far into the reload the gun and hands are, below 0: not. Valorant rifles come up as at the end of one: muzzle high, a hand on the bolt
+    if (reloadT) return 1 - (reloadT - t) / RELOAD[wep];
+    float u = (t - drawT) / DEPLOY;
+    return VHUD && !preview && wep == 0 && DEPLOY > 0.5f && u < 1 && S.rifleModel < 2 ? 0.58f + 0.42f * u : -1;
+}
 static void guns_and_hands(int mi, float t) { // t: seconds
     int w = PIST(mi) ? 1 : SNIP(mi) ? 3 : mi == WP_PUMP ? 4 : 0, parts = GUN_PARTS(mi) & (mi == WP_PUMP ? 13 : 15); // the shell shows only in the loading hand
-    float u = reloadT ? 1 - (reloadT - t) / RELOAD[w] : -1, since = t - lastShotT, up = t - drawT, o[6], onBolt = 0;
+    float u = act_u(t), since = t - lastShotT, up = t - drawT, o[6], onBolt = 0;
     Grip l = GRIPS[mi][L_FORE], r = GRIPS[mi][R_GRIP];
     if (!preview) {
-        boltZ = mi == WP_PUMP ? 0.05f * (sstep(.24f, .36f, since) - sstep(.44f, .58f, since)) : mi == WP_AK || PIST(mi) ? (mi == WP_AK ? 0.07f : 0.045f) * (sstep(0, .02f, since) - sstep(.025f, .08f, since)) : 0; // cycles with every shot
+        boltZ = mi == WP_PUMP ? 0.05f * (sstep(.24f, .36f, since) - sstep(.44f, .58f, since)) : mi == WP_AK || PIST(mi) ? (mi == WP_AK ? 0.07f : 0.045f) * (sstep(0, .015f, since) - (VAL ? sstep(.05f, .085f, since) : sstep(.025f, .08f, since))) : 0; // cycles with every shot
         if (u >= 0) {
             const Reload *k = reload_of(w);
             track(k->mag, u, o), magOff = (Vector3){o[0], o[1], o[2]}, magRot = (Vector3){o[3], o[4], o[5]};
@@ -3857,7 +3864,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
     rlPushMatrix();
     rlTranslatef(at.x, at.y, at.z);
     rlRotatef(-yaw, 0, 1, 0);
-    rlRotatef(pitch, 1, 0, 0);
+    rlRotatef(pitch + (VSTILL ? vpun.y : 0), 1, 0, 0); // Valorant: the gun goes up with the view, on screen it stays
     Matrix vm = rlGetMatrixTransform(); // view space: the slash trail lives here, so it turns with you
     magOff = magRot = (Vector3){0}, boltZ = boltR = 0;
     elbow[0] = Vector3Transform(wep == 2 ? (Vector3){0.42f, -0.45f, -0.03f} : (Vector3){0.34f, -0.46f, -0.02f}, vm), elbow[1] = Vector3Transform((Vector3){-0.16f, -0.46f, -0.16f}, vm);
@@ -3865,8 +3872,9 @@ static void draw_gun(Vector3 at, float t, int flash) {
     int silenced = wep == 1 && !S.pistolModel, mi = wp_of(wep, S.knife);
     int rifle = wep == 0 || wep > 2; // long guns share the rifle position
     if (custom || knife) flash = 0; // shortcut: muzzle position of a custom model is unknown, so no flash
-    float dk = Clamp((t - drawT) / (knife ? 0.5f : fmaxf(0.4f, DEPLOY * 0.85f)), 0, 1), de = 1 - (1 - dk) * (1 - dk) * (1 - dk); // deploy: comes up from below the screen
+    float dk = Clamp((t - drawT) / (knife ? 0.5f : VSTILL ? 0.24f : fmaxf(0.4f, DEPLOY * 0.85f)), 0, 1), de = 1 - (1 - dk) * (1 - dk) * (1 - dk); // deploy: comes up from below the screen
     float bx = knife ? 0.12f : custom ? 0.21f : sniper ? 0.19f : rifle ? 0.17f : 0.12f, by = knife ? -0.09f : custom ? -0.21f : sniper ? -0.18f : rifle ? -0.165f : -0.12f, bz = knife ? -0.4f : custom ? -0.56f : sniper ? -0.45f : rifle ? -0.51f : -0.47f; // low-right and held out at arm's length like CS2, so the gun takes less of the screen
+    if (VSTILL && !knife && !custom) bx = rifle ? 0.135f : 0.115f, by = rifle ? -0.1f : -0.08f, bz = rifle ? -0.33f : -0.35f; // Valorant: higher and closer
     float ik = (t - inspT) / (knife || custom ? 2.2f : 3), ie = (knife || custom) && ik < 1 ? sinf(ik * PI) : 0, o[6]; // inspect: turn the gun to show its side, then back
     Vector3 mid = Vector3Scale(Vector3Add(wp_box().min, wp_box().max), 0.3f); // 0.6 scale / 2
     if (preview) rlRotatef(vmSpin, 0, 1, 0), rlRotatef(-8, 0, 0, 1), rlTranslatef(0, custom ? 0 : -mid.y, custom ? 0.08f : -mid.z); // inventory: turn on the spot about the middle of the weapon
@@ -3874,22 +3882,24 @@ static void draw_gun(Vector3 at, float t, int flash) {
     float ads = 1 - adsK, wb = walkPh * (VAL || FNITE ? 1 : 0.78f), top = -wp_box().max.y * 0.6f + (mi == WP_M4 || mi == WP_HUSH ? 0.027f : 0.009f); // wb: CS2 bobs once in 0.98 s at full speed. top: red dot or front post on the crosshair
     bx *= ads, by = Lerp(by, top, adsK), bz = Lerp(bz, -0.4f, adsK);
     float mb = fminf(moveFrac, 1) * (1 - 0.5f * duck) * (VAL ? 0.75f : 1) * (0.25f + 0.75f * ads), jv = airborne ? Clamp(vel.y / 7.67f, -1, 1) : 0; // CS2-style figure-8 bob; jv: +1 takeoff .. -1 falling
-    rlTranslatef(bx + sway.x + sinf(wb) * 0.011f * mb - vmTilt * 0.012f * ads, by + sinf(t * 1.6f) * 0.004f + sway.y - fabsf(sinf(wb)) * 0.014f * mb - jv * 0.025f - jumpH * 0.012f - land_dip() * 0.035f - (1 - de) * 0.2f, bz + kick * 0.02f + vmK * 0.07f + fabsf(jv) * 0.012f);
+    rlTranslatef(bx + sway.x + sinf(wb) * 0.011f * mb - vmTilt * 0.012f * ads, by + sinf(t * 1.6f) * 0.004f + sway.y - fabsf(sinf(wb)) * 0.014f * mb - jv * 0.025f - jumpH * 0.012f - land_dip() * 0.035f - (1 - de) * 0.2f, bz + kick * (VSTILL ? kick * 0.006f : 0.02f) + vmK * 0.07f + fabsf(jv) * 0.012f);
     rlRotatef(-(1 - de) * 40, 1, 0, 0);
     if (!FNITE) rlRotatef(rc.y * (1 - RVIEW), 1, 0, 0), rlRotatef(-rc.x * (1 - RVIEW), 0, 1, 0); // the barrel points where the bullets go
     rlRotatef(-vmTilt * 6 * ads + sinf(wb) * 1.6f * mb, 0, 0, 1), rlRotatef(land_dip() * 6 + jv * 5, 1, 0, 0); // lean into strafes and steps; gun lags down on takeoff, lifts while falling, nods on landing
-    rlRotatef(vmK * (wep > 2 ? 14 : rifle ? 8 : 16) + kick * 2 + sway.y * 120, 1, 0, 0);
+    rlRotatef(vmK * (wep > 2 ? 14 : rifle ? 8 : 16) + kick * (VSTILL ? 0.3f : 2) + sway.y * 120, 1, 0, 0);
     float bk = sniper ? (t - boltT + BOLT) / BOLT : 1; // bolt cycle: roll the gun over and pull the bolt
     if (sniper && reloadT) bk = (1 - (reloadT - t) / RELOAD[3] - .54f) / .46f;
     if (bk > 0 && bk < 1) { // the bolt side turned up to you
         float e = sstep(.06f, .26f, bk) * (1 - sstep(.74f, .96f, bk)), pull = sstep(.33f, .43f, bk) - sstep(.54f, .64f, bk);
         rlTranslatef(-0.075f * e, 0.075f * e - 0.01f * pull, -0.07f * e + 0.018f * pull), rlRotatef(-8 * e, 0, 1, 0), rlRotatef(5 * e + 3 * pull, 1, 0, 0), rlRotatef(15 * e, 0, 0, 1);
     }
-    rlRotatef(-sway.x * 120 + kickSide * kick * 2, 0, 1, 0);
+    rlRotatef(-sway.x * 120 + kickSide * kick * (VSTILL ? 0.3f : 2), 0, 1, 0);
     rlRotatef(ie * 42, 0, 1, 0), rlRotatef(ie * 25, 0, 0, 1), rlRotatef(-ie * 10, 1, 0, 0);
     if (!custom) rlRotatef((rifle ? 4 : 3) * ads, 0, 1, 0), rlRotatef((rifle ? -5 : -3) * ads, 0, 0, 1); // cant: show the left side, like modern shooters
-    if (!knife && (reloadT || (ik < 1 && !custom))) {
-        track(reloadT ? reload_of(wep)->gun : rifle ? INSPECT : PI_INSPECT, reloadT ? 1 - (reloadT - t) / RELOAD[wep] : ik, o);
+    float au = act_u(t);
+    if (!knife && (au >= 0 || (ik < 1 && !custom))) {
+        track(au >= 0 ? reload_of(wep)->gun : rifle ? INSPECT : PI_INSPECT, au >= 0 ? au : ik, o);
+        if (VSTILL && rifle && au >= 0) o[3] += 20 * (sstep(.04f, .2f, au) - sstep(.58f, .78f, au)); // Valorant: muzzle to the sky while the magazine changes
         rlTranslatef(o[0], o[1], o[2]), rlRotatef(o[4], 0, 1, 0), rlRotatef(o[3], 1, 0, 0), rlRotatef(o[5], 0, 0, 1);
     }
     }
@@ -3956,6 +3966,11 @@ static void draw_gun(Vector3 at, float t, int flash) {
         Vector3 m = {0, 0.03f, muzzle};
         Color hot = {255, 200, 120, 200}, or = {255, 140, 50, 255};
         sprites(1, 1);
+        if (VSTILL) { // Valorant: a short flame out of the barrel, no star
+            float f = (silenced || mi == WP_HUSH ? 0.35f : 1) * (0.8f + 0.2f * fabsf(kickSide));
+            for (int i = 0; i < 4; i++) { float a2 = an + i * PI / 4; sprite(glowT, (Vector3){0, 0.03f, muzzle - 0.05f * f}, (Vector3){0.028f * f * cosf(a2), 0.028f * f * sinf(a2), 0}, (Vector3){0.02f * f * sinf(a2 * 3), 0.02f * f * cosf(a2 * 2), 0.075f * f}, i % 2 ? hot : or); }
+            sprite(glowT, m, (Vector3){0.022f * f, 0, 0}, (Vector3){0, 0.022f * f, 0}, Fade(WHITE, 0.7f)), r = 0;
+        }
         sprite(glowT, m, (Vector3){r * 2.4f, 0, 0}, (Vector3){0, r * 2.4f, 0}, Fade(or, 0.22f));
         sprite(starT, m, (Vector3){r * cosf(an), r * sinf(an), 0}, (Vector3){-r * sinf(an), r * cosf(an), 0}, hot);
         for (int i = 0; i < 2; i++) sprite(glowT, (Vector3){0, 0.03f, muzzle - ln * 0.7f}, i ? (Vector3){r * 0.22f, 0, 0} : (Vector3){0, r * 0.22f, 0}, (Vector3){0, 0, ln}, Fade(hot, 0.45f));
@@ -5748,6 +5763,8 @@ static int feel_test(int show) { // the published numbers of both games, measure
     for (int i = 0; i < 7; i++) NEAR(q[i].y, CLIMB_V[i], 0.12f);
     for (int i = 0; i < 25; i++) { gun_kick(); for (int j = 0; j < 8; j++) gun_tick(SHOT_GAP / 8, -1); CK(fabsf(rc.x) < 2.2f && rc.y < 8.4f); }
     gun_tick(0.01f, 0.19f), CK(rc.y > 1 && rc.y < 3), gun_tick(0.01f, 0.38f), CK(rc.y == 0 && stab == 0 && !sprayN);
+    for (int w = 0; w < 4; w++) wep = w, CK(VLW->back < SHOT_GAP); // the view jolt of the recordings: home before the next bullet, nothing left after one shot
+    still(0), val_jolt(0), NEAR(vpun.y, 0.74f, 0.01f), gun_tick(0.01f, 0.044f - SHOT_GAP), NEAR(vpun.y, 0.555f, 0.01f), gun_tick(0.01f, 0), NEAR(vpun.y, 0, 1e-6f), NEAR(rview(0.4f), 0, 1e-6f), NEAR(rview(3), 0.6f, 1e-6f);
     S.style = 0;
     for (int g = 0; g < 2; g++) { // CS2: how far 30 shots climb and wander. Published 11.06 / 7.14 and 9.06 / 6.29
         float x0 = 0, x1 = 0, y1 = 0;
@@ -6825,26 +6842,41 @@ static void tac_board(int W, int H) { // the ten players while you hold the scor
         }
     }
 }
+static void plate(float x0, float x1, float y0, float y1, Color c) { // Valorant: a flat bar with a point at both ends
+    float m = (y0 + y1) / 2, d = (y1 - y0) * 0.55f;
+    DrawRectangleRec((Rectangle){x0 + d, y0, x1 - x0 - 2 * d, y1 - y0}, c);
+    DrawTriangle((Vector2){x0 + d, y0}, (Vector2){x0, m}, (Vector2){x0 + d, y1}, c), DrawTriangle((Vector2){x1 - d, y1}, (Vector2){x1, m}, (Vector2){x1 - d, y0}, c);
+}
+static void nade_glyph(int i, Vector2 c, float s, Color k) { // flat, one colour: frag, flash, smoke, fire
+    if (i == 0) DrawCircleV((Vector2){c.x, c.y + 4 * s}, 15 * s, k), DrawRectangleRec((Rectangle){c.x - 5 * s, c.y - 19 * s, 10 * s, 9 * s}, k), DrawLineEx((Vector2){c.x + 4 * s, c.y - 17 * s}, (Vector2){c.x + 17 * s, c.y - 6 * s}, 4 * s, k);
+    if (i == 1) for (int j = 0; j < 8; j++) { float a = j * PI / 4; DrawPoly(c, 4, 8 * s, 0, k), DrawLineEx((Vector2){c.x + cosf(a) * 12 * s, c.y + sinf(a) * 12 * s}, (Vector2){c.x + cosf(a) * (j & 1 ? 17 : 21) * s, c.y + sinf(a) * (j & 1 ? 17 : 21) * s}, 3.5f * s, k); }
+    if (i == 2) DrawRing((Vector2){c.x - 9 * s, c.y + 5 * s}, 7 * s, 11 * s, 0, 360, 24, k), DrawRing((Vector2){c.x + 10 * s, c.y + 6 * s}, 6 * s, 10 * s, 0, 360, 24, k), DrawRing((Vector2){c.x + s, c.y - 7 * s}, 8 * s, 12 * s, 0, 360, 24, k);
+    if (i == 3) DrawCircleV((Vector2){c.x, c.y + 6 * s}, 12 * s, k), DrawTriangle((Vector2){c.x + 3 * s, c.y - 20 * s}, (Vector2){c.x - 12 * s, c.y + 4 * s}, (Vector2){c.x + 12 * s, c.y + 4 * s}, k);
+}
 static void hud_feed(int W, float now) {
     for (int i = 0; i < nfeed; i++) {
-        float a = Clamp(5 - (now - feed[i].t), 0, 1), h = 34 * U, y = 24 * U + i * 40 * U;
+        float a = Clamp(5 - (now - feed[i].t), 0, 1), h = 34 * U, y = VHUD ? (96 + 38 * i) * U : (24 + 40 * i) * U;
         if (a <= 0) continue;
         int tm5 = S.mode == TAC, by = feed[i].by, who = feed[i].who, own = tm5 && by == who, ta = tm5 && TEAM(by), tb5 = !tm5 || TEAM(who); // own: its own grenade, or the bomb
         const char *us = !tm5 ? "You" : own ? "" : tac_name(by), *them = tm5 ? tac_name(who) : S.mode == ARENA ? "Enemy" : "Bot", *deg = S.mode == ARENA || tm5 ? "" : TextFormat("%.1f deg", feed[i].err); // deg: how far off you aimed when it came into view
         int g = feed[i].head == 2 ? 2 : feed[i].gun, hs = feed[i].head == 1;
         Color teal = {70, 160, 140, 255}, red = {200, 70, 78, 255}, blue = {150, 195, 245, 255}, sand = {232, 200, 110, 255};
         float ih = 26 * U, iw = ih * 4 * (g > 4 ? 0.3f : g == 1 || g == 2 ? 0.5f : 1), mid = iw + (hs ? 40 : 0) * U + 24 * U, l = tw(us, 22) + 28 * U, r = tw(them, 22) + tw(deg, 18) + (*deg ? 40 : 28) * U, x = W - 24 * U - l - mid - r;
-        if (VAL) { // teal you, red them, slanted seam
-            quad((Vector2){x, y}, (Vector2){x + l + 8 * U, y}, (Vector2){x + l - 4 * U, y + h}, (Vector2){x, y + h}, Fade(ta ? red : teal, 0.85f * a));
-            quad((Vector2){x + l + 8 * U, y}, (Vector2){x + l + mid + 4 * U, y}, (Vector2){x + l + mid - 8 * U, y + h}, (Vector2){x + l - 4 * U, y + h}, Fade(V_NAVY, 0.8f * a));
-            quad((Vector2){x + l + mid + 4 * U, y}, (Vector2){x + l + mid + r, y}, (Vector2){x + l + mid + r, y + h}, (Vector2){x + l + mid - 8 * U, y + h}, Fade(tb5 ? red : teal, 0.85f * a));
-        } else rrect((Rectangle){x, y, l + mid + r, h}, 5 * U, Fade(BLACK, 0.7f * a)), rline((Rectangle){x, y, l + mid + r, h}, 5 * U, 2 * U, Fade((Color){215, 40, 40, 255}, tm5 && by != ME && who != ME ? 0 : a)); // red frame: your own kill, or you
-        txt(us, x + 14 * U, y + 5 * U, 22, Fade(VAL ? V_CREAM : ta ? sand : blue, a));
+        int mine = !tm5 || by == ME || who == ME;
+        if (VHUD) { // the killer's side points into the other one, yellow edge: you are in it
+            float e = x + l + mid + r, q = x + l + mid + 2 * U;
+            if (mine) quad((Vector2){x - 2 * U, y - 2 * U}, (Vector2){e + 2 * U, y - 2 * U}, (Vector2){e + 2 * U, y + h + 2 * U}, (Vector2){x - 2 * U, y + h + 2 * U}, Fade((Color){232, 226, 96, 255}, a));
+            DrawRectangleRec((Rectangle){x, y, e - x, h}, Fade(tb5 ? red : teal, (mine ? 1 : 0.85f) * a));
+            DrawRectangleRec((Rectangle){x, y, q - 10 * U - x, h}, Fade(ta ? red : teal, a)), DrawTriangle((Vector2){q - 10 * U, y}, (Vector2){q - 10 * U, y + h}, (Vector2){q, y + h / 2}, Fade(ta ? red : teal, a));
+            for (int s2 = -1; s2 <= 1; s2 += 2) DrawLineEx((Vector2){q - 10 * U, y + h / 2 + s2 * h / 2}, (Vector2){q, y + h / 2}, 2 * U, Fade(V_CREAM, 0.8f * a));
+        } else rrect((Rectangle){x, y, l + mid + r, h}, 5 * U, Fade(BLACK, 0.7f * a)), rline((Rectangle){x, y, l + mid + r, h}, 5 * U, 2 * U, Fade((Color){215, 40, 40, 255}, mine ? a : 0)); // red frame: your own kill, or you
+        txt(us, x + 14 * U, y + 5 * U, 22, Fade(VHUD ? V_CREAM : ta ? sand : blue, a));
         if (g == 7) rrect((Rectangle){x + l + 14 * U, y + 9 * U, 26 * U, 16 * U}, 3 * U, Fade(C_GOLD, a)); // the bomb
+        else if (g > 4 && VHUD) nade_glyph(g == 5 ? 0 : 3, (Vector2){x + l + 28 * U, y + h / 2}, 0.65f * U, Fade(WHITE, a));
         else if (g > 4) buy_icon(g == 5 ? 3 : 6, (Vector2){x + l + 28 * U, y + h / 2}, 0.42f * U);
         else gun_icon(g, x + l + 12 * U + iw, y + 4 * U, ih, Fade(WHITE, a));
         if (hs) head_icon(x + l + iw + 34 * U, y + h / 2, Fade(WHITE, a));
-        txt(them, x + l + mid + 14 * U, y + 5 * U, 22, Fade(VAL ? V_CREAM : tb5 ? sand : blue, a));
+        txt(them, x + l + mid + 14 * U, y + 5 * U, 22, Fade(VHUD ? V_CREAM : tb5 ? sand : blue, a));
         if (*deg) txt(deg, x + l + mid + 26 * U + tw(them, 22), y + 8 * U, 18, Fade(WHITE, 0.7f * a));
     }
 }
@@ -6904,65 +6936,80 @@ static void hud_drill(int W, int H, float now) { // Spray Control: how the last 
     ctxt(!shotsFired ? "Run left or right, press the other way to stop, shoot" : cst.last <= -9 ? "Run first" : cst.pend ? "Too early" : TextFormat(cst.last < 0 ? "%d ms too early" : "%d ms after the stop", ms), cx, y + 42 * U, 28, cst.last < 0 ? C_RED : cst.last < 0.1f ? (Color){60, 220, 120, 255} : C_TEXT);
 }
 static void hud_top(int W, const char *ll, const char *lv, const char *mid, const char *rl, const char *rv, float u, int hurry) { // score, clock (u: share of the time left, below 0 = untimed), score
-    float x = W / 2.0f, y = VAL ? 0 : 14 * U, h = VAL ? 70 * U : 54 * U;
-    if (VAL) { // one plate hanging from the top edge, teal and red wings
-        quad((Vector2){x - 230 * U, 0}, (Vector2){x - 84 * U, 0}, (Vector2){x - 70 * U, h - 14 * U}, (Vector2){x - 212 * U, h - 14 * U}, Fade((Color){52, 128, 116, 255}, 0.8f));
-        quad((Vector2){x + 84 * U, 0}, (Vector2){x + 230 * U, 0}, (Vector2){x + 212 * U, h - 14 * U}, (Vector2){x + 70 * U, h - 14 * U}, Fade((Color){160, 58, 66, 255}, 0.8f));
-        quad((Vector2){x - 90 * U, 0}, (Vector2){x + 90 * U, 0}, (Vector2){x + 72 * U, h}, (Vector2){x - 72 * U, h}, Fade(V_NAVY, 0.85f));
-        ctxt(mid, x, 6 * U, 48, hurry ? C_RED : V_CREAM);
-    } else { // three flat boxes: blue side, clock, gold side
-        rrect((Rectangle){x - 74 * U, y, 148 * U, h}, 5 * U, Fade(BLACK, 0.6f));
-        rrect((Rectangle){x - 186 * U, y, 108 * U, h}, 5 * U, Fade((Color){40, 72, 112, 255}, 0.75f)), rrect((Rectangle){x + 78 * U, y, 108 * U, h}, 5 * U, Fade((Color){122, 94, 34, 255}, 0.75f));
-        ctxt(mid, x, y + 6 * U, 40, hurry ? C_RED : WHITE);
-    }
-    float cx = VAL ? 148 * U : 132 * U, ty = VAL ? 2 * U : y + 3 * U;
+    float x = W / 2.0f, y = 14 * U, h = 54 * U;
+    if (VHUD) { // thin line that dips under the clock, plates with points, a bar per team
+        float y0 = 30 * U, y1 = 70 * U;
+        for (int d = -1; d <= 1; d += 2) {
+            const Vector2 L[5] = {{x + d * 620 * U, 17 * U}, {x + d * 172 * U, 17 * U}, {x + d * 124 * U, 30 * U}, {x + d * 52 * U, 86 * U}, {x, 100 * U}};
+            DrawSplineLinear(L, 5, 2 * U, Fade(WHITE, 0.55f));
+            float a = x + d * 122 * U, b = x + d * 232 * U, e = x + d * 500 * U;
+            plate(fminf(a, b), fmaxf(a, b), y0, y1, Fade((Color){150, 160, 168, 255}, 0.4f)), plate(fminf(b, e), fmaxf(b, e), y0, y1, Fade(d < 0 ? (Color){52, 158, 130, 255} : (Color){214, 74, 84, 255}, 0.75f));
+            ctxt(d < 0 ? lv : rv, x + d * 178 * U, 31 * U, 38, WHITE);
+            txt(d < 0 ? ll : rl, d < 0 ? b - 26 * U - tw(ll, 17) : b + 26 * U, 41 * U, 17, WHITE);
+        }
+        plate(x - 92 * U, x + 92 * U, y0, y1, Fade((Color){150, 160, 168, 255}, 0.45f)), ctxt(mid, x, 28 * U, 44, hurry ? C_RED : WHITE);
+        if (u >= 0) DrawRectangleRec((Rectangle){x - 70 * U * u, y1 + 3 * U, 140 * U * u, 3 * U}, hurry ? C_RED : Fade(WHITE, 0.8f));
+        return;
+    } // CS2: three flat boxes: blue side, clock, gold side
+    rrect((Rectangle){x - 74 * U, y, 148 * U, h}, 5 * U, Fade(BLACK, 0.6f));
+    rrect((Rectangle){x - 186 * U, y, 108 * U, h}, 5 * U, Fade((Color){40, 72, 112, 255}, 0.75f)), rrect((Rectangle){x + 78 * U, y, 108 * U, h}, 5 * U, Fade((Color){122, 94, 34, 255}, 0.75f));
+    ctxt(mid, x, y + 6 * U, 40, hurry ? C_RED : WHITE);
+    float cx = 132 * U, ty = y + 3 * U, bw = 148 * U;
     ctxt(ll, x - cx, ty, 15, Fade(WHITE, 0.65f)), ctxt(lv, x - cx, ty + 14 * U, 34, WHITE);
     ctxt(rl, x + cx, ty, 15, Fade(WHITE, 0.65f)), ctxt(rv, x + cx, ty + 14 * U, 34, WHITE);
-    if (u < 0) return;
-    float bw = (VAL ? 144 : 148) * U;
-    DrawRectangleRec((Rectangle){x - bw / 2, y + h - 3 * U, bw, 3 * U}, Fade(WHITE, 0.12f)), DrawRectangleRec((Rectangle){x - bw / 2, y + h - 3 * U, bw * u, 3 * U}, hurry ? C_RED : VAL ? C_ACCENT : CS_HUD);
+    if (u >= 0) DrawRectangleRec((Rectangle){x - bw / 2, y + h - 3 * U, bw, 3 * U}, Fade(WHITE, 0.12f)), DrawRectangleRec((Rectangle){x - bw / 2, y + h - 3 * U, bw * u, 3 * U}, hurry ? C_RED : CS_HUD);
 }
 static void hud_weapons(int W, int H, float now) { // what you carry, bottom right: silhouettes, bright for a moment after a switch
-    int pw = PRIM, v = VAL && !FNITE, n = 0, row[3];
-    float wa = 0.5f + 0.5f * Clamp(2 - (now - drawT), 0, 1), x = W - 58 * U, rh = 54 * U, y = H - (v ? 60 : FNITE ? 232 : ONMAP ? 158 : 40) * U;
-    for (int i = 0; i < 3; i++) if (i || pw >= 0) row[n++] = i; // Bomb Plant: no primary bought
+    int pw = PRIM, v = VHUD, n = 0, row[3];
+    float wa = 0.5f + 0.5f * Clamp(2 - (now - drawT), 0, 1), x = W - (v ? 82 : 58) * U, rh = (v ? 84 : 54) * U, y = H - (v ? 170 : FNITE ? 232 : ONMAP ? 158 : 40) * U;
+    for (int k = 0; k < 3; k++) { int i = v ? 2 - k : k; if (i || pw >= 0) row[n++] = i; } // Bomb Plant: no primary bought. Valorant: the knife on top
+    if (v) DrawRectangleRec((Rectangle){W - 53 * U, y - n * rh, 1.5f * U, n * rh}, Fade(WHITE, 0.35f));
     for (int j = 0; j < n; j++) {
         int i = row[j], w = i == 1 ? SLOT2 : i ? i : pw, on = i ? wep == w : wep == 0 || wep == 3;
         float ry = y - (n - j) * rh, a = on ? 1 : 0.55f * wa, ih = (on ? 52 : 40) * U;
         const char *nm = i == 2 ? TextToUpper(KNIFE_NAMES[S.knife]) : w == 3 && S.sniperModel && snName ? "CUSTOM SNIPER" : w == 0 && S.rifleModel == 2 && customName ? "CUSTOM" : gun_name(w);
         float iw = gun_icon(w, x + U, ry + (rh - ih) / 2 + U, ih, Fade(BLACK, 0.5f * a)); // drop shadow: readable on any wall
         gun_icon(w, x, ry + (rh - ih) / 2, ih, Fade(on ? v ? V_CREAM : CS_HUD : WHITE, a));
+        if (v) { // a mark on the line, the name under the one in your hands
+            DrawPoly((Vector2){W - 52 * U, ry + rh / 2}, 4, (on ? 7 : 5) * U, 0, Fade(WHITE, on ? 1 : 0.6f * wa)), ctxt(TextFormat("%d", i + 1), W - 30 * U, ry + rh / 2 - 9 * U, 18, Fade(WHITE, on ? 0.95f : 0.6f * wa));
+            if (on) txt(nm, x - tw(nm, 17), ry + rh / 2 + 22 * U, 17, Fade(WHITE, 0.9f));
+            continue;
+        }
         ctxt(TextFormat("%d", i + 1), W - 34 * U, ry + 15 * U, 20, Fade(WHITE, on ? 0.95f : 0.6f * wa));
-        if (on) DrawRectangleRec((Rectangle){W - 18 * U, ry + 6 * U, 4 * U, rh - 12 * U}, v ? C_ACCENT : CS_HUD);
+        if (on) DrawRectangleRec((Rectangle){W - 18 * U, ry + 6 * U, 4 * U, rh - 12 * U}, CS_HUD);
         if (on && now - drawT < 2) txt(nm, x - iw - 12 * U - tw(nm, 22), ry + 14 * U, 22, Fade(WHITE, wa));
     }
 }
 static void hud_vitals(int W, int H, float now) { // health, armor, ammo, grenades, money
-    int v = VAL && !FNITE, gun = S.gun != 2 && AMMO && wep != 2 && !BUILDING; // Creative keeps the corner layout: ammo sits on top of its build bar
+    int v = VHUD, gun = S.gun != 2 && AMMO && wep != 2 && !BUILDING; // Creative keeps the corner layout: ammo sits on top of its build bar
     float low = php <= 34, y = H - 92 * U;
     Color tc = v ? V_CREAM : CS_HUD, hc = low ? C_RED : tc, lc = gun && ammo[wep] * 4 <= mag(wep) ? C_RED : tc;
     const char *hp = TextFormat("%d", php), *ar = TextFormat("%d", (int)parmor);
     float ru = reloadT ? 1 - (reloadT - now) / RELOAD[wep] : -1;
-    if (v) { // Valorant: everything along the bottom centre: health | abilities | ammo
-        float hx = W / 2.0f - 172 * U, ax = W / 2.0f + 172 * U;
-        DrawRectangleGradientH((int)(hx - 240 * U), (int)(y - 2 * U), (int)(240 * U), (int)(76 * U), Fade(V_NAVY, 0), Fade(V_NAVY, 0.6f)), DrawRectangleGradientH((int)ax, (int)(y - 2 * U), (int)(240 * U), (int)(76 * U), Fade(V_NAVY, 0.6f), Fade(V_NAVY, 0));
-        txt(hp, hx - 14 * U - tw(hp, 60), y + U, 60, hc);
-        DrawRectangleRec((Rectangle){hx - 134 * U, y + 64 * U, 120 * U, 5 * U}, Fade(WHITE, 0.2f)), DrawRectangleRec((Rectangle){hx - 134 * U, y + 64 * U, 120 * U * fminf(php, 100) / 100, 5 * U}, hc);
-        if (BOTS) shield_icon(hx - 164 * U, y + 34 * U, 22 * U, Fade(parmor > 0 ? C_ACCENT : C_MUTED, 0.35f)), ctxt(ar, hx - 164 * U, y + 18 * U, 28, parmor > 0 ? WHITE : C_MUTED);
-        for (int i = 0; i < 4; i++) { // grenades as ability slots
-            Rectangle r = {W / 2.0f + (i - 2) * 80 * U + 6 * U, y, 68 * U, 68 * U};
+    if (v) { // Valorant: health, abilities, ammo along the bottom, on one thin line that steps up in the middle
+        float c = W / 2.0f, yb = H - 16 * U;
+        Color ac = {62, 224, 172, 255}, ln = Fade(WHITE, 0.55f);
+        for (int d = -1; d <= 1; d += 2) {
+            const Vector2 L[4] = {{c + d * 460 * U, yb}, {c + d * 298 * U, yb}, {c + d * 254 * U, H - 77 * U}, {c + d * 226 * U, H - 77 * U}};
+            for (int k = 0; k < 2; k++) DrawRectangleGradientH((int)(c + d * 345 * U) - (int)(150 * U) * !k, (int)(H - 90 * U), (int)(150 * U), (int)(90 * U), Fade(V_NAVY, k ? 0.45f : 0), Fade(V_NAVY, k ? 0 : 0.45f)); // readable on snow
+            DrawSplineLinear(L, 4, 1.5f * U, ln);
+        }
+        ctxt(hp, c - 345 * U, H - 84 * U, 62, hc), DrawRectangleRec((Rectangle){c - 460 * U, yb - U, 162 * U * fminf(php, 100) / 100, 3 * U}, hc);
+        if (BOTS) DrawPolyLinesEx((Vector2){c - 424 * U, H - 53 * U}, 6, 24 * U, 30, 2 * U, Fade(parmor > 0 ? ac : C_MUTED, 0.9f)), ctxt(ar, c - 424 * U, H - 65 * U, 24, parmor > 0 ? WHITE : C_MUTED);
+        for (int i = 0; i < 4; i++) { // grenades where the abilities are
+            float x = c + (i - 1.5f) * 113 * U, y0 = H - 42 * U;
             int on = nadeType == i, has = !BUYS || nadeCnt[i];
-            DrawRectangleRec(r, Fade(V_NAVY, on ? 0.8f : 0.5f));
-            buy_icon(3 + i, (Vector2){r.x + r.width / 2, r.y + 34 * U}, 0.55f * U);
-            if (!has || !on) DrawRectangleRec(r, Fade(V_NAVY, has ? 0.35f : 0.75f));
-            DrawRectangleRec((Rectangle){r.x, r.y + r.height + 4 * U, r.width, 4 * U}, has ? C_ACCENT : Fade(WHITE, 0.2f)); // charge
-            if (on) DrawRectangleLinesEx(r, 2 * U, V_CREAM), ctxt(key_name(S.bind[B_NADE]), r.x + r.width / 2, r.y - 26 * U, 20, V_CREAM);
-            else if (i == (nadeType + 1) % 4) ctxt(key_name(S.bind[B_NEXTNADE]), r.x + r.width / 2, r.y - 26 * U, 20, Fade(V_CREAM, 0.7f));
+            if (i) DrawRectangleRec((Rectangle){x - 68 * U, H - 78 * U, 23 * U, 1.5f * U}, ln);
+            nade_glyph(i, (Vector2){x + 1.5f * U, H - 75.5f * U}, (on ? 1.15f : 0.95f) * U, Fade(BLACK, 0.4f)), nade_glyph(i, (Vector2){x, H - 77 * U}, (on ? 1.15f : 0.95f) * U, !has ? (Color){98, 104, 112, 255} : on ? WHITE : (Color){176, 182, 188, 255});
+            quad((Vector2){x - 50 * U, y0}, (Vector2){x + 50 * U, y0}, (Vector2){x + 38 * U, y0 + 10 * U}, (Vector2){x - 38 * U, y0 + 10 * U}, has ? Fade(ac, on ? 1 : 0.6f) : Fade(WHITE, 0.25f)); // charge
+            if (on || i == (nadeType + 1) % 4) ctxt(key_name(S.bind[on ? B_NADE : B_NEXTNADE]), x, y0 + 15 * U, 19, Fade(WHITE, on ? 1 : 0.7f));
         }
         if (gun) {
             const char *am = TextFormat("%d", ammo[wep]);
-            txt(am, ax + 14 * U, y + U, 60, ru >= 0 ? Fade(tc, 0.4f) : lc), txt(TextFormat("%d", mag(wep)), ax + 26 * U + tw(am, 60), y + 26 * U, 28, Fade(tc, 0.8f));
-            DrawRectangleRec((Rectangle){ax + 14 * U, y + 64 * U, 120 * U, 5 * U}, Fade(WHITE, 0.2f)), DrawRectangleRec((Rectangle){ax + 14 * U, y + 64 * U, 120 * U * (ru >= 0 ? ru : (float)ammo[wep] / mag(wep)), 5 * U}, ru >= 0 ? C_GOLD : lc);
+            float x = c + 322 * U + tw(am, 62) + 12 * U;
+            txt(am, c + 322 * U, H - 84 * U, 62, ru >= 0 ? Fade(tc, 0.4f) : lc), txt(TextFormat("%d", mag(wep)), x + 32 * U, H - 66 * U, 28, Fade(tc, 0.8f));
+            for (int i = 0; i < 3; i++) DrawRectangleRounded((Rectangle){x + i * 9 * U, H - 60 * U, 5 * U, 17 * U}, 0.8f, 4, Fade(tc, 0.7f));
+            DrawRectangleRec((Rectangle){c + 298 * U, yb - U, 162 * U * (ru >= 0 ? ru : (float)ammo[wep] / mag(wep)), 3 * U}, ru >= 0 ? C_GOLD : lc);
         }
     } else { // CS2: health and armor bottom left, ammo bottom right, on dark fades
         DrawRectangleGradientH(0, (int)y, (int)(520 * U), (int)(64 * U), Fade(BLACK, 0.65f), Fade(BLACK, 0));
@@ -7061,9 +7108,9 @@ static void hud_build(int W, int H, float now, const Vector3 *eye) { // Creative
 }
 static void hud_kill(int W, int H, float now) {
     float kt = now - killFxT;
-    if (kt < 0 || kt >= 2) return;
+    if (kt < 0 || kt >= (VHUD ? 2.6f : 2)) return;
     float in = Clamp(kt / 0.16f, 0, 1), al = Clamp((2 - kt) / 0.4f, 0, 1) * in;
-    if (!VAL) { // CS2: a small card per kill in the chain
+    if (!VHUD) { // CS2: a small card per kill in the chain
         for (int i = 0; i < killN; i++) {
             int last = i == killN - 1;
             Rectangle r = {W / 2.0f + (i - killN / 2.0f) * 44 * U + 2 * U, H - 176 * U + (last ? 18 * U * (1 - in) : 0), 40 * U, 54 * U};
@@ -7074,21 +7121,29 @@ static void hud_kill(int W, int H, float now) {
         }
         return;
     }
-    // Valorant: diamond emblem pops in, rays burst out, one pip per kill in the chain
-    float sc = 1 + 0.6f * (1 - in) * (1 - in), R = 46 * U * sc;
-    Vector2 c = {W / 2.0f, H * 0.72f};
+    // Valorant, timed on recordings: the crest shoots up and drops in, the rim fades in, a white flash runs round the ring, a mark per kill in the chain snaps on
+    float a = Clamp((2.6f - kt) / 0.6f, 0, 1), pop = Lerp(0.5f, 1, sstep(0, 0.05f, kt)), rim = sstep(0.05f, 0.13f, kt) * a, fl = 1 - Clamp(fabsf(kt - 0.16f) / 0.05f, 0, 1), mk = sstep(0.16f, 0.2f, kt), sp = Clamp((kt - 0.3f) / 0.3f, 0, 1);
+    Vector2 c = {W / 2.0f, H * 0.8f}, e = {c.x, c.y - 24 * U * (sstep(0, 0.05f, kt) - sstep(0.05f, 0.12f, kt))};
     Color ec = killHead == 1 ? C_GOLD : (Color){255, 70, 85, 255};
-    for (int i = 0; i < 12 && kt < 0.5f; i++) {
-        Vector2 d = {cosf(i * PI / 6 + 0.26f), sinf(i * PI / 6 + 0.26f)};
-        float r0 = R * (1.15f + kt * 3), r1 = r0 + 26 * U * (1 - kt * 2);
-        DrawLineEx(Vector2Add(c, Vector2Scale(d, r0)), Vector2Add(c, Vector2Scale(d, r1)), 3 * U, Fade(ec, al * (1 - kt * 2)));
+    DrawCircleV(c, 74 * U, Fade(BLACK, 0.28f * rim));
+    DrawPolyLinesEx(c, 6, 88 * U, 0, 2 * U, Fade(V_CREAM, 0.7f * rim));
+    for (int i = 0; i < 4; i++) { float t = PI / 4 + i * PI / 2, x = cosf(t), y = sinf(t); DrawLineEx((Vector2){c.x + x * 60 * U, c.y + y * 60 * U}, (Vector2){c.x + x * 76 * U, c.y + y * 76 * U}, 2 * U, Fade(V_CREAM, 0.7f * rim)); }
+    if (kt < 0.25f) DrawRing(c, (56 - 5 * fl) * U, (58 + 5 * fl) * U, 0, 360, 64, Fade(WHITE, rim * (0.4f + 0.6f * fl)));
+    else DrawRing(c, 56 * U, 57.5f * U, 0, 360, 64, Fade(V_CREAM, 0.3f * a)), DrawRing(c, 55 * U, 59 * U, -90, -90 + 360 * sstep(0.25f, 0.6f, kt), 64, Fade(WHITE, 0.95f * a));
+    for (int i = 0; i < 6 && sp > 0 && sp < 1; i++) { float t = i * PI / 3 + 0.4f, x = cosf(t), y = sinf(t), r0 = (62 + 70 * sp) * U; DrawLineEx((Vector2){c.x + x * r0, c.y + y * r0}, (Vector2){c.x + x * (r0 + 26 * U * (1 - sp)), c.y + y * (r0 + 26 * U * (1 - sp))}, 4 * U * (1 - sp), Fade(ec, 1 - sp)); }
+#define P(X, Y) ((Vector2){e.x + (X) * pop * U, e.y + (Y) * pop * U})
+    quad(P(4, -44), P(40, -14), P(24, 20), P(4, 2), Fade((Color){150, 156, 166, 255}, a)), quad(P(-40, -14), P(-4, -44), P(-4, 2), P(-24, 20), Fade(V_CREAM, a)); // two blades and a core
+    quad(P(0, 8), P(15, 24), P(0, 46), P(-15, 24), Fade(ec, a));
+#undef P
+    for (int i = 0; i < killN && mk > 0; i++) { // round the top of the rim
+        float t = (-90 + (i - (killN - 1) / 2.0f) * (killN == 2 ? 180 : 40)) * DEG2RAD;
+        DrawPoly((Vector2){c.x + cosf(t) * 82 * U, c.y + sinf(t) * 82 * U}, 4, (10 + 10 * (1 - mk)) * U, 0, Fade(ec, a * mk));
     }
-    DrawPoly(c, 4, R, 0, Fade(BLACK, 0.5f * al));
-    DrawPolyLinesEx(c, 4, R, 0, 4 * U, Fade(ec, al)), DrawPolyLinesEx(c, 4, R * 0.76f, 0, 1.5f * U, Fade(WHITE, 0.5f * al));
-    DrawPoly(c, 4, R * 0.4f, 0, Fade(ec, al));
-    if (kt < 0.12f) DrawPoly(c, 4, R * 1.1f, 0, Fade(WHITE, 0.7f * (1 - kt / 0.12f)));
-    for (int i = 0; i < killN; i++) DrawPoly((Vector2){c.x + (i - (killN - 1) / 2.0f) * 22 * U, c.y + R + 18 * U}, 4, 7 * U, 0, Fade(ec, al));
-    ctxt(killHead == 1 ? "HEADSHOT" : killHead == 2 ? "KNIFE KILL" : killN > 1 ? TextFormat("%d KILLS", killN) : "ELIMINATED", c.x, c.y + R + 32 * U, 24, Fade(WHITE, al));
+    if (killHead) { // tag
+        const char *w = killHead == 1 ? "HEADSHOT" : "KNIFE KILL";
+        float tl = tw(w, 18) + 24 * U;
+        DrawRectangleRec((Rectangle){c.x - tl / 2, c.y + 72 * U, tl, 24 * U}, Fade(ec, 0.9f * rim)), ctxt(w, c.x, c.y + 75 * U, 18, Fade(V_NAVY, rim));
+    }
 }
 
 int main(int argc, char **argv) {
@@ -7350,6 +7405,7 @@ int main(int argc, char **argv) {
                 if (now >= at && now - dt < at) PlaySound(k == 2 && wep > 2 ? sBolt : sRl[!wep][k]);
                 if (wep == 4 && !k) for (int j = 1; j < 5; j++) if (now >= at + .15f * j * RELOAD[4] && now - dt < at + .15f * j * RELOAD[4]) PlaySound(sRl[0][1]); // a click per shell
             }
+            if (act_u(now) >= .755f && act_u(now - dt) < .755f && !reloadT) PlaySound(sRl[1][2]);
             if (wep > 2 && boltT - now < (wep == 3 ? 1.05f : 0.75f) && boltT - now > (wep == 3 ? 1.05f : 0.75f) - dt) PlaySound(sBolt); // bolt pulled 0.45 s after the shot, pump 0.25 s
             if (reloadT && now >= reloadT) ammo[wep] = mag(wep), reloadT = 0;
             int autoF = HOLDFIRE || wep == 0; // the AK is always full-auto
@@ -7360,8 +7416,9 @@ int main(int argc, char **argv) {
                 if (autoF) fireT = fmaxf(fireT, now - dt) + (wep == 1 ? 0.1f : SHOT_GAP); // AK 600 rpm, M4 666 rpm, Vandal 9.75 and Phantom 11 a second
                 shotsFired++;
                 kick = 1, kickSide = frand() * 2 - 1;
-                if (VAL || !REALGUN) punchV.y += VAL ? wep > 2 ? 45 : wep == 1 ? 12 : 8 : wep > 2 ? 80 : wep == 1 ? 30 : 18, punchV.x += (frand() * 2 - 1) * (wep > 2 ? 16 : 8); // deg/s kicks; small, as bullets still go where the crosshair was. CS2 guns have their view punch in gun_kick
-                vmKV += wep > 2 ? 14 : wep == 1 ? 11 : 9;
+                if (VAL && !FNITE) val_jolt(0);
+                else if (!REALGUN) punchV.y += wep > 2 ? 80 : wep == 1 ? 30 : 18, punchV.x += (frand() * 2 - 1) * (wep > 2 ? 16 : 8); // deg/s kicks; small, as bullets still go where the crosshair was. CS2 guns have their view punch in gun_kick
+                if (!VSTILL) vmKV += wep > 2 ? 14 : wep == 1 ? 11 : 9;
                 play_gun(shotsFired);
                 bloom = wep == 1 && !REALGUN ? HOLDFIRE ? 1.1f : fminf(4, bloom * expf(-(now - lastShotT) * 4) + 1.1f) : 0; // pistol spam spreads out
                 Vector2 miss = miss_by(cone() + fmaxf(bloom - 1.1f, 0)), rk = rc; // drills: the first pistol shot is exact
@@ -7686,15 +7743,17 @@ int main(int argc, char **argv) {
         set_em(0.35f);
         if (S.mode == SPRAY && !inMenu) { // the spot, the way your crosshair has to go for it, your bullets
             Vector3 c = {0, EYE, WALL_Z + 0.01f};
-            float m = (WALL_Z - eye.z) * -DEG2RAD, v = 1 - RVIEW; // degrees to metres on the wall; the part of the kick the view does not show
+            float m = (WALL_Z - eye.z) * -DEG2RAD, v; // degrees to metres on the wall; the part of the kick the view does not show
             int np;
             const Vector2 *sp = spray_path(&np);
             ring3d(c, 0, SPOT * m, Fade(TG_COLORS[S.targetColor], 0.55f)), ring3d(c, 2 * SPOT * m, 2 * SPOT * m + 0.012f, Fade(WHITE, 0.5f));
             for (int k = 0; k < np; k++) { // the bullets if you do nothing, and the mirrored way. CS2: the whole magazine is always the same, Valorant: only the first shots
                 Vector2 q = sp[k];
+                v = 1 - rview(q.y);
                 ring3d((Vector3){q.x * m, c.y + q.y * m, c.z}, 0.022f, 0.03f, Fade(WHITE, 0.45f)), ring3d((Vector3){-q.x * v * m, c.y - q.y * v * m, c.z}, 0, 0.018f, Fade(C_GOLD, 0.6f));
             }
             for (int k = 0; k < spr.n; k++) { Vector3 p = spr.p[k]; p.z = c.z + 0.01f + 0.0005f * k, ring3d(p, 0, 0.034f, ColorLerp((Color){60, 220, 120, 255}, C_RED, Clamp(spr.err[k] / SPOT - 0.6f, 0, 1))); }
+            v = 1 - RVIEW;
             if (!S.recoilXh) ring3d((Vector3){-rc.x * v * m, c.y - rc.y * v * m, c.z + 0.03f}, 0.05f, 0.075f, C_GOLD); // the crosshair belongs here for the next bullet
         }
         for (int i = 0; i < MODES[S.mode].n; i++) {
@@ -7931,7 +7990,7 @@ int main(int argc, char **argv) {
             vm.fovy = 2 * atanf(tanf(VM_FOV * DEG2RAD / 2) / ((float)W / H)) * RAD2DEG;
             BeginMode3D(vm);
             if (VAL) { float no = 0; SetShaderValue(sh, shOnLoc, &no, SHADER_UNIFORM_FLOAT); } // the gun in your hands stays clear in the shade
-            draw_gun(eye, now, kick > 0.6f);
+            draw_gun(eye, now, kick > (VSTILL ? 0.4f : 0.6f)); // four frames at 60, as in recordings of Valorant
             EndMode3D();
         }
         if (post) {
@@ -7997,7 +8056,7 @@ int main(int argc, char **argv) {
                 if ((S.mode == SITE || S.mode == PEEK || S.mode == SOUND || S.mode == PREFIRE) && !kcam) { // alive count under the top strip
                     const char *bl = TextFormat("%d LEFT", left);
                     float bx = W / 2.0f - (tw(bl, 22) + 22 * U) / 2;
-                    DrawPoly((Vector2){bx + 7 * U, 96 * U}, 4, 7 * U, 0, left ? C_RED : C_MUTED), txt(bl, bx + 22 * U, 84 * U, 22, C_TEXT);
+                    DrawPoly((Vector2){bx + 7 * U, (VAL ? 122 : 96) * U}, 4, 7 * U, 0, left ? C_RED : C_MUTED), txt(bl, bx + 22 * U, (VAL ? 110 : 84) * U, 22, C_TEXT);
                 }
                 else if (S.mode == TAC) tac_hud(W, H, now, cam);
                 else if (BUYS) { // plant prompt and progress, then the bomb timer and any defuse
@@ -8048,15 +8107,16 @@ int main(int argc, char **argv) {
             int untimed = UNTIMED(S.mode);
             if (FNITE && S.mode != BOXF) snprintf(ls, sizeof ls, "%d", untimed ? npc : kills), untimed ? snprintf(rs, sizeof rs, "%.0f m", fmaxf(0, pos.y) / GS) : snprintf(rs, sizeof rs, "%.2f s", kills ? ttkSum / kills : 0);
             hud_top(W, S.mode == ARENA || S.mode == BOXF || S.mode == MATCH ? "YOU" : S.mode == TAC ? "YOUR TEAM" : S.mode == LINEUP ? "THROWN" : S.mode == EDSH ? "HITS" : S.mode == SPRAY ? "SPRAYS" : S.mode == COURSE ? "WALLS" : S.mode == CLIMB ? "LEVEL" : FNITE ? "PIECES" : "KILLS", ls, S.mode == ARENA ? "1V1" : S.mode == CREATIVE ? "BUILD" : S.mode == LINEUP ? "PRACTICE" : TextFormat("%d:%04.1f", (int)left / 60, fmodf(left, 60)), S.mode == ARENA ? "ENEMY" : S.mode == BOXF ? "BOT" : S.mode == MATCH ? "BOTS" : S.mode == TAC ? "ENEMIES" : S.mode == CREATIVE ? "HEIGHT" : S.mode == LINEUP ? "ON SPOT" : FNITE ? "AVERAGE" : "ACCURACY", rs, untimed ? -1 : left / full, !untimed && left < 10);
-            for (int i = 0; S.mode == MATCH && i < mt.nb; i++) DrawPoly((Vector2){W / 2.0f + (248 + 22 * i) * U, 34 * U}, 4, 8 * U, 0, bots[i].hp > 0 ? C_RED : Fade(C_MUTED, 0.4f));
-            for (int i = 0; S.mode == TAC && i < 10; i++) { int t = TEAM(i), k = t ? i - 4 : i == ME ? 4 : i; DrawPoly((Vector2){W / 2.0f + (t ? 1 : -1) * (248 + 22 * k) * U, 34 * U}, 4, 8 * U, 0, pl[i].up ? tac_col(t) : Fade(C_MUTED, 0.4f)); }
+            for (int i = 0; S.mode == MATCH && i < mt.nb; i++) DrawPoly((Vector2){W / 2.0f + (VAL ? 356 + 28 * i : 248 + 22 * i) * U, (VAL ? 50 : 34) * U}, 4, 8 * U, 0, VAL && bots[i].hp > 0 ? V_CREAM : bots[i].hp > 0 ? C_RED : Fade(C_MUTED, 0.4f));
+            for (int i = 0; S.mode == TAC && i < 10; i++) { int t = TEAM(i), k = t ? i - 4 : i == ME ? 4 : i; DrawPoly((Vector2){W / 2.0f + (t ? 1 : -1) * (VAL ? 356 + 28 * k : 248 + 22 * k) * U, (VAL ? 50 : 34) * U}, 4, 8 * U, 0, pl[i].up ? VAL ? V_CREAM : tac_col(t) : Fade(C_MUTED, 0.4f)); }
             if (ROUNDS && mt.over && !kcam) ctxt(mt.won ? "ROUND WON" : "ROUND LOST", W / 2.0f, H * 0.2f, 72, mt.won ? C_ACCENT : C_RED), ctxt(TextFormat("%s     %d : %d", mt.why, mt.you, mt.them), W / 2.0f, H * 0.2f + 84 * U, 30, C_TEXT);
             float sy = 0; // score box moves under the radar
             if (ONMAP && !CUSTOM && S.mode != SOUND && !FNITE) { // top left. CS2: round, turns with you, 36 m across. Valorant: the whole map, fixed. Enemies show while in sight or just after they fire
-                float R0 = (MD->v ? 360 : VAL ? 270 : 240) * U, k = R0 / (VAL ? MD->v ? 1000 * MD->v->s : 42 : 36), ang = VAL ? 0 : yaw, yr = ang * DEG2RAD;
-                Vector2 c = {24 * U + R0 / 2, 16 * U + R0 / 2}, fw = {sinf(yr), -cosf(yr)}, rg = {cosf(yr), sinf(yr)}, at = VAL ? (Vector2){0, MD->v ? 0 : -2} : (Vector2){pos.x, pos.z}; // at: the spot in the middle
+                float R0 = (MD->v ? 340 : VAL ? 270 : 240) * U, k = R0 / (VAL ? MD->v ? 1000 * MD->v->s : 42 : 36), ang = VAL ? 0 : yaw, yr = ang * DEG2RAD;
+                Vector2 c = VAL ? (Vector2){228 * U, 250 * U} : (Vector2){24 * U + R0 / 2, 16 * U + R0 / 2}, fw = {sinf(yr), -cosf(yr)}, rg = {cosf(yr), sinf(yr)}, at = VAL ? (Vector2){0, MD->v ? 0 : -2} : (Vector2){pos.x, pos.z}; // at: the spot in the middle
 #define RP(PX, PZ) ((Vector2){c.x + (((PX) - at.x) * rg.x + ((PZ) - at.y) * rg.y) * k, c.y - (((PX) - at.x) * fw.x + ((PZ) - at.y) * fw.y) * k})
-                if (!VAL) {
+                if (VAL) DrawCircleV(c, 210 * U, Fade(V_NAVY, 0.22f)), DrawRing(c, 208.5f * U, 210 * U, 0, 360, 96, Fade(WHITE, 0.4f));
+                else {
                     float cl[3] = {c.x, H - c.y, R0 / 2};
                     DrawCircleV(c, R0 / 2, Fade(BLACK, 0.55f));
                     SetShaderValue(clipSh, clipLoc, cl, SHADER_UNIFORM_VEC3), BeginShaderMode(clipSh);
@@ -8103,7 +8163,7 @@ int main(int argc, char **argv) {
                 if (VAL) DrawCircleV(me, 8 * U, V_NAVY), DrawCircleV(me, 6 * U, C_ACCENT);
                 else DrawTriangle((Vector2){c.x, c.y - 10 * U}, (Vector2){c.x - 7 * U, c.y + 7 * U}, (Vector2){c.x + 7 * U, c.y + 7 * U}, WHITE), EndShaderMode(), DrawRing(c, R0 / 2 - 2 * U, R0 / 2, 0, 360, 64, Fade(CS_HUD, 0.5f));
 #undef RP
-                sy = R0 + 12 * U;
+                sy = VAL ? 456 * U : R0 + 12 * U;
             }
             if (S.scoreHud && S.mode != CREATIVE && S.mode != LINEUP) {
                 hbox((Rectangle){24 * U, 16 * U + sy, 150 * U, 62 * U}, 0.55f);
