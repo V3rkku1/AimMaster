@@ -460,7 +460,13 @@ static void lobby_cs(int W, int H) {
     txt(netOn ? *net.name ? net.name : "Connecting..." : "YOUR PARTY", rx, y, 22, C_TEXT), y += 36 * U;
     for (int t = 0; t < 2; t++) {
         if (t && !net.kind) break;
-        if (netOn && net.kind) txt(t ? "TEAM B" : "TEAM A", rx, y, 17, t ? (Color){232, 200, 110, 255} : (Color){110, 170, 245, 255}), y += 24 * U;
+        if (netOn && net.kind) {
+            Color tc = t ? (Color){232, 200, 110, 255} : (Color){130, 186, 255, 255};
+            int n = 0;
+            for (int k = 0; k < seat_n; k++) n += P[seat[k]].i.team == t;
+            const char *c = TextFormat("%d / %d", n, net.size[t]);
+            DrawRectangleRec((Rectangle){rx, y, rw, 28 * U}, Fade(BLACK, 0.6f)), DrawRectangleRec((Rectangle){rx, y, 3 * U, 28 * U}, tc), txt(t ? "TEAM B" : "TEAM A", rx + 12 * U, y + 5 * U, 18, tc), txt(c, rx + rw - 12 * U - tw(c, 18), y + 5 * U, 18, C_MUTED), y += 32 * U;
+        }
         for (int k = 0; k < seat_n; k++) {
             int i = seat[k];
             const PInfo *p = &P[i].i;
@@ -534,7 +540,7 @@ static void servers_page(int W, int H) {
     static const struct { int a, b; const char *n; } Q[6] = {{1, 1, "1 V 1"}, {1, 2, "1 V 2"}, {2, 2, "2 V 2"}, {3, 3, "3 V 3"}, {5, 5, "5 V 5"}, {0, 0, "DEATHMATCH"}};
     for (int i = 0; i < 6; i++) if (plain(96 + (i > 2 ? i - 3 : i) + 3 * (i > 2), (Rectangle){in + (i & 1) * (hw + 12 * U), y + i / 2 * 66 * U, hw, 58 * U}, Q[i].n, i == 5 ? 24 : 32, i ? Fade(WHITE, 0.14f) : VAL ? V_RED : GO_GREEN, 0)) quick_host(Q[i].a, Q[i].b);
     y += 204 * U;
-    txt("One click opens your server and gives you a code to send.", in, y, 15, C_MUTED), txt("Teams of any size from 1 to 5, the map and the rules: change them in the lobby.", in, y + 19 * U, 15, C_MUTED), y += 50 * U;
+    txt("One click opens your server and gives you a code to send.", in, y, 15, C_MUTED), txt("Change team sizes (1 to 5), map and rules in the lobby.", in, y + 19 * U, 15, C_MUTED), y += 50 * U;
     field(56, (Rectangle){in, y, hw, 42 * U}, srvName, sizeof srvName, TextFormat("%.13s's server", myName), 0);
     field(57, (Rectangle){in + hw + 12 * U, y, hw, 42 * U}, srvPass, sizeof srvPass, "Password, or none", 0), y += 52 * U;
     if (typing && typeId != HLOB + 56) profile_save();
@@ -630,7 +636,7 @@ static void net_tags(int W, int H, Camera3D cam) { // your mates' names, through
         if (SPEC) ctxt(TextFormat("WATCHING  %s", TextToUpper(net_name(tac.spec))), W / 2.0f, H - 176 * U, 28, tac_col(0)), ctxt("Click: next", W / 2.0f, H - 142 * U, 18, C_MUTED);
     }
     if ((float)GetTime() < protT && !deadUntil && state == PLAY) ctxt("Spawn protection", W / 2.0f, H * 0.7f, 22, C_ACCENT);
-    if (net_count() < 2 && net.phase == PH_PLAY) ctxt(netHost ? TextFormat("Nobody else is here yet. Your code: %s", my_code()) : "Nobody else is here yet", W / 2.0f, 118 * U, 22, C_TEXT);
+    if (net_count() < 2 && net.phase == PH_PLAY) ctxt(netHost ? TextFormat("Nobody else is here yet. Your code: %s", my_code()) : "Nobody else is here yet", W / 2.0f, (net.kind == K_ARENA ? 142 : 118) * U, 22, C_TEXT);
 }
 static void net_over(int W, int H) { // the end of a match
     int won = net.kind ? net.win == P[net.id].i.team : net.win == net.id, draw = net.win == 255;

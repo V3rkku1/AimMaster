@@ -1,4 +1,4 @@
-Weapon models: pistol, m4, vandal, awp, hush, moth, heron, breaker, anvil, kestrel, stag, wasp (own designs), karambit, butterfly, bayonet, dagger, kukri and all weapon textures are made by make.py in this folder. They are in ../guns.
+Weapon models: pistol, m4, vandal, awp, hush, moth, heron, breaker, sheriff, deagle, kestrel, stag, wasp (own designs), karambit, butterfly, bayonet, dagger, kukri and all weapon textures are made by make.py in this folder. They are in ../guns.
 
 ak47.glb      shape from "High poly AK-47" by Kimmo Pihlajamaki (OpenGameArt user "Kimmo")  https://opengameart.org/content/high-poly-ak-47  License CC0
               ak47_src.glb: subdivided once and decimated to 27k triangles, parts joined into wood / metal / magazine. make.py gives it our textures.
@@ -27,10 +27,9 @@ textures/wall.jpg   "Clay Plaster" by Amal Kumar  https://polyhaven.com/a/clay_p
 textures/floor.jpg  "Concrete Floor Worn 001" by Dimitrios Savva, Rico Cilliers  https://polyhaven.com/a/concrete_floor_worn_001
 
 Sounds in assets/sfx, 44.1 kHz Ogg Vorbis:
-ak.ogg, pistol.ogg, sniper.ogg  "The Free Firearm Sound Library" by Ben Jaszczak et al.  https://opengameart.org/content/the-free-firearm-sound-library  License CC0
-                                One shot each, stereo: the near-mic recording for the crack mixed with the mid-distance one for the tail
-                                (AK-47 C_28P + C_31P, Walther PPQ X_39P + X_31P, Mosin Nagant M_21P + M_26P)
-akfar.ogg                       same library, AK-47 C_31P (mid distance) alone: bots firing far away
+gun_*.ogg     cut and mixed by assets/sfx/make.py from "The Free Firearm Sound Library" by Ben Jaszczak et al.  https://opengameart.org/content/the-free-firearm-sound-library  License CC0
+              (AK-47, AR-15, SKS, Marlin 336, Walther PPQ, Smith & Wesson 642, Model 1894, Tikka, Springfield 1917, Mosin Nagant, Nova, Mossberg, Carl Gustav M45, Ruger Mark III)
+fx.ogg        everything else that is not in this list: synthesized by assets/sfx/make.py
 reload.ogg, akreload.ogg, bolt.ogg  "Gun reload sounds" by Joaken  https://opengameart.org/content/gun-reload-sounds  License CC0
 step0-5.ogg   "Fantozzi's Footsteps (Grass/Sand & Stone)", the six stone steps  https://opengameart.org/content/fantozzis-footsteps-grasssand-stone  License CC0
 imp_stone.ogg, imp_wood.ogg, imp_body.ogg  "Impact" by qubodup (Stone, Wood, Meat01)  https://opengameart.org/content/impact  License CC0

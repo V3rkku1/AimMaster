@@ -165,7 +165,7 @@ static const float SENS_K[3] = {1, CS_SENS, FN_SENS}; // by S.sensCs
 #define CD (warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v6.0"
+#define VERSION "v7.0"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -5983,6 +5983,10 @@ static int selftest(void) {
         siteI = 0;
         if (in_block(SITE_SPAWN.x, SITE_SPAWN.z, 0.4f) || in_block(MD->spawn2.x, MD->spawn2.z, 0.4f)) ok = 0, printf("map %d: spawn in a block\n", S.siteMap);
     }
+    for (S.siteMap = DUEL, siteI = 0; S.siteMap == DUEL; S.siteMap = 0) for (int a = 0; a < 21; a++) for (int b = 0; b < 21; b++) { // the small arena: wherever the teams start, they do not see each other
+        Vector3 p = {SITE_SPAWN.x - 4 + a * 0.4f, EYE, SITE_SPAWN.z + (a % 3 - 1) * 1.5f}, q = {MD->spawn2.x - 4 + b * 0.4f, EYE, MD->spawn2.z + (b % 3 - 1) * 1.5f};
+        if (!in_block(p.x, p.z, 0.5f) && !in_block(q.x, q.z, 0.5f) && clear_line(p, q)) ok = 0, printf("duel starts %d and %d see each other\n", a, b);
+    }
     for (S.siteMap = VMAPS; S.siteMap < NMAPS; S.siteMap++) { // gates take you to the other side once, a shut door stops you, an open one doesn't
         S.mode = SITE, doors_reset(), php = 100, deadUntil = 0;
         const short *g = MD->v->gate;
@@ -7370,6 +7374,7 @@ int main(int argc, char **argv) {
             if (reloadT && now >= reloadT) ammo[wep] = mag(wep), reloadT = 0;
             int autoF = HOLDFIRE || (wep == 0 && !(VAL && gkind(0) == 2)); // rifles are full-auto, the Stag is not
             gun_tick(dt, now - lastShotT - SHOT_GAP);
+            if (AMMO && wep != 2 && !ammo[wep] && !building && !deadUntil && !buyOpen && !clickHold && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) play(fxS[FX_DRY]);
             int fire = wep != 2 && !building && !deadUntil && !buyOpen && !clickHold && now - drawT > DEPLOY && (wep < 3 || now >= boltT) && !(AMMO && (!ammo[wep] || reloadT)) && (autoF ? IsMouseButtonDown(MOUSE_BUTTON_LEFT) && now >= fireT : IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && (!REALGUN || now - lastShotT >= SHOT_GAP)); // the time it takes to raise the gun after a switch; pistols no faster than the real ones
             if (fire) {
                 inspT = -9;

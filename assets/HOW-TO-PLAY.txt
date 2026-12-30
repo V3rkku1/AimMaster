@@ -26,7 +26,7 @@ Top bar, right: CS2 or VALORANT. Changes the look, HUD, movement and gunplay, an
 Speeds, stops, jumps, recoil and spread use the numbers of the real games. The Valorant HUD and gun animations are timed on recordings of it.
 CS2: learn the fixed AK pattern, counter-strafe, bunny hop. Valorant: stop before you shoot, tap or short bursts, no bunny hops.
 CS2 maps: Saltworks, Ironyard, Sunkeep. Valorant maps: Relay, Vane, Terrace, Split, Corrode, Haven. Both: Dust, Night Yard, Harbor, Old Town.
-Valorant guns: Collection. Rifles Vandal, Hush (silenced), Stag (one shot per click), Wasp (SMG); pistols Moth, Anvil (heavy); snipers Heron, Kestrel (light).
+Valorant guns: Collection. Rifles Vandal, Hush (silenced), Stag (one shot per click), Wasp (SMG); pistols Moth, 9mm, Sheriff (revolver, one to the head); snipers Heron, Kestrel (light).
 Gun charm and the colour of the edge round enemies: Settings > Graphics.
 Split: press Use (E) at a rope, forward and back climb, jump lets go. Vane: press Use (E) at a turning door. Relay: walk into a gate to come out of the other one.
 
@@ -65,9 +65,11 @@ Modes page > Fortnite tab: Creative (free building), Edit Course (edit walls, ru
 Keys, and sensitivity while building and editing: Settings > Fortnite.
 
 PLAY ONLINE: YOUR OWN SERVER
-Host: "Open a party" in the lobby (or the Servers page: name, password, seats). The code is copied, send it to your friends. Pick mode and map, press START / GO.
-Join: type the code in the lobby or on the Servers page. Servers in your own network are in the list there.
-Up to 10 players, Deathmatch or Team Deathmatch. For a 1v1 host with 2 seats. When the host leaves, the server closes.
+Host: Servers page, click 1V1, 1V2, 2V2, 3V3, 5V5 or DEATHMATCH. The code is copied, send it to your friends. Change team sizes, map and rules in the lobby, press START / GO.
+Join: copy the code your friend sent and press JOIN, or type it in the lobby or on the Servers page. Servers in your own network are in the list there.
+QUICK PLAY joins an open server, or opens one if there is none.
+Arena: rounds, no coming back until the next one. Teams of 1 to 5, also uneven. The small map Pit is made for 1v1. Up to 10 players.
+When the host leaves, the server closes.
 Allow AimMaster through the Windows firewall when asked.
 Over the internet the host needs UDP port 27015 open. The game tries it itself (UPnP); the lobby says if that failed.
 No cheat protection: play with people you trust.
