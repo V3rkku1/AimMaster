@@ -16,7 +16,7 @@ What is where:
   guns/*.glb           gun and knife models (glTF binary): ak47, m4, vandal, awp, pistol, sheriff, deagle, karambit, butterfly, bayonet, dagger, kukri
   models/bot.glb       the bots / player body below Realistic, and all animations: must keep the same skeleton and animation names
   models/soldier.glb   the players on Realistic: same skeleton as bot.glb, parts in this order: shirt, trousers, vest, helmet, gloves, boots, hood, gear, goggles
-  models/hands.glb     your first-person hands: sleeve, glove, bare hand (in that order). Keep the 17 bones and their order
+  models/hands.glb     your first-person hands: sleeve, glove, bare hand (in that order). Keep the 18 bones and their order (forearm, hand, five fingers of three, upper arm); hands made for older versions, with 17, still work
   models/barrel.glb    barrels on the maps
   Rajdhani-Bold.ttf    the UI font
 

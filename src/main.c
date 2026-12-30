@@ -165,7 +165,7 @@ static const float SENS_K[3] = {1, CS_SENS, FN_SENS}; // by S.sensCs
 #define CD (warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v7.5"
+#define VERSION "v7.6"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -2565,7 +2565,7 @@ static void caps(Vector3 a, Vector3 b, float r, Color c) { // rounded rod from a
     }
     ball(a, r, c), ball(b, r, c);
 }
-// Hands: one rigged right hand (17 bones: forearm, hand, thumb 1-3 .. little finger 1-3), skinned in the vertex shader, mirrored for the left.
+// Hands: one rigged right hand (18 bones: forearm, hand, thumb 1-3 .. little finger 1-3, upper arm), skinned in the vertex shader, mirrored for the left.
 // How each weapon is held comes from grips.h: fitted to the gun's surface offline, so fingers wrap it and do not go through it.
 #include "grips.h"
 static int bone_of(const Model *m, const char *n) {
@@ -2587,19 +2587,51 @@ static Grip grip_on(Grip g, Matrix m, int left) { // carried along by a moving p
 static int iconPass; // 1: drawing the HUD silhouettes, side view, muzzle right. 2: the same view, filling the picture (inventory)
 static int preview; // inventory preview: centered, turning, no hands
 static float vmSpin;
-static Vector3 elbow[2]; // right, left: where the forearms come from (world)
+// Arms: the shoulders stay with the view, the elbow follows from where the wrist is. Lengths as drawn: forearm, upper arm.
+#define FOREARM 0.169f
+#define UPARM 0.19f
+static const Vector3 SHOULDER = {0.2f, -0.26f, 0.02f}; // the right one, view space
+static Matrix eyeM; // view space in the world
+static Vector3 elbow_at(Vector3 w, Vector3 *sh, const Vector3 *axis) { // right arm, w: wrist, sh: shoulder, comes along when the hand reaches further than the arm is long. axis: where a straight wrist wants the elbow (guns), NULL: a free arm
+    Vector3 u = Vector3Subtract(w, *sh), pole = {0.55f, -0.8f, 0.25f}; // down and out
+    float k = axis ? 0 : sstep(0.06f, 0.3f, -u.x), far = 0.9f * (FOREARM + UPARM);
+    *sh = Vector3Add(*sh, (Vector3){-0.08f * k, 0.08f * k, -0.16f * k}), u = Vector3Subtract(w, *sh); // reaching across turns the shoulder in and lifts the elbow
+    float d = Vector3Length(u);
+    u = Vector3Scale(u, 1 / d);
+    if (d > far) *sh = Vector3Subtract(w, Vector3Scale(u, far)), d = far;
+    float a = (UPARM * UPARM - FOREARM * FOREARM + d * d) / (2 * d);
+    if (axis) pole = Vector3Add(Vector3Scale(pole, 0.03f), Vector3Subtract(Vector3Add(w, Vector3Scale(*axis, FOREARM)), Vector3Add(*sh, Vector3Scale(u, a))));
+    else pole = Vector3Lerp(pole, (Vector3){0.5f, 0.5f, -0.6f}, k);
+    pole = Vector3Normalize(Vector3Subtract(pole, Vector3Scale(u, Vector3DotProduct(pole, u))));
+    return Vector3Add(*sh, Vector3Add(Vector3Scale(u, a), Vector3Scale(pole, sqrtf(fmaxf(0, UPARM * UPARM - a * a)))));
+}
+static Matrix basis_m(Vector3 x, Vector3 y, Vector3 z, Vector3 at) { return (Matrix){x.x, y.x, z.x, at.x, x.y, y.y, z.y, at.y, x.z, y.z, z.z, at.z, 0, 0, 0, 1}; }
+static Matrix arm_pose(const float *a, Vector3 sh) { // the right hand from its joints: wrist, then the bend of the wrist (+ back), to the side (+ thumb) and the twist of the forearm (+ palm down, 0: thumb up), degrees
+    Vector3 w = {a[0], a[1], a[2]}, e = elbow_at(w, &sh, NULL), z = Vector3Normalize(Vector3Subtract(e, w)), y = Vector3Normalize(Vector3CrossProduct(Vector3Subtract(sh, e), z));
+    return MatrixMultiply(MatrixMultiply(MatrixMultiply(MatrixRotateX(a[3] * DEG2RAD), MatrixRotateY(a[4] * DEG2RAD)), MatrixRotateZ(a[5] * DEG2RAD)), basis_m(Vector3CrossProduct(y, z), y, z, w));
+}
 static void draw_hand(const Grip *g, int left) { // in the weapon frame
-    if (preview || handM.meshCount < 3 || handM.boneCount != 17) return;
+    const int n = handM.boneCount;
+    if (preview || handM.meshCount < 3 || n < 17 || n > 18) return; // 17: hands of a mod, without the upper arm
     const Transform *b = handM.bindPose;
-    Quaternion q[17];
-    Vector3 t[17];
+    Quaternion q[18];
+    Matrix at = MatrixMultiply(rlGetMatrixTransform(), MatrixInvert(eyeM));
+    Vector3 t[18], sh = SHOULDER, back = Vector3RotateByQuaternion((Vector3){0, 0, 1}, g->q), w = {left ? -g->p.x : g->p.x, g->p.y, g->p.z};
+    if (left) back.x = -back.x;
+    back = Vector3Normalize(Vector3Subtract(Vector3Transform(Vector3Add(w, back), at), Vector3Transform(w, at))), w = Vector3Transform(w, at);
+    if (left) w.x = -w.x, back.x = -back.x;
+    Vector3 e = elbow_at(w, &sh, wep == 2 ? NULL : &back);
+    if (left) e.x = -e.x, sh.x = -sh.x;
     rlPushMatrix();
     if (left) rlScalef(-1, 1, 1), rlDisableBackfaceCulling();
     rlTranslatef(g->p.x, g->p.y, g->p.z), rlMultMatrixf(MatrixToFloat(QuaternionToMatrix(g->q))), rlScalef(HAND_SC, HAND_SC, HAND_SC);
-    Vector3 rest = Vector3Normalize(b[0].translation), e = Vector3Normalize(Vector3Transform(elbow[left], MatrixInvert(rlGetMatrixTransform())));
+    Matrix in = MatrixMultiply(eyeM, MatrixInvert(rlGetMatrixTransform()));
+    Vector3 rest = Vector3Normalize(b[0].translation);
+    e = Vector3Normalize(Vector3Transform(e, in));
     float bend = Vector3Angle(rest, e);
     q[1] = QuaternionIdentity(), t[1] = b[1].translation;
-    q[0] = QuaternionSlerp(QuaternionIdentity(), QuaternionFromVector3ToVector3(rest, e), bend > 0.9f ? 0.9f / bend : 1), t[0] = Vector3RotateByQuaternion(b[0].translation, q[0]); // wrists stop at 50 degrees
+    q[0] = QuaternionSlerp(QuaternionIdentity(), QuaternionFromVector3ToVector3(rest, e), bend > 1 ? 1 / bend : 1), t[0] = t[17] = Vector3RotateByQuaternion(b[0].translation, q[0]); // wrists stop at 57 degrees
+    q[17] = QuaternionMultiply(QuaternionFromVector3ToVector3(Vector3Normalize(t[0]), Vector3Normalize(Vector3Subtract(Vector3Transform(sh, in), t[0]))), q[0]);
     for (int k = 2; k < 17; k++) {
         int j = (k - 2) % 3, p = j ? k - 1 : 1;
         const float *a = g->a + (k - 2) / 3 * 4;
@@ -2611,7 +2643,7 @@ static void draw_hand(const Grip *g, int left) { // in the weapon frame
     for (int m = 0; m < 3; m++) { // sleeve, then glove or bare hand
         if (m == (S.hands == 1 ? 1 : 2)) continue;
         Mesh *ms = &handM.meshes[m];
-        for (int k = 0; k < 17; k++) ms->boneMatrices[k] = MatrixMultiply(MatrixMultiply(MatrixTranslate(-b[k].translation.x, -b[k].translation.y, -b[k].translation.z), QuaternionToMatrix(q[k])), MatrixTranslate(t[k].x, t[k].y, t[k].z));
+        for (int k = 0; k < n; k++) ms->boneMatrices[k] = MatrixMultiply(MatrixMultiply(MatrixTranslate(-b[k].translation.x, -b[k].translation.y, -b[k].translation.z), QuaternionToMatrix(q[k])), MatrixTranslate(t[k].x, t[k].y, t[k].z));
         Material mt = handM.materials[handM.meshMaterial[m]];
         mt.maps[MATERIAL_MAP_ALBEDO].color = S.hands == 2 && m ? (Color){70, 54, 36, 255} : PAINT && ONMAP ? m ? (Color){58, 60, 66, 255} : (Color){66, 68, 74, 255} : (Color){32, 32, 32, 255}; // 32 = as painted
         DrawMesh(*ms, mt, MatrixIdentity());
@@ -2639,7 +2671,13 @@ typedef struct { float t0, t1; int g; Vector3 arc; } Hold; // between t0 and t1 
 enum { AWAY = NGRIP }; // off the screen, hand open
 static Grip hand_grip(int mi, int g, int left) { // a grip, on the part it holds
     Grip a = GRIPS[mi][g == AWAY ? L_FORE : g];
-    if (g == AWAY) { a.p = Vector3Add(a.p, (Vector3){0.16f, -0.5f, 0.2f}); for (int i = 0; i < 20; i++) a.a[i] *= 0.45f; }
+    if (g == AWAY) { // the left hand down at your side, however the gun is turned
+        Matrix m = MatrixMultiply(eyeM, MatrixInvert(rlGetMatrixTransform()));
+        a.p = Vector3Transform((Vector3){-0.16f, -0.42f, -0.22f}, m), a.p.x = -a.p.x;
+        for (int i = 0; i < 3; i++) (&m.m0)[i] *= 0.6f, (&m.m1)[i] *= 0.6f, (&m.m2)[i] *= 0.6f;
+        a.q = QuaternionFromMatrix(m), a.q.y = -a.q.y, a.q.z = -a.q.z;
+        for (int i = 0; i < 20; i++) a.a[i] *= 0.45f;
+    }
     else if (g == L_MAG) a = grip_on(a, part_mtx(mi, 1), left);
     else if (g == L_BOLT || g == R_BOLT || (g == L_FORE && mi == WP_PUMP)) a = grip_on(a, part_mtx(mi, PIST(mi) ? 3 : 2), left);
     return a;
@@ -2699,9 +2737,9 @@ static float bolt_cycle(float x) { // AWP, x 0..1: the hand goes to the knob, up
     boltR = 62 * (sstep(.24f, .33f, x) - sstep(.66f, .74f, x)), boltZ = 0.115f * (sstep(.33f, .43f, x) - sstep(.54f, .64f, x));
     return sstep(.08f, .24f, x) - sstep(.76f, .94f, x);
 }
-static const Key INSPECT[] = {{0}, {.16f, {-.05f, .045f, .03f, -6, 34, 22}}, {.42f, {-.06f, .055f, .03f, -10, 46, 30}}, {.60f, {-.17f, .05f, -.06f, 4, -58, -6}}, {.84f, {-.18f, .06f, -.07f, 9, -70, -16}}, {1}}; // left side, then swung round to the right side
-static const Hold INSPECT_L[] = {{.40f, .56f, AWAY, {.04f, 0, 0}}, {.84f, .97f, L_FORE, {.04f, 0, 0}}, {0}};
-static const Key PI_INSPECT[] = {{0}, {.16f, {-.03f, .04f, .04f, -4, 40, 16}}, {.42f, {-.035f, .05f, .04f, -8, 58, 22}}, {.60f, {-.09f, .045f, .02f, 6, -52, -4}}, {.84f, {-.10f, .055f, .02f, 10, -66, -14}}, {1}};
+static const Key INSPECT[] = {{0}, {.16f, {-.045f, .045f, .03f, -6, 30, 22}}, {.40f, {-.055f, .055f, .03f, -9, 40, 30}}, {.62f, {-.10f, .045f, -.03f, 58, -2, 46}}, {.84f, {-.11f, .05f, -.04f, 66, -12, 56}}, {1}}; // the left side, then muzzle up in one hand to show the right side: as far as a wrist turns
+static const Hold INSPECT_L[] = {{.38f, .54f, AWAY, {.04f, 0, 0}}, {.84f, .98f, L_FORE, {.04f, 0, 0}}, {0}};
+static const Key PI_INSPECT[] = {{0}, {.16f, {-.03f, .04f, .04f, -4, 34, 16}}, {.40f, {-.035f, .05f, .04f, -8, 46, 22}}, {.62f, {-.07f, .045f, 0, 52, -4, 44}}, {.84f, {-.08f, .05f, -.01f, 60, -14, 54}}, {1}};
 #define VSTILL (VHUD && wep < 3) // Valorant: the gun itself hardly moves when it fires, the slide and the bolt do
 static float act_u(float t) { // how far into the reload the gun and hands are, below 0: not. Valorant rifles come up as at the end of one: muzzle high, a hand on the bolt
     if (reloadT) return 1 - (reloadT - t) / RELOAD(wep);
@@ -2755,7 +2793,7 @@ static void draw_balisong(float blade, float free, int finish) { // how far the 
     rlPopMatrix();
 }
 // Knife moves. Timing and shape follow Riot's own first-person clips of a butterfly knife, a karambit and two daggers, watched frame by frame; the moves are put together anew.
-// hand: view space, from the resting pose. kn: turn round the finger, blade and free handle folded (butterfly), thrown up (m), twist along the blade
+// hand: the joints of arm_pose, from the resting pose. kn: turn round the finger, blade and free handle folded (butterfly), thrown up (m), twist along the blade
 typedef struct { float len; Key hand[16], kn[24]; } Trick;
 #include "knives.h"
 static void draw_knife(const float *k) { // k: a point of a kn track
@@ -2765,17 +2803,10 @@ static void draw_knife(const float *k) { // k: a point of a kn track
         else draw_wp(WP_KNIFE + S.knife, 1, fin);
         return;
     }
-    // Hammer grip like a real arm: forearm comes in from the lower right, knuckles up, blade across the screen to the upper left.
-    // karambit: reverse claw grip, index through the ring, blade out past the pinky, tip up
-    Vector3 gy = Vector3Normalize(kb ? (Vector3){0.78f, 0.4f, 0.25f} : (Vector3){-0.85f, 0.4f, -0.33f}), f = Vector3Normalize((Vector3){0.5f, -0.6f, 0.62f}); // where the blade and the elbow point
-    Vector3 gx = Vector3Normalize(Vector3CrossProduct(gy, f)), gz = Vector3CrossProduct(gx, gy);
-    if (kb) gx = Vector3Negate(gx), gz = Vector3Negate(gz);
-    Matrix km = {gx.x, gz.x, -gy.x, 0, gx.y, gz.y, -gy.y, 0, gx.z, gz.z, -gy.z, 0, 0, 0, 0, 1};
-    rlMultMatrixf(MatrixToFloat(km));
     Grip g = GRIPS[WP_KNIFE + S.knife][R_GRIP];
     float open = fminf(1, 1.6f * (fabsf(sinf(k[0] * DEG2RAD / 2)) + fabsf(sinf((k[1] + k[2]) * DEG2RAD / 2)) + fabsf(sinf(k[4] * DEG2RAD / 2)) + k[3] * 20)); // the fingers let go of whatever leaves the palm
     for (int i = 0; i < 20; i++) if (i % 4 != 3 && !(kb && i / 4 == 1)) g.a[i] *= 1 - 0.7f * open; // the karambit stays on the index finger
-    draw_hand(&g, 0);
+    draw_hand(&g, 0); // the knife hangs on the hand
     const Vector3 pv = {0, 0, kb ? 0 : S.knife == 1 ? 0.012f : 0.05f}; // what it turns about: the ring, the pins, the balance point
     rlTranslatef(pv.x, pv.y + k[3], pv.z), rlRotatef(k[0], 1, 0, 0), rlRotatef(k[4], 0, 0, 1), rlTranslatef(-pv.x, -pv.y, -pv.z);
     if (S.knife == 1) draw_balisong(k[1], k[2], fin);
@@ -2912,8 +2943,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
     rlRotatef(-yaw, 0, 1, 0);
     rlRotatef(pitch + (VSTILL ? vpun.y : 0), 1, 0, 0); // Valorant: the gun goes up with the view, on screen it stays
     Matrix vm = rlGetMatrixTransform(); // view space: the slash trail lives here, so it turns with you
-    magOff = magRot = (Vector3){0}, boltZ = boltR = cylO = 0;
-    elbow[0] = Vector3Transform(wep == 2 ? (Vector3){0.42f, -0.45f, -0.03f} : (Vector3){0.34f, -0.46f, -0.02f}, vm), elbow[1] = Vector3Transform((Vector3){-0.16f, -0.46f, -0.16f}, vm);
+    eyeM = vm, magOff = magRot = (Vector3){0}, boltZ = boltR = cylO = 0;
     int knife = wep == 2, sniper = wep == 3, custom = (wep == 0 && S.rifleModel == 2 && customName && gkind(0) < 2) || (sniper && S.sniperModel == 1 && snName && !gkind(3));
     int silenced = QUIET && wep == 1, mi = wp_of(GID(wep), S.knife);
     int rifle = wep == 0 || wep > 2; // long guns share the rifle position
@@ -2953,8 +2983,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
     float move = 0; // seconds into a move of the knife
     if (knife && (preview || iconPass)) memset(kn, 0, sizeof kn);
     else if (knife) {
-        static Vector3 p, p0; // where the hand is, and where it was when this move began: any move can be cut short
-        static Quaternion q = {0, 0, 0, 1}, q0;
+        static float p[6], p0[6]; // where the hand is, and where it was when this move began: any move can be cut short
         static float at, from, in; // in: how far the free hand is in view
         const Trick *m = &KSWING[!S.knife][swingHeavy ? 2 : swingSide < 0];
         float begun = swingT, u = (t - begun) / m->len;
@@ -2962,21 +2991,20 @@ static void draw_gun(Vector3 at, float t, int flash) {
         if (u >= 1) m = &KLOOK[S.knife], begun = inspT, u = (t - begun) / m->len;
         int swing = begun == swingT, draw = m == &KDRAW[S.knife];
         if (!dropK) { // put away: it stays as it is
-            if (at != begun) at = begun, from = t, p0 = p, q0 = q;
+            if (at != begun) at = begun, from = t, memcpy(p0, p, sizeof p);
             memset(o, 0, sizeof o), memset(kn, 0, sizeof kn);
             if (u >= 0 && u < 1) track(m->hand, u, o), track(m->kn, u, kn), move = u * m->len;
-            in = u >= 1 || u < 0 || swing ? 1 : draw ? sstep(0.6f, 1, u) : 1 - sstep(0, 0.1f, u) + sstep(0.9f, 1, u);
+            in = u >= 1 || u < 0 ? 1 : swing ? 1 - 0.25f * (sstep(0, 0.15f, u) - sstep(0.5f, 1, u)) : draw ? sstep(0.6f, 1, u) : 1 - sstep(0, 0.1f, u) + sstep(0.9f, 1, u);
             float b = draw ? 1 : sstep(0, 0.05f, t - from);
-            p = Vector3Lerp(p0, (Vector3){o[0], o[1], o[2]}, b);
-            q = QuaternionSlerp(q0, QuaternionFromMatrix(MatrixMultiply(MatrixMultiply(MatrixRotateX(o[3] * DEG2RAD), MatrixRotateY(o[4] * DEG2RAD)), MatrixRotateZ(o[5] * DEG2RAD))), b);
+            for (int i = 0; i < 6; i++) p[i] = Lerp(p0[i], KHOLD[!S.knife][i] + o[i], b);
         }
         if (VHUD) { // Valorant: the free hand waits open on the left. It comes in once the knife has settled and is out of the way while you look at the knife
-            static const Grip REST = {{0}, {0, 0, 0, 1}, {4, 8, 8, 0, 6, 14, 12, 6, 12, 20, 14, 2, 18, 24, 16, -2, 22, 26, 18, -6}};
-            elbow[1] = Vector3Transform((Vector3){-0.40f, -0.40f, -0.02f}, vm);
-            rlPushMatrix(), rlTranslatef(-0.30f - 0.05f * (1 - in), -0.03f - 0.17f * (1 - in), 0.02f), rlRotatef(-38, 0, 1, 0), rlRotatef(8, 1, 0, 0), rlRotatef(20, 0, 0, 1), rlScalef(0.6f, 0.6f, 0.6f), draw_hand(&REST, 1), rlPopMatrix();
+            static const Grip OPEN = {{0}, {0, 0, 0, 1}, {-8, -8, -4, -8, 4, 26, 16, 5, 10, 30, 20, 1, 16, 32, 22, -2, 20, 30, 22, -7}};
+            float out = 1 - in, a[6] = {bx + 0.195f + 0.05f * out, -0.1f - by - 0.2f * out, -0.34f - bz + 0.08f * out, -6 + 2 * sinf(t * 1.6f) - 20 * out, 4, 42};
+            rlPushMatrix(), rlScalef(-1, 1, 1), rlMultMatrixf(MatrixToFloat(arm_pose(a, Vector3Subtract(SHOULDER, (Vector3){-bx, by, bz})))), rlScalef(-0.6f, 0.6f, 0.6f), draw_hand(&OPEN, 1), rlPopMatrix();
         }
-        elbow[0] = Vector3Transform((Vector3){0.42f + 0.6f * p.x, -0.45f + 0.4f * p.y, -0.03f + 0.6f * p.z}, vm);
-        rlTranslatef(p.x, p.y, p.z), rlMultMatrixf(MatrixToFloat(QuaternionToMatrix(q)));
+        const Grip *g = &GRIPS[WP_KNIFE + S.knife][R_GRIP];
+        rlMultMatrixf(MatrixToFloat(arm_pose(p, Vector3Subtract(SHOULDER, (Vector3){bx, by, bz})))), rlMultMatrixf(MatrixToFloat(QuaternionToMatrix(QuaternionInvert(g->q)))), rlTranslatef(-0.6f * g->p.x, -0.6f * g->p.y, -0.6f * g->p.z);
     }
     rlScalef(0.6f, 0.6f, 0.6f);
     if (custom) {

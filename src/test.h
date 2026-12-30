@@ -552,17 +552,21 @@ static int selftest(void) {
             for (int k = 1; tr[i][k - 1].t < 1; k++) ok &= tr[i][k].t > tr[i][k - 1].t;
             for (int e = 0; e < 2; e++) { track(tr[i], e, o); for (int c = 0; c < 6; c++) ok &= fabsf(o[c]) < 1e-5f; }
         }
-        for (int i = 0; i < 16; i++) { // knives: every move ends at rest (whole turns count), a look and the first slash start there, a draw starts below the screen, the butterfly folds between open and shut
+        for (int i = 0; i < 16; i++) { // knives: every move ends at rest (whole turns of the knife count), a look and the first slash start there, a draw starts below the screen, no joint goes further than a real one, the butterfly folds between open and shut
             const Trick *m = i < 5 ? &KDRAW[i] : i < 10 ? &KLOOK[i - 5] : &KSWING[(i - 10) / 3][(i - 10) % 3];
             float h[6], k[6];
             for (int e = 1; m->hand[e - 1].t < 1; e++) ok &= m->hand[e].t > m->hand[e - 1].t;
             for (int e = 1; m->kn[e - 1].t < 1; e++) ok &= m->kn[e].t > m->kn[e - 1].t;
             for (int e = i < 5 || i == 11 || i == 14; e < 2; e++) {
                 track(m->hand, e, h), track(m->kn, e, k);
-                for (int c = 0; c < 6; c++) ok &= fabsf(c < 3 ? h[c] : remainderf(h[c], 360)) < 1e-3f && fabsf(c ? k[c] : remainderf(k[c], 360)) < 1e-3f;
+                for (int c = 0; c < 6; c++) ok &= fabsf(h[c]) < 1e-3f && fabsf(c ? k[c] : remainderf(k[c], 360)) < 1e-3f;
             }
-            if (i < 5) track(m->hand, 0, h), ok &= h[1] < -0.2f;
-            for (float u = 0; u <= 1; u += 0.01f) track(m->kn, u, k), ok &= k[1] >= 0 && k[1] <= 180 && k[2] >= 0 && k[2] <= 180;
+            if (i < 5) track(m->hand, 0, h), ok &= h[1] < -0.17f;
+            for (float u = 0; u <= 1; u += 0.01f) {
+                const float *r = KHOLD[i == 0 || i == 5 || i > 12];
+                track(m->kn, u, k), track(m->hand, u, h), ok &= k[1] >= 0 && k[1] <= 180 && k[2] >= 0 && k[2] <= 180;
+                if (fabsf(r[3] + h[3]) > 55 || r[4] + h[4] < -31 || r[4] + h[4] > 20 || fabsf(r[5] + h[5]) > 90) printf("arm move %d at %.2f: %.0f %.0f %.0f\n", i, u, r[3] + h[3], r[4] + h[4], r[5] + h[5]), ok = 0;
+            }
         }
         const Reload *rl[WP_KNIFE] = {&RL_PISTOL, &RL_AK, &RL_BOX, &RL_AWP, &RL_BOX, &RL_BOX, &RL_PISTOL, &RL_AWP, &RL_PUMP, &RL_REV, &RL_BOX, &RL_AWP, &RL_BOX, &RL_PISTOL}; // by weapon
         for (int m = 0; m < WP_KNIFE; m++) {

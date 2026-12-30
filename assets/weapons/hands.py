@@ -1,6 +1,6 @@
 # Builds the first-person hands: python3.13 (bpy numpy pillow scipy)  python hands.py [out.glb] [texture size]
 # hand_src.npz: right hand and forearm cut from MakeHuman's base mesh hm08 (CC0) as an average young man, with its rig weights.
-# Hand frame, metres: wrist at 0, -z along the fingers, +y back of the hand, +x little finger side. 17 bones: forearm, hand, thumb 1-3 .. little finger 1-3.
+# Hand frame, metres: wrist at 0, -z along the fingers, +y back of the hand, +x little finger side. 18 bones: forearm, hand, thumb 1-3 .. little finger 1-3, upper arm (from the same elbow as the forearm, moves only the sleeve).
 # Meshes: 0 sleeve, 1 glove, 2 bare hand. Textures are computed from the rest position of every texel: colour, normal map, mask (R tint, G roughness, B metal) like the guns.
 import bpy, io, json, math, os, struct, sys
 import numpy as np
@@ -149,18 +149,19 @@ def tube(rings, w, n=40):  # rings: (centre, right, up, radius fn(angle))
 def sleeve():
     rng = np.random.default_rng(4)
     ph = rng.uniform(0, 6.28, (6, 3))
-    wr = lambda t: np.eye(17)[1] * (1 - t) + np.eye(17)[0] * t
+    I, el = np.eye(18), JP[0, 2]
+    wr = lambda z: I[1] * (1 - (t := float(sst(-.02, .045, z)))) + I[0] * t if z < .1 else I[0] * (1 - (t := float(sst(el - .05, el + .05, z)))) + I[17] * t
 
     def r(z, k):  # jacket cloth: bunched folds that run round the arm at a slant
-        base = np.interp(z, [.0, .02, .05, .10, .17, .26], [.0375, .0400, .0425, .0455, .0490, .0520])
+        base = np.interp(z, [.0, .02, .05, .10, .17, .26, .40], [.0375, .0400, .0425, .0455, .0490, .0520, .0580])
         fo = lambda a: sum(.0011 * math.sin(m * a + 2 * math.pi * z / l + ph[i, 0]) for i, (m, l) in enumerate(((1, .031), (2, .045), (3, .060), (1, -.052), (2, -.028)))) * float(sst(.012, .05, z))
         return lambda a: (base * 1.02 + fo(a) + k, base * .86 + fo(a) + k)
     ax = lambda z: np.array([np.interp(z, [0, .25], [-.001, .004]), np.interp(z, [0, .25], [-.0035, -.012]), z])
     X, Y = np.array([1., 0, 0]), np.array([0, 1., 0])
-    zs = np.r_[np.linspace(.0305, .26, 58), .30, .35, .40, .45]
-    parts = [(tube([(ax(z), X, Y, r(z, 0)) for z in zs], [wr(float(sst(-.02, .045, z))) for z in zs], 48), 10)]
+    zs = np.r_[np.linspace(.0305, .34, 78), np.linspace(.36, .56, 9)]                                    # past the elbow, the upper arm runs out of the picture
+    parts = [(tube([(ax(z), X, Y, r(z, 0)) for z in zs], [wr(z) for z in zs], 48), 10)]
     hem = [(.0345, -.004), (.0295, -.0035), (.0265, -.0008), (.0262, .0012), (.0275, .0024), (.034, .0027), (.0415, .0026), (.0432, .0014), (.0436, -.001)]
-    parts.append((tube([(ax(z), X, Y, r(.0305, k)) for z, k in hem], [wr(float(sst(-.02, .045, z))) for z, _ in hem], 48), 11))   # rolled hem
+    parts.append((tube([(ax(z), X, Y, r(.0305, k)) for z, k in hem], [wr(z) for z, _ in hem], 48), 11))   # rolled hem
     return parts
 
 
@@ -486,13 +487,14 @@ def write(ms, out):
         meshes.append({'primitives': [{'attributes': {'POSITION': acc(u[:, :3], 5126, 'VEC3', min=u[:, :3].min(0).tolist(), max=u[:, :3].max(0).tolist()), 'NORMAL': acc(u[:, 3:6], 5126, 'VEC3'), 'TEXCOORD_0': acc(u[:, 6:8], 5126, 'VEC2'),
                                                       'TANGENT': acc(u[:, 16:20], 5126, 'VEC4'), 'JOINTS_0': acc(u[:, 8:12].astype('u1'), 5121, 'VEC4'), 'WEIGHTS_0': acc(u[:, 12:16], 5126, 'VEC4')}, 'indices': acc(ix, 5123, 'SCALAR'), 'material': i}]})
     names = ['forearm', 'hand'] + [a + str(b + 1) for a in ('thumb', 'index', 'middle', 'ring', 'little') for b in range(3)]
-    nodes = [{'name': names[k], 'translation': (JP[k] - (JP[PARENT[k]] if PARENT[k] >= 0 else 0)).tolist(), 'children': [i for i in range(17) if PARENT[i] == k]} for k in range(17)]
+    names, jp, par = names + ['upperarm'], np.vstack([JP, JP[:1]]), PARENT + [0]
+    nodes = [{'name': names[k], 'translation': (jp[k] - (jp[par[k]] if par[k] >= 0 else 0)).tolist(), 'children': [i for i in range(18) if par[i] == k]} for k in range(18)]
     for q in nodes:
         if not q['children']: del q['children']
     nodes += [{'mesh': i, 'skin': 0} for i in range(len(ms))]
-    ibm = np.tile(np.eye(4, dtype='f4'), (17, 1, 1))
-    ibm[:, 3, :3] = -JP
-    g = {'asset': {'version': '2.0'}, 'scene': 0, 'scenes': [{'nodes': [0] + list(range(17, len(nodes)))}], 'nodes': nodes, 'meshes': meshes, 'skins': [{'joints': list(range(17)), 'skeleton': 0, 'inverseBindMatrices': acc(ibm, 5126, 'MAT4')}],
+    ibm = np.tile(np.eye(4, dtype='f4'), (18, 1, 1))
+    ibm[:, 3, :3] = -jp
+    g = {'asset': {'version': '2.0'}, 'scene': 0, 'scenes': [{'nodes': [0] + list(range(18, len(nodes)))}], 'nodes': nodes, 'meshes': meshes, 'skins': [{'joints': list(range(18)), 'skeleton': 0, 'inverseBindMatrices': acc(ibm, 5126, 'MAT4')}],
          'materials': mats, 'textures': texs, 'images': imgs, 'accessors': accs, 'bufferViews': views, 'buffers': [{'byteLength': len(blob)}]}
     js = json.dumps(g, separators=(',', ':')).encode()
     js += b' ' * (-len(js) % 4)

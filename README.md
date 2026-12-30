@@ -22,6 +22,13 @@ Kills on the map modes show a banner (Valorant style; the CS2 style shows a card
 HUD on the map modes: health, ammo with auto reload and R to reload early, and silhouettes of what you carry (layout per game style, see v4.4). Muzzle flashes light up the room on High.
 Sounds: every gun has its own shots, made by `assets/sfx/make.py` from CC0 recordings (The Free Firearm Sound Library). Hits, kills, casings, bullets flying by, rounds and menus are synthesized by the same script. `src/snd.h` mixes them: see New in v7.0.
 
+New in v7.6: **arms that move like arms**.
+- **Arms**: each arm now has a shoulder, an upper arm, an elbow and a forearm. The shoulders stay with the view and the elbow follows from where the hand is. Every knife move is written as joints (where the wrist is, how far it bends, how far the forearm turns) instead of as a turn of the knife, so no key can ask for more than a wrist does. Bend of the wrist over all draws, inspects and attacks: 54 degrees at most. The old moves asked for up to 110 once a real shoulder was put behind them. The self-test checks the joint limits.
+- **Left hand** (Valorant style, knife out): comes in with a real forearm from the lower left, wrist turned, thumb apart, fingers half open. It draws back a little when you attack and leaves the view while you look at the knife.
+- **Karambit**: held in a closed fist with the handle in the palm and the index finger through the ring. It was held by the fingertips.
+- **Gun inspect**: the left side first, then the muzzle goes up and the right hand alone turns the gun to its right side. The old swing to the right asked the left wrist for about 100 degrees.
+- **Mods**: `hands.glb` has an 18th bone, the upper arm. Hands made for older versions still work.
+
 New in v7.5: **knife moves after real footage, smooth weapon switch, solid barriers, a calm gun buddy**.
 - **Butterfly knife**: a real two-joint knife. The blade and both handles turn on their pins, the fingers open for whatever leaves the palm, fast parts leave a trail. New draw (1.15 s) and inspect (4.5 s): shut and open, turns round the finger with the handles spread, two quick ones low down, one through the air.
 - **Karambit, M9 Bayonet, Dagger, Kukri**: new draw and inspect for each. The karambit goes once round the finger, back the other way, then three fast turns.
