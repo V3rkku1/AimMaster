@@ -165,7 +165,7 @@ static const float SENS_K[3] = {1, CS_SENS, FN_SENS}; // by S.sensCs
 #define CD (warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v7.3"
+#define VERSION "v7.4"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -259,7 +259,7 @@ typedef struct {
     int w, h, fullscreen, fps, showFps, chColor, chDot, chOutline, mode, best[NM], recent[NM][8];
     int quality, gun, gunSound, hitSound, uiSounds, targetColor; // quality: 0 minimal, 1 low, 2 medium, 3 high, 4 realistic
     int vsync, hitMarker, pointsPopup, scoreHud, editRelease, shotHint; // sounds: 3 = off, 4 = custom file
-    float musicVol, trained, sensB, sensE; // trained = seconds played in total; sensB / sensE: times the sensitivity while building / editing
+    float musicVol, trained, sensB, sensE, sensA, sensS; // trained = seconds played in total; sensB / sensE: times the sensitivity while building / editing; sensA / sensS: Valorant's ADS and scoped multipliers
     int shuffle, plays[NM], env, movement, gunSkin, customMap, countdown, roundLen, botLevel, headLine, knife, pistolModel, hands, recoil, rifleModel, sniperModel, shortM, edgeCol, charm; // shortM 5v5 to 5 rounds, edgeCol enemies' edge red, purple, yellow;  rifleModel 0 M4 (Valorant: Hush), 1 AK-47 (Valorant: Vandal), 2 custom file; pistolModel 0 silenced, 1 plain; sniperModel 0 AWP, 1 custom file; env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
     float cScale, cX, cY, cZ, cRot, mapScale; // custom gun model transform; mapScale multiplies the auto map size
     int style; // the game this plays and looks like: 0 CS2, 1 Valorant
@@ -270,7 +270,7 @@ typedef struct {
 } Settings;
 enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_PING, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, B_THIRD, B_RELOAD, B_WALL, B_FLOOR, B_RAMP, B_CONE, B_EDIT, NB };
 #define DEFAULTS {.srvMax = 10, .srvLimit = 1, .srvA = 5, .srvB = 5, .skin = {[0 ... 18] = -1}, .sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .chCol = {255, 136, 0}, .w = 0, .h = 0, \
-                  .fullscreen = 2, .charm = 1, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 4, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .shotHint = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .pistolModel = 1, .recoil = 1, .editRelease = 1, .sensB = 1, .sensE = 1, .killCam = 1, .speedGraph = 0, \
+                  .fullscreen = 2, .charm = 1, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 4, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .shotHint = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .pistolModel = 1, .recoil = 1, .editRelease = 1, .sensB = 1, .sensE = 1, .sensA = 1, .sensS = 1, .killCam = 1, .speedGraph = 0, \
                   .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, KEY_Z, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B, KEY_F5, KEY_R, KEY_Q, KEY_E, KEY_C, KEY_V, KEY_G}}
 #define NMAPS 13
 #define DUEL NMAPS // the small arena: only on servers
@@ -303,7 +303,7 @@ static void data_init(void) {
 static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"valorant_sens", &S.sens, 0}, {"dpi", &S.dpi, 0}, {"fov", &S.fov, 0}, {"volume", &S.volume, 0},
     {"width", 0, &S.w}, {"height", 0, &S.h}, {"fullscreen", 0, &S.fullscreen}, {"fps_cap", 0, &S.fps},
-    {"show_fps", 0, &S.showFps}, {"edit_on_release", 0, &S.editRelease}, {"build_sens", &S.sensB, 0}, {"edit_sens", &S.sensE, 0}, {"mode", 0, &S.mode}, {"ch_color", 0, &S.chColor}, {"ch_red", &S.chCol[0], 0}, {"ch_green", &S.chCol[1], 0}, {"ch_blue", &S.chCol[2], 0}, {"ch_length", &S.chLen, 0},
+    {"show_fps", 0, &S.showFps}, {"edit_on_release", 0, &S.editRelease}, {"build_sens", &S.sensB, 0}, {"edit_sens", &S.sensE, 0}, {"ads_sens", &S.sensA, 0}, {"scoped_sens", &S.sensS, 0}, {"mode", 0, &S.mode}, {"ch_color", 0, &S.chColor}, {"ch_red", &S.chCol[0], 0}, {"ch_green", &S.chCol[1], 0}, {"ch_blue", &S.chCol[2], 0}, {"ch_length", &S.chLen, 0},
     {"ch_gap", &S.chGap, 0}, {"ch_thickness", &S.chThick, 0}, {"ch_dot", 0, &S.chDot}, {"ch_outline", 0, &S.chOutline},
     {"quality", 0, &S.quality}, {"gun", 0, &S.gun}, {"gun_sound", 0, &S.gunSound}, {"hit_sound", 0, &S.hitSound},
     {"ui_sounds", 0, &S.uiSounds}, {"target_color", 0, &S.targetColor}, {"custom_scale", &S.cScale, 0},
@@ -360,7 +360,7 @@ static void load_settings(void) {
     S.dpi = Clamp(S.dpi, 100, 32000);
     for (int i = 0; i < 3; i++) S.chCol[i] = Clamp(roundf(S.chCol[i]), 0, 255);
     S.chColor = abs(S.chColor) % 7, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 5, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % 5, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 3, S.hands = abs(S.hands) % 3, S.recoil = abs(S.recoil) % 2, S.rifleModel = abs(S.rifleModel) % 5, S.sniperModel = abs(S.sniperModel) % 3, S.shortM = !!S.shortM, S.edgeCol = abs(S.edgeCol) % 3, S.charm = abs(S.charm) % 4;
-    S.mapScale = Clamp(S.mapScale, 0.25f, 4), S.sensB = Clamp(S.sensB, 0.1f, 3), S.sensE = Clamp(S.sensE, 0.1f, 3);
+    S.mapScale = Clamp(S.mapScale, 0.25f, 4), S.sensB = Clamp(S.sensB, 0.1f, 3), S.sensE = Clamp(S.sensE, 0.1f, 3), S.sensA = Clamp(S.sensA, 0.1f, 3), S.sensS = Clamp(S.sensS, 0.1f, 3);
     if (S.movement == 2) S.style = 1; // before v4.4 this was the Valorant movement preset
     S.movement = !!S.movement, S.style = !!S.style;
     for (int i = 0; i < NB; i++) if (S.bind[i] < 0 || S.bind[i] > 501) S.bind[i] = DEF.bind[i];
@@ -1065,8 +1065,8 @@ static const char *gun_name(int g) { // g: gun number
 }
 static float cs_fov(void);
 static float val_zoom(void), val_run(int scoped);
-static float scope_fov(void) { // across the screen. Valorant: the gun's zoom of 103. CS2: 40 and 10 degrees across a 4:3 frame
-    return VAL ? 2 * atanf(tanf(51.5f * DEG2RAD) / val_zoom()) * RAD2DEG : 2 * atanf(tanf(cs_fov() * DEG2RAD / 2) * tanf((scope == 1 ? 20 : 5) * DEG2RAD)) * RAD2DEG;
+static float scope_fov(void) { // across the screen. Valorant: 103 degrees divided by the zoom, so 1.25x makes the picture 1.436 times as large (measured in Riot's clips). CS2: 40 and 10 degrees across a 4:3 frame
+    return VAL ? 103 / val_zoom() : 2 * atanf(tanf(cs_fov() * DEG2RAD / 2) * tanf((scope == 1 ? 20 : 5) * DEG2RAD)) * RAD2DEG;
 }
 static float bloom; // pistol: spread grows with fast follow-up shots
 #define AMMO (ONMAP || S.mode == SPRAY)
@@ -1682,6 +1682,11 @@ static int ghost_turn(int type) { return type == P_WALL ? (facing() == 1 || faci
 static int thirdP; // third-person camera (Creative starts in it)
 #define TP (thirdP && ONMAP && !deadUntil)
 #define FOV (TP ? 80 : S.fov) // horizontal; Fortnite locks 80
+static float turn_k(void) { // times the hip sensitivity
+    if (!SCOPED && !ADS) return !FNITE ? 1 : editI >= 0 ? S.sensE : buildP >= 0 ? S.sensB : 1;
+    if (FNITE) return tanf(scope_fov() * DEG2RAD / 2) / tanf(FOV * DEG2RAD / 2); // the same distance on screen per count
+    return VAL ? (ADS ? S.sensA : S.sensS) / val_zoom() : scope == 1 ? 4 / 9.0f : 1 / 9.0f; // Valorant: by the zoom, so 1:1 on screen is 0.87 for the rifles and 0.747 for the Operator. CS2: by the zoom angle over 90 (zoom_sensitivity_ratio 1)
+}
 #define CAM_BACK UC(420) // Epic gives no numbers for theirs: set by eye, whole body on the left of the crosshair, head just under it
 #define CAM_SIDE UC(60)
 #define CAM_UP UC(17)
@@ -3614,7 +3619,7 @@ int main(int argc, char **argv) {
             Vector2 rm;
             if (raw_mouse_take(&rm.x, &rm.y)) md = rm; // Windows: counts read from WM_INPUT ourselves
             if (skipDelta) skipDelta = 0, md = (Vector2){0, 0}; // first delta after grabbing the cursor is a jump
-            float deg = YAW_PER_COUNT * S.sens * (SCOPED && !VAL && !FNITE ? scope == 1 ? 4 / 9.0f : 1 / 9.0f : SCOPED || ADS ? tanf(scope_fov() * DEG2RAD / 2) / tanf(FOV * DEG2RAD / 2) : !FNITE ? 1 : editI >= 0 ? S.sensE : buildP >= 0 ? S.sensB : 1); // scoped: CS2 by the zoom angle over 90 (zoom_sensitivity_ratio 1), else the same distance on screen per count
+            float deg = YAW_PER_COUNT * S.sens * turn_k();
             yaw += md.x * deg;
             pitch = Clamp(pitch - md.y * deg, -89, 89);
             if (buyOpen) md = (Vector2){0, 0};

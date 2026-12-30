@@ -60,6 +60,7 @@ Settings > Crosshair > Paste code takes the crosshair code you copy in Valorant 
 
 SENSITIVITY
 Settings > Mouse > Sensitivity from: Valorant, CS2 or Fortnite, then type the number you use there (same mouse DPI = same feel).
+Valorant style: copy your ADS and Scoped multipliers from Valorant too, right under it.
 
 FORTNITE BUILDING
 Modes page > Fortnite tab: Creative (free building), Edit Course (edit walls, run through), 90s Climb (height), Box Fight (a bot that builds) or Edit and Shoot. 1 rifle, 2 shotgun, 3 knife. Q wall, E floor, C ramp, V cone, G edit, R turns the piece, left click builds.

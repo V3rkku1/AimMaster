@@ -22,6 +22,13 @@ Kills on the map modes show a banner (Valorant style; the CS2 style shows a card
 HUD on the map modes: health, ammo with auto reload and R to reload early, and silhouettes of what you carry (layout per game style, see v4.4). Muzzle flashes light up the room on High.
 Sounds: every gun has its own shots, made by `assets/sfx/make.py` from CC0 recordings (The Free Firearm Sound Library). Hits, kills, casings, bullets flying by, rounds and menus are synthesized by the same script. `src/snd.h` mixes them: see New in v7.0.
 
+New in v7.4: **aiming down sights turns and zooms like Valorant**.
+- **Zoom**: Valorant divides the 103 degrees of view by the zoom, the game divided the size of the picture. A 1.25x rifle now makes the picture 1.44 times as large (1.25 before), the Stag 1.84 (1.5), the Wasp 1.27 (1.15), the Heron 3.35 and 6.92 (2.5 and 5), the Kestrel 4.79 (3.5). Measured in Riot's own skin videos: Vandal 1.436, Guardian 1.841, Spectre 1.267, Operator 3.345, Marshal 4.778. The mouse turns the same angle as before, so it now looks as quick on screen as in Valorant.
+- **ADS multiplier and Scoped multiplier** (Settings > Mouse, Valorant style): copy your numbers from Valorant.
+- The sensitivity without zoom was right and is unchanged: 0.07 degrees per mouse count at sensitivity 1.
+- Fixed: a number typed with a comma (0,4) was read as 4.
+- Shortcut: how the mouse slows down in the zoom (sensitivity divided by the zoom) comes from converter sites, Riot does not publish it.
+
 New in v7.3: **aiming like in Valorant, settings you can search, new home and lobby**.
 - **Aim down sights** (Valorant style, right click): the rifle sits low in the middle, the sights under the crosshair, and a thin frame of light hangs around the crosshair, orange or in the colour of the finish. The Vandal's flash goes out to the sides. The zoom takes 0.08 s in a straight line. Positions, sizes and timing were measured in Riot's own skin videos, the shapes are ours. Zoom, speed and accuracy are unchanged.
 - **Settings**: type a word (sens, fov, fps, jump) and the matching rows show up, ready to change. Nine tabs in three groups: Mouse, Crosshair, Keys / Game, Weapons, Fortnite / Video, HUD, Audio. Rows are sorted under headings, and the line at the bottom says what the row under the mouse does.

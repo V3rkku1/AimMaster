@@ -131,8 +131,10 @@ static void slider(int id, Rectangle row, const char *label, const char *hint, f
     if (clicked(vb)) typeId = id, tbuf[0] = 0, ui(FX_TICK);
     else if (typeId == id) {
         int c, len = (int)strlen(tbuf);
-        while ((c = GetCharPressed()))
+        while ((c = GetCharPressed())) {
+            if (c == ',') c = '.'; // many keyboards have a comma there: 0,4 must not become 4
             if (len < 10 && ((c >= '0' && c <= '9') || c == '.' || c == '-')) tbuf[len++] = (char)c, tbuf[len] = 0;
+        }
         if (IsKeyPressed(KEY_BACKSPACE) && len) tbuf[len - 1] = 0;
         if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) || LPRESS) {
             float f;
@@ -393,10 +395,11 @@ static void bind_row(Rectangle r, int i, const char *label) {
 static int field(int id, Rectangle r, char *s, int cap, const char *hint, int hide); // lobby.h
 #define FIND_ID 190
 static const char *TAB_NAMES[NTAB] = {"Mouse", "Crosshair", "Keys", "Game", "Weapons", "Fortnite", "Video", "HUD", "Audio"};
-enum { O_FROM, O_SENS, O_DPI, O_FOV, O_COL, O_RGB, O_DOT = O_RGB + 3, O_LINE, O_LEN, O_GAP, O_THICK, O_XHREC, O_XHDYN, O_STYLE, O_MOVE, O_COUNT, O_LONG, O_SHORT, O_BOTS, O_MAP, O_CMAP, O_CMAPK, O_KCAM, O_RECOIL, O_RIFLE, O_LOAD, O_CHARM, O_CG, O_FNS = O_CG + 5, O_FNB, O_FNE, O_FNREL,
+enum { O_FROM, O_SENS, O_SADS, O_SSCOPE, O_DPI, O_FOV, O_COL, O_RGB, O_DOT = O_RGB + 3, O_LINE, O_LEN, O_GAP, O_THICK, O_XHREC, O_XHDYN, O_STYLE, O_MOVE, O_COUNT, O_LONG, O_SHORT, O_BOTS, O_MAP, O_CMAP, O_CMAPK, O_KCAM, O_RECOIL, O_RIFLE, O_LOAD, O_CHARM, O_CG, O_FNS = O_CG + 5, O_FNB, O_FNE, O_FNREL,
        O_WIN, O_RES, O_FPS, O_VSYNC, O_QUAL, O_ENV, O_TCOL, O_EDGE, O_HITM, O_PTS, O_SCORE, O_SHOWFPS, O_SPEED, O_WARN, O_HEAD, O_VOL, O_GUNS, O_KILLS, O_MENUS, O_MUSV, O_SHUF, O_BIND }; // from O_BIND on: a key
 static const struct { short o, tab; const char *sec, *name, *more; } OPTS[] = { // every setting, in the order it shows. more: other words people type to find it
-    {O_FROM, T_AIM, "Sensitivity", "Sensitivity from", "game valorant cs2 fortnite convert"}, {O_SENS, T_AIM, "Sensitivity", "Sensitivity", "mouse speed aim edpi"}, {O_DPI, T_AIM, "Sensitivity", "Mouse DPI", "cm 360 edpi"},
+    {O_FROM, T_AIM, "Sensitivity", "Sensitivity from", "game valorant cs2 fortnite convert"}, {O_SENS, T_AIM, "Sensitivity", "Sensitivity", "mouse speed aim edpi"},
+    {O_SADS, T_AIM, "Sensitivity", "ADS multiplier", "sensitivity sens aim down sights zoom right"}, {O_SSCOPE, T_AIM, "Sensitivity", "Scoped multiplier", "sensitivity sens sniper scope zoom"}, {O_DPI, T_AIM, "Sensitivity", "Mouse DPI", "cm 360 edpi"},
     {O_FOV, T_AIM, "View", "Field of view", "fov"},
     {O_COL, T_XH, "Color", "Color", "colour green cyan yellow pink"}, {O_RGB, T_XH, "Color", "Red", "rgb"}, {O_RGB + 1, T_XH, "Color", "Green", "rgb"}, {O_RGB + 2, T_XH, "Color", "Blue", "rgb"},
     {O_DOT, T_XH, "Shape", "Center dot", "middle"}, {O_LINE, T_XH, "Shape", "Outline", "border"}, {O_LEN, T_XH, "Shape", "Line length", "size"}, {O_GAP, T_XH, "Shape", "Gap", "offset"}, {O_THICK, T_XH, "Shape", "Thickness", "size width"},
@@ -423,7 +426,7 @@ static const struct { short o, tab; const char *sec, *name, *more; } OPTS[] = { 
 #define NOPT (int)(sizeof OPTS / sizeof *OPTS)
 #define SET_RH 46.0f // heights of a row and of a heading, 1080p
 #define SET_HD 38.0f
-static int opt_on(int o) { return o < O_CG || o >= O_CG + 5 || (S.rifleModel == 2 && customName) || (S.sniperModel == 1 && snName); }
+static int opt_on(int o) { return o == O_SADS || o == O_SSCOPE ? VAL : o < O_CG || o >= O_CG + 5 || (S.rifleModel == 2 && customName) || (S.sniperModel == 1 && snName); }
 static int opt_find(int i, const char *q) { // every word typed starts a word of the setting, its heading, its tab or its other names
     char hay[200], w[24];
     int used;
@@ -457,6 +460,8 @@ static void opt_row(int o, const char *n, Rectangle r) {
     switch (o) {
     case O_FROM: if (seg(16, r, n, "Type the number from the game you play. Also sets that game's field of view", (const char *[]){"Valorant", "CS2", "Fortnite"}, &S.sensCs, 3)) S.fov = S.sensCs == 1 ? cs_fov() : S.sensCs ? 80 : 103; break;
     case O_SENS: sens_row(0, r, S.sensCs); break;
+    case O_SADS: slider(HSET + 11, r, n, "Rifles and SMG, right click. Copy it from Valorant: Settings, General. 0.87 moves the same on screen as unzoomed", &S.sensA, 0.1f, 3, 0.01f, "%.3f"); break;
+    case O_SSCOPE: slider(HSET + 12, r, n, "Snipers. Copy it from Valorant. 0.747 moves the same on screen as unzoomed at 2.5x", &S.sensS, 0.1f, 3, 0.01f, "%.3f"); break;
     case O_FNS: sens_row(HSET + 10, r, 2); break;
     case O_DPI: slider(1, r, n, "Only used for the cm/360 readout", &S.dpi, 100, 6400, 50, "%.0f"); break;
     case O_FOV: slider(2, r, n, TextFormat("Valorant 103, Fortnite 80, CS2 here %.0f", cs_fov()), &S.fov, 70, 130, 1, "%.0f"); break;

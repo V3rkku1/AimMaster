@@ -529,6 +529,22 @@ static int selftest(void) {
     int ok = hit && !miss && (int)roundf(360 / (YAW_PER_COUNT * 0.4f)) == 12857 && // sens 0.4: 12857 counts per 360
              fabsf(cm360(0.4f, 800) - 40.8f) < 0.1f && font_ttf_end - font_ttf > 1000 && !memcmp(md_hands, "glTF", 4) && !memcmp(wp_pistol, "glTF", 4) && !memcmp(wp_ak47, "glTF", 4) && !memcmp(wp_m4, "glTF", 4) && !memcmp(wp_vandal, "glTF", 4) && !memcmp(wp_awp, "glTF", 4) && !memcmp(wp_hush, "glTF", 4) && !memcmp(wp_moth, "glTF", 4) && !memcmp(wp_heron, "glTF", 4) && !memcmp(wp_breaker, "glTF", 4) && !memcmp(wp_karambit, "glTF", 4) && !memcmp(wp_butterfly, "glTF", 4) && !memcmp(wp_bayonet, "glTF", 4) && !memcmp(wp_dagger, "glTF", 4) && !memcmp(wp_kukri, "glTF", 4) && !memcmp(md_bot, "glTF", 4) && tx_wall[0] == 0xFF && tx_floor[0] == 0xFF && mt_sandblk[0] == 0xFF && mt_cont[0] == 0xFF && !memcmp(md_barrel, "glTF", 4) && !memcmp(sf_slash1, "OggS", 4) && !memcmp(sf_hit, "OggS", 4) && !memcmp(sf_fx, "OggS", 4) && !memcmp(sf_gak, "OggS", 4) && !memcmp(sf_gmoth, "OggS", 4) && !memcmp(sf_step3, "OggS", 4) && !memcmp(sf_step5, "OggS", 4) && !memcmp(sf_impstone, "OggS", 4) && !memcmp(sf_impwood, "OggS", 4) && !memcmp(sf_impbody, "OggS", 4) && !memcmp(sf_akreload, "OggS", 4) &&
              kill_points(0.2f, 1) > kill_points(0.8f, 1) && kill_points(0.8f, 1) > kill_points(0.8f, 0.5f);
+    { // Valorant's zoom, against Riot's own clips: the picture grows 1.436, 1.841, 1.267, 3.345 and 4.78 times. And the turn per count
+        int st = S.style, m = S.mode, g = S.recoilPat, w = wep, sc = scope, sn = S.sniperModel;
+        float a = S.sensA, b = S.sensS, want[6] = {1.436f, 1.436f, 1.841f, 1.267f, 3.345f, 4.787f}, z[6] = {1.25f, 1.25f, 1.5f, 1.15f, 2.5f, 3.5f};
+        S.style = 1, S.mode = 0, wep = 0, scope = 1, S.sensA = S.sensS = 1;
+        for (int i = 0; i < 6; i++) {
+            if (i < 4) S.recoilPat = i;
+            else wep = 3, S.sniperModel = i == 5 ? 2 : 0;
+            float k = tanf(51.5f * DEG2RAD) / tanf(scope_fov() * DEG2RAD / 2);
+            if (fabsf(k - want[i]) > 0.004f || fabsf(turn_k() - 1 / z[i]) > 1e-4f) printf("zoom of gun %d: %.3f, turn %.3f\n", i, k, turn_k()), ok = 0;
+        }
+        S.sensA = 0.87f, S.recoilPat = 0, wep = 0;
+        if (fabsf(turn_k() - 0.87f / 1.25f) > 1e-4f) printf("ADS multiplier\n"), ok = 0;
+        scope = 0;
+        if (turn_k() != 1) printf("hip turn\n"), ok = 0;
+        S.style = st, S.mode = m, S.recoilPat = g, S.sniperModel = sn, wep = w, scope = sc, S.sensA = a, S.sensS = b;
+    }
     { // viewmodel: every reload and inspect starts and ends at rest, the support hand comes home, a held magazine carries the hand
         const Key *tr[] = {RL_AK.gun, RL_AK.mag, RL_BOX.gun, RL_BOX.mag, RL_AWP.gun, RL_AWP.mag, RL_PISTOL.gun, RL_PISTOL.mag, INSPECT, PI_INSPECT, RL_PUMP.gun, RL_PUMP.mag, RL_REV.gun, RL_REV.mag};
         for (int i = 0; i < 12; i++) {
