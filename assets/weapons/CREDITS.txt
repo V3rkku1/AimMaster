@@ -46,3 +46,24 @@ textures/m_pave.jpg       "Red Sandstone Pavement"   https://polyhaven.com/a/red
 textures/m_plaster.jpg    "Patterned Clay Plaster"   https://polyhaven.com/a/patterned_clay_plaster
 textures/m_container.jpg  "Container Side" (made grayscale, painted in game)  https://polyhaven.com/a/container_side
 models/barrel.glb         "Barrel 03" by Serhii Khromov  https://polyhaven.com/a/barrel_03  (repacked with pack.py)
+
+Quality "Realistic": surfaces and skies from Poly Haven (https://polyhaven.com/a/<id>), license CC0. ../real/make.py makes them into 1k JPGs
+(colour; relief with roughness in blue) and 2k skies turned so the sun stands where the maps have it:
+real/sandblk_*   sandstone_blocks_08   Rob Tuytel         real/brick_*     red_brick          Rob Tuytel
+real/sand_*      gravelly_sand         Dario Barresi      real/pave_*      concrete_pavement  Charlotte Baglioni
+real/wood_*      raw_plank_wall        Dimitrios Savva    real/plaster_*   white_plaster_02   Rob Tuytel
+real/concrete_*  concrete_layers_02    Rob Tuytel         real/cont_*      container_side     Dimitrios Savva
+real/asphalt_*   asphalt_02            Rob Tuytel
+real/sky0.jpg    kloofendal_43d_clear_puresky           Greg Zaal
+real/sky1.jpg    kloofendal_48d_partly_cloudy_puresky   Greg Zaal, Jarod Guest
+real/sky2.jpg    sunflowers_puresky                     Jarod Guest, Sergej Majboroda
+real/sky3.jpg    kloofendal_overcast_puresky            Greg Zaal
+real/sky4.jpg    table_mountain_1_puresky               Greg Zaal, Jarod Guest
+real/sky5.jpg    kloppenheim_02_puresky                 Greg Zaal, Jarod Guest
+
+models/soldier.glb  put together by ../real/soldier.py on the skeleton of models/bot.glb. Hood, helmet, goggles and headset are made there.
+Body: MakeHuman base mesh hm08, targets and rig (CC0, as for hands.glb). Clothes from the MakeHuman community asset packs
+(https://static.makehumancommunity.org/assets/assetpacks.html), all changed here: fitted, thinned out, re-posed, recoloured, sewn-in dirt and weave added:
+"Tactical_Vest_male", "M_Trousers_01", "Shoes_Biker_Boots_male"  by Mindfront    License CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
+"mens_shirt_untuck" (elvs_male_shirt_untucked_bd1)               by Elvaerwyn    License CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
+"Gloves_Hand" (toigo_gloves_short)                               by MRT          License CC0

@@ -9,10 +9,13 @@ files built in, so you can change, replace or delete any of them:
 
 What is where:
   textures/m_*.jpg     map surfaces (sandstone, brick, concrete, wood, ...), any size, square works best
+  real/*_c.jpg         the same surfaces for the quality Realistic: colour. *_n.jpg: relief (red, green) and roughness (blue)
+  real/sky0-5.jpg      its skies: upper half of a panorama, upside down (horizon at the top edge), highlights squeezed
   textures/wall.jpg, floor.jpg   grayscale detail for the target-practice rooms
   sfx/*.ogg            sounds: ak / pistol / sniper shots, reloads, bolt, knife, footsteps (Ogg Vorbis)
   guns/*.glb           gun and knife models (glTF binary): ak47, m4, vandal, awp, pistol, karambit, butterfly, bayonet, dagger, kukri
-  models/bot.glb       the bots / player body: must keep the same skeleton and animation names
+  models/bot.glb       the bots / player body below Realistic, and all animations: must keep the same skeleton and animation names
+  models/soldier.glb   the players on Realistic: same skeleton as bot.glb, parts in this order: shirt, trousers, vest, helmet, gloves, boots, hood, gear, goggles
   models/hands.glb     your first-person hands: sleeve, glove, bare hand (in that order). Keep the 17 bones and their order
   models/barrel.glb    barrels on the maps
   Rajdhani-Bold.ttf    the UI font

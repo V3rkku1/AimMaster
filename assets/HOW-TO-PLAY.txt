@@ -44,7 +44,7 @@ TRAINING
 Spray Control (Aim Drills): hold fire and follow the dot. Counter-Strafe: run, stop, shoot; it shows how early or late you were.
 Warm-up (main menu, next to Play): six drills of 30 s, then a level for each and a button to train the weakest one.
 Skill profile (main menu, right): your level per skill from all rounds. Click a skill to train it, "Progress per week" for the graphs.
-Low frame rate? Settings > Graphics > Quality: Medium or Low. Settings > Display > Show FPS shows the slowest frame too.
+Low frame rate? Settings > Graphics > Quality: High, Medium or Low (Realistic needs a good graphics card). Settings > Display > Show FPS shows the slowest frame too.
 
 CROSSHAIR
 Settings > Crosshair > Paste code takes the crosshair code you copy in Valorant or CS2. Red, Green and Blue set any color.
@@ -70,3 +70,5 @@ Or make a folder called "music" next to AimMaster.exe with mp3/ogg files: the ga
 DISPLAY
 Starts borderless at your monitor's resolution, so Alt-Tab is instant. Settings > Display to change.
 Modding: change the files in the "data" folder (textures, sounds, models). See MODDING.txt.
+
+Credits: CREDITS.txt. Players' clothes by Mindfront and Elvaerwyn (MakeHuman community, CC BY 4.0, changed).

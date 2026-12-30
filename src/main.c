@@ -52,6 +52,7 @@ EMBED(wp_dagger, "assets/guns/dagger.glb")
 EMBED(wp_kukri, "assets/guns/kukri.glb")
 EMBED(md_hands, "assets/models/hands.glb") // sleeve, glove, bare hand: built by assets/weapons/hands.py from the CC0 MakeHuman base mesh
 EMBED(md_bot, "assets/models/bot.glb") // CC0, Quaternius Universal Base Characters body on the Universal Animation Library rig
+EMBED(md_soldier, "assets/models/soldier.glb") // quality "Realistic": MakeHuman body and clothes on the bots' skeleton, made by assets/real/soldier.py, authors in CREDITS.txt
 EMBED(tx_wall, "assets/textures/wall.jpg") // CC0 Poly Haven: clay_plaster, concrete_floor_worn_001 (grayscale detail)
 EMBED(tx_floor, "assets/textures/floor.jpg")
 EMBED(mt_sandblk, "assets/textures/m_sandblk.jpg") // CC0 Poly Haven surface textures for the maps, see assets/weapons/CREDITS.txt
@@ -63,6 +64,30 @@ EMBED(mt_brick, "assets/textures/m_brick.jpg")
 EMBED(mt_pave, "assets/textures/m_pave.jpg")
 EMBED(mt_plaster, "assets/textures/m_plaster.jpg")
 EMBED(mt_cont, "assets/textures/m_container.jpg")
+EMBED(rc_sandblk, "assets/real/sandblk_c.jpg") // quality "Realistic": scanned colour (c), relief and roughness (n), skies. Made by assets/real/make.py from CC0 Poly Haven files
+EMBED(rc_sand, "assets/real/sand_c.jpg")
+EMBED(rc_wood, "assets/real/wood_c.jpg")
+EMBED(rc_concrete, "assets/real/concrete_c.jpg")
+EMBED(rc_asphalt, "assets/real/asphalt_c.jpg")
+EMBED(rc_brick, "assets/real/brick_c.jpg")
+EMBED(rc_pave, "assets/real/pave_c.jpg")
+EMBED(rc_plaster, "assets/real/plaster_c.jpg")
+EMBED(rc_cont, "assets/real/cont_c.jpg")
+EMBED(rn_sandblk, "assets/real/sandblk_n.jpg")
+EMBED(rn_sand, "assets/real/sand_n.jpg")
+EMBED(rn_wood, "assets/real/wood_n.jpg")
+EMBED(rn_concrete, "assets/real/concrete_n.jpg")
+EMBED(rn_asphalt, "assets/real/asphalt_n.jpg")
+EMBED(rn_brick, "assets/real/brick_n.jpg")
+EMBED(rn_pave, "assets/real/pave_n.jpg")
+EMBED(rn_plaster, "assets/real/plaster_n.jpg")
+EMBED(rn_cont, "assets/real/cont_n.jpg")
+EMBED(sky0, "assets/real/sky0.jpg")
+EMBED(sky1, "assets/real/sky1.jpg")
+EMBED(sky2, "assets/real/sky2.jpg")
+EMBED(sky3, "assets/real/sky3.jpg")
+EMBED(sky4, "assets/real/sky4.jpg")
+EMBED(sky5, "assets/real/sky5.jpg")
 EMBED(md_barrel, "assets/models/barrel.glb") // CC0 Poly Haven barrel_03
 EMBED(sf_slash1, "assets/sfx/slash1.ogg") // CC0 knife sounds, see assets/weapons/CREDITS.txt
 EMBED(sf_slash2, "assets/sfx/slash2.ogg")
@@ -103,7 +128,7 @@ static const float SENS_K[3] = {1, CS_SENS, FN_SENS}; // by S.sensCs
 #define CD (warm >= 0 ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v5.4"
+#define VERSION "v5.5"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -186,7 +211,7 @@ static int warm = -1; // warm-up routine: drill running now, NWARM = report, -1 
 typedef struct {
     float sens, dpi, fov, volume, chLen, chGap, chThick, chCol[3]; // chCol: red, green, blue of a custom crosshair (chColor 6)
     int w, h, fullscreen, fps, showFps, chColor, chDot, chOutline, mode, best[NM], recent[NM][8];
-    int quality, gun, gunSound, hitSound, uiSounds, targetColor; // quality: 0 minimal, 1 low, 2 medium, 3 high
+    int quality, gun, gunSound, hitSound, uiSounds, targetColor; // quality: 0 minimal, 1 low, 2 medium, 3 high, 4 realistic
     int vsync, hitMarker, pointsPopup, scoreHud, editRelease, shotHint; // sounds: 3 = off, 4 = custom file
     float musicVol, trained, sensB, sensE; // trained = seconds played in total; sensB / sensE: times the sensitivity while building / editing
     int shuffle, plays[NM], env, movement, gunSkin, customMap, countdown, roundLen, botLevel, headLine, knife, pistolModel, hands, recoil, rifleModel, sniperModel; // rifleModel 0 M4 (Valorant: Hush), 1 AK-47 (Valorant: Vandal), 2 custom file; pistolModel 0 silenced, 1 plain; sniperModel 0 AWP, 1 custom file; env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
@@ -198,7 +223,7 @@ typedef struct {
 enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_SNIPER, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, B_THIRD, B_RELOAD, B_WALL, B_FLOOR, B_RAMP, B_CONE, B_EDIT, NB };
 static const char *BIND_NAMES[NB] = {"Forward", "Back", "Left", "Right", "Jump", "Jump (second key)", "Crouch", "Walk (Creative: sprint)", "Primary weapon", "Pistol", "Knife", "(unused)", "Last weapon", "Inspect", "Restart round", "Scoreboard", "Use / plant", "Throw grenade", "Next grenade", "Buy menu", "Third person", "Reload", "Build wall", "Build floor", "Build ramp", "Build cone", "Edit piece"};
 #define DEFAULTS {.sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .chCol = {255, 136, 0}, .w = 0, .h = 0, \
-                  .fullscreen = 2, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 3, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .shotHint = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .pistolModel = 1, .recoil = 1, .editRelease = 1, .sensB = 1, .sensE = 1, \
+                  .fullscreen = 2, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 4, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .shotHint = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .pistolModel = 1, .recoil = 1, .editRelease = 1, .sensB = 1, .sensE = 1, \
                   .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, 0, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B, KEY_F5, KEY_R, KEY_Q, KEY_E, KEY_C, KEY_V, KEY_G}}
 #define NMAPS 13
 #define VMAPS 4 // the first big layout
@@ -279,7 +304,7 @@ static void load_settings(void) {
     S.fov = Clamp(S.fov, 70, 130);
     S.dpi = Clamp(S.dpi, 100, 32000);
     for (int i = 0; i < 3; i++) S.chCol[i] = Clamp(roundf(S.chCol[i]), 0, 255);
-    S.chColor = abs(S.chColor) % 7, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 4, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % 5, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 2, S.hands = abs(S.hands) % 3, S.recoil = abs(S.recoil) % 2, S.rifleModel = abs(S.rifleModel) % 3, S.sniperModel = abs(S.sniperModel) % 2;
+    S.chColor = abs(S.chColor) % 7, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 5, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % 5, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 2, S.hands = abs(S.hands) % 3, S.recoil = abs(S.recoil) % 2, S.rifleModel = abs(S.rifleModel) % 3, S.sniperModel = abs(S.sniperModel) % 2;
     S.mapScale = Clamp(S.mapScale, 0.25f, 4), S.sensB = Clamp(S.sensB, 0.1f, 3), S.sensE = Clamp(S.sensE, 0.1f, 3);
     if (S.movement == 2) S.style = 1; // before v4.4 this was the Valorant movement preset
     S.movement = !!S.movement, S.style = !!S.style;
@@ -295,7 +320,8 @@ static void load_settings(void) {
     if (S.bindVer < 42) for (int i = B_WALL; i < NB; i++) if (!S.bind[i]) S.bind[i] = DEF.bind[i]; // v4.2: Creative build keys
     if (S.bindVer < 43) for (int i = B_WALL; i < NB; i++) S.bind[i] = DEF.bind[i]; // v4.3: build keys Q E C V, edit G
     if (S.bindVer < 44 && VAL) S.siteMap = VMAPS; // v4.9: the Valorant style has its own maps
-    S.bindVer = 44;
+    if (S.bindVer < 55 && S.quality == 3) S.quality = 4; // v5.5: the new top level replaces "High" once
+    S.bindVer = 55;
     S.siteMap = map_slot(VAL, S.siteMap) < 0 ? VAL ? VMAPS : 0 : S.siteMap, S.recoilPat = abs(S.recoilPat) % 2, S.recoilXh = !!S.recoilXh, S.sensCs = abs(S.sensCs) % 3;
     if (S.gun == 3) S.gun = 0, S.rifleModel = 2; // "Custom" start weapon moved to the inventory
     val_rifle();
@@ -438,7 +464,7 @@ static Model cube, sphere, sphereLo, cyl, smokeBall;
 static Shader sh;
 static int emLoc;
 // Arena themes: walls, sides, floor, ceiling, target board, neon, grid lines, sky (clear color), ceiling lights
-typedef struct { Color wall, side, floor, ceil, board, neon, line, clear, lamp; } Theme;
+typedef struct { Color wall, side, floor, ceil, board, neon, line, clear, lamp; int sky; } Theme; // sky: photo of the Realistic quality, see assets/real/make.py
 
 #define THEME (ONMAP ? MD->th : &THEMES[S.env]) // map modes: the map's own sky and light
 static const char *ENV_NAMES[NENV] = {"Midnight", "Studio", "Synthwave", "Sandstone", "Arctic", "Ember", "Dust", "Night"};
@@ -450,8 +476,9 @@ static const Theme THEMES[NENV] = {
     {{196, 216, 232, 255}, {176, 198, 216, 255}, {150, 172, 192, 255}, {214, 228, 240, 255}, {232, 240, 248, 255}, {0, 200, 255, 255}, {120, 150, 176, 255}, {182, 204, 222, 255}, {230, 245, 255, 255}}, // Arctic
     {{40, 16, 14, 255}, {32, 12, 11, 255}, {22, 9, 8, 255}, {16, 6, 6, 255}, {52, 22, 18, 255}, {255, 90, 30, 255}, {150, 50, 24, 255}, {14, 6, 5, 255}, {255, 160, 90, 255}},             // Ember
     {{200, 176, 136, 255}, {184, 160, 122, 255}, {158, 140, 114, 255}, {112, 166, 226, 255}, {214, 196, 160, 255}, {255, 170, 60, 255}, {0, 0, 0, 0}, {176, 200, 222, 255}, {255, 240, 210, 255}}, // Dust: sunlit plaster, sky fog, no grid
-    {{70, 74, 92, 255}, {58, 62, 80, 255}, {44, 46, 58, 255}, {16, 22, 44, 255}, {80, 84, 104, 255}, {120, 170, 255, 255}, {0, 0, 0, 0}, {20, 26, 44, 255}, {170, 190, 255, 255}}, // Night: moonlit concrete, dark blue sky
+    {{70, 74, 92, 255}, {58, 62, 80, 255}, {44, 46, 58, 255}, {16, 22, 44, 255}, {80, 84, 104, 255}, {120, 170, 255, 255}, {0, 0, 0, 0}, {20, 26, 44, 255}, {170, 190, 255, 255}, 5}, // Night: moonlit concrete, dark blue sky
 };
+#include "real.h"
 static const char *VS =
     "#version 330\nin vec3 vertexPosition; in vec3 vertexNormal; in vec2 vertexTexCoord; in vec4 vertexTangent; in vec4 vertexColor; in vec4 vertexBoneIds; in vec4 vertexBoneWeights;\n"
     "uniform mat4 mvp; uniform mat4 matModel; uniform mat4 matNormal; uniform vec2 ol; uniform float alb; uniform float grow; uniform float bones; uniform mat4 boneMatrices[53];\nout vec3 op; out vec3 n; out vec3 wp; out vec2 uv; out vec4 tg; out vec4 vc;\n"
@@ -471,30 +498,34 @@ static const char *FS =
     " vec3 studio(vec3 r,float ro){ float b=0.12+ro*0.9; vec3 c=mix(vec3(0.07,0.066,0.062),vec3(0.36,0.38,0.41),smoothstep(-b,b,r.y));"  // what weapon metal reflects: dark floor, bright sky, a strip light and a soft box, all blurrier on rougher metal
     "  float e=(r.y-0.42+0.25*r.x)/(0.07+ro*0.55); c+=vec3(1.0,0.97,0.92)*(0.12/(0.07+ro*0.55))*1.0*exp(-e*e); float k=dot(r,vec3(-0.557,0.743,0.371));"
     "  return c+vec3(0.95,0.98,1.0)*(1.1-ro*0.8)*smoothstep(0.80-ro*0.7,0.93+ro*0.07,k)+(site>0.5?vec3(0.0):neonCol*0.12*pow(max(-r.z,0.0),3.0)); }"
+    " float sunlit(vec3 N,vec3 L){ if(shOn<0.5) return 1.0; vec4 lp=lightVP*vec4(wp+N*0.04,1.0); vec3 q=lp.xyz/lp.w*0.5+0.5;"  // sun shadow map, 5x5 PCF, outer samples weighted by the texel fraction so edges are smooth, not stepped; normal offset stops acne
+    "  if(q.x<=0.0||q.x>=1.0||q.y<=0.0||q.y>=1.0||q.z>=1.0) return 1.0; vec2 ts=1.0/vec2(textureSize(shadowMap,0)),tp=q.xy/ts-0.5,f=fract(tp),b=(floor(tp)+0.5)*ts; float sum=0.0;"
+    "  for(int x=-2;x<=2;x++) for(int y=-2;y<=2;y++) sum+=(x==-2?1.0-f.x:x==2?f.x:1.0)*(y==-2?1.0-f.y:y==2?f.y:1.0)*step(q.z-0.0006,texture(shadowMap,b+vec2(x,y)*ts).r);"
+    "  return mix(1.0,sum/16.0,smoothstep(0.0,0.15,dot(N,L)+0.1)); }"
+    REAL_FN
     "void main(){ if(ol.x!=0.0){ o=ol.x>0.0?vec4(1.25,0.16,0.2,1.0):vec4(1.0); return; } vec3 L=normalize(vec3(0.55,0.8,0.3));"
+    " if(sky>0.5&&real>0.5){ vec3 c=skyL(normalize(wp-camPos),0.0); o=vec4(tone(c)*(1.0+hdr*min(max(c.g-2.5,0.0)*0.03,1.0)),1.0); return; }"
     " if(sky>0.5){ vec3 v=normalize(wp-camPos); float h=clamp(v.y,0.0,1.0); vec3 c=mix(fogCol,colDiffuse.rgb,pow(h,0.45)); float sd=max(dot(v,L),0.0);"  // sky dome: haze at the horizon, deeper overhead, sun disc and glow
     "  float cl=0.0; if(fx>1.5&&v.y>0.0){ float day=smoothstep(0.1,0.4,dot(fogCol,vec3(0.33))); vec2 p=v.xz/(v.y+0.12)*1.3+time*0.006; float n=fbm(p);"  // drifting clouds, lit from the sun side; stars at night
     "   cl=smoothstep(0.46,0.78,n)*smoothstep(0.02,0.3,v.y); float lit=clamp(0.9+(n-fbm(p+L.xz*0.18))*2.5,0.5,1.25);"
     "   vec3 sp=floor(v*420.0); c+=vec3(0.8,0.9,1.0)*step(0.9993,h21(sp.xy+sp.z*7.13))*(1.0-day)*(1.0-cl);"
     "   c=mix(c,mix(fogCol*1.7,mix(fogCol,sunCol,0.7),day)*lit,cl*0.8); }"
     "  c+=sunCol*(smoothstep(0.9993,0.9997,sd)*3.0*(1.0-cl)+pow(sd,24.0)*0.35+pow(sd,4.0)*0.08); o=vec4(c,1.0); return; }"
-    " vec4 t=texture(texture0,uv); vec4 col=colDiffuse*t; float ro0=rough; if(nrm>1.5){ vec3 k=texture(texture1,uv).rgb; col=vec4(t.rgb*mix(vec3(1.0),colDiffuse.rgb*8.0,k.r),1.0); ro0=k.g; } vec3 N=normalize(n); vec3 V=normalize(camPos-wp);"
-    " if(nrm>0.5&&fx>0.5){ vec3 T=normalize(tg.xyz-N*dot(N,tg.xyz)); vec3 B=cross(N,T)*(tg.w<0.0?-1.0:1.0); vec3 m=texture(texture2,uv).xyz*2.0-1.0; N=normalize(T*m.x+B*m.y+N*m.z); }"  // normal map (arms)
+    " vec4 t=texture(texture0,uv); vec4 col=colDiffuse*t; float ro0=rough; if(nrm>1.5&&nrm<2.5){ vec3 k=texture(texture1,uv).rgb; col=vec4(t.rgb*mix(vec3(1.0),colDiffuse.rgb*8.0,k.r),1.0); ro0=k.g; } vec3 N=normalize(n); vec3 V=normalize(camPos-wp);"
+    " if(nrm>0.5&&fx>0.5){ vec3 T=normalize(tg.xyz-N*dot(N,tg.xyz)); vec3 B=cross(N,T)*(tg.w<0.0?-1.0:1.0); vec3 m=texture(texture2,uv).xyz; if(nrm>2.5) ro0=m.z,m.z=1.0; m=m*2.0-1.0; N=normalize(T*m.x+B*m.y+N*m.z); }"  // normal map (arms)
     " vec3 A=abs(N);"
     " vec3 pm=vec3(0.0); if(wpn>0.0){ pm=texture(texture2,uv).rgb; col.a=1.0;"  // weapons: mask = finish paint (with its shading), roughness, metal. wpn = length, the finish runs between two colours along it
     "  col.rgb=mix(col.rgb,mix(paint.rgb,paint2,0.5+0.5*sin(op.z/wpn*3.6+op.y*9.0))*pm.r*1.25,paint.a*smoothstep(0.03,0.16,pm.r)); }"
     " if(alb<-1.5) col.rgb=colDiffuse.rgb*(0.45+0.75*vc.b);"  // blueprint: one colour, planks and frame still readable
     " else if(alb<0.0) { vec3 x=texture(texture0,uv,val*2.0).rgb; col.rgb=colDiffuse.rgb*vc.rgb*mix(vec3(0.6),mix(vec3(dot(x,vec3(0.3,0.59,0.11))),x,0.72)*1.85,vc.a); }"  // Creative pieces: laid out by the mesh, vertex alpha = how much photo texture
-    " else if(surf>0.5&&alb>0.0){ vec3 w=A*A; w/=w.x+w.y+w.z; vec3 q=wp*alb;"  // map materials: photo texture laid in world space on every face, so it tiles at its real size
+    " else if(real<0.5&&surf>0.5&&alb>0.0){ vec3 w=A*A; w/=w.x+w.y+w.z; vec3 q=wp*alb;"  // map materials: photo texture laid in world space on every face, so it tiles at its real size
     "  col.rgb=colDiffuse.rgb*1.3*(texture(texture0,q.zy,val*2.5).rgb*w.x+texture(texture0,q.xz,val*2.5).rgb*w.y+texture(texture0,q.xy,val*2.5).rgb*w.z); }"  // val (Valorant style): blurrier mip = flat, painted surfaces
-    " else if(surf>0.5&&fx>1.5){ vec3 w=A*A; w/=w.x+w.y+w.z; vec3 q=wp*0.3;"  // triplanar plaster on walls, worn concrete on floors (detail only, tinted by the arena colors)
+    " else if(real<0.5&&surf>0.5&&fx>1.5){ vec3 w=A*A; w/=w.x+w.y+w.z; vec3 q=wp*0.3;"  // triplanar plaster on walls, worn concrete on floors (detail only, tinted by the arena colors)
     "  float tw=texture(texture1,q.zy).r*w.x+texture(texture1,q.xy).r*w.z; float tf=texture(texture2,q.xz).r;"
     "  col.rgb*=1.0+(0.42-0.3*val)*(mix(tw/(w.x+w.z+1e-4),tf,step(0.5,A.y))-0.5); }"
+    REAL_SURF REAL_LIGHT
     " float wr=ro0*0.45; float d=max((dot(N,L)+wr)/(1.0+wr),0.0); float sf=1.0;"  // wrapped diffuse: soft, skin-like on rough surfaces
-    " if(shOn>0.5){ vec4 lp=lightVP*vec4(wp+N*0.04,1.0); vec3 q=lp.xyz/lp.w*0.5+0.5;"  // sun shadow map, 5x5 PCF, outer samples weighted by the texel fraction so edges are smooth, not stepped; normal offset stops acne
-    "  if(q.x>0.0&&q.x<1.0&&q.y>0.0&&q.y<1.0&&q.z<1.0){ vec2 ts=1.0/vec2(textureSize(shadowMap,0)),tp=q.xy/ts-0.5,f=fract(tp),b=(floor(tp)+0.5)*ts; float sum=0.0;"
-    "   for(int x=-2;x<=2;x++) for(int y=-2;y<=2;y++) sum+=(x==-2?1.0-f.x:x==2?f.x:1.0)*(y==-2?1.0-f.y:y==2?f.y:1.0)*step(q.z-0.0006,texture(shadowMap,b+vec2(x,y)*ts).r);"
-    "   sf=mix(1.0,sum/16.0,smoothstep(0.0,0.15,dot(N,L)+0.1)); } d*=sf; }"
+    " if(shOn>0.5) sf=sunlit(N,L),d*=sf;"
     " if(val>0.5) d=mix(d,smoothstep(0.1,0.42,d)*0.92,0.75);"  // two clean tones, light and shade
     " float s=pow(max(dot(N,normalize(L+V)),0.0),mix(90.0,8.0,ro0))*(1.0-ro0)*(1.0-ro0)*1.4*sf;"
     " float rim=pow(1.0-max(dot(N,V),0.0),2.5);"
@@ -704,17 +735,18 @@ static const float SPOTS_DUST[][2] = {{-6, -8.2f}, {-11.5f, -13}, {-9, -16.5f}, 
 typedef struct { const Blk *b; int n; const float (*sp)[2]; int ns; Vector3 spawn, spawn2; Vector2 site; const Theme *th; int mWall, mSide, mFloor; Color tint; Vector2 door[2], via[2]; float lane[2]; const VMap *v; int nOut; } MapDef; // v: a Valorant layout, vm_build() fills in the rest; nOut: walls of the outer outline
 // spawn2: arena joiner; site: 6x6 m bomb site center; tint: light on the photo materials; bomb rotators: lane x on the spawn side -> door (2 m past it) -> via -> bomb
 #define NA(a) (int)(sizeof(a) / sizeof(a[0]))
-static const Theme TH_HARBOR = {{190, 190, 192, 255}, {176, 176, 180, 255}, {120, 120, 124, 255}, {150, 172, 200, 255}, {200, 200, 204, 255}, {255, 170, 60, 255}, {0, 0, 0, 0}, {168, 182, 198, 255}, {240, 244, 255, 255}}; // overcast
-static const Theme TH_TOWN = {{200, 150, 120, 255}, {190, 160, 130, 255}, {150, 120, 100, 255}, {236, 168, 120, 255}, {214, 190, 160, 255}, {255, 150, 60, 255}, {0, 0, 0, 0}, {214, 172, 146, 255}, {255, 220, 180, 255}}; // late afternoon
-static const Theme TH_SPLIT = {{214, 220, 224, 255}, {196, 206, 212, 255}, {126, 134, 142, 255}, {96, 156, 214, 255}, {220, 226, 230, 255}, {40, 200, 190, 255}, {0, 0, 0, 0}, {178, 204, 224, 255}, {255, 246, 226, 255}};
-static const Theme TH_CORRODE = {{204, 192, 172, 255}, {186, 172, 152, 255}, {140, 132, 120, 255}, {122, 158, 178, 255}, {214, 200, 180, 255}, {230, 110, 60, 255}, {0, 0, 0, 0}, {204, 206, 196, 255}, {255, 232, 196, 255}};
-static const Theme TH_HAVEN = {{226, 204, 172, 255}, {206, 178, 146, 255}, {152, 134, 112, 255}, {110, 170, 222, 255}, {226, 206, 176, 255}, {220, 80, 60, 255}, {0, 0, 0, 0}, {206, 214, 218, 255}, {255, 238, 204, 255}};
-static const Theme TH_SALT = {{222, 226, 230, 255}, {206, 214, 222, 255}, {170, 166, 156, 255}, {92, 160, 224, 255}, {226, 226, 224, 255}, {44, 112, 190, 255}, {0, 0, 0, 0}, {194, 214, 228, 255}, {255, 248, 230, 255}}; // sea light
-static const Theme TH_IRON = {{186, 176, 172, 255}, {172, 160, 154, 255}, {118, 116, 118, 255}, {146, 160, 178, 255}, {196, 188, 184, 255}, {224, 122, 40, 255}, {0, 0, 0, 0}, {178, 182, 188, 255}, {250, 240, 228, 255}}; // thin cloud
-static const Theme TH_SUN = {{226, 196, 150, 255}, {212, 180, 136, 255}, {198, 172, 132, 255}, {104, 164, 220, 255}, {230, 204, 162, 255}, {178, 60, 40, 255}, {0, 0, 0, 0}, {224, 208, 182, 255}, {255, 238, 206, 255}}; // desert noon
-static const Theme TH_RELAY = {{208, 218, 228, 255}, {190, 202, 214, 255}, {130, 138, 148, 255}, {120, 168, 220, 255}, {214, 222, 230, 255}, {40, 196, 214, 255}, {0, 0, 0, 0}, {196, 212, 228, 255}, {246, 250, 255, 255}}; // mountain air
-static const Theme TH_VANE = {{220, 214, 190, 255}, {202, 192, 164, 255}, {140, 146, 118, 255}, {120, 176, 216, 255}, {222, 214, 188, 255}, {196, 154, 40, 255}, {0, 0, 0, 0}, {204, 216, 210, 255}, {255, 244, 214, 255}};
-static const Theme TH_TERR = {{214, 180, 168, 255}, {196, 166, 158, 255}, {140, 132, 130, 255}, {208, 158, 150, 255}, {218, 190, 176, 255}, {190, 64, 128, 255}, {0, 0, 0, 0}, {222, 190, 178, 255}, {255, 224, 196, 255}}; // evening
+static const Theme TH_HARBOR = {{190, 190, 192, 255}, {176, 176, 180, 255}, {120, 120, 124, 255}, {150, 172, 200, 255}, {200, 200, 204, 255}, {255, 170, 60, 255}, {0, 0, 0, 0}, {168, 182, 198, 255}, {240, 244, 255, 255}, 3}; // overcast
+static const Theme TH_TOWN = {{200, 150, 120, 255}, {190, 160, 130, 255}, {150, 120, 100, 255}, {236, 168, 120, 255}, {214, 190, 160, 255}, {255, 150, 60, 255}, {0, 0, 0, 0}, {214, 172, 146, 255}, {255, 220, 180, 255}, 4}; // late afternoon
+static const Theme TH_SPLIT = {{214, 220, 224, 255}, {196, 206, 212, 255}, {126, 134, 142, 255}, {96, 156, 214, 255}, {220, 226, 230, 255}, {40, 200, 190, 255}, {0, 0, 0, 0}, {178, 204, 224, 255}, {255, 246, 226, 255}, 1};
+static const Theme TH_CORRODE = {{204, 192, 172, 255}, {186, 172, 152, 255}, {140, 132, 120, 255}, {122, 158, 178, 255}, {214, 200, 180, 255}, {230, 110, 60, 255}, {0, 0, 0, 0}, {204, 206, 196, 255}, {255, 232, 196, 255}, 2};
+static const Theme TH_HAVEN = {{226, 204, 172, 255}, {206, 178, 146, 255}, {152, 134, 112, 255}, {110, 170, 222, 255}, {226, 206, 176, 255}, {220, 80, 60, 255}, {0, 0, 0, 0}, {206, 214, 218, 255}, {255, 238, 204, 255}, 0};
+static const Theme TH_SALT = {{222, 226, 230, 255}, {206, 214, 222, 255}, {170, 166, 156, 255}, {92, 160, 224, 255}, {226, 226, 224, 255}, {44, 112, 190, 255}, {0, 0, 0, 0}, {194, 214, 228, 255}, {255, 248, 230, 255}, 1}; // sea light
+static const Theme TH_IRON = {{186, 176, 172, 255}, {172, 160, 154, 255}, {118, 116, 118, 255}, {146, 160, 178, 255}, {196, 188, 184, 255}, {224, 122, 40, 255}, {0, 0, 0, 0}, {178, 182, 188, 255}, {250, 240, 228, 255}, 3}; // thin cloud
+static const Theme TH_SUN = {{226, 196, 150, 255}, {212, 180, 136, 255}, {198, 172, 132, 255}, {104, 164, 220, 255}, {230, 204, 162, 255}, {178, 60, 40, 255}, {0, 0, 0, 0}, {224, 208, 182, 255}, {255, 238, 206, 255}, 0}; // desert noon
+static const Theme TH_RELAY = {{208, 218, 228, 255}, {190, 202, 214, 255}, {130, 138, 148, 255}, {120, 168, 220, 255}, {214, 222, 230, 255}, {40, 196, 214, 255}, {0, 0, 0, 0}, {196, 212, 228, 255}, {246, 250, 255, 255}, 2}; // mountain air
+static const Theme TH_VANE = {{220, 214, 190, 255}, {202, 192, 164, 255}, {140, 146, 118, 255}, {120, 176, 216, 255}, {222, 214, 188, 255}, {196, 154, 40, 255}, {0, 0, 0, 0}, {204, 216, 210, 255}, {255, 244, 214, 255}, 1};
+static const Theme TH_TERR = {{214, 180, 168, 255}, {196, 166, 158, 255}, {140, 132, 130, 255}, {208, 158, 150, 255}, {218, 190, 176, 255}, {190, 64, 128, 255}, {0, 0, 0, 0}, {222, 190, 178, 255}, {255, 224, 196, 255}, 4}; // evening
+static const float SKY_WET[6] = {0, 0, 0.7f, 1, 0, 1}, SKY_EXPO[6] = {1, 1.05f, 1.1f, 1.2f, 1, 2.6f}; // puddles under cloud and at night; exposure
 static MapDef MAPS[NMAPS] = {
     {MAP_DUST, NA(MAP_DUST), SPOTS_DUST, NA(SPOTS_DUST), {0, 0, 15}, {4, 0, -20}, {0, -13}, &THEMES[6], MT_SANDBLK, MT_SANDBLK, MT_SAND, {255, 246, 232, 255}, {{-7.5f, 2}, {5.5f, 2}}, {{-7.5f, 0}, {5.5f, -12}}, {-7.5f, 7.6f}},
     {MAP_NIGHT, NA(MAP_NIGHT), SPOTS_NIGHT, NA(SPOTS_NIGHT), {0, 0, 15}, {4, 0, -20}, {0, -12}, &THEMES[7], MT_CONCRETE, MT_CONCRETE, MT_ASPHALT, {118, 126, 160, 255}, {{-5.75f, -2}, {5.75f, -2}}, {{-5.75f, -4}, {8, -12}}, {-5.75f, 5.2f}},
@@ -744,6 +776,66 @@ static Blk vm_bar(Vector2 p, Vector2 q, float w, float h0, float h1, int k) { //
     if (fabsf(dx) < 0.01f) b.s.x = w, b.s.z = l, b.yaw = 0; // along an axis: a plain box
     else if (fabsf(dz) < 0.01f) b.yaw = 0;
     return b;
+}
+static void sm_size(RenderTexture2D *r, int n) { // sun shadow map: depth only, n x n px. 2048 is about 2.5 cm a texel over the small maps
+    static int bad;
+    if (bad || r->texture.width == n) return;
+    if (r->id) rlUnloadTexture(r->depth.id), rlUnloadFramebuffer(r->id);
+    r->id = rlLoadFramebuffer(), r->texture.width = r->texture.height = n;
+    if (!r->id) { bad = 1; return; }
+    rlEnableFramebuffer(r->id);
+    r->depth = (Texture2D){rlLoadTextureDepth(n, n, false), n, n, 1, 19};
+    rlFramebufferAttach(r->id, r->depth.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
+    if (!rlFramebufferComplete(r->id)) r->id = 0, bad = 1; // no shadows on this GPU
+    rlDisableFramebuffer();
+}
+// ---- quality "Realistic": the C side (shader and sky data: real.h) ----
+static void load_soldier(void);
+static int camoLoc, realLoc, sunDLoc, sunELoc, shcLoc, wetLoc, expoLoc, skyTLoc, noiseLoc, skyNow = -1;
+static Texture noiseTex, skyTex, matPic[2][NMT][2]; // per material: colour, relief. [0] the simple look, [1] scanned
+static Texture pic(const unsigned char *b, const unsigned char *e) {
+    Image im = LoadImageFromMemory(".jpg", b, (int)(e - b));
+    Texture2D t = LoadTextureFromImage(im);
+    UnloadImage(im), GenTextureMipmaps(&t), SetTextureFilter(t, TEXTURE_FILTER_ANISOTROPIC_16X), SetTextureWrap(t, TEXTURE_WRAP_REPEAT);
+    return t;
+}
+static Vector3 sun_dir(void) { // where the light comes from: shadows, shading
+    if (!REAL) return Vector3Normalize((Vector3){0.55f, 0.8f, 0.3f});
+    const float *d = SKIES[THEME->sky].dir;
+    return (Vector3){d[0], d[1], d[2]};
+}
+static void real_frame(int on) { // once a frame: the right pictures on the map materials, this map's sky on slot 11
+    static int cur;
+    if (REAL != cur) {
+        cur = REAL;
+        const unsigned char *b[] = {rc_sandblk, rc_sand, rc_wood, rc_concrete, rc_asphalt, rc_brick, rc_pave, rc_plaster, rc_cont, rn_sandblk, rn_sand, rn_wood, rn_concrete, rn_asphalt, rn_brick, rn_pave, rn_plaster, rn_cont};
+        const unsigned char *e[] = {rc_sandblk_end, rc_sand_end, rc_wood_end, rc_concrete_end, rc_asphalt_end, rc_brick_end, rc_pave_end, rc_plaster_end, rc_cont_end, rn_sandblk_end, rn_sand_end, rn_wood_end, rn_concrete_end, rn_asphalt_end, rn_brick_end, rn_pave_end, rn_plaster_end, rn_cont_end};
+        for (int i = 0; i < NMT; i++) {
+            MaterialMap *m = matCube[i].materials[0].maps;
+            if (cur && !matPic[1][i][0].id) matPic[0][i][0] = m[MATERIAL_MAP_ALBEDO].texture, matPic[1][i][0] = pic(b[i], e[i]), matPic[1][i][1] = pic(b[i + NMT], e[i + NMT]);
+            m[MATERIAL_MAP_ALBEDO].texture = matPic[cur][i][0], m[MATERIAL_MAP_NORMAL].texture = matPic[cur][i][1];
+        }
+    }
+    static int once;
+    if (cur && !once) once = 1, load_soldier();
+    float f = (float)on, wet = SKY_WET[THEME->sky], ex = SKY_EXPO[THEME->sky];
+    SetShaderValue(sh, realLoc, &f, SHADER_UNIFORM_FLOAT);
+    if (!on) return;
+    int k = THEME->sky, slot = 11, slotN = 12;
+    if (!noiseTex.id) {
+        Image im = GenImagePerlinNoise(256, 256, 0, 0, 6);
+        noiseTex = LoadTextureFromImage(im), UnloadImage(im), GenTextureMipmaps(&noiseTex), SetTextureFilter(noiseTex, TEXTURE_FILTER_TRILINEAR), SetTextureWrap(noiseTex, TEXTURE_WRAP_MIRROR_REPEAT);
+    }
+    if (k != skyNow) {
+        const unsigned char *b[] = {sky0, sky1, sky2, sky3, sky4, sky5}, *e[] = {sky0_end, sky1_end, sky2_end, sky3_end, sky4_end, sky5_end};
+        if (skyTex.id) UnloadTexture(skyTex);
+        skyTex = pic(b[k], e[k]), skyNow = k;
+        SetTextureFilter(skyTex, TEXTURE_FILTER_TRILINEAR), rlTextureParameters(skyTex.id, RL_TEXTURE_WRAP_T, RL_TEXTURE_WRAP_CLAMP);
+    }
+    SetShaderValue(sh, sunDLoc, SKIES[k].dir, SHADER_UNIFORM_VEC3), SetShaderValue(sh, sunELoc, SKIES[k].sun, SHADER_UNIFORM_VEC3), SetShaderValue(sh, wetLoc, &wet, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, expoLoc, &ex, SHADER_UNIFORM_FLOAT);
+    SetShaderValueV(sh, shcLoc, SKIES[k].sh, SHADER_UNIFORM_VEC3, 9);
+    rlEnableShader(sh.id), rlActiveTextureSlot(11), rlEnableTexture(skyTex.id), rlSetUniform(skyTLoc, &slot, SHADER_UNIFORM_INT, 1);
+    rlActiveTextureSlot(12), rlEnableTexture(noiseTex.id), rlSetUniform(noiseLoc, &slotN, SHADER_UNIFORM_INT, 1), rlActiveTextureSlot(0);
 }
 static void vm_build(MapDef *m) { // outlines become walls, ramps become steps
     const VMap *v = m->v;
@@ -1613,7 +1705,7 @@ static void draw_grid(const Piece *p, int mask, int hot, int bad, const int *pat
     rlDrawRenderBatchActive(), rlEnableDepthMask(), set_em(0);
 }
 // A Valorant layout is some 300 boxes: merged into one mesh per surface, so it costs a dozen draw calls
-static struct { Mesh m; int mt; Color c; } vg[12]; // mt: map material, -1 plain colour
+static struct { Mesh m; int mt; Color c; } vg[16]; // mt: map material, -1 plain colour, -2 window glass, -3 lit
 static int nvg, vgMap = -1;
 static Texture2D radarT;
 static void vg_add(const Blk *b, int n, int mt, Color c) {
@@ -1644,15 +1736,110 @@ static Blk blk_part(const Blk *b, Vector3 off, Vector3 s) { // a box sitting on 
     o.c = Vector3Add(b->c, (Vector3){off.x * c + off.z * n, off.y, off.z * c - off.x * n}), o.s = s;
     return o;
 }
+enum { G_FLOOR, G_WALL, G_SIDE, G_CRATE, G_CONT, G_DARK, G_CAP, G_TRIM, G_STONE, G_FRAME, G_GLASS, G_LIT, G_SHUT, G_METAL, G_AC, NG };
+static struct { Blk *b; int n, cap; } vgs[NG];
+static void vg_put(int k, Blk b) {
+    if (vgs[k].n == vgs[k].cap) vgs[k].b = realloc(vgs[k].b, (vgs[k].cap = vgs[k].cap * 2 + 64) * sizeof(Blk));
+    vgs[k].b[vgs[k].n++] = b;
+}
+static int in_vmap(const VMap *v, float px, float py) { // inside the outlines, map units
+    int in = 0;
+    for (const short *q = v->edge; *q != -2; q++) {
+        int c = 0;
+        while (q[2 * c] != -1) c++;
+        for (int i = 0, j = c - 1; i < c; j = i++)
+            if ((q[2 * i + 1] > py) != (q[2 * j + 1] > py) && px < (q[2 * j] - q[2 * i]) * (py - q[2 * i + 1]) / (q[2 * j + 1] - q[2 * i + 1]) + q[2 * i]) in = !in;
+        q += 2 * c;
+    }
+    return in;
+}
+static int open_at(Vector3 p) { // in the air inside the map
+    if (MD->v ? !in_vmap(MD->v, 512 + p.z / MD->v->s, 512 - p.x / MD->v->s) : fabsf(p.x) > 15 || p.z < -22 || p.z > 18) return 0;
+    for (int i = 0; i < NMAP; i++) {
+        const Blk *b = &MAP[i];
+        Vector3 d = Vector3Subtract(p, b->c);
+        float c = cosf(b->yaw), s = sinf(b->yaw);
+        if (fabsf(d.y) < b->s.y / 2 && fabsf(d.x * c - d.z * s) < b->s.x / 2 && fabsf(d.x * s + d.z * c) < b->s.z / 2) return 0;
+    }
+    return 1;
+}
+// Quality "Realistic": windows, shutters, pipes, cables, air conditioners and lamps on the walls. Only drawn: flat, or above reach
+static const Blk *dtB;
+static int dtSd; // the wall and which of its four sides
+static Blk dt_box(float a, float y, float w, float h, float d0, float d1) { // a along the wall, y above ground, d0 to d1 in front of it
+    float o = (dtSd & 1 ? 1 : -1) * ((dtSd & 2 ? dtB->s.x : dtB->s.z) / 2 + (d0 + d1) / 2), t = d1 - d0;
+    y -= dtB->c.y;
+    return dtSd & 2 ? blk_part(dtB, (Vector3){o, y, a}, (Vector3){t, h, w}) : blk_part(dtB, (Vector3){a, y, o}, (Vector3){w, h, t});
+}
+static int dt_free(float a, float y, float w, float h) { // nothing in front of this part of the wall
+    for (int i = 0; i < 18; i++) {
+        float d = i < 9 ? 0.02f : 0.35f; // right on it, and further out
+        if (!open_at(dt_box(a + (i % 3 - 1) * w / 2, y + (i / 3 % 3 - 1) * h / 2, 0, 0, d, d).c)) return 0;
+    }
+    return 1;
+}
+static void dt_wall(const Blk *b, int id) {
+    float top = b->c.y + b->s.y / 2, bot = b->c.y - b->s.y / 2, row0 = top > 8 ? 5.75f : top - 1.5f;
+    for (int sd = 0; sd < 4; sd++) {
+        dtB = b, dtSd = sd;
+        float L = sd & 2 ? b->s.z : b->s.x;
+        if (L < 2) continue;
+        unsigned h = (id * 7919u + sd * 104729u + 12345u) * 2654435761u;
+        int nb = (int)fmaxf(1, L / 3.3f), kind = h >> 28; // one kind of window per wall, as builders do
+        float w = kind & 1 ? 1.15f : 1.7f, wh = kind & 2 ? 1.7f : 1.25f;
+#define DT(G, ...) vg_put(G, dt_box(__VA_ARGS__))
+        for (int i = 0; i < nb; i++) {
+            float a = (i + 0.5f) * L / nb - L / 2;
+            for (float y = row0; y + wh / 2 + 0.45f < top; y += 2.9f) {
+                h = (h ^ h >> 15) * 2246822519u + 3266489917u;
+                int r = h >> 27;
+                if (y - wh / 2 - 0.3f < bot || L / nb < w + 0.7f || !dt_free(a, y, w + 0.5f, wh + 0.5f)) continue;
+                if (r < 5) { // blind wall, sometimes with a grille
+                    if (r < 2) for (int k = 0; k < 7; k++) DT(G_METAL, a, y - 0.3f + k * 0.1f, 0.8f, 0.05f, 0, 0.05f);
+                    continue;
+                }
+                DT(THEME->sky == 5 && r & 1 ? G_LIT : G_GLASS, a, y, w, wh, 0, 0.02f);
+                DT(G_STONE, a, y + wh / 2 + 0.1f, w + 0.4f, 0.2f, 0, 0.11f), DT(G_STONE, a, y - wh / 2 - 0.05f, w + 0.44f, 0.1f, 0, 0.19f);
+                for (int s = -1; s <= 1; s += 2) {
+                    DT(G_STONE, a + s * (w / 2 + 0.07f), y, 0.14f, wh, 0, 0.09f), DT(G_FRAME, a + s * (w / 2 - 0.035f), y, 0.07f, wh, 0, 0.055f), DT(G_FRAME, a, y + s * (wh / 2 - 0.035f), w, 0.07f, 0, 0.055f);
+                    if (kind & 4 && L / nb > 2 * w + 0.5f) {
+                        DT(G_SHUT, a + s * (w * 0.75f + 0.16f), y, w / 2, wh, 0, 0.06f);
+                        for (int k = 0; k < 3; k++) DT(G_SHUT, a + s * (w * 0.75f + 0.16f), y + (k - 1) * wh * 0.4f, w / 2, 0.09f, 0.06f, 0.08f);
+                    }
+                }
+                DT(G_FRAME, a, y, 0.05f, wh, 0, 0.05f), DT(G_FRAME, a, y + wh * 0.18f, w, 0.05f, 0, 0.045f);
+                if (r > 26 && !(kind & 4) && dt_free(a, y - wh / 2 - 0.5f, 0.9f, 0.6f)) { // air conditioner under the sill
+                    float ay = y - wh / 2 - 0.48f;
+                    DT(G_AC, a, ay, 0.86f, 0.58f, 0.06f, 0.38f), DT(G_DARK, a - 0.12f, ay, 0.5f, 0.48f, 0.38f, 0.385f);
+                    for (int k = 0; k < 8; k++) DT(G_AC, a - 0.12f, ay - 0.21f + k * 0.06f, 0.5f, 0.015f, 0.385f, 0.4f);
+                    for (int s = -1; s <= 1; s += 2) DT(G_METAL, a + s * 0.3f, ay - 0.32f, 0.05f, 0.05f, 0, 0.36f);
+                }
+            }
+            if ((h >> 9) % 5 == 0 && dt_free(a, 3.1f, 0.5f, 0.6f) && bot < 1) { // lamp
+                DT(G_METAL, a, 3.2f, 0.12f, 0.22f, 0, 0.05f), DT(G_METAL, a, 3.27f, 0.05f, 0.05f, 0.05f, 0.3f), DT(G_METAL, a, 3.2f, 0.3f, 0.06f, 0.14f, 0.44f), DT(THEME->sky == 5 ? G_LIT : G_STONE, a, 3.14f, 0.2f, 0.07f, 0.19f, 0.39f);
+            } else if ((h >> 9) % 5 == 1 && dt_free(a, 1.5f, 0.6f, 2.6f) && bot < 0.5f && top > 4) { // fuse box and its cable
+                DT(G_METAL, a, 1.45f, 0.42f, 0.6f, 0, 0.13f), DT(G_METAL, a, 1.45f, 0.36f, 0.54f, 0.13f, 0.145f), DT(G_METAL, a + 0.1f, 2.85f, 0.035f, 2.2f, 0, 0.035f);
+            }
+        }
+        float e = L / 2 - 0.3f, ph = fminf(top, 10.6f) - bot;
+        if (L > 5 && bot < 0.5f && dt_free(e, bot + ph / 2 + 0.2f, 0.2f, ph - 0.8f)) { // rainwater pipe: two turned boxes read as round
+            Blk p = dt_box(e, bot + ph / 2, 0.1f, ph, 0.05f, 0.15f);
+            vg_put(G_METAL, p), p.yaw += PI / 4, vg_put(G_METAL, p);
+            for (float y = bot + 0.6f; y < top - 0.3f; y += 2) DT(G_METAL, e, y, 0.17f, 0.05f, 0, 0.17f);
+        }
+        if (L > 5 && bot < 0.5f && top > 4) // cable along the wall
+            for (int i = 0; i < nb; i++) { float a = (i + 0.5f) * L / nb - L / 2; if (dt_free(a, 3.95f, L / nb, 0.1f)) DT(G_METAL, a, 3.95f, L / nb, 0.035f, 0, 0.035f); }
+#undef DT
+    }
+}
+#define VG_KEY (S.siteMap + (REAL ? 100 : 0))
 static void vg_build(void) {
     for (int i = 0; i < nvg; i++) UnloadMesh(vg[i].m);
-    nvg = 0, vgMap = S.siteMap;
-    enum { G_FLOOR, G_WALL, G_SIDE, G_CRATE, G_CONT, G_DARK, G_CAP, G_TRIM, NG };
-    Blk *g[NG];
-    int n[NG] = {0};
-    for (int i = 0; i < NG; i++) g[i] = malloc((NMAP * 12 + 8) * sizeof(Blk));
-#define PUT(G, ...) (g[G][n[G]++] = blk_part(b, __VA_ARGS__))
-    for (int i = 0; i < NMAP; i++) {
+    nvg = 0, vgMap = VG_KEY;
+    for (int i = 0; i < NG; i++) vgs[i].n = 0;
+    if (REAL) for (int i = 0; i < NMAP; i++) if ((MAP[i].k == MB_CRATE || MAP[i].k == MB_ROOF) && MAP[i].s.y >= 4) dt_wall(&MAP[i], i);
+#define PUT(G, ...) vg_put(G, blk_part(b, __VA_ARGS__))
+    for (int i = 0; i < NMAP && MD->v; i++) {
         const Blk *b = &MAP[i];
         Vector3 z = b->s, o = {0};
         int wall = b->k == MB_CRATE && z.y >= 4, small = b->k <= MB_CONT && !wall;
@@ -1679,24 +1866,23 @@ static void vg_build(void) {
         }
     }
 #undef PUT
-    Color tn = MD->tint, tr = MD->v->trim;
+#define VG(G, ...) vg_add(vgs[G].b, vgs[G].n, __VA_ARGS__)
+    Color tn = MD->tint;
+    int wood = MD->mWall == MT_SANDBLK || MD->mSide == MT_SANDBLK;
+    VG(G_STONE, MT_CONCRETE, tn), VG(G_FRAME, -1, wood ? (Color){84, 58, 38, 255} : MD->mWall == MT_CONCRETE ? (Color){52, 56, 60, 255} : (Color){206, 202, 190, 255}), VG(G_GLASS, -2, (Color){40, 46, 50, 255}), VG(G_LIT, -3, (Color){255, 196, 120, 255});
+    VG(G_SHUT, MT_WOOD, wood ? (Color){104, 140, 150, 255} : (Color){120, 150, 122, 255}), VG(G_METAL, -1, (Color){104, 106, 106, 255});
+    VG(G_AC, -1, (Color){196, 194, 186, 255});
+    if (!MD->v) { VG(G_DARK, -1, (Color){40, 40, 42, 255}); return; }
+    int flat = REAL ? MT_CONCRETE : -1;
+    Color tr = REAL ? ColorLerp(MD->v->trim, (Color){120, 116, 108, 255}, 0.45f) : MD->v->trim; // old paint
     float w = 1024 * MD->v->s;
-    g[G_FLOOR][n[G_FLOOR]++] = (Blk){{0, -0.05f, 0}, {w, 0.1f, w}};
-    vg_add(g[G_FLOOR], n[G_FLOOR], MD->mFloor, MD->v->floor), vg_add(g[G_WALL], n[G_WALL], MD->mWall, MD->v->wall), vg_add(g[G_SIDE], n[G_SIDE], MD->mSide, MD->v->side), vg_add(g[G_CRATE], n[G_CRATE], MT_WOOD, tn), vg_add(g[G_CONT], n[G_CONT], MT_CONT, ColorLerp(tr, tn, 0.35f));
-    vg_add(g[G_DARK], n[G_DARK], -1, ColorBrightness(tn, -0.62f)), vg_add(g[G_CAP], n[G_CAP], -1, ColorBrightness(tn, -0.12f)), vg_add(g[G_TRIM], n[G_TRIM], -1, tr);
-    for (int i = 0; i < NG; i++) free(g[i]);
+    vg_put(G_FLOOR, (Blk){{0, -0.05f, 0}, {w, 0.1f, w}});
+    VG(G_FLOOR, MD->mFloor, MD->v->floor), VG(G_WALL, MD->mWall, MD->v->wall), VG(G_SIDE, MD->mSide, MD->v->side), VG(G_CRATE, MT_WOOD, tn), VG(G_CONT, MT_CONT, ColorLerp(tr, tn, 0.35f));
+    VG(G_DARK, flat, ColorBrightness(tn, REAL ? -0.4f : -0.62f)), VG(G_CAP, flat, ColorBrightness(tn, -0.12f)), VG(G_TRIM, -1, tr);
     Image im = GenImageColor(256, 256, BLANK); // radar: the ground inside the outlines, heavens brighter
     for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) {
         float px = y * 4 + 2, py = 1022 - x * 4;
-        int in = 0;
-        for (const short *q = MD->v->edge; *q != -2; q++) {
-            int c = 0;
-            while (q[2 * c] != -1) c++;
-            for (int i = 0, j = c - 1; i < c; j = i++)
-                if ((q[2 * i + 1] > py) != (q[2 * j + 1] > py) && px < (q[2 * j] - q[2 * i]) * (py - q[2 * i + 1]) / (q[2 * j + 1] - q[2 * i + 1]) + q[2 * i]) in = !in;
-            q += 2 * c;
-        }
-        if (in) ImageDrawPixel(&im, x, y, floor_h((x - 127.5f) * 4 * MD->v->s, (y - 127.5f) * 4 * MD->v->s) > 2 ? (Color){88, 104, 122, 200} : (Color){34, 46, 60, 170});
+        if (in_vmap(MD->v, px, py)) ImageDrawPixel(&im, x, y, floor_h((x - 127.5f) * 4 * MD->v->s, (y - 127.5f) * 4 * MD->v->s) > 2 ? (Color){88, 104, 122, 200} : (Color){34, 46, 60, 170});
     }
     if (radarT.id) UnloadTexture(radarT);
     radarT = LoadTextureFromImage(im), UnloadImage(im), SetTextureFilter(radarT, TEXTURE_FILTER_BILINEAR);
@@ -1708,18 +1894,23 @@ static void a_door(const Blk *b, Vector3 off, Vector3 s, Color c, int mt) { // a
     DrawModelEx(mt < 0 ? cube : matCube[mt], p.c, (Vector3){0, 1, 0}, b->yaw * RAD2DEG, p.s, c), a = 0;
     SetShaderValue(sh, albLoc, &a, SHADER_UNIFORM_FLOAT);
 }
+static Color barrel_col(int k) { return REAL ? (Color[]){{74, 90, 104, 255}, {122, 80, 62, 255}, {84, 92, 76, 255}}[k % 5 % 3] : ColorLerp(MD->tint, WHITE, 0.5f); }
 static void draw_vmap(void) {
-    if (vgMap != S.siteMap) vg_build();
+    if (vgMap != VG_KEY) vg_build();
     for (int i = 0; i < nvg; i++) {
-        float a = vg[i].mt < 0 ? 0 : MT_TILE[vg[i].mt];
+        if (vg[i].mt < -1 && shadowPass) continue;
+        float a = vg[i].mt < 0 ? 0 : MT_TILE[vg[i].mt], gl = vg[i].mt == -2 ? -1 : 0;
+        if (REAL) SetShaderValue(sh, camoLoc, &gl, SHADER_UNIFORM_FLOAT); // below 0: glass
+        if (vg[i].mt == -3) set_em(0.9f);
         Material m = vg[i].mt < 0 ? cube.materials[0] : matCube[vg[i].mt].materials[0];
         Color keep = m.maps[MATERIAL_MAP_ALBEDO].color;
         SetShaderValue(sh, albLoc, &a, SHADER_UNIFORM_FLOAT);
         m.maps[MATERIAL_MAP_ALBEDO].color = vg[i].c, DrawMesh(vg[i].m, m, MatrixIdentity()), m.maps[MATERIAL_MAP_ALBEDO].color = keep;
+        if (vg[i].mt == -3) set_em(0);
     }
     float z = 0;
-    SetShaderValue(sh, albLoc, &z, SHADER_UNIFORM_FLOAT);
-    for (int i = 0; i < NMAP; i++) {
+    SetShaderValue(sh, albLoc, &z, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, camoLoc, &z, SHADER_UNIFORM_FLOAT);
+    for (int i = 0; i < NMAP && MD->v; i++) {
         const Blk *b = &MAP[i];
         if (b->k == MB_DOOR) { // wing, frame bars and the post it turns on
             Color wd = ColorLerp(MD->tint, MD->v->trim, 0.25f), tr = MD->v->trim;
@@ -1729,7 +1920,7 @@ static void draw_vmap(void) {
         }
         int nx = (int)fmaxf(1, roundf(b->s.x / 0.7f)), nz = (int)fmaxf(1, roundf(b->s.z / 0.7f));
         for (int k = 0; b->k == MB_BARREL && k < nx * nz; k++)
-            DrawModelEx(barrelM, (Vector3){b->c.x - b->s.x / 2 + (k % nx + 0.5f) * b->s.x / nx, b->c.y - b->s.y / 2 + barrelY, b->c.z - b->s.z / 2 + (k / nx + 0.5f) * b->s.z / nz}, (Vector3){0, 1, 0}, (float)(k * 137 % 360), (Vector3){barrelS, barrelS, barrelS}, ColorLerp(MD->tint, WHITE, 0.5f));
+            DrawModelEx(barrelM, (Vector3){b->c.x - b->s.x / 2 + (k % nx + 0.5f) * b->s.x / nx, b->c.y - b->s.y / 2 + barrelY, b->c.z - b->s.z / 2 + (k / nx + 0.5f) * b->s.z / nz}, (Vector3){0, 1, 0}, (float)(k * 137 % 360), (Vector3){barrelS, barrelS, barrelS}, barrel_col(k + i));
     }
 }
 static void draw_map(const Theme *T) {
@@ -1770,14 +1961,14 @@ static void draw_map(const Theme *T) {
         }
         Color tn = MD->tint, frame = ColorBrightness((Color){92, 62, 36, 255}, -0.1f), plinth = ColorBrightness(tn, -0.55f), cap = ColorBrightness(tn, -0.15f);
         static const Color CONT[4] = {{176, 64, 48, 255}, {52, 96, 156, 255}, {66, 128, 78, 255}, {206, 146, 56, 255}}; // container paint
-        if (MD->v) draw_vmap();
-        else if (!shadowPass) mbox((Vector3){0, -0.05f, -2}, (Vector3){31, 0.1f, 41}, tn, MD->mFloor);
+        if (MD->v || REAL) draw_vmap();
+        if (!MD->v && !shadowPass) mbox((Vector3){0, -0.05f, -2}, (Vector3){31, 0.1f, 41}, tn, MD->mFloor);
         for (int i = 0; i < NMAP && !MD->v; i++) {
             Vector3 c = MAP[i].c, z = MAP[i].s;
             if (MAP[i].k == 2) { // barrels: real models in a grid over the footprint
                 int nx = (int)fmaxf(1, roundf(z.x / 0.7f)), nz = (int)fmaxf(1, roundf(z.z / 0.7f));
                 for (int u = 0; u < nx; u++)
-                    for (int v = 0; v < nz; v++) DrawModelEx(barrelM, (Vector3){c.x - z.x / 2 + (u + 0.5f) * z.x / nx, barrelY, c.z - z.z / 2 + (v + 0.5f) * z.z / nz}, (Vector3){0, 1, 0}, (float)((u * 7 + v * 13 + i * 31) % 360), (Vector3){barrelS, barrelS, barrelS}, ColorLerp(tn, WHITE, 0.5f));
+                    for (int v = 0; v < nz; v++) DrawModelEx(barrelM, (Vector3){c.x - z.x / 2 + (u + 0.5f) * z.x / nx, barrelY, c.z - z.z / 2 + (v + 0.5f) * z.z / nz}, (Vector3){0, 1, 0}, (float)((u * 7 + v * 13 + i * 31) % 360), (Vector3){barrelS, barrelS, barrelS}, barrel_col(u + 2 * v + i));
                 continue;
             }
             if (MAP[i].k == 1) { // shipping container: corrugated sides in a paint color, dark frame along every edge
@@ -1809,8 +2000,9 @@ static void draw_map(const Theme *T) {
                 continue;
             }
             mbox(c, z, tn, i < 4 ? MD->mWall : MD->mSide);
-            box((Vector3){c.x, 0.2f, c.z}, (Vector3){z.x + 0.06f, 0.4f, z.z + 0.06f}, plinth);
-            box((Vector3){c.x, c.y + z.y / 2, c.z}, (Vector3){z.x + 0.12f, 0.16f, z.z + 0.12f}, cap);
+            Vector3 p1 = {c.x, 0.2f, c.z}, s1 = {z.x + 0.06f, 0.4f, z.z + 0.06f}, p2 = {c.x, c.y + z.y / 2, c.z}, s2 = {z.x + 0.12f, 0.16f, z.z + 0.12f};
+            if (REAL) mbox(p1, s1, ColorBrightness(plinth, 0.2f), MT_CONCRETE), mbox(p2, s2, cap, MT_CONCRETE);
+            else box(p1, s1, plinth), box(p2, s2, cap);
         }
         set_surf(0);
         if (shadowPass) return;
@@ -2326,7 +2518,9 @@ static void bot_ik(int side, Vector3 target, Vector3 pole) { // two-bone IK: wri
     B = botPose[b[1]].translation, C = botPose[b[2]].translation;
     bot_turn(b[1], B, QuaternionFromVector3ToVector3(Vector3Normalize(Vector3Subtract(C, B)), Vector3Normalize(Vector3Subtract(target, B))));
 }
-static void bot_bones(void) { Transform *p = botPose; UpdateModelAnimationBones(botM, (ModelAnimation){botM.boneCount, 1, botM.bones, &p}, 0); } // botPose to the shader
+static Model solM; // the players of the Realistic quality, same skeleton
+#define SOLDIER (REAL && solM.meshCount)
+static void bot_bones(void) { Transform *p = botPose; UpdateModelAnimationBones(SOLDIER ? solM : botM, (ModelAnimation){botM.boneCount, 1, botM.bones, &p}, 0); } // botPose to the shader
 static ModelAnimation *bot_anim(const char *n) { // by name, first one if missing
     for (int i = 0; i < botAN; i++) if (strstr(botA[i].name, n)) return &botA[i];
     return botA;
@@ -2376,6 +2570,18 @@ static void load_weapons(void) {
                 Texture *t = &mp[k ? MATERIAL_MAP_NORMAL : MATERIAL_MAP_ALBEDO].texture;
                 if (t->id && t->id != rlGetTextureIdDefault()) GenTextureMipmaps(t), SetTextureFilter(*t, TEXTURE_FILTER_ANISOTROPIC_8X);
             }
+        }
+    }
+}
+static void load_soldier(void) {
+    embedP = md_soldier, embedN = (int)(md_soldier_end - md_soldier);
+    SetLoadFileDataCallback(embed_file), solM = LoadModel("soldier.glb"), SetLoadFileDataCallback(NULL);
+    if (solM.boneCount != botM.boneCount) solM.meshCount = 0; // a mod with another skeleton: the simple figure stays
+    for (int i = 0; i < solM.materialCount; i++) {
+        solM.materials[i].shader = sh;
+        for (int k = 0; k < 2; k++) {
+            Texture *t = &solM.materials[i].maps[k ? MATERIAL_MAP_NORMAL : MATERIAL_MAP_ALBEDO].texture;
+            if (t->id && t->id != rlGetTextureIdDefault()) GenTextureMipmaps(t), SetTextureFilter(*t, TEXTURE_FILTER_ANISOTROPIC_8X);
         }
     }
 }
@@ -3523,6 +3729,20 @@ static void draw_gear(Color vest, float flash) {
     }
     set_rough(0.6f);
 }
+static void draw_soldier(Color suit, float flash, int legs) { // meshes: shirt, trousers, vest, helmet, gloves, boots, hood, gear, lens. legs: only what you see of yourself
+    Color cloth = ColorLerp(ColorLerp(suit, (Color){104, 102, 92, 255}, 0.6f), WHITE, flash), vest = ColorLerp(ColorBrightness(ColorLerp(suit, (Color){84, 78, 66, 255}, 0.45f), -0.15f), WHITE, flash);
+    set_bones(1), set_nrm(3), set_em(0);
+    for (int m = 0; m < solM.meshCount; m++) {
+        if (legs && m != 1 && m != 5) continue;
+        Material mt = solM.materials[solM.meshMaterial[m]];
+        float c = m < 2 ? 1 : m < 4 ? 0.5f : 0;
+        SetShaderValue(sh, camoLoc, &c, SHADER_UNIFORM_FLOAT);
+        mt.maps[MATERIAL_MAP_ALBEDO].color = m < 2 ? cloth : m < 4 ? vest : WHITE;
+        DrawMesh(solM.meshes[m], mt, solM.transform);
+    }
+    float z = 0;
+    SetShaderValue(sh, camoLoc, &z, SHADER_UNIFORM_FLOAT), set_nrm(0), set_bones(0);
+}
 static void draw_body(const Body *B, float now, int mode) { // mode 0: shadow (whole body), 1: first person (head, chest and arms gone: look down to see legs and feet), 2: whole body seen from outside
     if (!botAN || !botM.meshCount) return;
     Vector3 f = forward_dir(B->yaw, 0);
@@ -3568,8 +3788,9 @@ static void draw_body(const Body *B, float now, int mode) { // mode 0: shadow (w
     rlRotatef(ry + off, 0, 1, 0);
     if (mode == 1) rlTranslatef(0, 0, -0.1f - 0.45f * Clamp(-B->pitch / 80, 0, 1)); // body behind the eyes, further back the more you look down: legs and feet show, the cut-off waist stays out of view
     rlScalef(sc, sc, sc);
-    set_bones(1);
-    for (int m = 0; m < botM.meshCount; m++) {
+    if (SOLDIER) draw_soldier(B->suit, 0, mode == 1);
+    else set_bones(1);
+    for (int m = 0; !SOLDIER && m < botM.meshCount; m++) {
         if (mode == 1 && botM.meshMaterial[m] == 2) continue; // first person: no glowing joints in your view
         Material mt = botM.materials[botM.meshMaterial[m]];
         int jn = botM.meshMaterial[m] == 2;
@@ -3578,7 +3799,7 @@ static void draw_body(const Body *B, float now, int mode) { // mode 0: shadow (w
         DrawMesh(botM.meshes[m], mt, botM.transform);
     }
     set_em(0), set_bones(0);
-    if (mode == 2) draw_gear(ColorBrightness(B->suit, -0.25f), 0);
+    if (mode == 2 && !SOLDIER) draw_gear(ColorBrightness(B->suit, -0.25f), 0);
     if (gun) {
         rlMultMatrixf(MatrixToFloat(rm));
         if (mi == WP_KNIFE) rlTranslatef(0, 0, 0.12f), rlRotatef(180, 1, 0, 0); // karambit: blade forward too, or the sleeve hides it
@@ -4221,9 +4442,9 @@ static void settings_screen(int W, int H) {
         toggle(6, ROW(4), "Show FPS", "Also the average and the slowest frame, in milliseconds", &S.showFps);
     } else if (tab == T_GFX) {
         group(cx, ry, rw, 7, rh);
-        const char *q[4] = {"Minimal", "Low", "Medium", "High"};
-        const char *qh[4] = {"Flat colors, no room, no effects", "Lit room, no extras", "Sun shadows, glow, smooth edges, particles, bullet holes", "Everything: floor reflections and corner shading too"};
-        seg(31, ROW(0), "Quality", qh[S.quality], q, &S.quality, 4);
+        const char *q[5] = {"Minimal", "Low", "Medium", "High", "Realistic"};
+        const char *qh[5] = {"Flat colors, no room, no effects", "Lit room, no extras", "Sun shadows, glow, smooth edges, particles, bullet holes", "Floor reflections and corner shading too", "Scanned surfaces, real skies and light. Needs a good graphics card"};
+        seg(31, ROW(0), "Quality", qh[S.quality], q, &S.quality, 5);
         cycler(34, ROW(1), "Arena", "Room of the aim drills. Grid and glow need Low / Medium", ENV_NAMES[S.env], &S.env, NENV);
         cycler(33, ROW(2), "Target color", NULL, TG_NAMES[S.targetColor], &S.targetColor, 6);
         Rectangle sw = ROW(2);
@@ -5752,7 +5973,17 @@ static int selftest(void) {
         if (got != 7) printf("bomb test %d: rotators at bomb mask %d/7\n", m, got);
         ok &= got == 7;
     }
-    S.siteMap = 0, S.mode = 0, bombT = 0;
+    int q0 = S.quality;
+    S.mode = SITE, S.quality = 4;
+    for (S.siteMap = 0; S.siteMap < NMAPS; S.siteMap++) { // Realistic: windows on every map, each one in the open and none beside a wall it should be on
+        for (int i = 0; i < NG; i++) vgs[i].n = 0;
+        for (int i = 0; i < NMAP; i++) if (MAP[i].k == MB_CRATE && MAP[i].s.y >= 4) dt_wall(&MAP[i], i);
+        int gl = 0, bad = !open_at((Vector3){SITE_SPAWN.x, SITE_SPAWN.y + 1, SITE_SPAWN.z}) || open_at(MAP[0].c);
+        for (int g = G_GLASS; g <= G_LIT; g++) for (int i = 0; i < vgs[g].n; i++) gl++, bad += !open_at(vgs[g].b[i].c);
+        if (bad || gl < 10) printf("windows map %d: %d, %d bad\n", S.siteMap, gl, bad), ok = 0;
+    }
+    S.siteMap = 0, S.mode = 0, S.quality = q0, bombT = 0;
+    ok &= !memcmp(md_soldier, "glTF", 4) && NA(SKIES) == NA(SKY_WET) && fabsf(Vector3Length((Vector3){SKIES[5].dir[0], SKIES[5].dir[1], SKIES[5].dir[2]}) - 1) < 1e-3f;
     printf(ok ? "selftest ok\n" : "selftest FAIL\n");
     return !ok;
 }
@@ -6811,15 +7042,8 @@ int main(int argc, char **argv) {
     emLoc = GetShaderLocation(sh, "emissive"), albLoc = GetShaderLocation(sh, "alb"), growLoc = GetShaderLocation(sh, "grow"), skyLoc = GetShaderLocation(sh, "sky"), sunLoc = GetShaderLocation(sh, "sunCol");
     int lvpLoc = GetShaderLocation(sh, "lightVP"), smLoc = GetShaderLocation(sh, "shadowMap");
     shOnLoc = GetShaderLocation(sh, "shOn");
-    RenderTexture2D smRT = {0}; // sun shadow map: depth only, 2048 px over the 31 x 41 m map (about 2.5 cm a texel)
-    smRT.id = rlLoadFramebuffer(), smRT.texture.width = smRT.texture.height = 2048;
-    if (smRT.id) {
-        rlEnableFramebuffer(smRT.id);
-        smRT.depth = (Texture2D){rlLoadTextureDepth(2048, 2048, false), 2048, 2048, 1, 19};
-        rlFramebufferAttach(smRT.id, smRT.depth.id, RL_ATTACHMENT_DEPTH, RL_ATTACHMENT_TEXTURE2D, 0);
-        if (!rlFramebufferComplete(smRT.id)) smRT.id = 0; // no shadows on this GPU
-        rlDisableFramebuffer();
-    }
+    camoLoc = GetShaderLocation(sh, "camo"), realLoc = GetShaderLocation(sh, "real"), sunDLoc = GetShaderLocation(sh, "sunD"), sunELoc = GetShaderLocation(sh, "sunE"), shcLoc = GetShaderLocation(sh, "shc"), wetLoc = GetShaderLocation(sh, "wet"), skyTLoc = GetShaderLocation(sh, "skyT"), noiseLoc = GetShaderLocation(sh, "noiseT"), expoLoc = GetShaderLocation(sh, "expo");
+    RenderTexture2D smRT = {0};
     make_sprites();
     int fxLoc = GetShaderLocation(sh, "fx"), timeLoc = GetShaderLocation(sh, "time"), nbLoc = GetShaderLocation(sh, "nb"), bcLoc = GetShaderLocation(sh, "bc"), bsLoc = GetShaderLocation(sh, "bs"), tg3Loc = GetShaderLocation(sh, "tg3"), tgcLoc = GetShaderLocation(sh, "tgCol"), neonLoc = GetShaderLocation(sh, "neonCol");
     hdrLoc = GetShaderLocation(sh, "hdr");
@@ -7085,7 +7309,7 @@ int main(int argc, char **argv) {
                     if (bi < 0 && pcHit >= 0 && best < 200) pc_damage(pcHit, wep == 3 ? 150 : wep == 1 ? 25 : 30, end, now); // built pieces take damage
                     if (bi < 0 && S.quality >= 2 && best < 200) { // bullet hole on any surface, sparks and a puff of plaster dust
                         decals[decalIdx++ % 64] = (Decal){end, mh.normal, now, 0};
-                        if (S.quality == 3) burst(end, (Color){255, 200, 120, 255}, 5, 3);
+                        if (S.quality >= 3) burst(end, (Color){255, 200, 120, 255}, 5, 3);
                         puff(Vector3Add(end, Vector3Scale(mh.normal, 0.05f)), mh.normal, (Color){196, 180, 152, 255}, 0.35f);
                     }
                 }
@@ -7113,7 +7337,7 @@ int main(int argc, char **argv) {
                     score += lastPts, hitT = now;
                     play_hit(hits);
                     if (!TRACKING) pops[popIdx++ % 8] = (Pop){p, now, r};
-                    if (S.quality >= 2) burst(p, TG_COLORS[S.targetColor], TRACKING ? 3 : S.quality == 3 ? 16 : 8, 5);
+                    if (S.quality >= 2) burst(p, TG_COLORS[S.targetColor], TRACKING ? 3 : S.quality >= 3 ? 16 : 8, 5);
                     if (S.mode == 5) alive[i] = 0, nextT = now + 0.4f + frand() * 0.8f;
                     else if (!TRACKING) spawn(i, now);
                 }
@@ -7137,7 +7361,7 @@ int main(int argc, char **argv) {
                 if (!hitAny && !ONMAP && S.mode != SPRAY && ray.direction.z < 0 && S.quality >= 2) { // bullet hole + sparks on the wall
                     Vector3 p = Vector3Add(eye, Vector3Scale(ray.direction, (WALL_Z - eye.z) / ray.direction.z));
                     decals[decalIdx++ % 64] = (Decal){p, {0, 0, 1}, now, 0};
-                    if (S.quality == 3) burst(p, (Color){255, 200, 120, 255}, 5, 2.5f);
+                    if (S.quality >= 3) burst(p, (Color){255, 200, 120, 255}, 5, 2.5f);
                 }
             }
             if ((now - t0 >= RLEN && !UNTIMED(S.mode)) || mt.done) {
@@ -7241,7 +7465,7 @@ int main(int argc, char **argv) {
         SetShaderValue(sh, camLoc, &eye, SHADER_UNIFORM_VEC3);
         float qf = (float)S.quality;
         SetShaderValue(sh, fxLoc, &qf, SHADER_UNIFORM_FLOAT), set_rough(0.6f), set_nrm(0);
-        float vf = VAL;
+        float vf = VAL && !REAL;
         SetShaderValue(sh, valLoc, &vf, SHADER_UNIFORM_FLOAT);
         Vector3 fp = Vector3Add(eye, forward_dir(yaw, pitch));
         float fl4[4] = {fp.x, fp.y, fp.z, showGun && wep != 2 ? fmaxf(0, kick - 0.5f) * 5 : 0};
@@ -7253,7 +7477,7 @@ int main(int argc, char **argv) {
         float siteF = FNITE ? 2 : ONMAP; // 2: thinner haze, builds stay vivid from afar
         SetShaderValue(sh, siteLoc, &siteF, SHADER_UNIFORM_FLOAT);
         camF = Vector3Normalize(Vector3Subtract(cam.target, cam.position)), camR = Vector3Normalize(Vector3CrossProduct(camF, cam.up)), camU = Vector3CrossProduct(camR, camF);
-        if (S.quality == 3) { // what the shader needs for occlusion (map boxes) and floor reflections (targets, neon)
+        if (S.quality >= 3) { // what the shader needs for occlusion (map boxes) and floor reflections (targets, neon)
             Vector3 ac[24], as[24], nc = {T->neon.r / 255.0f, T->neon.g / 255.0f, T->neon.b / 255.0f}, tc = {TG_COLORS[S.targetColor].r / 255.0f, TG_COLORS[S.targetColor].g / 255.0f, TG_COLORS[S.targetColor].b / 255.0f};
             Vector4 tr[6] = {0};
             int n = ONMAP && !(CUSTOM && !inMenu) ? (int)fminf(NMAP, 24) : 0;
@@ -7276,14 +7500,16 @@ int main(int argc, char **argv) {
             if (n) SetShaderValueV(sh, bcLoc, ac, SHADER_UNIFORM_VEC3, n), SetShaderValueV(sh, bsLoc, as, SHADER_UNIFORM_VEC3, n);
         }
         SetShaderValue(sh, timeLoc, &now, SHADER_UNIFORM_FLOAT);
+        real_frame(REAL && ONMAP && state != INVENTORY);
         float headF = S.headLine && ONMAP && !inMenu;
         SetShaderValue(sh, headLoc, &headF, SHADER_UNIFORM_FLOAT);
 
         mapLive = CUSTOM && !inMenu;
+        sm_size(&smRT, REAL ? 4096 : 2048);
         float shOn = smRT.id && ONMAP && !CUSTOM && S.quality >= 2 && state != INVENTORY; // inventory previews sit at the map origin: keep them unshadowed
         rlActiveTextureSlot(10), rlEnableTexture(0), rlActiveTextureSlot(0); // the map must not be bound while it is drawn into
         if (shOn) { // sun's view of the map: walls, crates, props, bots (as capsules) into the depth map
-            Vector3 L = Vector3Normalize((Vector3){0.55f, 0.8f, 0.3f}), c0 = {0, 0, -2};
+            Vector3 L = sun_dir(), c0 = {0, 0, -2};
             if (FNITE || MD->v) c0 = (Vector3){floorf(eye.x / 8) * 8 + 4, floorf((eye.y - EYE * 0.5f) / 8) * 8, floorf(eye.z / 8) * 8 + 4}; // endless ground, big maps: the shadow map goes with you, in steps so edges don't swim
             Camera3D lc = {Vector3Add(c0, Vector3Scale(L, 60)), c0, {0, 1, 0}, MD->v && !FNITE ? 72 : 52, CAMERA_ORTHOGRAPHIC};
             float zero = 0;
@@ -7393,14 +7619,14 @@ int main(int argc, char **argv) {
                 Body ob = S.mode == TAC ? tac_body(i, now) : match_body(i, now, eye);
                 ob.suit = ColorLerp(own ? (Color){44, 92, 132, 255} : (Color){150, 46, 52, 255}, WHITE, fl * 0.6f), ob.joint = own ? (Color){90, 220, 200, 255} : ColorLerp(tc, RED, S.mode == TAC && pl[i].tgt != ME ? 0 : aim);
                 if (S.mode == TAC && tac.carry == i) rlPushMatrix(), rlTranslatef(b->p.x, b->p.y + 1.22f * EYE / 1.6f, b->p.z), rlRotatef(-pl[i].yaw, 0, 1, 0), box((Vector3){0, 0, 0.26f}, (Vector3){0.3f, 0.4f, 0.14f}, (Color){72, 68, 52, 255}), set_em(1), ball((Vector3){0.08f, 0.1f, 0.34f}, 0.03f, C_GOLD), set_em(0), rlPopMatrix(); // the bomb on its back
-                if (VAL && !own) outline(1, W, H), draw_body(&ob, now, 2), outline(0, W, H);
+                if (VAL && !REAL && !own) outline(1, W, H), draw_body(&ob, now, 2), outline(0, W, H);
                 draw_body(&ob, now, 2);
                 continue;
             }
             if (FOE && i == 0 && b->hp > 0 && botAN && botM.meshCount) { // 1v1 opponent: same body as yours, their crouch, jump, legs and weapon
                 rlPopMatrix();
                 Body ob = {b->p, oppVel, h, oppYaw, oppPitch, oppDuck, oppPh, oppWep, b->p.y > 0.05f, -1, ColorLerp((Color){150, 46, 52, 255}, WHITE, fl * 0.6f), tc};
-                if (VAL) outline(1, W, H), draw_body(&ob, now, 2), outline(0, W, H);
+                if (VAL && !REAL) outline(1, W, H), draw_body(&ob, now, 2), outline(0, W, H);
                 draw_body(&ob, now, 2);
                 continue;
             }
@@ -7430,10 +7656,11 @@ int main(int argc, char **argv) {
                 }
                 bot_bones();
                 rlScalef(sc, sc, sc);
-                for (int edge = VAL && b->hp > 0; edge >= 0; edge--) {
+                for (int edge = VAL && !REAL && b->hp > 0; edge >= 0; edge--) {
                 if (edge) outline(1, W, H);
-                set_bones(1);
-                for (int m = 0; m < botM.meshCount; m++) { // material 2 = gloves: glow in the target color, red as it aims at you
+                if (SOLDIER) draw_soldier(body, fl * 0.35f, 0);
+                else set_bones(1);
+                for (int m = 0; !SOLDIER && m < botM.meshCount; m++) { // material 2 = gloves: glow in the target color, red as it aims at you
                     Material mt = botM.materials[botM.meshMaterial[m]];
                     int jn = botM.meshMaterial[m] == 2;
                     mt.maps[MATERIAL_MAP_ALBEDO].color = jn ? (b->hp <= 0 ? dark : aim > 0 ? ColorLerp(tc, RED, aim) : tc) : ColorLerp(botM.meshMaterial[m] == 1 ? body : mt.maps[MATERIAL_MAP_ALBEDO].color, WHITE, fl * 0.35f);
@@ -7441,7 +7668,7 @@ int main(int argc, char **argv) {
                     DrawMesh(botM.meshes[m], mt, botM.transform);
                 }
                 set_bones(0);
-                draw_gear(ColorLerp((Color){62, 66, 58, 255}, (Color){96, 44, 44, 255}, aim), fl * 0.35f);
+                if (!SOLDIER) draw_gear(ColorLerp((Color){62, 66, 58, 255}, (Color){96, 44, 44, 255}, aim), fl * 0.35f);
                 if (rifle) rlPushMatrix(), rlMultMatrixf(MatrixToFloat(rm)), draw_wp(RIFLE, GUN_PARTS(RIFLE), 0), rlPopMatrix(); // dead bots drop it
                 if (edge) outline(0, W, H);
                 }
