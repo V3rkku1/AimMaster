@@ -6,15 +6,15 @@ static const char *CLIPS[NCL] = {"Pistol_Aim_Neutral", "Walk_Loop", "Jog_Fwd_Loo
 enum { BN_HIPS, BN_S1, BN_S2, BN_S3, BN_NECK, BN_HEAD, BN_THR, BN_THL, BN_SHR, BN_SHL, BN_FTR, BN_FTL, BN_MIDR, BN_MIDL, BN_IDXR, BN_IDXL, BN_PNKR, BN_PNKL, NBN };
 static const char *BONES[NBN] = {"DEF-hips", "DEF-spine.001", "DEF-spine.002", "DEF-spine.003", "DEF-neck", "DEF-head", "DEF-thigh.R", "DEF-thigh.L", "DEF-shin.R", "DEF-shin.L", "DEF-foot.R", "DEF-foot.L",
     "DEF-f_middle.01.R", "DEF-f_middle.01.L", "DEF-f_index.01.R", "DEF-f_index.01.L", "DEF-f_pinky.01.R", "DEF-f_pinky.01.L"};
-typedef struct { // soft: turns at once in the game, shown with a turn. id: whose movement this continues, 0: a still picture. shotT, hitT, throwT: times. rel: reload 0..1, 0: none. low: 1 gun down, not aiming. deadT: falls since then
-    Vector3 p, v, eye; float yaw, pitch, duck, ph; int wep, air, knife; Color suit, joint; int skin; int id; float shotT, hitT, throwT, rel, low, deadT, swingT; int soft;
+typedef struct { // soft: turns at once in the game, shown with a turn. id: whose movement this continues, 0: a still picture. shotT, hitT, throwT: times. rel: reload 0..1, 0: none. low: 1 gun down, not aiming. ads: 1 down the sights. deadT: falls since then
+    Vector3 p, v, eye; float yaw, pitch, duck, ph; int wep, air, knife; Color suit, joint; int skin; int id; float shotT, hitT, throwT, rel, low, deadT, swingT, ads; int soft;
 } Body;
 #define BID_BOT(i) (1 + (i))
 #define BID_ME (1 + NBOT)
 #define BID_SEAT(i) (2 + NBOT + (i))
 #define NBID (13 + NBOT)
 typedef struct {
-    float t, ph, leg, legV, mv, air, landT, wepT, low, yaw, yawV, pitch, pitchV, stepT; // leg: where the hips point (yaw)
+    float t, ph, leg, legV, mv, air, landT, wepT, low, ads, yaw, yawV, pitch, pitchV, stepT; // leg: where the hips point (yaw)
     Vector3 v, vs, lean, leanV, off, foot[2], footV[2], at[2], slip[2], slipV[2], slip0; float footY[2], lift[2], liftV[2], sink, sinkV, airV; int up[2], wep, inAir, back, turn, gun, dead, stepF; // vs: v, slower. lean: into every start and stop. off: the head in the clips over their feet. foot: where each stands on the map (m), footY: where it points. slip: how far that is from where the clip wants it, y: degrees. at: that place, y: how high the foot was. lift: more than in the clip. up: on its way there. stepF: the foot that puts it right with a step, 1 or 2, stepT: how far it is. sink: the hips, so that the legs reach
 
     Transform pose[56], fell[56]; Matrix rm; // fell: how they stood when they died
@@ -120,9 +120,9 @@ static void body_hand(int side, Grip g, Matrix rm, Vector3 pole, float w) { // s
 static void body_pose(const Body *B0, Anim *a, float now) { // fills a->pose, a->rm
     Body T = *B0, *B = &T;
     float sc = EYE / 1.7f, dt = now - a->t, tau = 1;
-    int n = botM.boneCount, still = !B->id || dt < 0 || dt > 0.4f || a->t <= 0;
+    int n = botM.boneCount, vs = VHUD && B->id > 0, still = !B->id || dt < 0 || dt > 0.4f || a->t <= 0;
     a->t = now;
-    if (still) dt = 0, a->v = a->vs = B->v, a->leg = B->yaw, a->ph = B->ph / 3, a->wep = B->wep, a->wepT = a->landT = -9, a->low = B->low, a->inAir = B->air, a->air = B->air, a->back = a->turn = a->dead = a->stepF = 0, a->yaw = B->yaw, a->pitch = B->pitch, a->legV = a->yawV = a->pitchV = a->airV = a->sinkV = 0, a->slip[0] = a->slip[1] = (Vector3){0};
+    if (still) dt = 0, a->v = a->vs = B->v, a->leg = B->yaw, a->ph = B->ph / 3, a->wep = B->wep, a->wepT = a->landT = -9, a->low = B->low, a->ads = B->ads, a->inAir = B->air, a->air = B->air, a->back = a->turn = a->dead = a->stepF = 0, a->yaw = B->yaw, a->pitch = B->pitch, a->legV = a->yawV = a->pitchV = a->airV = a->sinkV = 0, a->slip[0] = a->slip[1] = (Vector3){0};
     else tau = 1 - expf(-dt * 12);
     if (B->id != BID_ME && !still) { // turns have a start and an end
         float w = B->soft ? 14 : 45;
@@ -134,13 +134,14 @@ static void body_pose(const Body *B0, Anim *a, float now) { // fills a->pose, a-
     a->v = Vector3Lerp(a->v, B->v, 1 - expf(-dt * 20)), a->vs = Vector3Lerp(a->vs, a->v, 1 - expf(-dt * 5));
     float hs = hypotf(a->v.x, a->v.z) / sc, go = atan2f(a->v.x, -a->v.z) * RAD2DEG, rel = hs > 0.3f ? wrap180(go - B->yaw) : 0; // m/s of a real person; walking direction off the view
     int mi = wp_of(B->wep, B->knife >= 0 && B->knife < 5 ? B->knife : 2), kind = B->wep & 7, bare = kind == 2 || kind == 5, longG = kind == 0 || (kind > 2 && !bare), armed = wpModel[mi].meshCount > 0;
+    a->ads = Clamp(B->ads, a->ads - dt / 0.083f, a->ads + dt / 0.083f); // as fast as your own
     int back = hs > 0.5f ? fabsf(rel) > (a->back ? 68 : 112) : a->back, flip = !still && back != a->back; // straight to the side: as before, no turn of the hips to the other side
     if (back) rel = wrap180(rel + 180);
-    float mv = Clamp(hs / 0.9f, 0, 1), stand = longG ? 24 : kind == 1 ? 8 : 18, want = B->yaw + (mv > 0.05f ? Lerp(stand, Clamp(rel, -72, 72), sstep(0.2f, 2.2f, hs)) : stand), diff = wrap180(want - a->leg);
+    float mv = Clamp(hs / 0.9f, 0, 1), stand = longG ? 24 : kind == 1 ? 8 : 18, want = B->yaw + (mv > 0.05f ? Lerp(stand, Clamp(rel, vs ? -48 : -72, vs ? 48 : 72), sstep(0.2f, 2.2f, hs)) : stand), diff = wrap180(want - a->leg);
     if (still) a->leg = want, a->mv = mv;
     a->mv = Lerp(a->mv, mv, tau);
     if (mv > 0.05f) a->turn = 0;
-    else if (fabsf(diff) > 50) a->turn = 1; // stands: the feet stay until the body has turned too far, then step after it
+    else if (fabsf(diff) > (vs ? 70 : 50)) a->turn = 1; // stands: the feet stay until the body has turned too far, then step after it
     else if (fabsf(diff) < 3) a->turn = 0;
     if (mv > 0.05f || a->turn) a->leg = spring(a->leg, a->leg + diff, &a->legV, mv > 0.05f ? 13 : 10, dt), diff = wrap180(want - a->leg);
     else a->leg += a->legV * dt, a->legV *= expf(-dt * 20);
@@ -184,7 +185,7 @@ static void body_pose(const Body *B0, Anim *a, float now) { // fills a->pose, a-
     for (int j = 0; j < n; j++) {
         int p = botM.bones[j].parent;
         Quaternion q = QuaternionNormalize(loc[j].rotation);
-        if (upperB[j] && p >= 0) q = qmix(q, QuaternionMultiply(QuaternionInvert(fr[CL_AIM][p].rotation), fr[CL_AIM][j].rotation), fingerB[j] ? 1 : kind == 2 && j != bn[BN_S1] ? 0.55f : 0.72f); // the back stays calm over the legs
+        if (upperB[j] && p >= 0) q = qmix(q, QuaternionMultiply(QuaternionInvert(fr[CL_AIM][p].rotation), fr[CL_AIM][j].rotation), fingerB[j] ? 1 : vs && !bare ? 1 : kind == 2 && j != bn[BN_S1] ? 0.55f : 0.72f); // the back stays calm over the legs
         botPose[j] = p < 0 ? (Transform){loc[j].translation, q, {1, 1, 1}} : (Transform){Vector3Add(botPose[p].translation, Vector3RotateByQuaternion(loc[j].translation, botPose[p].rotation)), QuaternionMultiply(botPose[p].rotation, q), {1, 1, 1}};
     }
 
@@ -194,24 +195,31 @@ static void body_pose(const Body *B0, Anim *a, float now) { // fills a->pose, a-
     if (still) a->lean = a->leanV = (Vector3){0};
     turn_bone(bn[BN_HIPS], QuaternionMultiply(QuaternionFromAxisAngle((Vector3){1, 0, 0}, a->lean.x), QuaternionFromAxisAngle((Vector3){0, 0, 1}, a->lean.z)));
 
-    // ---- a fighter's stance, traced from Valorant: bent forward at the hips, knees soft, feet apart. CS2 stands half as low. st: how much of it, for those in the round only: not in pictures, not in the lobby, not for your own legs
+    // ---- a fighter's stance: knees soft, feet apart. Valorant (vs), traced from the replay view: upright with a gun, bent forward with a knife or with the hand at the holster. CS2 is bent half as much. st: how much of it, for those in the round only: not in pictures, not in the lobby, not for your own legs
+    float pull = vs && kind == 1 && armed && B->shotT < a->wepT ? now - a->wepT : 9, holster = 1 - sstep(0.17f, 0.34f, pull), sky = 1 - sstep(0.7f, 0.92f, pull); // a pistol comes out of the holster, waits muzzle up beside the head, then aims. A shot cuts it short
     Vector3 up = {0, 1, 0}, side = Vector3RotateByAxisAngle((Vector3){1, 0, 0}, up, tw * DEG2RAD); // side: bending about it by + leans forward
     float st = B->id <= 0 || B->id >= BID_ME ? 0 : VAL ? 1 : 0.5f, going = m * run, stance = st * (1 - m) * (1 - 0.6f * c) * k0;
     Vector3 fwd0 = botPose[bn[BN_HEAD]].translation;
-    turn_bone(bn[BN_HIPS], QuaternionFromAxisAngle(side, st * (1 - 0.7f * c) * (1 - 0.5f * a->air) * (1 - 0.5f * a->low) * (13 + (back ? -4 : 4) * going + (kind == 2 && !back ? 12 * going : 0)) * DEG2RAD));
+    turn_bone(bn[BN_HIPS], QuaternionFromAxisAngle(side, st * (1 - 0.7f * c) * (1 - 0.5f * a->air) * (1 - 0.5f * a->low) * (vs && !bare ? 3 + 2 * a->ads + 13 * holster - (back ? 2 : 9) * going : 13 + (back ? -4 : 4) * going + (kind == 2 && !back ? 12 * going : 0)) * DEG2RAD));
+    if (vs && !bare && c < 1 && a->air < 1) { // with a gun the shoulders do not swing with the steps, whatever the hips do
+        const Transform *h = &fr[CL_AIM][bn[BN_S1]];
+        Vector3 q0 = Vector3RotateByQuaternion((Vector3){1, 0, 0}, h->rotation), q1 = Vector3RotateByQuaternion((Vector3){1, 0, 0}, botPose[bn[BN_S1]].rotation);
+        turn_bone(bn[BN_S1], QuaternionFromAxisAngle(up, m * wrap180((atan2f(q0.z, q0.x) - atan2f(q1.z, q1.x)) * RAD2DEG) * -DEG2RAD));
+    }
     fwd0 = Vector3Subtract(botPose[bn[BN_HEAD]].translation, fwd0); // how far that moves the head: taken back in full below
 
     // ---- back and head toward the aim
-    float blade = (longG ? -26 : 0) * (1 - (0.3f - 0.65f * st) * a->mv), ht = now - B->hitT, hk = B->hitT > 0 && ht >= 0 && ht < 0.5f ? sinf(fminf(ht / 0.07f, 1) * PI / 2) * expf(-ht * 9) : 0, sh = now - B->shotT, heavy = SNIP(mi) || BRK(mi) || mi == WP_GAVEL || mi == WP_PUMP || mi == WP_SHERIFF || mi == WP_DEAGLE, kick = B->shotT > 0 && sh >= 0 && sh < 0.6f && !bare ? expf(-sh * (heavy ? 8 : 15)) * (heavy ? 2 : 1) : 0, jolt = kick * sinf(B->shotT * 977); // jolt: to a side, another one each shot
-    float bend = -B->pitch * 0.55f - 5 * kick - 14 * hk + 0.8f * sinf(now * 1.8f + B->id); // and they breathe
-    for (int k = 0; k < 3; k++) turn_bone(bn[BN_S1 + k], QuaternionMultiply(QuaternionFromAxisAngle(side, bend * (float[]){.25f, .35f, .4f}[k] * DEG2RAD), QuaternionFromAxisAngle(up, (tw + blade + 10 * hk - 3 * kick + 1.5f * jolt) * (float[]){.3f, .35f, .35f}[k] * DEG2RAD)));
+    float blade = (longG ? -26 : 0) * (vs ? 1 : 1 - (0.3f - 0.65f * st) * a->mv), ht = now - B->hitT, hk = B->hitT > 0 && ht >= 0 && ht < 0.5f ? sinf(fminf(ht / 0.07f, 1) * PI / 2) * expf(-ht * 9) : 0, sh = now - B->shotT, heavy = SNIP(mi) || BRK(mi) || mi == WP_GAVEL || mi == WP_PUMP || mi == WP_SHERIFF || mi == WP_DEAGLE, kick = B->shotT > 0 && sh >= 0 && sh < 0.6f && !bare ? expf(-sh * (heavy ? 8 : 15)) * (heavy ? 2 : 1) : 0, jolt = kick * sinf(B->shotT * 977), shake = vs ? 0.25f : 1; // jolt: to a side, another one each shot
+    float bend = -B->pitch * 0.55f - 5 * kick * shake - 14 * hk + 0.8f * sinf(now * 1.8f + B->id); // and they breathe
+    for (int k = 0; k < 3; k++) turn_bone(bn[BN_S1 + k], QuaternionMultiply(QuaternionFromAxisAngle(side, bend * (float[]){.25f, .35f, .4f}[k] * DEG2RAD), QuaternionFromAxisAngle(up, (tw + blade + 10 * hk + (1.5f * jolt - 3 * kick) * shake) * (float[]){.3f, .35f, .35f}[k] * DEG2RAD)));
+    float cheek = vs ? 1.4f * a->ads : 1; // on the stock: down the sights only
     for (int k = 0; k < 2; k++) { // neck half of the way, head the rest: level and on the target, cheek toward the stock
-        Quaternion q = QuaternionMultiply(QuaternionMultiply(QuaternionFromAxisAngle(up, tw * DEG2RAD), QuaternionFromEuler((-B->pitch * 0.9f + (longG ? 4 : 0) - 8 * hk - 2.5f * kick) * DEG2RAD, 0, ((longG && !B->low ? 7 : 0) + 2 * jolt) * DEG2RAD)), fr[CL_AIM][bn[BN_NECK + k]].rotation);
+        Quaternion q = QuaternionMultiply(QuaternionMultiply(QuaternionFromAxisAngle(up, tw * DEG2RAD), QuaternionFromEuler((-B->pitch * 0.9f + (longG ? 4 * cheek : 0) - 8 * hk - 2.5f * kick * shake) * DEG2RAD, 0, ((longG && !B->low ? 7 * cheek : 0) + 2 * jolt * shake) * DEG2RAD)), fr[CL_AIM][bn[BN_NECK + k]].rotation);
         turn_bone(bn[BN_NECK + k], qmix(QuaternionIdentity(), QuaternionMultiply(q, QuaternionInvert(botPose[bn[BN_NECK + k]].rotation)), k ? 1 : 0.5f));
     }
 
     // ---- head on its hitbox but for a little bounce, feet on the ground
-    float ld = now - a->landT, dip = ld >= 0 && ld < 0.45f ? 0.13f * sinf(sstep(0, 0.45f, sqrtf(ld / 0.45f) * 0.45f) * PI) : 0, drop = 0, r0 = (180 - a->leg) * DEG2RAD, cr = cosf(r0), sr = sinf(r0);
+    float ld = now - a->landT, ll = vs ? 0.32f : 0.45f, dip = ld >= 0 && ld < ll ? 0.13f * sinf(sstep(0, 1, powf(ld / ll, vs ? 0.7f : 0.5f)) * PI) : 0, drop = 0, r0 = (180 - a->leg) * DEG2RAD, cr = cosf(r0), sr = sinf(r0);
     Vector3 e = Vector3Subtract(botPose[bn[BN_HEAD]].translation, (Vector3){0, (B->eye.y - B->p.y) / sc - 0.18f, 0});
     e = Vector3Subtract(e, fwd0), a->off = still ? e : Vector3Lerp(a->off, e, 1 - expf(-dt * 4));
     e = Vector3Add(fwd0, (Vector3){Lerp(e.x, a->off.x, 0.6f), Lerp(e.y, a->off.y, 0.25f), Lerp(e.z, a->off.z, 0.6f)});
@@ -221,7 +229,7 @@ static void body_pose(const Body *B0, Anim *a, float now) { // fills a->pose, a-
     for (int s = 0; s < 2; s++) {
         float t1 = fmaxf(dt, 1e-4f);
         foot[s] = (Vector3){foot[s].x + reach[s] * sx - e.x, 0.103f + (foot[s].y - 0.103f) * Lerp(1, Clamp(longer, 0.5f, 1), m), foot[s].z + reach[s] * sz - e.z};
-        foot[s].x += (s ? 0.04f : -0.05f) * stance, foot[s].z += (s ? 0.03f : 0.05f) * stance;
+        foot[s].x += (s ? 0.04f : -0.05f) * (vs ? 3 : 1) * stance, foot[s].z += (s ? 0.03f : 0.05f) * stance;
         Vector3 at = {B->p.x / sc + foot[s].x * cr + foot[s].z * sr, a->at[s].y, B->p.z / sc + foot[s].z * cr - foot[s].x * sr}, was = a->foot[s], *o = &a->slip[s], *ov = &a->slipV[s], *fv = &a->footV[s];
         Vector3 av = flip ? (Vector3){0} : Vector3Scale(Vector3Subtract(at, a->at[s]), 1 / t1); // how fast that place moves
         int down = !B->air && (m < 0.35f || foot[s].y < 0.16f), *up1 = &a->up[s];
@@ -263,7 +271,9 @@ static void body_pose(const Body *B0, Anim *a, float now) { // fills a->pose, a-
     for (int s = 0; s < 2; s++) {
         int th = bn[BN_THR + s], sn = bn[BN_SHR + s], ft = bn[BN_FTR + s];
         Vector3 A = botPose[th].translation, to = Vector3Lerp(Vector3Add(foot[s], (Vector3){0, a->foot[s].y - B->p.y / sc, 0}), botPose[ft].translation, a->air);
-        float l = Vector3Distance(A, botPose[sn].translation) + Vector3Distance(botPose[sn].translation, botPose[ft].translation), d = Vector3Distance(A, to), d0 = 0.94f * l, d1 = 0.05f * l;
+        float l = Vector3Distance(A, botPose[sn].translation) + Vector3Distance(botPose[sn].translation, botPose[ft].translation);
+        if (vs) to = Vector3Lerp(Vector3Add(foot[s], (Vector3){0, a->foot[s].y - B->p.y / sc, 0}), Vector3Add(A, s ? (Vector3){0.05f, -0.93f * l, 0.06f} : (Vector3){-0.06f, -0.55f * l, 0.05f}), a->air); // a jump: right knee up, left leg hanging
+        float d = Vector3Distance(A, to), d0 = 0.94f * l, d1 = 0.05f * l;
         if (d > d0) to = Vector3Lerp(A, to, (d0 + d1 * (1 - expf((d0 - d) / d1))) / d); // never quite straight: there the knee would jump
         limb_ik(th, sn, ft, to, Vector3Add(A, (Vector3){s ? 0.1f : -0.1f, -0.4f, 1})); // knees forward
         turn_bone(ft, QuaternionMultiply(QuaternionMultiply(QuaternionFromAxisAngle(up, -a->slip[s].y * DEG2RAD), QuaternionNormalize(footQ[s])), QuaternionInvert(botPose[ft].rotation)));
@@ -274,9 +284,10 @@ static void body_pose(const Body *B0, Anim *a, float now) { // fills a->pose, a-
     // ---- weapon and arms
     a->gun = armed, a->mag = a->magR = (Vector3){0}, a->bolt = a->cyl = 0, a->parts = mi < WP_KNIFE ? GUN_PARTS(mi) & (mi == WP_PUMP ? 13 : 15) : mi < WP_HE || mi == WP_HE + 3 ? 1 : 7;
     if (armed) {
-        float sw = Clamp((now - a->wepT) / 0.42f, 0, 1), o[6], u = B->rel > 0 && B->rel < 1 && mi < WP_KNIFE ? B->rel : -1, low = fmaxf(a->low, 1 - sstep(0.1f, 1, sw)), busy = u >= 0 ? sstep(0, .12f, u) * (1 - sstep(.82f, 1, u)) : 0;
+        float sw = Clamp((now - a->wepT) / 0.42f, 0, 1), o[6], u = B->rel > 0 && B->rel < 1 && mi < WP_KNIFE ? B->rel : -1, low = fmaxf(a->low, pull < 9 ? 0 : 1 - sstep(0.1f, 1, sw)), busy = u >= 0 ? sstep(0, .12f, u) * (1 - sstep(.82f, 1, u)) : 0;
         Vector3 shR = botPose[bArm[0][0]].translation, shL = botPose[bArm[1][0]].translation, out = Vector3Normalize(Vector3Subtract(shR, shL)), mid = Vector3Lerp(shR, shL, 0.5f);
         Vector3 pk = Vector3Add(Vector3Lerp(shR, shL, 0.16f), Vector3Add((Vector3){0, -0.045f, 0}, Vector3Scale(Vector3CrossProduct(out, up), -0.05f)));
+        if (vs && longG) pk = Vector3Lerp(Vector3Add(Vector3Lerp(shR, shL, 0.14f), Vector3Add((Vector3){0, -0.17f, 0}, Vector3Scale(Vector3CrossProduct(out, up), -0.05f))), Vector3Add(Vector3Lerp(shR, shL, 0.3f), Vector3Add((Vector3){0, -0.04f, 0}, Vector3Scale(Vector3CrossProduct(out, up), -0.05f))), a->ads); // the stock: in front of the shoulder, down the sights under the cheek
         Vector3 tg = Vector3RotateByAxisAngle((Vector3){0, (B->eye.y - B->p.y + 10 * tanf(B->pitch * DEG2RAD)) / sc, 10 / sc}, up, tw * DEG2RAD), fa = Vector3Normalize(Vector3Subtract(tg, longG ? pk : mid)), fwd = Vector3CrossProduct(side, up);
         Vector3 fl = Vector3Normalize(Vector3Add(Vector3Scale(fwd, longG ? 1 : 0.8f), Vector3Add((Vector3){0, longG ? -0.8f : -1.1f, 0}, Vector3Scale(side, longG ? 0.35f : 0)))); // low ready, across the body
         fa = Vector3Normalize(Vector3Lerp(fa, fl, low));
@@ -286,9 +297,14 @@ static void body_pose(const Body *B0, Anim *a, float now) { // fills a->pose, a-
         float roll = (busy * (kind == 1 ? 12 : -24)) * DEG2RAD;
         x = Vector3RotateByAxisAngle(x, z, roll), y = Vector3RotateByAxisAngle(y, z, roll);
         float butt = Clamp(wpBox[mi][0].max.z, 0.30f, 0.50f);
-        Vector3 at = longG ? Vector3Add(Vector3Add(pk, Vector3Scale(y, 0.03f)), Vector3Scale(fa, butt - 0.05f * fminf(kick, 1.5f)))
-                   : kind == 1 ? Vector3Add(mid, Vector3Add(Vector3Scale(fa, Lerp(0.47f, 0.30f, fmaxf(low, 0.6f * busy)) - 0.05f * kick), Vector3Add(Vector3Scale(out, 0.03f), (Vector3){0, Lerp(0.09f, -0.12f, fmaxf(low, 0.5f * busy)), 0})))
+        Vector3 at = longG ? Vector3Add(Vector3Add(pk, Vector3Scale(y, 0.03f)), Vector3Scale(fa, butt - 0.05f * shake * fminf(kick, 1.5f)))
+                   : kind == 1 ? Vector3Add(mid, Vector3Add(Vector3Scale(fa, Lerp(vs ? 0.42f : 0.47f, 0.30f, fmaxf(low, 0.6f * busy)) - 0.05f * kick), Vector3Add(Vector3Scale(out, 0.03f), (Vector3){0, Lerp(vs ? 0.09f * a->ads - 0.02f : 0.09f, -0.12f, fmaxf(low, 0.5f * busy)), 0})))
                    : Vector3Add(shR, Vector3Add(Vector3Scale(fwd, 0.34f), Vector3Add((Vector3){0, -0.24f, 0}, Vector3Scale(out, 0.02f))));
+        if (pull < 0.92f) { // about the gun's own side axis: muzzle down, then up, then level
+            float an = (Lerp(80, -90, holster)) * sky * DEG2RAD;
+            y = Vector3RotateByAxisAngle(y, x, an), z = Vector3RotateByAxisAngle(z, x, an);
+            at = Vector3Lerp(at, Vector3Lerp(Vector3Add(shR, Vector3Add(Vector3Scale(fwd, 0.26f), Vector3Add((Vector3){0, 0.04f, 0}, Vector3Scale(out, -0.02f)))), Vector3Add(shR, Vector3Add(Vector3Scale(fwd, 0.08f), Vector3Add((Vector3){0, -0.5f, 0}, Vector3Scale(out, 0.08f)))), holster), sky);
+        }
         float swg = now - B->swingT, pump = kind == 2 ? st * going * Clamp((foot[1].z - foot[0].z) / 0.7f, -1, 1) : 0, wide = kind == 2 ? st * going : 0; // pump: the arms swing against the legs
         at = Vector3Add(at, Vector3Add(Vector3Scale(fwd, 0.17f * pump - 0.12f * wide), Vector3Add(Vector3Scale(out, 0.14f * wide), (Vector3){0, 0.10f * pump - 0.04f * wide, 0})));
         if (kind == 2 && B->swingT > 0 && swg >= 0 && swg < 0.4f) { // knife across the front and back
@@ -304,9 +320,10 @@ static void body_pose(const Body *B0, Anim *a, float now) { // fills a->pose, a-
         float my = (180 - a->leg) * DEG2RAD;
         a->muz = Vector3Add(B->p, Vector3Scale(Vector3RotateByAxisAngle(Vector3Transform((Vector3){0, 0.03f, wpBox[mi][PIST(mi) && a->parts & 4 ? 2 : 0].min.z}, a->rm), up, my), sc)), a->muzF = Vector3RotateByAxisAngle(fa, up, my);
         Vector3 poleR = Vector3Add(Vector3Add(shR, Vector3Scale(out, 0.5f)), (Vector3){0, -1, 0}), poleL = Vector3Add(Vector3Subtract(shL, Vector3Scale(out, 0.35f)), (Vector3){0, -1, 0});
+        if (vs && !bare) { float e = longG ? a->ads : 0; poleR = Vector3Add(Vector3Add(shR, Vector3Scale(out, Lerp(0.35f, 0.9f, e))), (Vector3){0, Lerp(-1, -0.6f, e), 0}), poleL = Vector3Add(Vector3Subtract(shL, Vector3Scale(out, Lerp(0.35f, 0.7f, e))), (Vector3){0, Lerp(-1, -0.7f, e), 0}); } // elbows: down, out to the sides down the sights
         if (wide > 0) poleR = Vector3Lerp(poleR, Vector3Add(shR, Vector3Subtract(Vector3Scale(out, 0.7f), Vector3Add(fwd, (Vector3){0, 0.4f, 0}))), wide), poleL = Vector3Lerp(poleL, Vector3Subtract(shL, Vector3Add(Vector3Scale(out, 0.7f), Vector3Add(fwd, (Vector3){0, 0.4f, 0}))), wide);
+        static const float LOOSE[20] = {[4] = 25, 30, 20, 0, 30, 35, 20, 0, 35, 40, 25, 0, 40, 40, 25};
         if (bare) {
-            static const float LOOSE[20] = {[4] = 25, 30, 20, 0, 30, 35, 20, 0, 35, 40, 25, 0, 40, 40, 25};
             const int *b = bArm[1];
             body_hand(0, GRIPS[mi][R_GRIP], a->rm, poleR, 1);
             limb_ik(b[0], b[1], b[2], Vector3Add(shL, Vector3Add(Vector3Scale(fwd, kind == 5 ? 0.24f : 0.33f - 0.12f * wide - 0.17f * pump), Vector3Add((Vector3){0, kind == 5 ? -0.3f : -0.13f - 0.14f * wide - 0.1f * pump, 0}, Vector3Scale(out, kind == 5 ? -0.02f : 0.1f - 0.26f * wide)))), poleL), body_fingers(1, LOOSE); // the free hand guards the chest
@@ -325,7 +342,8 @@ static void body_pose(const Body *B0, Anim *a, float now) { // fills a->pose, a-
             } else if (sh >= 0 && sh < 0.12f && B->shotT > 0 && !SNIP(mi) && mi != WP_PUMP && mi != WP_SHERIFF) boltZ = 0.05f * (1 - sh / 0.12f);
             a->mag = magOff, a->magR = magRot, a->bolt = boltZ;
             magOff = mo, magRot = mr, boltZ = bz, boltR = br;
-            body_hand(1, l, a->rm, poleL, 1 - 0.85f * thr);
+            if (holster > 0) limb_ik(bArm[1][0], bArm[1][1], bArm[1][2], Vector3Add(shL, Vector3Add(Vector3Scale(fwd, 0.14f), Vector3Add((Vector3){0, -0.5f, 0}, Vector3Scale(out, -0.06f)))), poleL), body_fingers(1, LOOSE); // the other hand lets go of the rifle at the hip
+            body_hand(1, l, a->rm, poleL, (1 - 0.85f * thr) * (1 - holster));
             body_hand(0, r, a->rm, poleR, 1);
         }
         if (thr > 0) { // the free arm throws

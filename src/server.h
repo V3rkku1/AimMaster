@@ -17,7 +17,7 @@
 typedef struct { // what a player sends about themself. Places in 1/128, angles in 1/90 degree
     short x, y, z, yaw, pitch, nx, ny, nz, vx, vy, vz; // n, v: the last throw
     unsigned short dealt[NPL]; // damage done to each player, counted up: a lost packet costs nothing
-    unsigned char duck, hp, gun, skin, shot, nade, nadeType, deaths, hitHead, hitGun, by, byHead, byGun, act, own, armor, use, ask, life, fix, ack, pist, grens, pad; // ask: 1 + the gun they want a mate to buy. use: they hold the Use key. The host fills in hp, armor, deaths, by*, and for the 5v5 own: their best gun, pist, grens: pistol and grenades, two bits a kind. life: counts how often they came back, in rounds it is the number of the round, 0: not in the match. ack: how many of their Ev it has seen. fix: counts how often it put them back. act: how far into the reload, 0: not. hit*: my last hit. by*: who killed me last
+    unsigned char duck, hp, gun, skin, shot, nade, nadeType, deaths, hitHead, hitGun, by, byHead, byGun, act, own, armor, use, ask, life, fix, ack, pist, grens, ads; // ask: 1 + the gun they want a mate to buy. use: they hold the Use key. The host fills in hp, armor, deaths, by*, and for the 5v5 own: their best gun, pist, grens: pistol and grenades, two bits a kind. life: counts how often they came back, in rounds it is the number of the round, 0: not in the match. ack: how many of their Ev it has seen. fix: counts how often it put them back. act: how far into the reload, 0: not. hit*: my last hit. by*: who killed me last
     unsigned short ms, cash; // ms: their clock
 } PState;
 typedef struct { char name[16]; unsigned short level, ping, kills, deaths; unsigned char used, team, card, rank; } PInfo;
@@ -457,7 +457,7 @@ static void net_player(int i, float now, float dt) { // what changed about playe
     Vector3 v0;
     Look l = look_at(i, now, &v0);
     if (!P[i].shown) P[i].shown = 1, *w = *s, P[i].hurt = s->dealt[net.id], b->hp = 0, b->deadT = 0;
-    o->yaw = l.yaw, o->pitch = l.pitch, o->duck = l.duck, o->wep = gun_ok(s->gun) || ((s->gun & 7) == 5 && s->gun < 45) ? s->gun : 0, o->skin = s->skin % NSKIN, o->pos = l.p;
+    o->yaw = l.yaw, o->pitch = l.pitch, o->duck = l.duck, o->ads = !!s->ads, o->wep = gun_ok(s->gun) || ((s->gun & 7) == 5 && s->gun < 45) ? s->gun : 0, o->skin = s->skin % NSKIN, o->pos = l.p;
     if (s->hp) { // the dead lie where they fell
         float dy = l.p.y - b->p.y - o->lag, fl = MD->v ? floor_h(l.p.x, l.p.z) : 0;
         o->lag = l.p.y - fl < 0.3f && fabsf(dy) > 9 * dt && fabsf(dy) < 1 ? o->lag + dy : o->lag, o->lag *= expf(-dt * 14); // a stair comes at once: shown as a climb
@@ -717,7 +717,7 @@ static void net_tick(float now, float dt) { // every frame, in the browser too
         if (VDM) packs_tick(now);
         if (deadUntil && net.kind != K_ARENA && (now >= deadUntil || (now - deathT > 1.2f && state == PLAY && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)))) deadUntil = 0, clickHold = 1, arena_spawn(), php = 100;
     } else mine.hp = mine.life = 0;
-    mine.x = QP(pos.x), mine.y = QP(pos.y), mine.z = QP(pos.z), mine.yaw = (short)(remainderf(yaw, 360) * 90), mine.pitch = (short)(pitch * 90), mine.duck = (unsigned char)(255 * Clamp(duck, 0, 1)), mine.hp = net.in && !deadUntil ? php : 0, mine.ms = (unsigned short)(int)fmod(now * 1000.0, 65536), mine.act = net.in && reloadT ? 1 + (int)(254 * Clamp(1 - (reloadT - now) / RELOAD(wep), 0, 1)) : 0, mine.gun = GID(wep), mine.skin = skin_of(wp_of(GID(wep), S.knife));
+    mine.x = QP(pos.x), mine.y = QP(pos.y), mine.z = QP(pos.z), mine.yaw = (short)(remainderf(yaw, 360) * 90), mine.pitch = (short)(pitch * 90), mine.duck = (unsigned char)(255 * Clamp(duck, 0, 1)), mine.ads = ADS || SCOPED, mine.hp = net.in && !deadUntil ? php : 0, mine.ms = (unsigned short)(int)fmod(now * 1000.0, 65536), mine.act = net.in && reloadT ? 1 + (int)(254 * Clamp(1 - (reloadT - now) / RELOAD(wep), 0, 1)) : 0, mine.gun = GID(wep), mine.skin = skin_of(wp_of(GID(wep), S.knife));
     mine.shot = shotCnt, mine.nade = throwCnt, mine.nadeType = throwT, mine.nx = QP(throwP.x), mine.ny = QP(throwP.y), mine.nz = QP(throwP.z), mine.vx = QP(throwV.x), mine.vy = QP(throwV.y), mine.vz = QP(throwV.z);
     mine.own = MY_GUN, mine.armor = (unsigned char)Clamp(parmor, 0, 255), mine.cash = (unsigned short)money, mine.use = netWins && pl[ME].use, mine.ask = netWins ? tac.ask : 0;
     P[net.id].s = mine;

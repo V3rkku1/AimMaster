@@ -195,7 +195,7 @@ static int netWins; // online 5v5: rounds to win, 0 while you play none
 #define CD (netWins ? 0 : warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == DM && VAL ? 540.0f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v9.4"
+#define VERSION "v9.5"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -1084,7 +1084,7 @@ static int throwT;
 static float pinT, relT, jumpT, latT = -9; // the grenade in your hand: pin pulled, button let go; last jump whose pose is not taken yet; when one was taken (0: not)
 static float aimS = 1; // how hard the next throw is: 1 left button, 0 right, a half both
 static float deadUntil;
-typedef struct { Vector3 pos, vel; float yaw, pitch, duck, spd, stepT, ph, rel, throwT, lag; int wep, skin; } Opp;
+typedef struct { Vector3 pos, vel; float yaw, pitch, duck, spd, stepT, ph, rel, throwT, lag, ads; int wep, skin; } Opp;
 static Opp opp[NBOT]; // how the whole players among the bots[] stand, look and move: people on a server, the one of Box Fight
 static int net_mates(int a, int b), net_test(void);
 static int deaths, heads, php = 100; // php: player health in Site Clear
@@ -1512,7 +1512,7 @@ static float vstop(float f, int counter) { // Valorant: how fast you lose speed 
     return V[counter][f > 0.61f ? 0 : f > 0.25f ? 1 : 2];
 }
 #define EYE_AT(duck) (EYE * (1 - 0.28f * sstep(0, 1, duck))) // eases into a crouch and out of it
-static float eye_y(void) { return EYE_AT(duck) + pos.y - (VHUD ? 0.28f : FNITE ? 0.05f : 0.02f) * land_dip() - stepLag; } // CS2 dips the view by angle instead, see cs_landed
+static float eye_y(void) { return EYE_AT(duck) + pos.y - (VHUD ? 0.21f : FNITE ? 0.05f : 0.02f) * land_dip() - stepLag; } // CS2 dips the view by angle instead, see cs_landed
 static int ropeOn; // 1 + the rope you hang on
 static Vector2 rope_dir(const short *r) { return Vector2Normalize(Vector2Subtract(vm_at(MD->v, r[0] + (abs(r[3]) > 1) * r[3], r[1] + (abs(r[3]) < 2) * r[3]), vm_at(MD->v, r[0], r[1]))); } // towards the ledge
 static int zip_ends(Vector3 *a, Vector3 *b) { // where your feet hang at the ends of the zipline. 0: there is none
@@ -3140,8 +3140,8 @@ static void draw_soldier(Color suit, float flash, int legs) { // meshes: shirt, 
 }
 #include "body.h"
 static const Color TG_COLORS[6] = {{0, 212, 255, 255}, {255, 70, 80, 255}, {255, 220, 40, 255}, {40, 255, 130, 255}, {255, 80, 220, 255}, {235, 240, 248, 255}};
-static Body self_body(Vector3 eye, float now) { return (Body){pos, vel, eye, yaw, pitch, duck, walkPh, GID(wep), airborne, S.knife, {70, 78, 64, 255}, {40, 150, 255, 255}, 1 + skin_of(wp_of(GID(wep), S.knife)), BID_ME, lastShotT, .throwT = nadeT, .rel = reloadT ? 1 - (reloadT - now) / RELOAD(wep) : 0, .swingT = swingT}; } // olive suit, blue joints: not a bot
-static Body opp_body(int i, float now) { Opp *o = &opp[i]; return (Body){bots[i].p, o->vel, bot_head(&bots[i], now), o->yaw, o->pitch, o->duck, o->ph, o->wep, bots[i].p.y - (MD->v && !FNITE ? floor_h(bots[i].p.x, bots[i].p.z) : 0) > 0.05f + 0.25f * !!MD->v, -1, WHITE, WHITE, netOn ? 1 + o->skin : 0, .rel = o->rel, .throwT = o->throwT, .swingT = (o->wep & 7) == 2 ? bots[i].shotT : 0}; }
+static Body self_body(Vector3 eye, float now) { return (Body){pos, vel, eye, yaw, pitch, duck, walkPh, GID(wep), airborne, S.knife, {70, 78, 64, 255}, {40, 150, 255, 255}, 1 + skin_of(wp_of(GID(wep), S.knife)), BID_ME, lastShotT, .throwT = nadeT, .rel = reloadT ? 1 - (reloadT - now) / RELOAD(wep) : 0, .swingT = swingT, .ads = ADS || SCOPED}; } // olive suit, blue joints: not a bot
+static Body opp_body(int i, float now) { Opp *o = &opp[i]; return (Body){bots[i].p, o->vel, bot_head(&bots[i], now), o->yaw, o->pitch, o->duck, o->ph, o->wep, bots[i].p.y - (MD->v && !FNITE ? floor_h(bots[i].p.x, bots[i].p.z) : 0) > 0.05f + 0.25f * !!MD->v, -1, WHITE, WHITE, netOn ? 1 + o->skin : 0, .rel = o->rel, .ads = o->ads, .throwT = o->throwT, .swingT = (o->wep & 7) == 2 ? bots[i].shotT : 0}; }
 static Body recB[128];
 static struct { Vector3 a, b; float t; } trails[2][32]; // where the outer blade (middle, tip) and the free handle of the butterfly were, newest first
 static void slash_trail(int id, Matrix vm, Vector3 mid, Vector3 tip, float t, float since, float life) { // ribbon swept by the blade
@@ -3241,15 +3241,15 @@ static void nade_arms(int mi, float t) { // a grenade in your hands: pin out, he
     float in = sstep(busy ? .18f : .06f, busy ? .32f : .22f, g) - sstep(.45f, .85f, g), h[6] = {.075f, -.42f + .29f * in, -.36f, 18, 6, 72}; // the other arm swings forward against the throw
     if (in > 0) rlPushMatrix(), rlLoadIdentity(), rlMultMatrixf(MatrixToFloat(eyeM)), rlScalef(-1, 1, 1), rlMultMatrixf(MatrixToFloat(arm_pose(h, SHOULDER))), rlScalef(-0.6f, 0.6f, 0.6f), draw_hand(&OPEN, 1), rlPopMatrix();
 }
-// Valorant's hands while you move, traced frame by frame in a 30 fps recording with the knife: right hand x y, left hand x y, in 1/960 of the screen's width, y down.
+// Valorant's hands while you move, traced frame by frame in a 30 fps recording with the knife: right hand x y, left hand x y, in 1/960 of the screen's width, y down. The recording was squeezed sideways to 4:3, that is taken out here.
 // They play the same whichever way you run, only a gun leans into a strafe.
-static const Key HIDLE[] = {{0, {0, 0, 0, 0}}, {.07f, {-3, -2, -1, -1}}, {.17f, {-8, -3, -1, -5}}, {.25f, {-6, 2, 2, -9}}, {.33f, {0, 7, 5, -13}}, {.42f, {8, 14, 8, -16}}, {.5f, {13, 17, 9, -17}}, {.6f, {16, 21, 9, -16}}, {.7f, {15, 20, 7, -12}}, {.8f, {12, 15, 5, -6}}, {.9f, {7, 8, 3, -2}}, {1, {0, 0, 0, 0}}}, // 2 s
-    HRUN[] = {{0, {41, 6, -41, 34}}, {.1f, {45, 7, -40, 38}}, {.2f, {47, 11, -34, 43}}, {.28f, {47, 15, -27, 41}}, {.35f, {45, 15, -19, 34}}, {.42f, {41, 12, -12, 25}}, {.5f, {40, 5, -12, 25}}, {.58f, {40, 0, -16, 33}}, {.667f, {39, -4, -24, 45}}, {.72f, {38, -3, -28, 52}}, {.78f, {38, 1, -31, 54}}, {.86f, {38, 5, -34, 44}}, {.93f, {40, 6, -38, 36}}, {1, {41, 6, -41, 34}}}, // 0.6 s
-    HJUMP[] = {{0, {0, 0, 0, 0}}, {.08f, {3, 65, -3, 20}}, {.13f, {5, 145, -7, 45}}, {.18f, {7, 210, -10, 90}}, {.23f, {9, 240, -13, 110}}, {.28f, {12, 225, -19, 100}}, {.33f, {12, 170, -19, 77}}, {.385f, {12, 135, -18, 54}}, {.435f, {12, 94, -16, 10}}, {.49f, {12, 49, -15, -27}}, {.54f, {12, 13, -15, -48}}, {.64f, {12, -38, -13, -76}}, {.69f, {12, -60, -12, -86}}, {.77f, {12, -65, -12, -90}}, {.85f, {13, -54, -13, -90}}, {.95f, {15, -31, -13, -90}}, {1, {16, -21, -13, -90}}}, // 0.65 s, then held
-    HLAND[] = {{0, {18, -8, -13, -85}}, {.045f, {38, 38, -16, -25}}, {.09f, {50, 125, -22, 75}}, {.135f, {50, 200, -24, 130}}, {.2f, {45, 245, -20, 110}}, {.27f, {38, 235, -14, 75}}, {.31f, {32, 215, -8, 62}}, {.355f, {26, 128, 0, 39}}, {.4f, {22, 55, 6, 20}}, {.445f, {18, 4, 9, -3}}, {.49f, {16, -20, 9, -18}}, {.535f, {14, -22, 9, -31}}, {.58f, {12, -14, 8, -36}}, {.665f, {10, 0, 7, -22}}, {.76f, {6, 9, 4, -4}}, {.85f, {3, 6, 1, 1}}, {1, {0, 0, 0, 0}}}; // 0.75 s
+static const Key HIDLE[] = {{0, {0, 0, 0, 0}}, {.07f, {-3, -2, -1, -1}}, {.17f, {-8, -2, -1, -4}}, {.25f, {-6, 2, 2, -7}}, {.33f, {0, 5, 5, -10}}, {.42f, {8, 10, 8, -12}}, {.5f, {13, 13, 9, -13}}, {.6f, {16, 16, 9, -12}}, {.7f, {15, 15, 7, -9}}, {.8f, {12, 11, 5, -4}}, {.9f, {7, 6, 3, -2}}, {1, {0, 0, 0, 0}}}, // 2 s
+    HRUN[] = {{0, {41, 4, -41, 26}}, {.1f, {45, 5, -40, 28}}, {.2f, {47, 8, -34, 32}}, {.28f, {47, 11, -27, 31}}, {.35f, {45, 11, -19, 26}}, {.42f, {41, 9, -12, 19}}, {.5f, {40, 4, -12, 19}}, {.58f, {40, 0, -16, 25}}, {.667f, {39, -3, -24, 34}}, {.72f, {38, -2, -28, 39}}, {.78f, {38, 1, -31, 40}}, {.86f, {38, 4, -34, 33}}, {.93f, {40, 4, -38, 27}}, {1, {41, 4, -41, 26}}}, // 0.6 s
+    HJUMP[] = {{0, {0, 0, 0, 0}}, {.08f, {3, 49, -3, 15}}, {.13f, {5, 109, -7, 34}}, {.18f, {7, 158, -10, 68}}, {.23f, {9, 180, -13, 82}}, {.28f, {12, 169, -19, 75}}, {.33f, {12, 128, -19, 58}}, {.385f, {12, 101, -18, 40}}, {.435f, {12, 70, -16, 8}}, {.49f, {12, 37, -15, -20}}, {.54f, {12, 10, -15, -36}}, {.64f, {12, -28, -13, -57}}, {.69f, {12, -45, -12, -64}}, {.77f, {12, -49, -12, -68}}, {.85f, {13, -40, -13, -68}}, {.95f, {15, -23, -13, -68}}, {1, {16, -16, -13, -68}}}, // 0.65 s, then held
+    HLAND[] = {{0, {18, -6, -13, -64}}, {.045f, {38, 28, -16, -19}}, {.09f, {50, 94, -22, 56}}, {.135f, {50, 150, -24, 98}}, {.2f, {45, 184, -20, 82}}, {.27f, {38, 176, -14, 56}}, {.31f, {32, 161, -8, 46}}, {.355f, {26, 96, 0, 29}}, {.4f, {22, 41, 6, 15}}, {.445f, {18, 3, 9, -2}}, {.49f, {16, -15, 9, -14}}, {.535f, {14, -16, 9, -23}}, {.58f, {12, -10, 8, -27}}, {.665f, {10, 0, 7, -16}}, {.76f, {6, 7, 4, -3}}, {.85f, {3, 4, 1, 1}}, {1, {0, 0, 0, 0}}}; // 0.75 s
 // A gun (Vandal, Sheriff), traced the same way: x, y, z in mm towards you, pitch, yaw, roll in degrees about the grip. Standing still it does not move at all.
-static const Key GJUMP[] = {{0, {0}}, {.05f, {0, -2, -2, -.4f}}, {.1f, {-3, -5, -1, -1.6f}}, {.15f, {-7, -8, -1, -2.8f, .5f}}, {.2f, {-13, -4, 4, -3.1f, .8f}}, {.25f, {-17, 3, 9, -2.9f, 1}}, {.31f, {-20, 13, 18, -2.3f, .9f}}, {.35f, {-16, 18, 22, -1.4f, .7f}}, {.4f, {-12, 22, 28, -.6f, .4f}}, {.46f, {-5, 24, 29, .4f, .4f}}, {.52f, {0, 25, 31, 1.1f, .3f}}, {.62f, {1, 26, 33, 1.5f, .3f}}, {.85f, {3, 28, 36, 1.8f, .3f}}, {1, {3, 28, 38, 1.9f, .3f}}}, // 0.65 s, then held
-    GLAND[] = {{0, {3, 27, 38, 1.9f, .3f}}, {.07f, {0, -14, 39, -2, -.4f}}, {.13f, {-1, -53, 32, -7.5f, -.4f}}, {.2f, {0, -59, 19, -8}}, {.27f, {-2, -54, 18, -8, .3f}}, {.33f, {-3, -48, 13, -7.6f, .4f}}, {.41f, {-5, -37, 8, -6.4f, .5f}}, {.47f, {-6, -24, 8, -4.8f, .5f}}, {.53f, {-6, -18, 6, -3.9f, .6f}}, {.61f, {-6, -13, 5, -3, .6f}}, {.68f, {-4, -10, 4, -2.4f, .5f}}, {.74f, {-3, -6, 4, -1.3f, .3f}}, {.84f, {0, -4, 2, -.5f, .2f}}, {1, {0}}}; // 0.5 s
+static const Key GJUMP[] = {{0, {0}}, {.05f, {0, -2, -2, -.3f}}, {.1f, {-3, -4, -1, -1.2f}}, {.15f, {-7, -6, -1, -2.1f, .5f}}, {.2f, {-13, -3, 4, -2.3f, .8f}}, {.25f, {-17, 2, 9, -2.2f, 1}}, {.31f, {-20, 10, 18, -1.7f, .9f}}, {.35f, {-16, 14, 22, -1, .7f}}, {.4f, {-12, 16, 28, -.4f, .4f}}, {.46f, {-5, 18, 29, .3f, .4f}}, {.52f, {0, 19, 31, .8f, .3f}}, {.62f, {1, 20, 33, 1.1f, .3f}}, {.85f, {3, 21, 36, 1.4f, .3f}}, {1, {3, 21, 38, 1.4f, .3f}}}, // 0.65 s, then held
+    GLAND[] = {{0, {3, 20, 38, 1.4f, .3f}}, {.07f, {0, -10, 39, -1.5f, -.4f}}, {.13f, {-1, -40, 32, -5.6f, -.4f}}, {.2f, {0, -44, 19, -6}}, {.27f, {-2, -40, 18, -6, .3f}}, {.33f, {-3, -36, 13, -5.7f, .4f}}, {.41f, {-5, -28, 8, -4.8f, .5f}}, {.47f, {-6, -18, 8, -3.6f, .5f}}, {.53f, {-6, -14, 6, -2.9f, .6f}}, {.61f, {-6, -10, 5, -2.2f, .6f}}, {.68f, {-4, -8, 4, -1.8f, .5f}}, {.74f, {-3, -4, 4, -1, .3f}}, {.84f, {0, -3, 2, -.4f, .2f}}, {1, {0}}}; // 0.5 s
 static float hands[2][6]; // where they are now: with a gun, with the knife
 static void hands_move(float now, float dt) {
     static float w0, runT, cutT = -9, airT = -9, k, ground = 1, jump[2][6], from[2][6]; // k: how much of the track to play. from: where a new track takes over, at cutT
@@ -3267,7 +3267,7 @@ static void hands_move(float now, float dt) {
     for (int i = 0; i < 6; i++) hands[1][i] = Lerp(a[i], b[i], w) + jump[1][i];
     int light = wep == 1 || wep == 5; // shortcut: the recordings have no grenade, it moves like the pistol, and the pistol jumps like the rifle
     float th = fmodf(now - runT, 0.6f) / 0.6f * 2 * PI, s = w * (light ? 0.65f : 1), side = Clamp(vmTilt / (WS * wep_speed(SCOPED || ADS)), -1, 1) * ground;
-    float run[6] = {(light ? 0 : -3 * w) + 2.5f * s * cosf(th - 0.9f) - 5 * side, w * (light ? -3.5f : -18.5f) - 3.7f * s * cosf(2 * th), w * w * (light ? 17 : 37) + 3.4f * s * cosf(th - 1.1f), -0.5f * s * sinf(2 * th), 0, -2.3f * side}; // down and closer to you, two dips a loop, and a lean into a strafe
+    float run[6] = {(light ? 0 : -3 * w) + 2.5f * s * cosf(th - 0.9f) - 5 * side, w * (light ? -2.6f : -13.9f) - 2.8f * s * cosf(2 * th), w * w * (light ? 17 : 37) + 3.4f * s * cosf(th - 1.1f), -0.38f * s * sinf(2 * th), 0, -2.3f * side}; // down and closer to you, two dips a loop, and a lean into a strafe
     for (int i = 0; i < 6; i++) hands[0][i] = run[i] + jump[0][i];
 }
 static void draw_gun(Vector3 at, float t, int flash) {
@@ -3883,6 +3883,7 @@ static Body bot_body(int i, float now, Vector3 eye) { // bots[i], whoever it is 
     Body o = S.mode == TAC && !AFAR(i) ? tac_body(i, now) : FOE || S.mode == TAC ? opp_body(i, now) : S.mode == DM ? dm_body(i, now) : match_body(i, now, eye);
     if (!FOE && !ROUNDS && S.mode != DM) o.wep = 0, o.skin = 1, o.low = !b->seen || b->hp <= 0 ? 1 : 1 - Clamp((now - b->seen) / bot_react(b, bot_head(b, now), eye) * 3, 0, 1);
     o.id = BID_BOT(i), o.shotT = b->shotT, o.hitT = b->hitT, o.deadT = b->hp > 0 ? 0 : b->deadT;
+    if (!netOn || (netWins && !AFAR(i))) o.ads = !((o.wep & 7) % 3) && (b->seen || now - b->shotT < 0.5f) && hypotf(o.v.x, o.v.z) < 2; // bots: rifles and snipers look down the sights where they stand, on the move they shoot from the hip
     if (b->hp <= 0 && !ROUNDS) o.p.y -= 3.5f * fmaxf(0, now - b->deadT - 1.9f);
     return o;
 }
@@ -4040,6 +4041,7 @@ int main(int argc, char **argv) {
     wpnLoc = GetShaderLocation(sh, "wpn"), paintLoc = GetShaderLocation(sh, "paint"), paint2Loc = GetShaderLocation(sh, "paint2"), paint3Loc = GetShaderLocation(sh, "paint3"), restLoc = GetShaderLocation(sh, "rest"), patLoc = GetShaderLocation(sh, "pat"), roughLoc = GetShaderLocation(sh, "rough"), nrmLoc = GetShaderLocation(sh, "nrm"), gridLoc = GetShaderLocation(sh, "grid"), surfLoc = GetShaderLocation(sh, "surf"), lineLoc = GetShaderLocation(sh, "lineCol"), fogLoc = GetShaderLocation(sh, "fogCol"), siteLoc = GetShaderLocation(sh, "site"), headLoc = GetShaderLocation(sh, "headLine"), flashLoc = GetShaderLocation(sh, "flash");
     active_load(), load_custom_gun();
     load_weapons(), body_init();
+    if (argc > 1 && !strcmp(argv[1], "--bodies")) return body_test(); // needs the models, so not in --selftest
     load_custom_map();
     layout(0);
     cube = LoadModelFromMesh(GenMeshCube(1, 1, 1));

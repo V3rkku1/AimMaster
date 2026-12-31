@@ -22,6 +22,16 @@ Kills on the map modes show a banner (Valorant style; the CS2 style shows a card
 HUD on the map modes: health, ammo with auto reload and R to reload early, and silhouettes of what you carry (layout per game style, see v4.4). Muzzle flashes light up the room on High.
 Sounds: every gun has its own shots, made by `assets/sfx/make.py` from CC0 recordings (The Free Firearm Sound Library). Hits, kills, casings, bullets flying by, rounds and menus are synthesized by the same script. `src/snd.h` mixes them: see New in v7.0.
 
+New in v9.5: **everybody else holds the gun, stands and moves like in Valorant** (Valorant style), copied from two recordings of a replay seen from outside. This goes for bots, opponents, the killcam and online players.
+
+- **From the hip**: upright, the stock in front of the shoulder, the gun below the chin, the face free, elbows down.
+- **Down the sights**: the gun comes up to the eyes in 0.08 s, the head bows onto the stock, the elbows go out. You see it on online players too. Bots with a rifle or a sniper do it where they stand and shoot from the hip on the move.
+- **Strafing**: the hips stay facing forward and the legs step wide to the side, instead of turning and running. The shoulders no longer swing with the steps, and the feet stay planted until the body has turned 70 degrees (50 before).
+- **Jumping**: right knee up, left leg hanging. Shots move the body a quarter as much.
+- **Drawing a pistol**: down to the holster, muzzle up beside the head, then both hands forward.
+- **Fix**: the recordings are squeezed sideways to 4:3, which v9.3 and v9.4 did not take into account. All up and down movement of your own hands and guns was a third too big. On landing the view now dips 10 cm, not 13, and the gun drops 4 cm and tips 6 degrees.
+- Estimates: the recordings show one rifle and one pistol, all others are held the same way. When bots aim down the sights is our own rule. Players online need v9.5 for others to see them aim.
+
 New in v9.4: **guns move like in Valorant** (Valorant style), measured frame by frame in two more recordings, with the Vandal and the Sheriff.
 
 - **Rifles**: on the run the gun comes 4 cm closer and 2 cm lower, dips twice in a 0.6 s loop and leans into a strafe. Standing still it does not move at all.
@@ -476,7 +486,7 @@ RAYLIB=path/to/raylib-5.5_win64_mingw-w64 ./build.sh
 ```
 Windows: same `gcc` command from `build.sh` inside w64devkit.
 GitHub: every push builds it (`.github/workflows/build.yml`) and puts the zip on the Releases page under "latest". Push a tag (`git tag v4.2 && git push origin v4.2`) to get a Release with the zip.
-Check: `AimMaster.exe --selftest`. Only the movement and shooting numbers: `AimMaster.exe --feel`.
+Check: `AimMaster.exe --selftest`. Only the movement and shooting numbers: `AimMaster.exe --feel`. How bodies hold a gun: `AimMaster.exe --bodies`.
 
 Font: Rajdhani (SIL Open Font License, see `assets/OFL-Rajdhani.txt`).
 

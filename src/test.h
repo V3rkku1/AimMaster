@@ -403,10 +403,10 @@ static int feel_test(int show) { // the published numbers of both games, measure
     for (int s = -1; s < 2; s += 2) { // the hands 0.4 s into a run are the same to both sides, and home when you stand
         still(2), hands_move(1000, 1), vel.x = s * 6.75f;
         for (int i = 1; i <= 24; i++) hands_move(1000 + i / 60.0f, 1 / 60.0f);
-        NEAR(hands[1][0], 39, 1), NEAR(hands[1][1], -4, 1), NEAR(hands[1][2], -24, 1), NEAR(hands[1][3], 45, 1), vel.x = 0, hands_move(1002, 1), NEAR(hands[1][0], 0, 0.1f), NEAR(hands[1][3], 0, 0.1f);
+        NEAR(hands[1][0], 39, 1), NEAR(hands[1][1], -3, 1), NEAR(hands[1][2], -24, 1), NEAR(hands[1][3], 34, 1), vel.x = 0, hands_move(1002, 1), NEAR(hands[1][0], 0, 0.1f), NEAR(hands[1][3], 0, 0.1f);
         for (int g = 0; g < 2; g++) { // a gun: closer and lower while you run, leaning to that side, dead still 0.07 s after a wall stops you
             still(g), hands_move(1000, 1), vel.x = s * TOPV * wep_speed(0), vmTilt = s * wep_speed(0), hands_move(1000.3f, 1);
-            NEAR(hands[0][1], g ? -5.9f : -22.2f, 0.1f), NEAR(hands[0][2], g ? 17 : 37, 4), NEAR(hands[0][5], -2.3f * s, 0.01f), vel.x = vmTilt = 0, hands_move(1000.33f, 0.03f), NEAR(hands[0][1] < -1, 1, 0), hands_move(1000.4f, 0.07f);
+            NEAR(hands[0][1], g ? -4.4f : -16.7f, 0.1f), NEAR(hands[0][2], g ? 17 : 37, 4), NEAR(hands[0][5], -2.3f * s, 0.01f), vel.x = vmTilt = 0, hands_move(1000.33f, 0.03f), NEAR(hands[0][1] < -1, 1, 0), hands_move(1000.4f, 0.07f);
             for (int i = 0; i < 6; i++) NEAR(hands[0][i], 0, 0.01f);
         }
     }
@@ -997,4 +997,16 @@ static void bot_hit(Bot *b, int dmg, int kind, Vector3 at, Vector3 eye, float no
     errSum += e, errN++;
     if (S.mode == TAC) { tac_dead((int)(b - bots), ME, killGun >= 0 ? killGun : kind == 2 ? 2 : GID(wep), kind == 1, now); return; }
     memmove(feed + 1, feed, 3 * sizeof(Feed)), feed[0] = (Feed){now, e, kind, GID(wep), NBOT, (int)(b - bots)}, nfeed += nfeed < 4;
+}
+static int body_test(void) { // Valorant's holds: down the sights the muzzle is a hand higher, a new pistol points at the sky before it aims
+    Body b = {{0}, {0}, {0, EYE, 0}, .id = 1, .knife = -1};
+    float y[2], up[2];
+    S.style = 1, S.mode = DM;
+    for (int i = 0; i < 2; i++) { Anim a = {0}; b.ads = i, body_pose(&b, &a, 1), y[i] = a.muz.y; }
+    Anim a = {0};
+    b.ads = 0, body_pose(&b, &a, 1), b.wep = 1;
+    for (int i = 1; i <= 60; i++) if (body_pose(&b, &a, 1 + i / 30.0f), i == 16 || i == 60) up[i == 60] = a.muz.y;
+    int ok = !(y[1] - y[0] < 0.1f || up[0] - up[1] < 0.1f);
+    printf("holds: %.2f %.2f, pistol %.2f %.2f\n", y[0], y[1], up[0], up[1]);
+    return !ok;
 }
