@@ -17,7 +17,7 @@ static int blk_miss(Ray r, const Blk *b, float d) { // quick look from above: th
     return k * k > R * (dx * dx + dz * dz) || x * x + z * z > 2 * (R + d * d);
 }
 #define NEAR_C 4.0f // m, a square of the list below
-#define NEAR_N 52
+#define NEAR_N 58
 #define NEAR_M 0.7f // the list of a square holds everything up to this far outside it
 static const short *blks_near(float x, float z, int *n) { // the blocks round a place: a handful, not all of the map's 300
     static const Blk *of;
@@ -146,7 +146,7 @@ static void doors_find(void) {
 }
 static void doors_set(float now) { for (int i = 0; i < nvd; i++) { float u = Clamp((now - vdT[i]) / 1.4f, 0, 1); u = u * u * (3 - 2 * u), vdoor[i]->yaw = PI / 2 * (vdOpen[i] ? u : 1 - u); } }
 #define NVC 0.8f // cell, m
-#define NVN 240
+#define NVN 280
 #define NROPE 3
 static float navH[NVN * NVN]; // floor height, -1 blocked
 static unsigned short navD[NBOT][NVN * NVN]; // cells to bot i's goal

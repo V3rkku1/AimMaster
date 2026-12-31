@@ -6,6 +6,7 @@
 #include "cgltf.h" // no CGLTF_IMPLEMENTATION: links against the copy inside raylib
 #include "valmaps.h"
 #include "ownmaps.h"
+#include "realmaps.h"
 #include <ctype.h>
 #include <math.h>
 #include <stdio.h>
@@ -183,7 +184,7 @@ static int netOn, netHost, netLink; // on a server, it is ours, it has answered.
 static int netWins; // online 5v5: rounds to win, 0 while you play none
 #define CD (netWins ? 0 : warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
-#define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
+#define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == DM && VAL ? 540.0f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
 #define VERSION "v8.1"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
@@ -292,15 +293,17 @@ enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFL
 #define DEFAULTS {.srvMax = 10, .srvLimit = 1, .srvA = 5, .srvB = 5, .skin = {[0 ... 29] = -1}, .sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .chCol = {255, 136, 0}, .w = 0, .h = 0, \
                   .fullscreen = 2, .charm = 1, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 4, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .shotHint = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .pistolModel = 1, .recoil = 1, .editRelease = 1, .sensB = 1, .sensE = 1, .sensA = 1, .sensS = 1, .killCam = 1, .speedGraph = 0, \
                   .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, KEY_Z, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B, KEY_F5, KEY_R, KEY_T, KEY_Q, KEY_E, KEY_C, KEY_V, KEY_G}}
-#define NMAPS 15
+#define NMAPS 19
 #define DUEL NMAPS // the small arena: only on servers
-static const char *MAP_NAMES[NMAPS + 1] = {"Lagoon", "Nightfall", "Drydock", "Campanile", "Split", "Corrode", "Haven", "Saltworks", "Ironyard", "Sunkeep", "Relay", "Vane", "Terrace", "Frostline", "Jade", "Pit"};
-static const signed char MAP_ORDER[2][NMAPS] = {{2, 0, 1, 3, 13, 14, 7, 8, 9, -1}, {3, 14, 13, 0, 1, 2, 10, 11, 12, 4, 5, 6, -1}}; // which maps each game style offers, in this order
+static const char *MAP_NAMES[NMAPS + 1] = {"Lagoon", "Nightfall", "Drydock", "Campanile", "Split", "Corrode", "Haven", "Saltworks", "Ironyard", "Sunkeep", "Relay", "Vane", "Terrace", "Frostline", "Jade", "Ascent", "Bind", "Lotus", "Icebox", "Pit"};
+static const signed char MAP_ORDER[2][NMAPS] = {{2, 0, 1, 3, 13, 14, 7, 8, 9, -1}, {3, 14, 13, 0, 1, 2, 10, 11, 12, 15, 16, 17, 18, 4, 5, 6, -1}}; // which maps each game style offers, in this order
 static const Settings DEF = DEFAULTS;
 static Settings S = DEFAULTS;
 static int map_slot(int st, int m) { for (int i = 0; MAP_ORDER[st][i] >= 0; i++) if (MAP_ORDER[st][i] == m) return i; return -1; }
 static int map_count(int st) { int n = 0; while (MAP_ORDER[st][n] >= 0) n++; return n; }
 #define VAL (S.style == 1)
+#define VDM (VAL && (S.mode == DM || (S.mode == ARENA && net.kind == K_DM))) // Valorant's deathmatch: first to 40 in 9 minutes, a health pack where somebody falls
+#define VDM_KILLS 40
 #define VHUD (VAL && !FNITE) // Valorant look: HUD, gun in hand
 #define EDGE (VAL && (!REAL || !FNITE)) // enemies get a red edge
 int file_swap(const char *from, const char *to); // net.c: replaces a file in one step
@@ -757,6 +760,7 @@ static const Theme TH_JADE = {{224, 214, 190, 255}, {196, 204, 190, 255}, {150, 
 static const Theme TH_SPLIT = {{214, 220, 224, 255}, {196, 206, 212, 255}, {126, 134, 142, 255}, {96, 156, 214, 255}, {220, 226, 230, 255}, {40, 200, 190, 255}, {0, 0, 0, 0}, {178, 204, 224, 255}, {255, 246, 226, 255}, 1};
 static const Theme TH_CORRODE = {{204, 192, 172, 255}, {186, 172, 152, 255}, {140, 132, 120, 255}, {122, 158, 178, 255}, {214, 200, 180, 255}, {230, 110, 60, 255}, {0, 0, 0, 0}, {204, 206, 196, 255}, {255, 232, 196, 255}, 2};
 static const Theme TH_HAVEN = {{226, 204, 172, 255}, {206, 178, 146, 255}, {152, 134, 112, 255}, {110, 170, 222, 255}, {226, 206, 176, 255}, {220, 80, 60, 255}, {0, 0, 0, 0}, {206, 214, 218, 255}, {255, 238, 204, 255}, 0};
+static const Theme TH_ASCENT = {{230, 200, 170, 255}, {214, 172, 146, 255}, {158, 150, 142, 255}, {104, 170, 226, 255}, {230, 206, 178, 255}, {196, 84, 66, 255}, {0, 0, 0, 0}, {206, 218, 226, 255}, {255, 240, 212, 255}, 1};
 static const Theme TH_SALT = {{222, 226, 230, 255}, {206, 214, 222, 255}, {170, 166, 156, 255}, {92, 160, 224, 255}, {226, 226, 224, 255}, {44, 112, 190, 255}, {0, 0, 0, 0}, {194, 214, 228, 255}, {255, 248, 230, 255}, 1}; // sea light
 static const Theme TH_IRON = {{186, 176, 172, 255}, {172, 160, 154, 255}, {118, 116, 118, 255}, {146, 160, 178, 255}, {196, 188, 184, 255}, {224, 122, 40, 255}, {0, 0, 0, 0}, {178, 182, 188, 255}, {250, 240, 228, 255}, 3}; // thin cloud
 static const Theme TH_SUN = {{226, 196, 150, 255}, {212, 180, 136, 255}, {198, 172, 132, 255}, {104, 164, 220, 255}, {230, 204, 162, 255}, {178, 60, 40, 255}, {0, 0, 0, 0}, {224, 208, 182, 255}, {255, 238, 206, 255}, 0}; // desert noon
@@ -792,9 +796,15 @@ static MapDef MAPS[NMAPS + 1] = {
     {.th = &TH_TERR, .mWall = MT_BRICK, .mSide = MT_PLASTER, .mFloor = MT_PAVE, .tint = {250, 232, 222, 255}, .v = &VM_TERRACE},
     {.th = &TH_FROST, .mWall = MT_CONCRETE, .mSide = MT_CONCRETE, .mFloor = MT_SAND, .tint = {224, 234, 248, 255}, .v = &VM_FROSTLINE, .mood = 6},
     {.th = &TH_JADE, .mWall = MT_PLASTER, .mSide = MT_SANDBLK, .mFloor = MT_PAVE, .tint = {244, 238, 222, 255}, .v = &VM_JADE, .mood = 7},
+    {.th = &TH_ASCENT, .mWall = MT_PLASTER, .mSide = MT_BRICK, .mFloor = MT_PAVE, .tint = {255, 238, 218, 255}, .v = &VM_ASCENT},
+    {.th = &TH_SUN, .mWall = MT_SANDBLK, .mSide = MT_PLASTER, .mFloor = MT_PAVE, .tint = {255, 240, 218, 255}, .v = &VM_BIND},
+    {.th = &TH_JADE, .mWall = MT_SANDBLK, .mSide = MT_SANDBLK, .mFloor = MT_PAVE, .tint = {240, 240, 224, 255}, .v = &VM_LOTUS, .mood = 9},
+    {.th = &TH_FROST, .mWall = MT_CONCRETE, .mSide = MT_CONT, .mFloor = MT_SAND, .tint = {228, 236, 248, 255}, .v = &VM_ICEBOX, .mood = 6},
     {MAP_PIT, NA(MAP_PIT), SPOTS_PIT, NA(SPOTS_PIT), {0, 0, 9}, {0, 0, -13}, {0, -2}, &TH_SPLIT, MT_CONCRETE, MT_PLASTER, MT_PAVE, {240, 240, 244, 255}, {{-5, -2}, {5, -2}}, {{-5, -6}, {5, -6}}, {-5, 5}},
 };
 #define MD (&MAPS[S.siteMap])
+#define WS (VAL && ONMAP && !FNITE && !CUSTOM && MD->v && MD->v->real ? VS_ : 1.0f) // the real layouts are this much bigger: speeds, jumps and the ranges of the guns too. Not the knife and the grenades
+#define TOPV (MOVES[MV].maxSpeed * WS)
 #define MAP (MD->b)
 #define NMAP (FNITE ? 0 : MD->n) // Creative: open ground, only built pieces
 #define BOT_SPOTS (MD->sp)
@@ -1085,7 +1095,7 @@ static Vector3 boomP;
 static float flashT = -9, flashFull, flashAll, nadeT = -9; // player flashed at, for how long: see flash_len; last throw
 static float dmgT = -9, parmor = 100; // damage indicator time; player armor (Kevlar + helmet)
 static Vector3 dmgFrom;
-static void arena_hit(int b, int dmg, int head, Vector3 at, float now);
+static void arena_hit(int b, int dmg, int head, Vector3 at, float now), pack_drop(Vector3 p, float now);
 static int smoke_blocks(Vector3 a, Vector3 b);
 static void nades_shift(float d);
 static float protT; // deathmatch spawn protection: bots hold fire until then
@@ -1504,7 +1514,7 @@ static int rope_move(float dt, int up, int grab, int jump, int quiet) { // Use: 
     ropeOn = n + 1, stepLag = 0;
     if (jump) { Vector3 f = forward_dir(yaw, 0); vel = (Vector3){f.x * 4, 2.5f, f.z * 4}; return ropeOn = 0; }
     at = Vector2MoveTowards((Vector2){pos.x, pos.z}, at, dt * 6);
-    vel = (Vector3){0, up * (quiet ? 2.4f : 4.3f), 0}, pos = (Vector3){at.x, pos.y + vel.y * dt, at.y};
+    vel = (Vector3){0, up * (quiet ? 2.4f : 4.3f) * WS, 0}, pos = (Vector3){at.x, pos.y + vel.y * dt, at.y};
     if (up && !quiet && (footT += dt * 4.3f / 1.3f) > 1) footT = 0, step_sound();
     if (pos.y >= top) { pos.y = top, vel = (Vector3){l.x * 4.5f, 3, l.y * 4.5f}; return ropeOn = 0; } // over the edge
     if (pos.y <= fl) { pos.y = fl, vel.y = 0; if (up < 0) return ropeOn = 0; }
@@ -1512,7 +1522,9 @@ static int rope_move(float dt, int up, int grab, int jump, int quiet) { // Use: 
 }
 static void move_player(float dt) {
     if (BUILDER) { move_builder(dt); return; }
-    const Move *mv = &MOVES[MV];
+    Move mw = MOVES[MV], *mv = &mw;
+    float ws = WS;
+    mw.maxSpeed *= ws, mw.accel *= MV == 2 ? ws : 1, mw.jump *= ws, mw.gravity *= ws;
     int cs = MV != 2, crouch = BDOWN(B_CROUCH), walk = BDOWN(B_WALK), pressed = jumpHit;
     Vector3 f = forward_dir(yaw, 0), rt = {-f.z, 0, f.x};
     Vector3 wish = Vector3Add(Vector3Scale(f, (float)(BDOWN(B_FWD) - BDOWN(B_BACK))), Vector3Scale(rt, (float)(BDOWN(B_RIGHT) - BDOWN(B_LEFT))));
@@ -1537,7 +1549,7 @@ static void move_player(float dt) {
     step_ease(dt);
     float wl = Vector3Length(wish), top = mv->maxSpeed * wep_speed(SCOPED || ADS), mod = Lerp(walk ? cs ? 0.52f : 0.56f : 1, cs ? 0.34f : 0.33f, duck), slow = 1 - stamina / 100; // shift = walk; crouching overrides it
     if (cs) top *= (1 - 0.6f * tag) * slow * slow; // a rifle hit leaves 40 % (m_flFlinchVelocityModifierLarge)
-    else if (tag > 0) top = Clamp((1 - tag) * 5, 0.15f * top, top); // the weapon files' tagging curve: up to 5 m/s within 0.25 s, never under 15 %
+    else if (tag > 0) top = Clamp((1 - tag) * 5 * ws, 0.15f * top, top); // the weapon files' tagging curve: up to 5 m/s within 0.25 s, never under 15 %
     tag = fmaxf(0, tag - dt / (cs ? 1.5f : 0.25f));
     if (wl > 0) wish = Vector3Scale(wish, 1 / wl);
     float fl = floor_at(), wishSpeed = top * mod;
@@ -1612,9 +1624,9 @@ static void move_player(float dt) {
     }
     float hs = hspeed();
     moveFrac = hs / mv->maxSpeed, jumpH = pos.y - fl, airborne = jumpH > 0.001f;
-    if (!airborne) walkPh += dt * hs * 1.5f; // bob only on the ground
+    if (!airborne) walkPh += dt * hs / ws * 1.5f; // bob only on the ground
     vmTilt = Lerp(vmTilt, (vel.x * rt.x + vel.z * rt.z) / mv->maxSpeed, Clamp(dt * 14, 0, 1));
-    if (!airborne && hs > 0.6f * mv->maxSpeed * wep_speed(SCOPED || ADS) && (footT += dt * hs / (cs ? 1.64f : 2.2f)) > 1) footT = 0, step_sound(); // walking (shift) is silent. CS2: a step every 0.3 s at full speed
+    if (!airborne && hs > 0.6f * mv->maxSpeed * wep_speed(SCOPED || ADS) && (footT += dt * hs / ws / (cs ? 1.64f : 2.2f)) > 1) footT = 0, step_sound(); // walking (shift) is silent. CS2: a step every 0.3 s at full speed
 }
 // Weapon models, embedded in the exe. raylib has no load-from-memory for models, so its file callback serves the bytes.
 static Vector3 magOff, magRot; // reload pose: magazine offset, rotation (deg about its front lip); zero = in place
@@ -2088,7 +2100,7 @@ static void spray_tick(float now) { // over once you let go or the magazine is e
 }
 static void strafe_log(float t) { cst.last = t, cst.log[cst.n++ % 8] = t, cst.sum += fabsf(t), cst.good += t >= 0 && t < 0.1f, cst.early += t < 0, cst.run = 0, cst.pend = 0; }
 static void strafe_tick(float now) {
-    float f = hspeed() / (MOVES[MV].maxSpeed * wep_speed(0));
+    float f = hspeed() / (TOPV * wep_speed(0));
     if (f > 0.7f && !cst.pend) cst.run = 1, cst.stop = 0;
     else if (f <= STILL && cst.run && !cst.stop) { cst.stop = now; if (cst.pend) strafe_log(cst.pend - now); }
     if (cst.pend && now - cst.pend > 0.3f) strafe_log(-0.3f);
@@ -2119,7 +2131,6 @@ static void layout(float at) { // all targets of the selected mode
 
 // ---------- 5v5: who is in it. Players 0-3 your team, 4-8 the others (the bots[] of that number), 9 you ----------
 #define ME 9
-#define WS 1.0f
 #define TEAM(i) ((i) > 3 && (i) < ME) // 0 yours, 1 theirs
 #define MATES(i, j) (S.mode == TAC ? TEAM(i) == TEAM(j) : S.mode == ARENA && net_mates(i, j))
 typedef struct {
@@ -2343,12 +2354,13 @@ static float bot_react(const Bot *b, Vector3 h, Vector3 eye) { return b->react +
 static int histN; // last 30 rounds of this mode from history.csv: score, accuracy
 static float histS[30], histA[30];
 static float level(int mode, float sc, float secs) { return RANK_REF[mode] ? 100 * sqrtf(Clamp(sc / secs / RANK_REF[mode], 0, 1)) : 0; } // 0..100: points per second vs the mode's top level
+static float roundS; // how long the last round was: a deathmatch ends early with the last kill
 static const char *rank_of(float lv) { return RANKS[(int)(0.1799f * lv)]; }
 static const char *rank_name(int mode, int score) {
     if (!RANK_REF[mode] || score <= 0) return "";
     int m = S.mode;
     S.mode = mode;
-    float secs = RLEN;
+    float secs = mode == DM && roundS ? roundS : RLEN;
     S.mode = m;
     return rank_of(level(mode, (float)score, secs));
 }
@@ -2394,7 +2406,7 @@ static void hist_add(const char *line, int thisWk) { // one line of history.csv
             if (sk) wkS[SK_OF[m]][w].sum += lv, wkS[SK_OF[m]][w].n++;
         }
     }
-    if (m != S.mode || (!ROUNDS && fabsf(secs - RLEN) > 1)) return; // graph: same mode, same round length
+    if (m != S.mode || (!ROUNDS && !(m == DM && VAL) && fabsf(secs - RLEN) > 1)) return; // graph: same mode, same round length
     if (histN == 30) memmove(histS, histS + 1, 29 * sizeof(float)), memmove(histA, histA + 1, 29 * sizeof(float)), histN--;
     histS[histN] = (float)sc, histA[histN++] = ac;
 }
@@ -3267,9 +3279,9 @@ static int pump_fire(Vector3 eye, float ay, float ap, float now, Vector3 *end) {
     Vector3 from = eye;
     if (v && slug) { // it flies as one lump first: whoever or whatever it meets before that takes all of it
         Ray ray = {eye, forward_dir(ay, ap)};
-        float best = fminf(map_ray(ray).distance, 7.5f), q = best;
+        float R = 7.5f * WS, best = fminf(map_ray(ray).distance, R), q = best;
         int head;
-        far = bot_ray(ray, now, &q, &head) >= 0 || best < 7.5f ? 0 : 7.5f, from = Vector3Add(eye, Vector3Scale(ray.direction, far));
+        far = bot_ray(ray, now, &q, &head) >= 0 || best < R ? 0 : R, from = Vector3Add(eye, Vector3Scale(ray.direction, far));
     }
     for (int i = 0; i < (v ? slug ? 5 : g->pel : 10); i++) {
         float r = (!i ? 0 : v ? i < 6 ? 1.4f : 2.7f : i < 4 ? 1.1f : 2.3f) * (v ? g->wide : 1), a = i * (v ? i < 6 ? 1.257f : 0.698f : i < 4 ? 2.094f : 1.047f);
@@ -3378,7 +3390,7 @@ static void nade_hand(int l, int r, Vector3 eye, float now, float dt) { // as in
     static int late;
     if (jumpT && now >= jumpT + 0.1f) { // a jump throw takes the pose of this moment, whenever in the next 0.2 s it leaves your hand. 1/256 s: measured 218.87 u/s upwards, not 222
         float d = now - jumpT - 0.1f;
-        lat.eye = Vector3Subtract(eye, Vector3Scale(vel, d)), lat.vel = Vector3Add(vel, (Vector3){0, MOVES[MV].gravity * (d - 1 / 256.0f), 0}), lat.yaw = yaw, lat.pitch = pitch, latT = jumpT + 0.1f, jumpT = 0;
+        lat.eye = Vector3Subtract(eye, Vector3Scale(vel, d)), lat.vel = Vector3Add(vel, (Vector3){0, MOVES[MV].gravity * WS * (d - 1 / 256.0f), 0}), lat.yaw = yaw, lat.pitch = pitch, latT = jumpT + 0.1f, jumpT = 0;
     }
     if (wep != 5 || deadUntil) { pinT = relT = 0, aimS = 1; return; }
     if (THROWN || (!relT && BUYS && nadeCnt[NSLOT(nadeType)] < 1)) { // gone: the same kind again if you have one, else what you held before
@@ -3486,7 +3498,7 @@ static void nades_tick(float now, Vector3 eye) {
     }
 }
 static void door_turn_v(int i, float now) { if (now - vdT[i] > 1.4f) vdOpen[i] = !vdOpen[i], vdT[i] = now, play_at(sShing, vdoor[i]->c), play_at(fxS[FX_LAND], vdoor[i]->c); }
-static void gates_doors(float now) { // walk into a gate: out of the other one. Doors: Use, and bots open what is in their way
+static void gates_doors(float now) { // walk into a gate: out of the other one, or out of its exit. Doors: Use, and bots open what is in their way
     if (vdMap != S.siteMap) doors_find();
     int nd = -1;
     for (int i = 0; i < nvd; i++) {
@@ -3500,11 +3512,13 @@ static void gates_doors(float now) { // walk into a gate: out of the other one. 
     if (!g || !g[0] || CUSTOM || (S.mode == TAC && now < tac.live)) return;
     int in = 0;
     for (int i = 0; i < 2; i++) {
-        Vector2 p = vm_at(MD->v, g[3 * i], g[3 * i + 1]), q = vm_at(MD->v, g[3 - 3 * i], g[4 - 3 * i]);
+        Vector2 p = vm_at(MD->v, g[3 * i], g[3 * i + 1]), q;
+        const short *o = MD->v->gout[0] ? MD->v->gout + 3 * i : g + 3 - 3 * i;
+        q = vm_at(MD->v, o[0], o[1]);
         if (Vector2Distance((Vector2){pos.x, pos.z}, p) > 1.3f || deadUntil) continue;
         in = 1;
         if (gateIn) break; // just came out here
-        float turn = g[5 - 3 * i] - yaw, c = cosf(turn * DEG2RAD), s = sinf(turn * DEG2RAD);
+        float turn = o[2] - yaw, c = cosf(turn * DEG2RAD), s = sinf(turn * DEG2RAD);
         play_at(sWhoosh2, (Vector3){p.x, 1, p.y}), pos = (Vector3){q.x, floor_h(q.x, q.y), q.y}, yaw += turn, vel = (Vector3){vel.x * c - vel.z * s, vel.y, vel.x * s + vel.z * c}, stepLag = 0, gateT = now;
         play_me(sWhoosh2, 1, 1);
         break;
@@ -3557,7 +3571,7 @@ static void team_tick(float now) {
             for (int i = 0; i < mt.nb; i++) if (bots[i].hp > 0 && !bots[i].plan && (k < 0 || Vector3Distance(bots[i].p, tm.at) < Vector3Distance(bots[k].p, tm.at))) k = i;
             if (k < 0) break;
             tm_send(k, 1, bombT ? bombP : tm.at);
-            if (bombT && navD[k][nav_cell(bots[k].p.x, bots[k].p.z)] * NVC / 4.4f + DEFUSE_T + 0.5f > BLAST - (now - bombT)) bots[k].walk = 0, bots[k].plan = -1; // too late to defuse: it stays away and keeps its rifle
+            if (bombT && navD[k][nav_cell(bots[k].p.x, bots[k].p.z)] * NVC / (4.4f * WS) + DEFUSE_T + 0.5f > BLAST - (now - bombT)) bots[k].walk = 0, bots[k].plan = -1; // too late to defuse: it stays away and keeps its rifle
         }
         tm.st = 1, tm.go = now + (bombT ? 12 : 7);
     } else if (tm.st == 1) {
@@ -3639,14 +3653,14 @@ static void bots_tick(float now, float dt, Vector3 eye) { // walking, deathmatch
         float l = sqrtf(d.x * d.x + d.y * d.y);
         if (l < 0.3f || (NAV && l < 0.8f)) { b->iwp++, bot_go(b, b->v, dt); continue; }
         if (NAV && l > 1.5f * NVC) g = nav_ahead(i, b->p.x, b->p.z), d = (Vector2){g.x - b->p.x, g.y - b->p.z}, l = fmaxf(Vector2Length(d), 0.01f);
-        float sp = S.mode == TAC ? b->plan ? 2.4f : 4.9f : b->plan == 3 || (S.mode == MATCH && bombT) ? 4.4f : 2.4f; // a push or a retake runs, and you hear it
+        float sp = S.mode == TAC ? b->plan ? 2.4f : 4.9f : b->plan == 3 || (S.mode == MATCH && bombT) ? 4.4f : 2.4f; sp *= WS; // a push or a retake runs, and you hear it
         d = Vector2Scale(d, 1 / l);
         if (S.mode == TAC && tac_fire((Vector3){b->p.x + d.x * 0.6f, b->p.y, b->p.z + d.y * 0.6f}, now) > 0 && tac_fire(b->p, now) <= 0) { bot_go(b, (Vector2){0}, dt); continue; } // waits for the fire to burn out
         if (bot_go(b, Vector2Scale(d, sp), dt) && !NAV) { if (!BUYS) bot_goal(b); else b->p.x += (frand() - 0.5f) * 0.1f; } // stuck
         if (S.mode == TAC && now < tac.live && bar_stop(&b->p, TEAM(i) != tac.atk)) { b->v = (Vector2){0}; continue; } // waits at the barrier
         sp = Vector2Length(b->v), b->face = sp > 0.5f ? atan2f(b->v.x, b->v.y) : atan2f(d.x, d.y);
         b->moving = 1;
-        if (step_due(&b->stepT, BID_BOT(b - bots), dt * sp / 2.2f, now)) step_at(b->p); // footsteps: loud and panned in Sound Hunt
+        if (step_due(&b->stepT, BID_BOT(b - bots), dt * sp / 2.2f / WS, now)) step_at(b->p); // footsteps: loud and panned in Sound Hunt
     }
     if (!BUYS || S.mode == TAC || mt.over) return;
     int inSite = 0;
@@ -4010,6 +4024,7 @@ int main(int argc, char **argv) {
             }
             if (S.mode == ARENA) arena_watch(now, &eye), nades_tick(now, eye);
             if (ONMAP && !FNITE && !CUSTOM) gates_doors(now);
+            if (VDM) packs_tick(now);
             if (ONMAP && !deadUntil && (!recN || now - recT[(recN - 1) % 128] > 1 / 30.0f)) recB[recN % 128] = self_body(eye, now), recT[recN % 128] = now, recN++; // killcam recording
             if (S.mode == BOXF || S.mode == EDSH) box_tick(now, dt, eye);
             if (FNITE && !deadUntil) creative_tick(eye, now), drill_tick(now);
@@ -4065,7 +4080,7 @@ int main(int argc, char **argv) {
                 play_gun(shotsFired);
                 bloom = wep == 1 && !REALGUN ? HOLDFIRE ? 1.1f : fminf(4, bloom * expf(-(now - lastShotT) * 4) + 1.1f) : 0; // pistol spam spreads out
                 Vector2 miss = miss_by(cone() + fmaxf(bloom - 1.1f, 0)), rk = rc; // drills: the first pistol shot is exact
-                if (shot_moving()) shotsMoving++, movT = now, movPct = airborne ? 0 : (int)(100 * hspeed() / (MOVES[MV].maxSpeed * wep_speed(SCOPED || ADS)));
+                if (shot_moving()) shotsMoving++, movT = now, movPct = airborne ? 0 : (int)(100 * hspeed() / (TOPV * wep_speed(SCOPED || ADS)));
                 if (REALGUN || (FNITE && wep == 0)) gun_kick(); // map modes always; Recoil off: aim drills shoot straight
                 if (wep > 2) boltT = now + (wep == 3 ? BOLT : VAL && !FNITE ? SHOT_GAP : 1.0f);
                 if (AMMO) ammo[wep]--;
@@ -4164,8 +4179,9 @@ int main(int argc, char **argv) {
                     if (S.quality >= 3) burst(p, (Color){255, 200, 120, 255}, 5, 2.5f);
                 }
             }
-            if (!netOn && ((now - t0 >= RLEN && !UNTIMED(S.mode)) || mt.done)) {
-                float len = ROUNDS ? now - t0 : RLEN;
+            if (!netOn && ((now - t0 >= RLEN && !UNTIMED(S.mode)) || mt.done || (VDM && warm < 0 && kills >= VDM_KILLS))) {
+                float len = ROUNDS ? now - t0 : fminf(RLEN, now - t0);
+                roundS = len;
                 mt.done = 0;
                 newBest = warm < 0 && score > S.best[S.mode]; // warm-up rounds are short: no records
                 if (newBest) S.best[S.mode] = score;
@@ -4487,6 +4503,11 @@ int main(int argc, char **argv) {
             }
             glow((Vector3){q.x, 1.4f, q.y}, 2.2f, Fade(gc, 0.14f + 0.5f * hot));
             sprites(0, 1);
+        }
+        for (int k = 0; VDM && !inMenu && k < NA(packs); k++) if (packs[k].t) { // health packs: a white box with a green cross that turns
+            Vector3 p = Vector3Add(packs[k].p, (Vector3){0, 0.35f + 0.05f * sinf(now * 3 + k), 0});
+            rlPushMatrix(), rlTranslatef(p.x, p.y, p.z), rlRotatef(now * 90, 0, 1, 0), box((Vector3){0}, (Vector3){0.4f, 0.3f, 0.2f}, WHITE);
+            set_em(0.7f), box((Vector3){0}, (Vector3){0.2f, 0.06f, 0.21f}, (Color){40, 220, 130, 255}), box((Vector3){0}, (Vector3){0.06f, 0.2f, 0.21f}, (Color){40, 220, 130, 255}), set_em(0), rlPopMatrix();
         }
         for (int k = 0; S.mode == TAC && !inMenu && k < 12; k++) if (drops[k].t) { // weapons on the ground
             int mi = wp_of(drops[k].gun, 0);
@@ -4866,7 +4887,7 @@ int main(int argc, char **argv) {
             const char *lab[5] = {"Kills", "Accuracy", S.mode == 5 ? "Avg reaction" : "Avg time to kill", S.mode == SITE || ROUNDS ? "Deaths" : "Best streak", S.mode == SITE || ROUNDS ? "Headshots" : S.movement ? "Moving shots" : "Kills / sec"};
             char val[5][24]; // own buffers: TextFormat only keeps 4
             snprintf(val[0], 24, "%d", kills), snprintf(val[1], 24, "%.1f%%", acc), snprintf(val[2], 24, "%.0f ms", kills ? ttkSum / kills * 1000 : 0);
-            snprintf(val[3], 24, "%d", bestStreak), snprintf(val[4], 24, "%.2f", kills / RLEN);
+            snprintf(val[3], 24, "%d", bestStreak), snprintf(val[4], 24, "%.2f", kills / fmaxf(roundS, 1));
             if (S.movement) snprintf(val[4], 24, "%.0f%%", shotsFired ? 100.0f * shotsMoving / shotsFired : 0); // lower = better counter-strafing
             if (S.mode == SITE || ROUNDS) snprintf(val[3], 24, "%d", deaths), snprintf(val[4], 24, "%.0f%%", kills ? 100.0f * heads / kills : 0);
             if (S.mode == SPRAY) lab[0] = "Sprays", lab[1] = "On the spot", lab[2] = "Avg error", lab[3] = "Best spray", lab[4] = "Longest streak", snprintf(val[2], 24, "%.2f deg", kills ? spr.all / kills : 0), snprintf(val[3], 24, "%.2f deg", spr.best), snprintf(val[4], 24, "%d", bestStreak);

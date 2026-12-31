@@ -58,7 +58,7 @@ static const ValGun VG[20] = {
 };
 static int vg_of(int g) { static const signed char T[5][9] = {{0, 1, 4, 5, 14, 13, 16, 17, 15}, {9, 6, 2, 10, 11, 12}, {0}, {3, 7, 19}, {8, 18}}; return T[g & 7][g >> 3]; } // a gun number's line in the table above
 static int gun_i(int w) { return !VAL ? w == 3 ? 3 : w == 1 ? gkind(1) ? 4 : 2 : S.recoilPat : vg_of(GID(w == 2 || w > 4 || (w == 4 && FNITE) ? 0 : w)); }
-static int val_dmg(int gi, float d, int part) { const ValGun *g = &VG[gi]; return (int)g->dmg[g->far[0] && d > g->far[0] ? 1 + (g->far[1] && d > g->far[1]) : 0][part]; } // part: 0 head, 1 body, 2 leg
+static int val_dmg(int gi, float d, int part) { const ValGun *g = &VG[gi]; d /= WS; return (int)g->dmg[g->far[0] && d > g->far[0] ? 1 + (g->far[1] && d > g->far[1]) : 0][part]; } // part: 0 head, 1 body, 2 leg
 #define GUN_I gun_i(wep)
 #define CSW (&CSG[GUN_I])
 #define VLW (&VG[GUN_I])
@@ -170,7 +170,7 @@ static void gun_tick(float dt, float idle) { // idle: seconds since the gun coul
     apn = base > apn ? base : Lerp(base, apn, expf(-2.302585f / rec * dt)); // ln 10: down to a tenth in the recovery time
 }
 static float cone(void) { // degrees: the next bullet lands somewhere in a circle of this radius
-    float f = hspeed() / (MOVES[MV].maxSpeed * wep_speed(SCOPED || ADS));
+    float f = hspeed() / (TOPV * wep_speed(SCOPED || ADS));
     if (MV == 3) return airborne ? wep == 3 ? 12 : 7 : f > 0.3f ? (fminf(f, 1) - 0.3f) / 0.7f * (wep == 3 ? 14 : wep == 1 ? 4.5f : 9) : 0;
     if (!MV) f = 0;
     if (VAL) {
@@ -188,7 +188,7 @@ static float cone(void) { // degrees: the next bullet lands somewhere in a circl
     return atanf(fminf(r, 1)) * RAD2DEG + (EXACT ? 0 : g->spread * RAD2DEG);
 }
 static int shot_moving(void) { // this shot is off because you move, not because you spray
-    return MV && (airborne || (float)GetTime() - landT < 0.2f || hspeed() / (MOVES[MV].maxSpeed * wep_speed(SCOPED || ADS)) >= STILL);
+    return MV && (airborne || (float)GetTime() - landT < 0.2f || hspeed() / (TOPV * wep_speed(SCOPED || ADS)) >= STILL);
 }
 static Vector2 miss_by(float r) { // where in the circle. Valorant spreads moving shots evenly and pulls the others to the middle; CS2 always pulls
     float a = frand() * 2 * PI, u = frand();

@@ -438,7 +438,7 @@ static void vt_add(int k, int mt, Color c, int far) {
     vg[nvg].m = m, vg[nvg].mt = mt, vg[nvg].far = far, vg[nvg].em = mt == -3 ? 0.9f : 0, vg[nvg++].c = c;
 }
 static void vt_hills(Color air) { // hills: the farther, the more of the air's colour; windows of the high-rises
-    Color hill = S.siteMap == 13 ? (Color){226, 232, 250, 255} : S.siteMap == 9 ? (Color){206, 150, 104, 255} : (Color){88, 132, 96, 255};
+    Color hill = S.siteMap == 13 || S.siteMap == 18 ? (Color){226, 232, 250, 255} : S.siteMap == 9 ? (Color){206, 150, 104, 255} : (Color){88, 132, 96, 255};
     vt_add(T_HILL, -1, ColorLerp(hill, air, 0.35f), 1), vt_add(T_HILL1, -1, ColorLerp(hill, air, 0.62f), 1), vt_add(T_PANE, -2, (Color){48, 78, 98, 255}, 1), vt_add(T_LIT, -3, (Color){255, 196, 120, 255}, 1);
 }
 static void vg_build(void) {
@@ -527,7 +527,7 @@ static void vg_build(void) {
     vg_put(G_FLOOR, (Blk){{0, -0.05f, 0}, {w, 0.1f, w}});
     vt_add(T_FAR, MD->mWall, MD->v->wall, 1), vt_add(T_FAR1, MD->mSide, MD->v->side, 1), vt_add(T_STONE, MT_CONCRETE, tn, 0), vt_add(T_FARROOF, MT_CONT, (Color){112, 82, 70, 255}, 1);
     vt_hills(ColorBrightness(THEME->clear, -0.35f));
-    VG(G_FLOOR, S.siteMap == 13 ? MT_PLASTER : MD->mFloor, MD->v->floor), VG(G_WALL, MD->mWall, MD->v->wall), VG(G_SIDE, MD->mSide, MD->v->side), VG(G_BAND, MD->mSide, ColorBrightness(MD->v->side, -0.25f)), VG(G_CONT, MT_CONT, ColorLerp(tr, tn, 0.35f));
+    VG(G_FLOOR, S.siteMap == 13 || S.siteMap == 18 ? MT_PLASTER : MD->mFloor, MD->v->floor), VG(G_WALL, MD->mWall, MD->v->wall), VG(G_SIDE, MD->mSide, MD->v->side), VG(G_BAND, MD->mSide, ColorBrightness(MD->v->side, -0.25f)), VG(G_CONT, MT_CONT, ColorLerp(tr, tn, 0.35f));
     VG(G_DARK, flat, ColorBrightness(tn, REAL ? -0.4f : -0.62f)), VG(G_CAP, flat, ColorBrightness(tn, -0.12f)), VG(G_TRIM, -1, tr);
     vg_radar();
 }

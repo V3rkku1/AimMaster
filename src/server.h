@@ -5,7 +5,7 @@
 // shortcut: each game decides its own hits (as in the old 1v1), so nothing stops a cheater. Play with people you trust; the host would have to check every shot to change that.
 #define NPL 10
 #define MAGIC "AM90" // another number when the packets or the maps change
-#define MATCH_T 600.0f
+#define MATCH_T (net.style ? 540.0f : 600.0f)
 #define ROUND_L 100.0f // seconds of an arena round
 #define LAG 0.05f // others are shown this far in the past, so that there is always a packet to move them toward
 #define SRV_LOST 10.0f // seconds of silence until somebody counts as gone
@@ -34,7 +34,7 @@ typedef struct { char magic[4]; unsigned char type, why; } Note; // 'L': I leave
 static const char *NO[] = {"The server was closed", "The server is full", "Wrong password", "The host removed you", "The server runs another version"};
 enum { K_DM, K_TDM, K_ARENA, K_TAC, NKIND };
 static const char *KINDS[NKIND] = {"Deathmatch", "Team Deathmatch", "Arena", "5v5 Bomb"};
-static const int LIMITS[3][4] = {{20, 30, 50, 100}, {5, 7, 10, 13}, {13, 5, 13, 5}}; // kills, rounds
+static const int LIMITS[3][4] = {{20, 40, 50, 100}, {5, 7, 10, 13}, {13, 5, 13, 5}}; // kills, rounds
 #define LIMIT LIMITS[S.srvKind > K_TDM ? S.srvKind - 1 : 0][S.srvLimit]
 enum { PH_LOBBY, PH_PLAY, PH_OVER };
 enum { R_WAIT, R_LIVE, R_OVER }; // an arena round
@@ -234,6 +234,22 @@ static void net_leave(const char *why) {
 
 #include "tacnet.h"
 // ---------- the match ----------
+static struct { Vector3 p; float t; } packs[16]; // health packs of the Valorant deathmatch
+static void pack_drop(Vector3 p, float now) {
+    int k = 0;
+    for (int i = 1; i < NA(packs); i++) if (packs[i].t < packs[k].t) k = i;
+    p.y = MD->v ? floor_h(p.x, p.z) : 0, packs[k].p = p, packs[k].t = now;
+}
+static void packs_tick(float now) { // the first one there gets it: full health, armor and magazines. shortcut: every game works this out from where it sees the others, two who arrive together both get it
+    for (int k = 0; k < NA(packs); k++) {
+        if (!packs[k].t) continue;
+        if (now - packs[k].t > 10 || now < packs[k].t) packs[k].t = 0;
+        for (int i = 0; i < NBOT && now - packs[k].t > 0.5f; i++) if (bots[i].hp > 0 && Vector3Distance(bots[i].p, packs[k].p) < 1) packs[k].t = 0;
+        if (!packs[k].t || deadUntil || Vector3Distance(pos, packs[k].p) > 1.2f) continue;
+        packs[k].t = 0, php = 100, parmor = ARMOR0, play(fxS[FX_EQUIP]);
+        for (int i = 0; i < 5; i++) ammo[i] = mag(i);
+    }
+}
 static void arena_spawn(void) { dm_respawn(), pitch = 0, protT = (float)GetTime() + CD + 1.5f; } // out of everybody's sight, safe for a moment
 static void arena_side(int t) { // to the start of team t. The arena changes sides every round
     t ^= net.kind == K_ARENA && !(net.round & 1);
@@ -282,6 +298,7 @@ static void net_died(int v, float now) { // everybody hears of every death from 
     if (!gun_ok(s->byGun) && s->byGun != 5 && s->byGun != 6 && s->byGun != 7) s->byGun = 0; // picks a picture: never out of the table
     if (netWins && netHost) { tac_dead(BI(v), FID(by), s->byGun, s->byHead, now); return; }
     memmove(feed + 1, feed, 3 * sizeof(Feed)), feed[0] = (Feed){now, 0, s->byHead, s->byGun, FID(by), FID(v)}, nfeed += nfeed < 4;
+    if (VDM && by != v) pack_drop(v == net.id ? pos : bots[BI(v)].p, now);
     if (by == net.id && v != by) kill_fx(s->byHead, now), heads += s->byHead == 1, streak++, bestStreak = streak > bestStreak ? streak : bestStreak;
     if (!netHost || net.phase != PH_PLAY) return;
     P[v].i.deaths++;
@@ -375,7 +392,7 @@ static void net_player(int i, float now, float dt) { // what changed about playe
     if (s->shot != w->shot && s->hp) { // sound, and a tracer along their view
         Vector3 h = bot_head(b, now), f = forward_dir(o->yaw, o->pitch);
         b->shotT = now;
-        if (netWins && netHost && o->wep != 2) tac_noise(k, 22, now);
+        if (netWins && netHost && o->wep != 2) tac_noise(k, 22 * WS, now);
         if (o->wep == 2) { play_at(sWhoosh2, h); goto done; } // a knife
         foe_shot(k, o->wep, h, Vector3Add(h, Vector3Scale(f, fminf(map_hit((Ray){h, f}), 60))), now);
     }
@@ -386,7 +403,7 @@ done:
     if (b->hp <= 0) return;
     o->vel = Vector3Lerp(o->vel, v0, 1 - expf(-dt * 40)), o->spd = hypotf(o->vel.x, o->vel.z);
     int ground = b->p.y - (MD->v ? floor_h(b->p.x, b->p.z) : 0) < 0.3f;
-    if (step_due(&o->stepT, BID_BOT(k), dt * o->spd / 2.2f, now) && ground && o->spd > 2.5f) { step_at(b->p); if (netWins && netHost) tac_noise(k, 9, now); } // you hear them run
+    if (step_due(&o->stepT, BID_BOT(k), dt * o->spd / 2.2f / WS, now) && ground && o->spd > 2.5f * WS) { step_at(b->p); if (netWins && netHost) tac_noise(k, 9 * WS, now); } // you hear them run
 }
 static void match_go(void) { // into the running match
     if (S.style != net.style) set_style(net.style);
@@ -417,7 +434,7 @@ static void round_tick(float now, float dt) { // the host's arena: who is still 
 }
 static void host_start(void) { // START in the lobby
     for (int i = 0; i < NPL; i++) P[i].i.kills = P[i].i.deaths = 0;
-    net.tk[0] = net.tk[1] = net.round = 0, net.left = MATCH_T, net.win = 255, net.match++, net.phase = PH_PLAY;
+    net.tk[0] = net.tk[1] = net.round = 0, net.style = S.style, net.left = MATCH_T, net.win = 255, net.match++, net.phase = PH_PLAY;
     if (net.kind == K_ARENA) next_round((float)GetTime());
 }
 static int lead(int t) { int b = -1; for (int i = 0; i < NPL; i++) if (P[i].i.used && i != t && (b < 0 || P[i].i.kills > P[b].i.kills)) b = i; return b; } // most kills, t left out
@@ -616,6 +633,7 @@ static int net_test(void) { // --selftest
         }
         ok &= worst < 1.6f;
     }
+    int mv0 = S.movement;
     // a host's door: seats, password, teams, leaving, kicked players, who gets the points
     static CPkt c = {MAGIC, 'S', 255, .t = 1, .name = "Ann"};
     netOn = netHost = 1, memset(P, 0, sizeof P), P[0].i.used = 1, net.kind = 1, net.max = 3, net.size[0] = 2, net.size[1] = 1, net.limit = 20, net.pass = 7;
@@ -634,6 +652,14 @@ static int net_test(void) { // --selftest
     ok &= !team_room(0) && !team_room(1), S.srvKind = K_ARENA, S.srvA = 2, S.srvB = 1, srv_rules(), ok &= net.max == 3 && P[2].i.team == 0 && P[1].i.team == 1 && net.limit == LIMITS[1][S.srvLimit];
     memset(&mine, 0, sizeof mine), S.mode = S.srvKind = 0, S.srvA = S.srvB = 5;
     host_kick(1), host_packet(&c, 11, 1, 0), ok &= net_count() == 2;
+    S.mode = DM, S.style = 1, php = 30, parmor = 0, deadUntil = 0, pos = (Vector3){0, floor_h(0, 0), 0}, pack_drop(pos, 100), ok &= VDM && RLEN == 540, packs_tick(100.6f), ok &= php == 100 && parmor == ARMOR0 && !packs[0].t; // a health pack
+    pos.x += 3, pack_drop((Vector3){0}, 100), packs_tick(101), ok &= packs[0].t == 100, packs_tick(111), ok &= !packs[0].t;
+    for (S.mode = TAC, S.siteMap = 0; S.siteMap < NMAPS; S.siteMap++) { // on the maps of the real game, 30 % bigger, you run 30 % faster and the damage falls off 30 % later
+        float k = MD->v->real ? VS_ : 1;
+        S.movement = 1;
+        ok &= val_dmg(vg_of(9), 29.9f * k, 0) == 160 && val_dmg(vg_of(9), 30.1f * k, 0) == 145 && fabsf(TOPV - MOVES[MV].maxSpeed * k) < 0.01f;
+    }
+    S.mode = S.style = S.siteMap = wep = 0, S.movement = mv0;
     netOn = netHost = nfeed = 0, memset(&net, 0, sizeof net), memset(P, 0, sizeof P);
     ok &= tacnet_test();
     if (!ok) printf("server test failed\n");

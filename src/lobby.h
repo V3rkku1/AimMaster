@@ -449,7 +449,7 @@ named:
 static const char *match_line(void) { // the map, the bots and the length of what START starts
     static char s[96];
     if (netOn) return snprintf(s, sizeof s, "%s   |   first to %d", MAP_NAMES[S.siteMap], net.limit), s;
-    snprintf(s, sizeof s, "%s%s%s%s%s", ONMAP && !FNITE ? MAP_NAMES[S.siteMap] : "", ONMAP && !FNITE ? "   |   " : "", BOTTED ? LEVELS[S.botLevel] : "", BOTTED ? " bots   |   " : "", UNTIMED(S.mode) ? "no time limit" : S.mode == MATCH || S.mode == TAC ? TextFormat("first to %d", WINS) : TextFormat("%.0f seconds", RLEN));
+    snprintf(s, sizeof s, "%s%s%s%s%s", ONMAP && !FNITE ? MAP_NAMES[S.siteMap] : "", ONMAP && !FNITE ? "   |   " : "", BOTTED ? LEVELS[S.botLevel] : "", BOTTED ? " bots   |   " : "", UNTIMED(S.mode) ? "no time limit" : S.mode == MATCH || S.mode == TAC ? TextFormat("first to %d", WINS) : VDM ? TextFormat("first to %d, 9 minutes", VDM_KILLS) : TextFormat("%.0f seconds", RLEN));
     return s;
 }
 static int start_state(void) { return !netOn ? 1 : netHost ? net.phase == PH_LOBBY : 0; }

@@ -401,19 +401,19 @@ static void tac_noise(int by, float r, float now) { // the others within r turn 
     for (int k = 0; k < ME; k++) if (TEAM(k) != TEAM(by) && bots[k].hp > 0 && !pl[k].hum && !bots[k].seen && now > pl[k].lookT && Vector3Distance(pl[k].eye, pl[by].eye) < r) pl[k].look = pl[by].eye, pl[k].lookT = now + 1.2f;
 }
 static void tac_run(int by, float now) { // running steps, for the bots of the other team: they turn to it within 30 m, within 15 they know the place. Walking and crouching is silent. shortcut: only people make noise, the bots do not hear each other
-    tac_noise(by, 30, now);
-    for (int k = 0; k < ME; k++) if (TEAM(k) != TEAM(by) && bots[k].hp > 0 && !pl[k].hum && Vector3Distance(pl[k].eye, pl[by].eye) < 15) { pl[by].at = tac_feet(by), pl[by].seenT = now; return; }
+    tac_noise(by, 30 * WS, now);
+    for (int k = 0; k < ME; k++) if (TEAM(k) != TEAM(by) && bots[k].hp > 0 && !pl[k].hum && Vector3Distance(pl[k].eye, pl[by].eye) < 15 * WS) { pl[by].at = tac_feet(by), pl[by].seenT = now; return; }
 }
 static const struct { float hit, far, gap, rnd; int mag; float load; } BG[NGUN] = { // a bot's shooting by gun number: chance to hit, the distance (squared) that halves it, seconds between shots; rounds, seconds to reload
     [0] = {0.3f, 1600, 0.1f, 0, 28, 2.5f}, [8] = {0.3f, 1600, 0.09f, 0, 30, 2.7f}, [16] = {0.42f, 1600, 0.3f, 0.15f, 12, 2.5f}, [24] = {0.3f, 500, 0.075f, 0, 30, 2.25f}, [1] = {0.38f, 500, 0.24f, 0.12f, 12, 1.9f}, [9] = {0.34f, 900, 0.42f, 0.2f, 7, 2.2f}, [3] = {0.6f, 1e9f, 1.6f, 0, 5, 3.7f}, [11] = {0.5f, 1e9f, 0.9f, 0, 5, 2.5f}, [4] = {0.9f, 150, 0.95f, 0, 5, 2.5f},
     [17] = {0.38f, 500, 0.24f, 0.12f, 13, 1.5f}, [25] = {0.27f, 250, 0.1f, 0, 15, 1.5f}, [33] = {0.34f, 700, 0.3f, 0.15f, 8, 1.5f}, [41] = {0.85f, 90, 0.4f, 0, 2, 1.75f}, [32] = {0.29f, 1600, 0.11f, 0, 24, 2.5f}, [40] = {0.26f, 300, 0.07f, 0, 20, 2.25f}, [48] = {0.26f, 900, 0.08f, 0, 50, 3.25f}, [56] = {0.26f, 1200, 0.08f, 0, 100, 5}, [64] = {0.3f, 2000, 0.15f, 0, 18, 2.5f}, [19] = {0.52f, 1e9f, 0.55f, 0, 2, 3.8f}, [12] = {0.75f, 120, 0.32f, 0, 5, 2.2f}};
 static void tac_reload(int i, float now) { pl[i].shots = 0, pl[i].burst = 0, pl[i].fireT = pl[i].loadT = now + BG[pl[i].gun].load; }
-static signed char HAND[NMAPS + 1][2] = {{13, 2}, {7, 5}, {3, 4}, {14, 2}, {-2, 5}, {8, 16}, {6, 12}, {18, 0}, {-4, -12}, {-5, -8}, {11, 1}, {7, 6}, {10, 5}, {0, 8}, {14, 6}}; // a hand for one side, so that both win about half of the rounds on every map: percent off the defenders' reaction time and onto the attackers', half as much for how often they hit; CS2 and Valorant style. Found by playing bots against bots
+static signed char HAND[NMAPS + 1][2] = {{13, 2}, {7, 5}, {3, 4}, {14, 2}, {-2, 10}, {8, 10}, {6, 5}, {18, 0}, {-4, -12}, {-5, -8}, {11, 1}, {7, 6}, {10, 5}, {0, 8}, {14, 6}, {0, 15}, {0, 6}, {0, 10}, {0, 7}}; // a hand for one side, so that both win about half of the rounds on every map: percent off the defenders' reaction time and onto the attackers', half as much for how often they hit; CS2 and Valorant style. Found by playing bots against bots
 static void tac_shoot(int i, int j, float now) {
     static const float LV[3] = {0.65f, 1, 1.35f};
     Plr *p = &pl[i];
     int g = p->gun, w = g & 7;
-    float d = Vector3Distance(p->eye, pl[j].eye), run = fminf(Vector3Length(pl[j].v) / 5, 1), own = fminf(Vector3Length(p->v) / 5, 1), h = BG[g].hit * LV[S.botLevel] * (1 + (TEAM(i) == tac.atk ? -0.005f : 0.005f) * HAND[S.siteMap][VAL]) * (1 - 0.25f * run) * (1 - 0.6f * own) * (1 - 0.08f * p->burst) * (j != ME && pl[j].post && THERE(j) && d > 6 ? 0.5f : 1) / (1 + d * d / BG[g].far); // worse from afar, on a runner, on the run, late in a burst, at one behind the cover of its post
+    float d = Vector3Distance(p->eye, pl[j].eye), run = fminf(Vector3Length(pl[j].v) / (5 * WS), 1), own = fminf(Vector3Length(p->v) / (5 * WS), 1), h = BG[g].hit * LV[S.botLevel] * (1 + (TEAM(i) == tac.atk ? -0.005f : 0.005f) * HAND[S.siteMap][VAL]) * (1 - 0.25f * run) * (1 - 0.6f * own) * (1 - 0.08f * p->burst) * (j != ME && pl[j].post && THERE(j) && d > 6 ? 0.5f : 1) / (1 + d * d / (WS * WS) / BG[g].far); // worse from afar, on a runner, on the run, late in a burst, at one behind the cover of its post
     int hit = frand() < h, head = hit && w < 3 && frand() < 0.2f;
     p->burst++, p->nShot++, bots[i].shotT = now;
     p->fireT = now + (BG[g].gap > 0.2f || p->burst < 3 + (d < 14) * 2 + GetRandomValue(0, 1) ? BG[g].gap + (BG[g].rnd > 0 ? BG[g].rnd * frand() : 0) : 0.3f + 0.3f * frand());
@@ -422,8 +422,8 @@ static void tac_shoot(int i, int j, float now) {
     Vector3 to = Vector3Add(pl[j].eye, hit ? (Vector3){0, head ? 0 : -0.6f, 0} : (Vector3){(frand() - 0.5f) * 1.4f, frand() * 1.2f - 0.8f, (frand() - 0.5f) * 1.4f});
     foe_shot(i, g, p->eye, to, now);
     if (i == tac.spec) kick = 1, vmKV += 9, lastShotT = now;
-    tac_noise(i, 22, now);
-    int pel = w == 4 || (VAL && VG[vg_of(g)].pel) ? (int)((VAL ? 0.73f * VG[vg_of(g)].pel : 11) * Clamp(1.35f - d / 14, 0.2f, 1)) : 1; // shotgun: how many of its pellets
+    tac_noise(i, 22 * WS, now);
+    int pel = w == 4 || (VAL && VG[vg_of(g)].pel) ? (int)((VAL ? 0.73f * VG[vg_of(g)].pel : 11) * Clamp(1.35f - d / (14 * WS), 0.2f, 1)) : 1; // shotgun: how many of its pellets
     if (hit) tac_hurt(j, VAL ? pel * val_dmg(vg_of(g), d, head ? 0 : 1 + (w < 3 && frand() < 0.15f)) : g == 3 ? 130 : g == 1 ? head ? 90 : 28 : head ? 150 : 34, head, i, g, to, now);
 }
 static void tac_bot(int i, float now, float dt) {
@@ -442,7 +442,7 @@ static void tac_bot(int i, float now, float dt) {
     if (j >= 0 && !VAL) { Vector3 v = Vector3Subtract(pl[j].eye, p->eye); held = !b->moving && fabsf(remainderf(atan2f(v.x, -v.z) * RAD2DEG - p->yaw, 360)) < 12 ? 0.6f : 1; }
     if (j < 0) { if (b->seen) p->look = up_eye(pl[p->tgt].at), p->lookT = now + 2.5f; b->seen = 0; }
     else if (!b->seen || j != p->tgt) { if (!t && !b->seen && now - tac.sayT > 4) tac.sayT = now, tac_say(i, TextFormat("%s at %s", tac_name(j), place(pl[j].eye)), now); b->react = bot_rt() * (b->seen ? 0.6f : held) * (VAL && t == tac.atk && !bombT ? SWING_RT : 1) * (1 + (t == tac.atk ? 0.01f : -0.01f) * HAND[S.siteMap][VAL]), b->seen = now, p->tgt = j, p->burst = 0; if (tac.los[i][ME]) b->err = ang_to(pl[ME].eye, p->eye); }
-    p->stand = b->seen && Vector3Distance(p->eye, pl[p->tgt].eye) < (BG[p->gun].far < 600 ? 20 : 45) && now - b->seen < 3.5f; // stops to fight; a duel that goes nowhere is fought on the move
+    p->stand = b->seen && Vector3Distance(p->eye, pl[p->tgt].eye) < (BG[p->gun].far < 600 ? 20 : 45) * WS && now - b->seen < 3.5f; // stops to fight; a duel that goes nowhere is fought on the move
     int walks = b->walk && !THERE(i) && !p->stand;
     int foe = -1; // on its way: the last place somebody near was seen at
     for (int k = 0; walks && k < 10; k++) if (TEAM(k) != t && pl[k].up && now - pl[k].seenT < 4 && Vector3Distance(pl[k].at, b->p) < (foe < 0 ? 40 : Vector3Distance(pl[foe].at, b->p))) foe = k;
@@ -573,7 +573,7 @@ static void tac_defend(int t, float now) { // st 0: hold the sites, help where t
     typeof(side[0]) *a = &side[t];
     int up = 0, set = 0, foes = tac_alive(!t);
     float far = 0;
-    for (int i = 0; i < ME; i++) if (BOTUP(i, t)) up++, set += pl[i].job < 0 || bots[i].seen, far = fmaxf(far, bombT ? steps_m(NAV_BOMB, bots[i].p) / 4.9f : 0);
+    for (int i = 0; i < ME; i++) if (BOTUP(i, t)) up++, set += pl[i].job < 0 || bots[i].seen, far = fmaxf(far, bombT ? steps_m(NAV_BOMB, bots[i].p) / (4.9f * WS) : 0);
     if (!up) return;
     if (!bombT) {
         int hot = a->site, n = 0;
@@ -620,7 +620,7 @@ static void tac_defend(int t, float now) { // st 0: hold the sites, help where t
     } else for (int i = 0; i < ME; i++) { // one defuses, the others cover it; the next one takes over
         if (!BOTUP(i, t) || bots[i].seen || tac.who == i) continue;
         if (tac.who >= 0) { if (Vector3Distance(bots[i].p, bombP) < 6) bots[i].walk = 0; }
-        else if (!bots[i].walk && steps_m(NAV_BOMB, bots[i].p) / 4.9f + DEFUSE_T < left) tac_send(i, bombP, 0); // too late: it stays away and keeps its gun
+        else if (!bots[i].walk && steps_m(NAV_BOMB, bots[i].p) / (4.9f * WS) + DEFUSE_T < left) tac_send(i, bombP, 0); // too late: it stays away and keeps its gun
     }
 }
 static int tac_work(int who, float secs, float dt) { // planting or defusing; stopping loses it, in the Valorant style half a defuse stays done
@@ -757,7 +757,7 @@ static void tac_tick(float now, float dt, Vector3 *eye) {
     if (tac.steps > 0.4f && !GUEST) tac.steps = 0, tac_run(ME, now);
     if (BPRESS(B_DROP) && !buyOpen) tac_drop(now);
     if (!GUEST && VAL && PREP) tac_help(now);
-    if (shotCnt != tac.shots) tac.shots = shotCnt, tac_noise(ME, 22, now);
+    if (shotCnt != tac.shots) tac.shots = shotCnt, tac_noise(ME, 22 * WS, now);
     static int turn;
     turn = (turn + 1) % 3;
     for (int k = 0; k < 25; k++) if (k % 3 == turn) { // a third of the lines a frame; nobody makes out a head beyond 75 m

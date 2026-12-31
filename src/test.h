@@ -786,7 +786,7 @@ static int selftest(void) {
             if (navD[0][nav_cell(SITE_SPAWN.x, SITE_SPAWN.z)] == 65535 || navD[0][nav_cell(MD->spawn2.x, MD->spawn2.z)] == 65535) ok = 0, printf("map %d: duel starts cut off\n", S.siteMap);
             for (int i = SP0; i < SP0 + SPN; i++) { // and you can walk it: up to the heavens without a jump
                 Vector3 g = spot_at(i);
-                nav_to(1, g.x, g.z), pos = st, vel = (Vector3){0};
+                nav_to(1, g.x, g.z), nvd > 0 ? vdoor[0]->yaw = PI / 2 : 0, nvd > 1 ? vdoor[1]->yaw = PI / 2 : 0, pos = st, vel = (Vector3){0};
                 for (int k = 0; k < 64 * 60 && hypotf(g.x - pos.x, g.z - pos.z) > 1; k++) {
                     Vector2 t = nav_next(1, pos.x, pos.z), d = Vector2Normalize((Vector2){t.x - pos.x, t.y - pos.z});
                     if (floor_h(t.x, t.y) > pos.y + 1.2f && rope_move(1 / 64.0f, 1, 1, 0, 0)) continue;
@@ -825,15 +825,17 @@ static int selftest(void) {
             }
         }
         for (int i = 0; i < 2 && g[0]; i++) {
-            Vector2 p = vm_at(MD->v, g[3 * i], g[3 * i + 1]), q = vm_at(MD->v, g[3 - 3 * i], g[4 - 3 * i]);
+            Vector2 p = vm_at(MD->v, g[3 * i], g[3 * i + 1]), q = MD->v->gout[0] ? vm_at(MD->v, MD->v->gout[3 * i], MD->v->gout[3 * i + 1]) : vm_at(MD->v, g[3 - 3 * i], g[4 - 3 * i]);
             pos = (Vector3){p.x, 0, p.y}, gateIn = 0, gates_doors(1), gates_doors(1);
             if (Vector2Distance((Vector2){pos.x, pos.z}, q) > 0.1f || in_block(pos.x, pos.z, 0.4f)) ok = 0, printf("map %d: gate %d\n", S.siteMap, i);
         }
         for (int i = 0; i < 2 * nvd; i++) {
             Vector3 c = vdoor[i / 2]->c;
-            vdOpen[i / 2] = i % 2, vdT[i / 2] = -9, doors_set(1), pos = (Vector3){c.x - 5, 0, c.z + 1}, vel = (Vector3){0};
-            for (int k = 0; k < 128 * 2; k++) vel.x = 5, move_player(1 / 128.0f);
-            if ((pos.x > c.x) != i % 2) ok = 0, printf("map %d: door %d %s, walked to %.1f\n", S.siteMap, i / 2, i % 2 ? "open" : "shut", pos.x - c.x);
+            int a = vdoor[i / 2]->s.x > vdoor[i / 2]->s.z; // it closes a way that goes along x or along z
+            c.y = floor_h(c.x, c.z);
+            vdOpen[i / 2] = i % 2, vdT[i / 2] = -9, doors_set(1), pos = a ? (Vector3){c.x + 1, c.y, c.z - 5} : (Vector3){c.x - 5, c.y, c.z + 1}, vel = (Vector3){0};
+            for (int k = 0; k < 128 * 2; k++) *(a ? &vel.z : &vel.x) = 5, move_player(1 / 128.0f);
+            if ((a ? pos.z > c.z : pos.x > c.x) != i % 2) ok = 0, printf("map %d: door %d %s, walked to %.1f\n", S.siteMap, i / 2, i % 2 ? "open" : "shut", a ? pos.z - c.z : pos.x - c.x);
         }
         doors_reset(), memset(bots, 0, sizeof bots);
     }
@@ -881,7 +883,7 @@ static int selftest(void) {
     ok &= pos.y < 0.01f && fabsf(pos.z + 12.45f) < 0.05f;
     cmapOk = S.customMap = S.siteMap = 0, S.mode = BOMB;
     for (int m = 0; m < 15 * NMAPS; m++) { // after a plant (site center and 4 inner corners) on every map, all 3 rotators walk from spawn to the bomb within 30 s
-        S.siteMap = m % NMAPS, memset(bots, 0, sizeof bots), bombT = 0;
+        S.siteMap = m % NMAPS, S.style = MD->v->real, memset(bots, 0, sizeof bots), bombT = 0;
         if (m / NMAPS / 5 >= NSITE) continue;
         int c = m / NMAPS % 5;
         Rectangle z = site_rc(m / NMAPS / 5);
@@ -896,7 +898,7 @@ static int selftest(void) {
         if (got != 7) printf("bomb test %d: rotators at bomb mask %d/7\n", m, got);
         ok &= got == 7;
     }
-    int q0 = S.quality, st0 = S.style;
+    int q0 = S.quality, st0 = S.style = 0;
     S.mode = SITE, S.quality = 4;
     for (S.style = 0; S.style < 2; S.style++) for (S.siteMap = 0; S.siteMap < NMAPS; S.siteMap++) { // Realistic: windows on every map, each one in the open and none beside a wall it should be on
         for (int i = 0; i < NA(vgs); i++) vgs[i].n = 0;
@@ -968,6 +970,7 @@ static void bot_hit(Bot *b, int dmg, int kind, Vector3 at, Vector3 eye, float no
     int left = 0;
     for (int i = S.mode == TAC ? 4 : 0; i < (S.mode == TAC ? 9 : 3); i++) left += bots[i].hp > 0;
     if (S.killCam && !netOn && !left && (S.mode == MATCH || S.mode == TAC) && !bombT && kind != 2 && killGun < 0 && Vector3Distance(eye, at) > 5) bcam.a = Vector3Lerp(eye, at, 0.6f / Vector3Distance(eye, at)), bcam.b = at, bcam.t = 1e-3f, bcamHead = kind == 1;
+    if (VAL && S.mode == DM) pack_drop(b->p, now);
     kills++, heads += kind == 1, streak++, bestStreak = streak > bestStreak ? streak : bestStreak, ttkSum += ttk;
     lastPts = kill_points(ttk, shotsFired ? (float)hits / shotsFired : 1) + 50 * kind, score += lastPts; // knife kill +100
     pops[popIdx++ % 8] = (Pop){bot_head(b, now), now, 0.3f};

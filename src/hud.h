@@ -140,7 +140,7 @@ static void spd_tick(float now) { // 64 times a second
     static float next;
     if (now < next && next - now < 0.1f) return;
     next = now + 1 / 64.0f, spd.n++;
-    float f = MV ? hspeed() / (MOVES[MV].maxSpeed * wep_speed(SCOPED || ADS)) : 0;
+    float f = MV ? hspeed() / (TOPV * wep_speed(SCOPED || ADS)) : 0;
     spd.v[spd.n & 255] = f, spd.on[spd.n & 255] = airborne ? 4 : 0;
     if (f > 0.95f) spd.top = now, spd.stop = 0;
     else if (f < STILL && spd.top && !spd.stop) spd.stop = now - spd.top, spd.top = 0;
@@ -157,7 +157,7 @@ static void hud_speed(int W, int H) { // the last 4 seconds: your speed, where s
         DrawLineEx((Vector2){x - b.width / 255, y0 - fminf(spd.v[p], 1.25f) * k}, (Vector2){x, y0 - fminf(spd.v[j], 1.25f) * k}, 2 * U, c);
         if (spd.on[j] & 3) DrawCircleV((Vector2){x, y0 - fminf(spd.v[j], 1.25f) * k}, 5 * U, spd.on[j] & 2 ? C_RED : (Color){60, 220, 120, 255});
     }
-    txt(VAL ? TextFormat("%.2f m/s", hspeed()) : TextFormat("%.0f u/s", hspeed() / 0.0254f), b.x + 12 * U, b.y + 6 * U, 20, C_TEXT);
+    txt(VAL ? TextFormat("%.2f m/s", hspeed() / WS) : TextFormat("%.0f u/s", hspeed() / 0.0254f), b.x + 12 * U, b.y + 6 * U, 20, C_TEXT);
     if (spd.stop) { const char *t = TextFormat("stopped in %.0f ms, best possible %.0f", spd.stop * 1000, BEST_STOP[MV] * 1000); txt(t, b.x + b.width - tw(t, 20) - 12 * U, b.y + 6 * U, 20, spd.stop < BEST_STOP[MV] + 0.03f ? (Color){60, 220, 120, 255} : C_MUTED); }
 }
 static void hud_drill(int W, int H, float now) { // Spray Control: how the last magazine went. Counter-Strafe: when you shot, against the moment you had stopped

@@ -1194,7 +1194,7 @@ static void menu_screen(int W, int H) { // the MODES page
     // the mode: name, facts, start
     float y = 176 * U, k = Clamp((now - seenT) / 0.3f, 0, 1), a = 1 - (1 - k) * (1 - k) * (1 - k), hx = x0 + (1 - a) * 26 * U, mx = hx; // slides in when it changes
     txt(M->name, hx - 4 * U, y, 112, Fade(C_TEXT, a));
-    const char *meta[3] = {UNTIMED(sel) ? "NO LIMIT" : sel == MATCH || sel == TAC ? "FIRST TO 13" : TextFormat("%.0f SEC", RLENM(sel)), M->tag, sel == CREATIVE ? "SAME KEYS, GRID AND EDITS AS IN FORTNITE" : sel == LINEUP ? "YOUR THROWS ARE KEPT IN lineups.csv" : sel == DAILY ? TextFormat("TODAY BEST %d", S.dailyDay == today() ? S.dailyBest : 0) : S.best[sel] ? TextFormat("BEST %d   %s", S.best[sel], rank_name(sel, S.best[sel])) : "NOT PLAYED YET"};
+    const char *meta[3] = {UNTIMED(sel) ? "NO LIMIT" : sel == MATCH || sel == TAC ? "FIRST TO 13" : sel == DM && VAL ? "FIRST TO 40, 9 MIN" : TextFormat("%.0f SEC", RLENM(sel)), M->tag, sel == CREATIVE ? "SAME KEYS, GRID AND EDITS AS IN FORTNITE" : sel == LINEUP ? "YOUR THROWS ARE KEPT IN lineups.csv" : sel == DAILY ? TextFormat("TODAY BEST %d", S.dailyDay == today() ? S.dailyBest : 0) : S.best[sel] ? TextFormat("BEST %d   %s", S.best[sel], rank_name(sel, S.best[sel])) : "NOT PLAYED YET"};
     for (int i = 0; i < 3; i++) {
         if (i == 0) {
             Rectangle c = {mx, y + 128 * U, tw(meta[0], 22) + 20 * U, 32 * U};
