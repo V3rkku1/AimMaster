@@ -403,7 +403,12 @@ static int feel_test(int show) { // the published numbers of both games, measure
     for (int s = -1; s < 2; s += 2) { // the hands 0.4 s into a run are the same to both sides, and home when you stand
         still(2), hands_move(1000, 1), vel.x = s * 6.75f;
         for (int i = 1; i <= 24; i++) hands_move(1000 + i / 60.0f, 1 / 60.0f);
-        NEAR(hands[0], 39, 1), NEAR(hands[1], -4, 1), NEAR(hands[2], -24, 1), NEAR(hands[3], 45, 1), vel.x = 0, hands_move(1002, 1), NEAR(hands[0], 0, 0.1f), NEAR(hands[3], 0, 0.1f);
+        NEAR(hands[1][0], 39, 1), NEAR(hands[1][1], -4, 1), NEAR(hands[1][2], -24, 1), NEAR(hands[1][3], 45, 1), vel.x = 0, hands_move(1002, 1), NEAR(hands[1][0], 0, 0.1f), NEAR(hands[1][3], 0, 0.1f);
+        for (int g = 0; g < 2; g++) { // a gun: closer and lower while you run, leaning to that side, dead still 0.07 s after a wall stops you
+            still(g), hands_move(1000, 1), vel.x = s * TOPV * wep_speed(0), vmTilt = s * wep_speed(0), hands_move(1000.3f, 1);
+            NEAR(hands[0][1], g ? -5.9f : -22.2f, 0.1f), NEAR(hands[0][2], g ? 17 : 37, 4), NEAR(hands[0][5], -2.3f * s, 0.01f), vel.x = vmTilt = 0, hands_move(1000.33f, 0.03f), NEAR(hands[0][1] < -1, 1, 0), hands_move(1000.4f, 0.07f);
+            for (int i = 0; i < 6; i++) NEAR(hands[0][i], 0, 0.01f);
+        }
     }
     still(0), NEAR(cone(), 0.25f, 0.001f), vel.x = 0.27f * 5.4f, NEAR(cone(), 0.25f, 0.001f), vel.x = 0.5f * 5.4f, NEAR(cone(), 3.25f, 0.001f), vel.x = 5.4f, NEAR(cone(), 6.25f, 0.001f), airborne = 1, NEAR(cone(), 13.25f, 0.001f);
     static const float CLIMB_V[9] = {0, 0.4f, 0.9f, 2.13f, 3.36f, 4.59f, 5.82f, 7.05f, 7.5f}; // UpForge: middle of 124,256 recorded shots, 0 .4 .9 2.1 3.4 4.6 5.9 6.8 7.2

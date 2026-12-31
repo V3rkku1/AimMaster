@@ -1101,7 +1101,7 @@ static void render_preview(RenderTexture *rt, int cat, int item, int fin, int ca
     float ky = yaw, kp = pitch, ki = inspT, kd = drawT, ksw = swingT, kk = kick, km = moveFrac, kj = jumpH, kt = vmTilt, kl = landT, kb = boltT;
     Vector2 ks = sway;
     Vector3 kv = {airV, bobK, tiltK};
-    float kh[4];
+    float kh[2][6];
     memcpy(kh, hands, sizeof kh), memset(hands, 0, sizeof hands);
     int kg[sizeof gk / sizeof *gk];
     memcpy(kg, gk, sizeof gk), *inv_var(cat) = item;

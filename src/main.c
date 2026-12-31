@@ -195,7 +195,7 @@ static int netWins; // online 5v5: rounds to win, 0 while you play none
 #define CD (netWins ? 0 : warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == DM && VAL ? 540.0f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v9.3"
+#define VERSION "v9.4"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -3242,21 +3242,33 @@ static void nade_arms(int mi, float t) { // a grenade in your hands: pin out, he
     if (in > 0) rlPushMatrix(), rlLoadIdentity(), rlMultMatrixf(MatrixToFloat(eyeM)), rlScalef(-1, 1, 1), rlMultMatrixf(MatrixToFloat(arm_pose(h, SHOULDER))), rlScalef(-0.6f, 0.6f, 0.6f), draw_hand(&OPEN, 1), rlPopMatrix();
 }
 // Valorant's hands while you move, traced frame by frame in a 30 fps recording with the knife: right hand x y, left hand x y, in 1/960 of the screen's width, y down.
-// They play the same whichever way you run, there is no lean into a strafe.
+// They play the same whichever way you run, only a gun leans into a strafe.
 static const Key HIDLE[] = {{0, {0, 0, 0, 0}}, {.07f, {-3, -2, -1, -1}}, {.17f, {-8, -3, -1, -5}}, {.25f, {-6, 2, 2, -9}}, {.33f, {0, 7, 5, -13}}, {.42f, {8, 14, 8, -16}}, {.5f, {13, 17, 9, -17}}, {.6f, {16, 21, 9, -16}}, {.7f, {15, 20, 7, -12}}, {.8f, {12, 15, 5, -6}}, {.9f, {7, 8, 3, -2}}, {1, {0, 0, 0, 0}}}, // 2 s
     HRUN[] = {{0, {41, 6, -41, 34}}, {.1f, {45, 7, -40, 38}}, {.2f, {47, 11, -34, 43}}, {.28f, {47, 15, -27, 41}}, {.35f, {45, 15, -19, 34}}, {.42f, {41, 12, -12, 25}}, {.5f, {40, 5, -12, 25}}, {.58f, {40, 0, -16, 33}}, {.667f, {39, -4, -24, 45}}, {.72f, {38, -3, -28, 52}}, {.78f, {38, 1, -31, 54}}, {.86f, {38, 5, -34, 44}}, {.93f, {40, 6, -38, 36}}, {1, {41, 6, -41, 34}}}, // 0.6 s
     HJUMP[] = {{0, {0, 0, 0, 0}}, {.08f, {3, 65, -3, 20}}, {.13f, {5, 145, -7, 45}}, {.18f, {7, 210, -10, 90}}, {.23f, {9, 240, -13, 110}}, {.28f, {12, 225, -19, 100}}, {.33f, {12, 170, -19, 77}}, {.385f, {12, 135, -18, 54}}, {.435f, {12, 94, -16, 10}}, {.49f, {12, 49, -15, -27}}, {.54f, {12, 13, -15, -48}}, {.64f, {12, -38, -13, -76}}, {.69f, {12, -60, -12, -86}}, {.77f, {12, -65, -12, -90}}, {.85f, {13, -54, -13, -90}}, {.95f, {15, -31, -13, -90}}, {1, {16, -21, -13, -90}}}, // 0.65 s, then held
     HLAND[] = {{0, {18, -8, -13, -85}}, {.045f, {38, 38, -16, -25}}, {.09f, {50, 125, -22, 75}}, {.135f, {50, 200, -24, 130}}, {.2f, {45, 245, -20, 110}}, {.27f, {38, 235, -14, 75}}, {.31f, {32, 215, -8, 62}}, {.355f, {26, 128, 0, 39}}, {.4f, {22, 55, 6, 20}}, {.445f, {18, 4, 9, -3}}, {.49f, {16, -20, 9, -18}}, {.535f, {14, -22, 9, -31}}, {.58f, {12, -14, 8, -36}}, {.665f, {10, 0, 7, -22}}, {.76f, {6, 9, 4, -4}}, {.85f, {3, 6, 1, 1}}, {1, {0, 0, 0, 0}}}; // 0.75 s
-static float hands[4]; // the sum of them now
+// A gun (Vandal, Sheriff), traced the same way: x, y, z in mm towards you, pitch, yaw, roll in degrees about the grip. Standing still it does not move at all.
+static const Key GJUMP[] = {{0, {0}}, {.05f, {0, -2, -2, -.4f}}, {.1f, {-3, -5, -1, -1.6f}}, {.15f, {-7, -8, -1, -2.8f, .5f}}, {.2f, {-13, -4, 4, -3.1f, .8f}}, {.25f, {-17, 3, 9, -2.9f, 1}}, {.31f, {-20, 13, 18, -2.3f, .9f}}, {.35f, {-16, 18, 22, -1.4f, .7f}}, {.4f, {-12, 22, 28, -.6f, .4f}}, {.46f, {-5, 24, 29, .4f, .4f}}, {.52f, {0, 25, 31, 1.1f, .3f}}, {.62f, {1, 26, 33, 1.5f, .3f}}, {.85f, {3, 28, 36, 1.8f, .3f}}, {1, {3, 28, 38, 1.9f, .3f}}}, // 0.65 s, then held
+    GLAND[] = {{0, {3, 27, 38, 1.9f, .3f}}, {.07f, {0, -14, 39, -2, -.4f}}, {.13f, {-1, -53, 32, -7.5f, -.4f}}, {.2f, {0, -59, 19, -8}}, {.27f, {-2, -54, 18, -8, .3f}}, {.33f, {-3, -48, 13, -7.6f, .4f}}, {.41f, {-5, -37, 8, -6.4f, .5f}}, {.47f, {-6, -24, 8, -4.8f, .5f}}, {.53f, {-6, -18, 6, -3.9f, .6f}}, {.61f, {-6, -13, 5, -3, .6f}}, {.68f, {-4, -10, 4, -2.4f, .5f}}, {.74f, {-3, -6, 4, -1.3f, .3f}}, {.84f, {0, -4, 2, -.5f, .2f}}, {1, {0}}}; // 0.5 s
+static float hands[2][6]; // where they are now: with a gun, with the knife
 static void hands_move(float now, float dt) {
-    static float runT, cutT = -9, airT = -9, k, ground = 1, jump[4], from[4]; // k: how much of the track to play. from: where a new track takes over, at cutT
+    static float w0, runT, cutT = -9, airT = -9, k, ground = 1, jump[2][6], from[2][6]; // k: how much of the track to play. from: where a new track takes over, at cutT
     static int air;
-    float w = Clamp(hspeed() / (TOPV * wep_speed(SCOPED || ADS)), 0, 1), a[6], b[6], j[6];
+    float w = Clamp(hspeed() / (TOPV * wep_speed(SCOPED || ADS)), 0, 1), a[6], b[6], j[6]; // the speed you really have
+    w = w0 = fmaxf(w, w0 - 15 * dt); // run into a wall and the hands are home 0.07 s later. Nothing else happens there: no pulling back, no lowering
     if (w < 0.03f) runT = now; // the run starts over once you stood still, not when you only turn round
-    if (air != airborne) air = airborne, memcpy(from, jump, sizeof from), cutT = now, airT = now - (air && now - jumpT > 0.1f ? 0.35f : 0), k = air ? 1 : now - landT < 0.1f ? fminf(landV / 0.467f, 1.2f) : 0; // walked off an edge: no push-off. 0.467: a jump on level ground
+    if (air != airborne) air = airborne, memcpy(from, jump, sizeof from), cutT = now, airT = now - (air && now - jumpT > 0.1f ? 0.35f : 0), k = air ? 1 : now - landT < 0.1f ? fminf(landV / (0.467f * WS), 1.2f) : 0; // walked off an edge: no push-off. 0.467: a jump on level ground
     ground = Lerp(ground, !air, 1 - expf(-20 * dt)), w *= ground;
-    track(HIDLE, fmodf(now, 2) / 2, a), track(HRUN, fmodf(now - runT, 0.6f) / 0.6f, b), track(air ? HJUMP : HLAND, Clamp((now - airT) / (air ? 0.65f : 0.75f), 0, 1), j);
-    for (int i = 0; i < 4; i++) jump[i] = Lerp(from[i], j[i] * k, sstep(0, 0.06f, now - cutT)), hands[i] = Lerp(a[i], b[i], w) + jump[i];
+    for (int g = 0; g < 2; g++) {
+        track(air ? g ? HJUMP : GJUMP : g ? HLAND : GLAND, Clamp((now - airT) / (air ? 0.65f : g ? 0.75f : 0.5f), 0, 1), j);
+        for (int i = 0; i < 6; i++) jump[g][i] = Lerp(from[g][i], j[i] * k, sstep(0, 0.06f, now - cutT));
+    }
+    track(HIDLE, fmodf(now, 2) / 2, a), track(HRUN, fmodf(now - runT, 0.6f) / 0.6f, b);
+    for (int i = 0; i < 6; i++) hands[1][i] = Lerp(a[i], b[i], w) + jump[1][i];
+    int light = wep == 1 || wep == 5; // shortcut: the recordings have no grenade, it moves like the pistol, and the pistol jumps like the rifle
+    float th = fmodf(now - runT, 0.6f) / 0.6f * 2 * PI, s = w * (light ? 0.65f : 1), side = Clamp(vmTilt / (WS * wep_speed(SCOPED || ADS)), -1, 1) * ground;
+    float run[6] = {(light ? 0 : -3 * w) + 2.5f * s * cosf(th - 0.9f) - 5 * side, w * (light ? -3.5f : -18.5f) - 3.7f * s * cosf(2 * th), w * w * (light ? 17 : 37) + 3.4f * s * cosf(th - 1.1f), -0.5f * s * sinf(2 * th), 0, -2.3f * side}; // down and closer to you, two dips a loop, and a lean into a strafe
+    for (int i = 0; i < 6; i++) hands[0][i] = run[i] + jump[0][i];
 }
 static void draw_gun(Vector3 at, float t, int flash) {
     rlPushMatrix();
@@ -3272,7 +3284,8 @@ static void draw_gun(Vector3 at, float t, int flash) {
     float dk = Clamp((t - drawT - SWAP / 2) / (VHUD ? 0.21f : fmaxf(0.37f, DEPLOY * 0.85f)), 0, 1), low = (knife ? 0 : powf(1 - dk, VHUD ? 3 : 5)) + dropK; // how far below its place: comes up when drawn (a knife has its own track), drops when put away
     float bx = knife ? 0.12f : nade ? 0.18f : custom ? 0.21f : sniper ? 0.19f : rifle ? 0.17f : 0.12f, by = knife ? -0.09f : nade ? -0.095f : custom ? -0.21f : sniper ? -0.18f : rifle ? -0.165f : -0.12f, bz = knife ? -0.4f : nade ? -0.36f : custom ? -0.56f : sniper ? -0.45f : rifle ? -0.51f : -0.47f; // low-right and held out at arm's length like CS2, so the gun takes less of the screen
     if (VSTILL && !knife && !custom) bx = rifle ? 0.135f : 0.115f, by = rifle ? -0.1f : -0.08f, bz = rifle ? -0.33f : -0.35f; // Valorant: higher and closer
-    float hm = VHUD ? 5.5e-4f * (knife ? 1 : 0.5f * (1 - 0.75f * adsK)) : 0; // to metres at arm's length. shortcut: the recording has only the knife, guns move half as much by eye
+    float hm = VHUD && knife ? 5.5e-4f : 0, gm = VHUD && !knife ? 1 - 0.75f * adsK : 0; // hm: to metres at arm's length
+    const float *kh = hands[1], *gh = hands[0];
     float ik = (t - inspT) / (custom ? 2.2f : 3), ie = custom && ik < 1 ? sinf(ik * PI) : 0, o[6]; // inspect: turn the gun to show its side, then back
     Vector3 mid = Vector3Scale(Vector3Add(wp_box().min, wp_box().max), 0.3f); // 0.6 scale / 2
     if (preview) rlRotatef(vmSpin, 0, 1, 0), rlRotatef(-8, 0, 0, 1), rlTranslatef(0, custom ? 0 : -mid.y, custom ? 0.08f : -mid.z); // inventory: turn on the spot about the middle of the weapon
@@ -3281,7 +3294,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
     bx *= ads, by = Lerp(by, top, adsK), bz = Lerp(bz, -0.26f, adsK);
     float mb = VHUD ? 0 : bobK * (1 - 0.5f * duck) * (VAL ? 0.75f : 1) * (0.25f + 0.75f * ads), jv = VHUD ? 0 : airV, ld = VHUD ? 0 : land_dip(), tl = VHUD ? 0 : tiltK; // CS2-style figure-8 bob; jv: +1 takeoff .. -1 falling
     rlTranslatef(bx + sway.x + sinf(wb) * 0.011f * mb - tl * 0.012f * ads, by + (VHUD ? 0 : sinf(t * 1.6f) * 0.004f) + sway.y - sinf(wb) * sinf(wb) * 0.014f * mb - jv * 0.025f - (VHUD ? 0 : jumpH * 0.012f) - ld * 0.035f - low * 0.2f, bz + kick * (VSTILL ? kick * vkick() * 0.017f : 0.02f) + vmK * 0.07f + fabsf(jv) * 0.012f);
-    rlTranslatef(hm * hands[0], -hm * hands[1], 0), rlRotatef(-low * 40, 1, 0, 0);
+    rlTranslatef(hm * kh[0] + gm * gh[0] / 1000, -hm * kh[1] + gm * gh[1] / 1000, gm * gh[2] / 1000), rlRotatef(gm * gh[5], 0, 0, 1), rlRotatef(gm * gh[4], 0, 1, 0), rlRotatef(gm * gh[3] - low * 40, 1, 0, 0);
     if (!FNITE) rlRotatef(rc.y * (1 - RVIEW), 1, 0, 0), rlRotatef(-rc.x * (1 - RVIEW), 0, 1, 0); // the barrel points where the bullets go
     rlRotatef(-tl * 6 * ads + sinf(wb) * 1.6f * mb, 0, 0, 1), rlRotatef(ld * 6 + jv * 5, 1, 0, 0); // lean into strafes and steps; gun lags down on takeoff, lifts while falling, nods on landing
     rlRotatef(vmK * (wep > 2 ? 14 : rifle ? 8 : 16) + kick * (VSTILL ? kick * vkick() * 1.1f : 2) + sway.y * 120, 1, 0, 0);
@@ -3322,7 +3335,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
             for (int i = 0; i < 6; i++) p[i] = Lerp(p0[i], KHOLD[!S.knife][i] + o[i], b);
         }
         if (VHUD) { // Valorant: the free hand waits open on the left. It comes in once the knife has settled and is out of the way while you look at the knife
-            float out = 1 - in, a[6] = {bx + 0.195f + 0.05f * out + hm * (hands[0] - hands[2]), -0.1f - by - 0.2f * out + hm * (hands[1] - hands[3]), -0.34f - bz + 0.08f * out, -6 - 20 * out, 4, 42};
+            float out = 1 - in, a[6] = {bx + 0.195f + 0.05f * out + hm * (kh[0] - kh[2]), -0.1f - by - 0.2f * out + hm * (kh[1] - kh[3]), -0.34f - bz + 0.08f * out, -6 - 20 * out, 4, 42};
             rlPushMatrix(), rlScalef(-1, 1, 1), rlMultMatrixf(MatrixToFloat(arm_pose(a, Vector3Subtract(SHOULDER, (Vector3){-bx, by, bz})))), rlScalef(-0.6f, 0.6f, 0.6f), draw_hand(&OPEN, 1), rlPopMatrix();
         }
         const Grip *g = &GRIPS[WP_KNIFE + S.knife][R_GRIP];
