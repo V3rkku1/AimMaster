@@ -258,7 +258,7 @@ static void hud_weapons(int W, int H, float now) { // what you carry, bottom rig
     for (int j = 0; j < n; j++) {
         int i = row[j], w = i == 1 ? SLOT2 : i ? i : pw, on = wep == w;
         float ry = y - (n - j) * rh, a = on ? 1 : 0.55f * wa, ih = (on ? 52 : 40) * U;
-        const char *nm = i == 2 ? TextToUpper(KNIFE_NAMES[S.knife]) : w == 3 && S.sniperModel == 1 && snName && !gkind(3) ? "CUSTOM SNIPER" : w == 0 && S.rifleModel == 2 && customName && gkind(0) < 2 ? "CUSTOM" : gun_name(GID(w));
+        const char *nm = i == 2 && S.ownKnife && ownName[3] ? "CUSTOM KNIFE" : w == 1 && S.ownPistol && ownName[2] ? "CUSTOM PISTOL" : i == 2 ? TextToUpper(KNIFE_NAMES[S.knife]) : w == 3 && S.sniperModel == 1 && ownName[1] && !gkind(3) ? "CUSTOM SNIPER" : w == 0 && S.rifleModel == 2 && ownName[0] && gkind(0) < 2 ? "CUSTOM" : gun_name(GID(w));
         float iw = gun_icon(GID(w), x + U, ry + (rh - ih) / 2 + U, ih, Fade(BLACK, 0.5f * a)); // drop shadow: readable on any wall
         gun_icon(GID(w), x, ry + (rh - ih) / 2, ih, Fade(on ? v ? V_CREAM : CS_HUD : WHITE, a));
         if (v) { // a mark on the line, the name under the one in your hands

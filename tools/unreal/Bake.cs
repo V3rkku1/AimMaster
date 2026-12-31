@@ -20,10 +20,11 @@ using SharpGLTF.Memory;
 using SharpGLTF.Schema2;
 using SkiaSharp;
 
-class Surf(string name, PbrMaterialDto? pbr) // everything of one material, 65535 corners at most: raylib counts in 16 bits
+class Surf(string name, PbrMaterialDto? pbr, UTexture? color = null) // everything of one material, 65535 corners at most: raylib counts in 16 bits
 {
     public string Name = name;
     public PbrMaterialDto? Pbr = pbr;
+    public UTexture? Color = color ?? pbr?.BaseColorTexture;
     public bool Masked => Pbr is { BlendMode: EBlendMode.BLEND_Masked, UseOpacity: true };
     public List<Vector3> Pos = [], Nor = [];
     public List<Vector2> Uv = [];
@@ -42,6 +43,24 @@ class Bake(int maxTexture, Body? body = null)
     readonly Dictionary<string, Surf> open = [];
     readonly List<Surf> surfs = [];
     readonly List<(Vector3 Min, Vector3 Max, Action Add)> placed = [];
+    readonly Dictionary<string, int> slots = []; // what the mesh wears, and on how many triangles
+    public Dictionary<string, UObject> Skins = []; // what it wears instead: a material or a colour texture
+
+    public bool Wear(UObject skin) // false: nothing to see on it
+    {
+        PbrMaterialDto? pbr = null;
+        if (skin is not UTexture)
+        {
+            if (skin is UMaterialInterface m) Try(skin.Name, () => pbr = cache.ResolveMaterial(m, EMaterialDepth.TopLayerOnly));
+            if (pbr is not { BlendMode: EBlendMode.BLEND_Opaque or EBlendMode.BLEND_Masked } || (pbr.BaseColorTexture == null && pbr.BaseColor == Vector4.One)) return false;
+        }
+        if (slots.Count == 0) return false;
+        var seen = true;
+        if ((skin as UTexture ?? pbr?.BaseColorTexture) is { } t) Try(t.Name, () => { seen = false; seen = t.Decode(maxTexture, opt) != null; });
+        if (!seen) return false;
+        Skins[Names.Slot(slots, skin.Name)] = skin;
+        return true;
+    }
 
     public void World(UWorld w, FTransform at)
     {
@@ -102,6 +121,8 @@ class Bake(int maxTexture, Body? body = null)
 
     public static Vector3 V(FVector v) => new((float)v.X, (float)v.Z, (float)v.Y); // Unreal: Z up, left-handed
 
+    static FPackageIndex? Worn<T>(MeshDto<T> mesh, MeshSectionDto sec, FPackageIndex?[] over) where T : struct, IMeshVertex => sec.MaterialIndex >= 0 && sec.MaterialIndex < over.Length && over[sec.MaterialIndex] is { IsNull: false } o ? o : mesh.GetMaterial(sec)?.Material;
+
     void Place<T>(MeshDto<T> mesh, FPackageIndex?[] over, FTransform at) where T : struct, IMeshVertex
     {
         if (mesh.LODs.Count == 0) return;
@@ -114,6 +135,8 @@ class Bake(int maxTexture, Body? body = null)
             lo = Vector3.Min(lo, p);
             hi = Vector3.Max(hi, p);
         }
+        foreach (var sec in lod.Sections)
+            if (Worn(mesh, sec, over)?.Name is { } wears) slots[wears] = slots.GetValueOrDefault(wears) + (int)sec.NumFaces;
         placed.Add((lo, hi, () => Add(mesh, lod, over, at)));
     }
 
@@ -124,15 +147,15 @@ class Bake(int maxTexture, Body? body = null)
         var inv = new FVector(sc.X == 0 ? 0 : 1 / sc.X, sc.Y == 0 ? 0 : 1 / sc.Y, sc.Z == 0 ? 0 : 1 / sc.Z);
         foreach (var sec in lod.Sections)
         {
-            var ptr = sec.MaterialIndex >= 0 && sec.MaterialIndex < over.Length && over[sec.MaterialIndex] is { IsNull: false } o ? o : mesh.GetMaterial(sec)?.Material;
-            if (Surface(ptr) is not { } s) continue;
+            var ptr = Worn(mesh, sec, over);
+            if (Surface(ptr, ptr != null ? Skins.GetValueOrDefault(ptr.Name) : null) is not { } s) continue;
             var id = s.Name;
             var map = new Dictionary<uint, int>();
             for (var f = 0; f < sec.NumFaces; f++)
             {
                 if (s.Pos.Count > 65532)
                 {
-                    open[id] = s = new Surf(id, s.Pbr);
+                    open[id] = s = new Surf(id, s.Pbr, s.Color);
                     surfs.Add(s);
                     map.Clear();
                 }
@@ -162,23 +185,23 @@ class Bake(int maxTexture, Body? body = null)
         }
     }
 
-    Surf? Surface(FPackageIndex? ptr) // null: glass, light shafts, decals. The game has no see-through walls and would stop bullets at them
+    Surf? Surface(FPackageIndex? ptr, UObject? skin) // null: glass, light shafts, decals. The game has no see-through walls and would stop bullets at them
     {
-        var m = ptr is { IsNull: false } && ptr.TryLoad<UMaterialInterface>(out var x) ? x : null;
-        var id = m?.GetPathName() ?? "none";
+        var m = skin as UMaterialInterface ?? (ptr is { IsNull: false } && ptr.TryLoad<UMaterialInterface>(out var x) ? x : null);
+        var id = (m?.GetPathName() ?? "none") + (skin is UTexture ? skin.GetPathName() : "");
         if (open.TryGetValue(id, out var s)) return s;
         PbrMaterialDto? pbr = null;
         if (m != null) Try(id, () => pbr = cache.ResolveMaterial(m, EMaterialDepth.TopLayerOnly));
         if (pbr != null && pbr.BlendMode is not (EBlendMode.BLEND_Opaque or EBlendMode.BLEND_Masked)) return null;
-        surfs.Add(open[id] = s = new Surf(id, pbr));
+        surfs.Add(open[id] = s = new Surf(id, pbr, skin as UTexture));
         return s;
     }
 
     readonly Dictionary<string, Image?> images = [];
     Image? Texture(ModelRoot model, Surf s)
     {
-        if (s.Pbr?.BaseColorTexture is not { } t) return null;
-        var mask = s.Masked ? s.Pbr.OpacityTexture : null;
+        if (s.Color is not { } t) return null;
+        var mask = s.Masked ? s.Pbr!.OpacityTexture : null;
         var id = $"{t.GetPathName()}|{s.Masked}|{mask?.GetPathName()}";
         if (images.TryGetValue(id, out var img)) return img;
         images[id] = null;
@@ -201,7 +224,26 @@ class Bake(int maxTexture, Body? body = null)
 
     public static void Keep(string file) { if (File.Exists(file) && !File.Exists(file + ".bak")) File.Move(file, file + ".bak"); } // only the first time: what came later is an import
 
-    public bool Save(string file, bool map)
+    public static void Aim(List<List<Vector3>> pos, List<List<Vector3>> nor, bool knife) // barrel or blade to -Z, whichever way the game has it
+    {
+        void Turn(Func<Vector3, Vector3> f) { foreach (var l in pos.Concat(nor)) for (var i = 0; i < l.Count; i++) l[i] = f(l[i]); }
+        Vector3 Size(Func<Vector3, bool> of)
+        {
+            Vector3 lo = new(1e9f), hi = new(-1e9f);
+            foreach (var p in pos.SelectMany(l => l).Where(of)) (lo, hi) = (Vector3.Min(lo, p), Vector3.Max(hi, p));
+            return Vector3.Max(hi - lo, Vector3.Zero);
+        }
+        var s = Size(_ => true);
+        if (knife && s.Y > s.X && s.Y > s.Z) Turn(v => new(v.X, -v.Z, v.Y));
+        else if (s.X > s.Z) Turn(v => new(v.Z, v.Y, -v.X));
+        float a = pos.SelectMany(l => l).Min(v => v.Z), b = pos.SelectMany(l => l).Max(v => v.Z), d = (b - a) * 0.15f;
+        static float Thick(Vector3 v) => v.X * v.Y;
+        if (Thick(Size(v => v.Z < a + d)) > Thick(Size(v => v.Z > b - d))) Turn(v => new(-v.X, v.Y, -v.Z)); // a muzzle or a point is thinner than a stock or a handle
+        s = Size(_ => true);
+        if (knife && s.X > s.Y) Turn(v => new(-v.Y, v.X, v.Z)); // it lies flat. shortcut: the edge can still be up, no way to tell from the shape
+    }
+
+    public bool Save(string file, bool map, bool weapon = false)
     {
         var all = placed;
         if (map && placed.Count > 0)
@@ -213,6 +255,7 @@ class Bake(int maxTexture, Body? body = null)
         foreach (var p in all) Try("a mesh", p.Add);
         surfs.RemoveAll(s => s.Idx.Count == 0);
         if (surfs.Count == 0) return false;
+        if (weapon) Aim(surfs.Select(s => s.Pos).ToList(), surfs.Select(s => s.Nor).ToList(), file.EndsWith("knife.glb"));
 
         var model = ModelRoot.CreateModel();
         var mesh = model.CreateMesh("unreal");
@@ -221,7 +264,7 @@ class Bake(int maxTexture, Body? body = null)
         {
             if (!mats.TryGetValue(s.Name, out var mt))
             {
-                mats[s.Name] = mt = model.CreateMaterial(s.Name).WithPBRMetallicRoughness(s.Pbr?.BaseColor ?? Vector4.One, null, null, 0, 1);
+                mats[s.Name] = mt = model.CreateMaterial(s.Name).WithPBRMetallicRoughness(s.Color == s.Pbr?.BaseColorTexture && s.Pbr != null ? s.Pbr.BaseColor : Vector4.One, null, null, 0, 1);
                 if (Texture(model, s) is { } img) mt.FindChannel("BaseColor")!.Value.SetTexture(0, img);
                 if (s.Masked) mt.Alpha = AlphaMode.MASK;
             }

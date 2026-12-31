@@ -11,6 +11,8 @@ gun.gltf
 gun.obj
 history.csv
 /sniper.*
+/pistol.*
+/knife.*
 __pycache__/
 dist/
 tools/unreal/bin/

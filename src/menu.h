@@ -4,24 +4,18 @@ static float U; // UI scale (1080p = 1)
 static Font F;
 static void ui(int fx) { if (S.uiSounds) play(fxS[fx]); }
 // Custom sounds: first of these files found next to the exe
-static const char *SHOT_FILES[] = {"shoot.wav", "shoot.ogg", "shoot.mp3", "shoot.flac"}, *KILL_FILES[] = {"kill.wav", "kill.ogg", "kill.mp3", "kill.flac"};
-static Snd shotC, killC;
 static FilePathList songs;
-static const char *shotName, *killName;
-static const char *load_user_sound(const char **files, Snd *out) {
-    for (int i = 0; i < 4; i++) {
-        if (!FileExists(files[i])) continue;
-        *out = snd_of(LoadWave(files[i]), 0);
-        if (out->n) return files[i];
-    }
-    return NULL;
-}
-static void load_custom_sounds(void) {
-    if (!shotName && S.gunSound == 4) shotName = load_user_sound(SHOT_FILES, &shotC);
-    if (!killName && S.hitSound == 4) killName = load_user_sound(KILL_FILES, &killC);
+static void load_custom_sounds(void) { // *.wav, .ogg, .mp3 or .flac
+    int on[4] = {S.gunSound == 4, S.hitSound == 4, S.ownReload, S.ownStep};
+    for (int k = 0; k < 4; k++)
+        for (int i = 0; i < 4 && on[k] && !sndName[k]; i++) {
+            static const char *F_[4][4] = {{"shoot.wav", "shoot.ogg", "shoot.mp3", "shoot.flac"}, {"kill.wav", "kill.ogg", "kill.mp3", "kill.flac"}, {"reload.wav", "reload.ogg", "reload.mp3", "reload.flac"}, {"step.wav", "step.ogg", "step.mp3", "step.flac"}};
+            if (FileExists(F_[k][i])) sndC[k] = snd_of(LoadWave(F_[k][i]), (int[]){0, 0, -6, -11}[k]); // as loud as the built-in ones
+            if (FileExists(F_[k][i]) && sndC[k].n) sndName[k] = F_[k][i];
+        }
 }
 static void play_gun(int i) { // three takes in turn, so a spray is not one sample looping
-    if (S.gunSound == 4 && shotName) play_me(shotC, 1, 1);
+    if (S.gunSound == 4 && sndName[0]) play_me(sndC[0], 1, 1);
     else if (S.gunSound < 3) play_me(gunN[S.gunSound == 1 ? GS_PISTOL : S.gunSound ? GS_HUSH : gun_snd(wp_of(GID(wep), S.knife))][i % 3], 0.62f, 1);
 }
 static float killFxT = -9;
@@ -40,7 +34,7 @@ static void kill_fx(int head, float now) { // Valorant-style kill banner; kills 
 }
 static void play_hit(void) {
     if (VAL && ONMAP && !FNITE && !S.hitSound) snd_put(fxS[FX_HIT], NULL, 0.9f, 0.96f + 0.08f * frand(), 0, 0); // on the maps the sound of a bullet that lands, no chime
-    else if (S.hitSound != 3) snd_put(S.hitSound < 3 ? hitS[S.hitSound] : killC, NULL, 1, 1 + fminf(streak, 12) * 0.025f, 0, 0); // rises with the streak
+    else if (S.hitSound != 3) snd_put(S.hitSound < 3 ? hitS[S.hitSound] : sndC[1], NULL, 1, 1 + fminf(streak, 12) * 0.025f, 0, 0); // rises with the streak
 }
 #define HSET 170 // hover slots: settings tabs and rows
 #define HTABS 200 // home: tabs, cards
@@ -49,7 +43,7 @@ static void play_hit(void) {
 #define HLOB (HMAP + NMAPS) // lobby, servers, inventory: see lobby.h, loadout.h
 #define BOTID (200 + (NWP + 5) * NSKIN) // the page of the bots, counted from HLOB
 #define IMPID (BOTID + 80) // From your games: import.h
-#define NHOV (HLOB + IMPID + 90)
+#define NHOV (HLOB + IMPID + 115)
 static float hov[NHOV];
 static int wasOver[NHOV], dragId = -1, typeId = -1, bindWait = -1;
 static const char *TG_NAMES[6] = {"Cyan", "Red", "Yellow", "Green", "Pink", "White"};
@@ -401,8 +395,8 @@ static void bind_row(Rectangle r, int i, const char *label) {
 static int field(int id, Rectangle r, char *s, int cap, const char *hint, int hide); // lobby.h
 #define FIND_ID 190
 static const char *TAB_NAMES[NTAB] = {"Mouse", "Crosshair", "Keys", "Game", "Weapons", "Fortnite", "Video", "HUD", "Audio"};
-enum { O_FROM, O_SENS, O_SADS, O_SSCOPE, O_DPI, O_FOV, O_COL, O_RGB, O_DOT = O_RGB + 3, O_LINE, O_LEN, O_GAP, O_THICK, O_XHREC, O_XHDYN, O_STYLE, O_MOVE, O_COUNT, O_LONG, O_SHORT, O_BOTS, O_MAP, O_CMAP, O_CMAPK, O_CBODY, O_RECOIL, O_RIFLE, O_LOAD, O_CHARM, O_CG, O_FNS = O_CG + 5, O_FNB, O_FNE, O_FNREL,
-       O_WIN, O_RES, O_FPS, O_VSYNC, O_QUAL, O_AUTOQ, O_ENV, O_TCOL, O_EDGE, O_HITM, O_PTS, O_SCORE, O_SHOWFPS, O_SPEED, O_WARN, O_HEAD, O_VOL, O_GUNS, O_KILLS, O_MENUS, O_MUSV, O_SHUF, O_BIND }; // from O_BIND on: a key
+enum { O_FROM, O_SENS, O_SADS, O_SSCOPE, O_DPI, O_FOV, O_COL, O_RGB, O_DOT = O_RGB + 3, O_LINE, O_LEN, O_GAP, O_THICK, O_XHREC, O_XHDYN, O_STYLE, O_MOVE, O_COUNT, O_LONG, O_SHORT, O_BOTS, O_MAP, O_CMAP, O_CMAPK, O_CBODY, O_RECOIL, O_RIFLE, O_LOAD, O_CHARM, O_OPIST, O_OKNIFE, O_CG, O_FNS = O_CG + 5, O_FNB, O_FNE, O_FNREL,
+       O_WIN, O_RES, O_FPS, O_VSYNC, O_QUAL, O_AUTOQ, O_ENV, O_TCOL, O_EDGE, O_HITM, O_PTS, O_SCORE, O_SHOWFPS, O_SPEED, O_WARN, O_HEAD, O_VOL, O_GUNS, O_KILLS, O_RELS, O_STEPS, O_MENUS, O_MUSV, O_SHUF, O_BIND }; // from O_BIND on: a key
 static const struct { short o, tab; const char *sec, *name, *more; } OPTS[] = { // every setting, in the order it shows. more: other words people type to find it
     {O_FROM, T_AIM, "Sensitivity", "Sensitivity from", "game valorant cs2 fortnite convert"}, {O_SENS, T_AIM, "Sensitivity", "Sensitivity", "mouse speed aim edpi"},
     {O_SADS, T_AIM, "Sensitivity", "ADS multiplier", "sensitivity sens aim down sights zoom right"}, {O_SSCOPE, T_AIM, "Sensitivity", "Scoped multiplier", "sensitivity sens sniper scope zoom"}, {O_DPI, T_AIM, "Sensitivity", "Mouse DPI", "cm 360 edpi"},
@@ -421,6 +415,7 @@ static const struct { short o, tab; const char *sec, *name, *more; } OPTS[] = { 
     {O_BOTS, T_GAME, "Bots and maps", "Bot difficulty", "easy normal hard enemy level"}, {O_MAP, T_GAME, "Bots and maps", "Map", "dust haven split"}, {O_CMAP, T_GAME, "Bots and maps", "Custom map in Site Clear", "own model"}, {O_CMAPK, T_GAME, "Bots and maps", "Custom map scale", "size"}, {O_CBODY, T_GAME, "Bots and maps", "Imported player", "own model custom character skin animations"},
     {O_RECOIL, T_GUNS, "Shooting", "Recoil", "kick spread spray"}, {O_RIFLE, T_GUNS, "Shooting", "Rifle", "vandal hush phantom ak m4 gun pattern"},
     {O_LOAD, T_GUNS, "Looks", "Skins, knife, gloves", "loadout finish model inventory"}, {O_CHARM, T_GUNS, "Looks", "Gun charm", "buddy duck"},
+    {O_OPIST, T_GUNS, "Looks", "Own pistol model", "custom import"}, {O_OKNIFE, T_GUNS, "Looks", "Own knife model", "custom import"},
     {O_CG, T_GUNS, "Your own gun model", "Custom scale", "size"}, {O_CG + 1, T_GUNS, "Your own gun model", "Custom position X", "left right"}, {O_CG + 2, T_GUNS, "Your own gun model", "Custom position Y", "up down"}, {O_CG + 3, T_GUNS, "Your own gun model", "Custom position Z", "forward back"}, {O_CG + 4, T_GUNS, "Your own gun model", "Custom rotation", "turn"},
     {O_FNS, T_FN, "Building and editing", "Fortnite sensitivity", "mouse"}, {O_FNB, T_FN, "Building and editing", "While building", "sensitivity multiplier"}, {O_FNE, T_FN, "Building and editing", "While editing", "sensitivity multiplier"}, {O_FNREL, T_FN, "Building and editing", "Confirm edit on release", ""},
     {O_BIND + B_WALL, T_FN, "Build keys", "Wall", ""}, {O_BIND + B_FLOOR, T_FN, "Build keys", "Floor", ""}, {O_BIND + B_RAMP, T_FN, "Build keys", "Ramp", "stairs"}, {O_BIND + B_CONE, T_FN, "Build keys", "Cone", "roof"}, {O_BIND + B_EDIT, T_FN, "Build keys", "Edit", ""}, {O_BIND + B_RELOAD, T_FN, "Build keys", "Turn the piece", "rotate reload"},
@@ -428,11 +423,11 @@ static const struct { short o, tab; const char *sec, *name, *more; } OPTS[] = { 
     {O_QUAL, T_VIDEO, "Look", "Quality", "graphics low high realistic fps performance shadows"}, {O_AUTOQ, T_VIDEO, "Look", "Keep it smooth", "automatic auto quality fps lag stutter"}, {O_ENV, T_VIDEO, "Look", "Arena", "room theme background"}, {O_TCOL, T_VIDEO, "Look", "Target color", "colour ball"}, {O_EDGE, T_VIDEO, "Look", "Enemy edge", "outline highlight color colour"},
     {O_HITM, T_HUD, "When you hit", "Hit marker", "x"}, {O_PTS, T_HUD, "When you hit", "Points popup", "score numbers"},
     {O_SCORE, T_HUD, "While you play", "Score counter", "points box"}, {O_SHOWFPS, T_HUD, "While you play", "Show FPS", "frame rate counter ms"}, {O_SPEED, T_HUD, "While you play", "Speed graph", "velocity meter"}, {O_WARN, T_HUD, "While you play", "Warn about moving shots", "running message"}, {O_HEAD, T_HUD, "While you play", "Head-height line", "level gold"},
-    {O_VOL, T_AUDIO, "Sound", "Master volume", "loud"}, {O_GUNS, T_AUDIO, "Sound", "Gun sound", "shot custom"}, {O_KILLS, T_AUDIO, "Sound", "Kill sound", "ding custom"}, {O_MENUS, T_AUDIO, "Sound", "Menu sounds", "click ui"}, {O_MUSV, T_AUDIO, "Music", "Music volume", "songs loud"}, {O_SHUF, T_AUDIO, "Music", "Shuffle", "songs random"}};
+    {O_VOL, T_AUDIO, "Sound", "Master volume", "loud"}, {O_GUNS, T_AUDIO, "Sound", "Gun sound", "shot custom"}, {O_KILLS, T_AUDIO, "Sound", "Kill sound", "ding custom"}, {O_RELS, T_AUDIO, "Sound", "Own reload sound", "custom import"}, {O_STEPS, T_AUDIO, "Sound", "Own footsteps", "custom import walk"}, {O_MENUS, T_AUDIO, "Sound", "Menu sounds", "click ui"}, {O_MUSV, T_AUDIO, "Music", "Music volume", "songs loud"}, {O_SHUF, T_AUDIO, "Music", "Shuffle", "songs random"}};
 #define NOPT (int)(sizeof OPTS / sizeof *OPTS)
 #define SET_RH 46.0f // heights of a row and of a heading, 1080p
 #define SET_HD 38.0f
-static int opt_on(int o) { return o == O_SADS || o == O_SSCOPE ? VAL : o < O_CG || o >= O_CG + 5 || (S.rifleModel == 2 && customName) || (S.sniperModel == 1 && snName); }
+static int opt_on(int o) { return o == O_SADS || o == O_SSCOPE ? VAL : o < O_CG || o >= O_CG + 5 || (S.rifleModel == 2 && ownName[0]) || (S.sniperModel == 1 && ownName[1]); }
 static int opt_find(int i, const char *q) { // every word typed starts a word of the setting, its heading, its tab or its other names
     char hay[200], w[24];
     int used;
@@ -446,6 +441,12 @@ static int opt_sec(int i, int *at, char *seen) { // the rows that show of the se
     for (; j < NOPT && OPTS[j].tab == OPTS[i].tab && !strcmp(OPTS[j].sec, OPTS[i].sec); j++)
         if (opt_on(OPTS[j].o) && (*findS ? !seen[OPTS[j].o] && opt_find(j, findS) : OPTS[j].tab == tab)) seen[OPTS[j].o] = 1, at[n++] = j;
     return at[n] = -1, j;
+}
+static void own_set(int k, int on, int turn) { // k 2: pistol, 3: knife
+    *(k == 3 ? &S.ownKnife : &S.ownPistol) = on, S.turn[k] = turn;
+    if (on) ownErr[k] = NULL;
+    if (on && ownName[k]) UnloadModel(ownM[k]), ownName[k] = NULL; // it may be another file by now
+    if (on) load_custom(k);
 }
 static void opt_row(int o, const char *n, Rectangle r) {
     if (o >= O_BIND) { bind_row(r, o - O_BIND, n); return; }
@@ -526,8 +527,16 @@ static void opt_row(int o, const char *n, Rectangle r) {
     case O_WARN: toggle(68, r, n, "Says under the crosshair how fast you ran when a shot was off because of it", &S.shotHint); break;
     case O_HEAD: toggle(57, r, n, "Gold line on the walls at your eye level, on the maps", &S.headLine); break;
     case O_VOL: slider(7, r, n, "Everything the game plays", &S.volume, 0, 100, 1, "%.0f"), SetMasterVolume(S.volume / 100); break;
-    case O_GUNS: if (cycler(35, r, n, S.gunSound != 4 ? "Click to hear it" : shotName ? TextFormat("Loaded %s", shotName) : "Put shoot.wav / .ogg / .mp3 next to the exe", (const char *[]){"Its own", "Pistol", "Silenced", "Off", "Custom"}[S.gunSound], &S.gunSound, 5)) load_custom_sounds(), play_gun(0); break;
-    case O_KILLS: if (cycler(36, r, n, S.hitSound != 4 ? "Click to hear it" : killName ? TextFormat("Loaded %s", killName) : "Put kill.wav / .ogg / .mp3 next to the exe", (const char *[]){"Chime", "Ding", "Click", "Off", "Custom"}[S.hitSound], &S.hitSound, 5)) load_custom_sounds(), play_hit(); break;
+    case O_GUNS: if (cycler(35, r, n, S.gunSound != 4 ? "Click to hear it" : sndName[0] ? TextFormat("Loaded %s", sndName[0]) : "Put shoot.wav / .ogg / .mp3 next to the exe", (const char *[]){"Its own", "Pistol", "Silenced", "Off", "Custom"}[S.gunSound], &S.gunSound, 5)) load_custom_sounds(), play_gun(0); break;
+    case O_KILLS: if (cycler(36, r, n, S.hitSound != 4 ? "Click to hear it" : sndName[1] ? TextFormat("Loaded %s", sndName[1]) : "Put kill.wav / .ogg / .mp3 next to the exe", (const char *[]){"Chime", "Ding", "Click", "Off", "Custom"}[S.hitSound], &S.hitSound, 5)) load_custom_sounds(), play_hit(); break;
+    case O_RELS: case O_STEPS: {
+        int k = o == O_STEPS ? 3 : 2, *v = k == 3 ? &S.ownStep : &S.ownReload;
+        if (toggle(HLOB + IMPID + 106 + k, r, n, sndName[k] ? TextFormat("Loaded %s", sndName[k]) : k == 3 ? "Put step.wav / .ogg / .mp3 next to the exe" : "Put reload.wav / .ogg / .mp3 next to the exe", v) && *v) { load_custom_sounds(); if (sndName[k]) play_me(sndC[k], 1, 1); }
+        break; }
+    case O_OPIST: case O_OKNIFE: {
+        int k = o == O_OKNIFE ? 3 : 2, *on = k == 3 ? &S.ownKnife : &S.ownPistol, v = *on ? 1 + S.turn[k] : 0;
+        if (cycler(HLOB + IMPID + 106 + k - 2, r, n, *on && ownErr[k] ? ownErr[k] : *on && !ownName[k] ? k == 3 ? "Not found: put knife.glb next to the exe" : "Not found: put pistol.glb next to the exe" : "In your hands instead of the one you picked", (const char *[]){"Off", "On", "Turned round", "Upside down", "Both"}[v], &v, 5)) own_set(k, v > 0, v ? v - 1 : S.turn[k]);
+        break; }
     case O_MENUS: toggle(37, r, n, "Clicks and ticks of the buttons", &S.uiSounds); break;
     case O_MUSV: slider(44, r, n, songs.count ? TextFormat("%d songs in the music folder", songs.count) : "Put songs in a folder called music next to the exe", &S.musicVol, 0, 100, 1, "%.0f"); break;
     case O_SHUF: toggle(45, r, n, "Songs in a random order", &S.shuffle); break;
@@ -823,10 +832,10 @@ static void active_save(void) { SaveFileText("downloads/active.txt", (char *)Tex
 static const char *dl_main(const DlItem *d) { return TextFormat("downloads/%s/%s", d->id, d->main); }
 static void slot_use(int k, const char *path, const char *title) { // point the slot at the file ("": the one next to the exe) and load it now
     snprintf(usePath[k], sizeof usePath[k], "%s", path), active_save();
+    if (*path && k < 2) S.turn[k] = 0; // that was for an imported one
     if (k < 2) {
-        Model *md = k ? &customSn : &customGun;
-        const char **nm = k ? &snName : &customName, **er = k ? &snError : &customError;
-        if (*nm) UnloadModel(*md);
+        const char **nm = &ownName[k], **er = &ownErr[k];
+        if (*nm) UnloadModel(ownM[k]);
         *nm = *er = NULL;
         if (k) S.sniperModel = 1, S.gun = 1;
         else S.rifleModel = 2, S.gun = 0;
@@ -1095,8 +1104,8 @@ static int rifle_kind(int i) { return i > 4 ? i - 1 : (int[]){1, 0, 0, 2, 3}[i];
 static int shotVar; // which shotgun the pictures show
 static int *inv_var(int c) { return c == 0 ? &S.rifleModel : c == 1 ? &S.pistolModel : c == 2 ? &S.knife : c == 3 ? &S.sniperModel : c == 4 ? &S.hands : &shotVar; }
 static const char *inv_missing(int c, int i) { // custom slot without its file: say what to do
-    if (c == 0 && i == 2 && !customName) return customError ? customError : "Not found: put gun.glb next to the exe";
-    if (c == 3 && i == 1 && !snName) return snError ? snError : "Not found: put sniper.glb next to the exe";
+    if (c == 0 && i == 2 && !ownName[0]) return ownErr[0] ? ownErr[0] : "Not found: put gun.glb next to the exe";
+    if (c == 3 && i == 1 && !ownName[1]) return ownErr[1] ? ownErr[1] : "Not found: put sniper.glb next to the exe";
     return NULL;
 }
 static void render_preview(RenderTexture *rt, int cat, int item, int fin, int camLoc, float now, int pw, int ph, float zoom) { // draws one item of a slot into rt. fin: a finish to try on, -1 its own
@@ -1122,7 +1131,7 @@ static void render_preview(RenderTexture *rt, int cat, int item, int fin, int ca
     float zero = 0, f4[4] = {0};
     SetShaderValue(sh, siteLoc, &zero, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, headLoc, &zero, SHADER_UNIFORM_FLOAT), SetShaderValue(sh, flashLoc, f4, SHADER_UNIFORM_VEC4);
     float half = cat == 3 || cat == 7 ? 0.5f : cat == 0 ? 0.45f : cat == 2 ? 0.13f : 0.2f, d = fmaxf(half / (tanf(18 * DEG2RAD) * pw / ph), half * 1.6f) / zoom; // HUD icons: guns to scale, custom models by guess
-    int custom = (cat == 0 && item == 2 && customName) || (cat == 3 && item == 1 && snName);
+    int custom = (cat == 0 && item == 2 && ownName[0]) || (cat == 3 && item == 1 && ownName[1]);
     if (iconPass != 1 && preview && !custom) { BoundingBox b = wp_box(); d = 0.36f * fmaxf((b.max.z - b.min.z) * ph / pw, b.max.y - b.min.y) / tanf(18 * DEG2RAD) + 0.05f; } // the whole weapon fits the panel, with a fifth to spare
     Camera3D c = preview ? (Camera3D){{0, 0.02f, d}, {0, 0, 0}, {0, 1, 0}, 36, CAMERA_PERSPECTIVE}
                          : (Camera3D){{0, 0, 0}, {0.1f, -0.14f, -0.5f}, {0, 1, 0}, 37, CAMERA_PERSPECTIVE};
@@ -1138,7 +1147,7 @@ static void render_preview(RenderTexture *rt, int cat, int item, int fin, int ca
 static int item_of(int g) { // the loadout item of a gun number
     int w = g & 7, k = g >> 3;
     if (w == 2 || (!VAL && w != 1)) return *inv_var(w == 4 ? 7 : w);
-    return w == 4 ? k : w == 0 ? S.rifleModel == 2 && customName && k < 2 ? 2 : rifle_item(k) : w == 1 ? VAL ? (int[]){1, 2, 0, 3, 4, 5}[k] : k ? 2 : S.pistolModel & 1 : k ? k + 1 : S.sniperModel == 1;
+    return w == 4 ? k : w == 0 ? S.rifleModel == 2 && ownName[0] && k < 2 ? 2 : rifle_item(k) : w == 1 ? VAL ? (int[]){1, 2, 0, 3, 4, 5}[k] : k ? 2 : S.pistolModel & 1 : k ? k + 1 : S.sniperModel == 1;
 }
 static void inv_leave(void) { save_settings(), fix_prim(), go(invReturn); }
 static int chip(int id, float *x, float y, const char *s, int on) { // one of a row of choices; x moves on to the next

@@ -32,7 +32,8 @@ If the game will not start after a change, delete the file you changed.
 Other ways to customize, built in: Settings > Game (custom map .obj / .glb), Loadout > Custom
 model for the rifle and the sniper, and music files in the "music" folder.
 Maps, players, guns and sounds out of Unreal Engine games: Downloads > From your games. It writes map.glb, player.glb, gun.glb,
-sniper.glb, shoot.wav and kill.wav next to the exe. player.glb needs the bones and the clips of assets/models/bot.glb in the source.
+sniper.glb, pistol.glb, knife.glb, shoot.wav, kill.wav, reload.wav and step.wav next to the exe. Your own files of these names work too:
+pistol and knife in Settings > Weapons (barrel or blade towards -z, edge down, or turn them there), the sounds in Settings > Audio. player.glb needs the bones and the clips of assets/models/bot.glb in the source.
 
 DOWNLOADS (main menu > Downloads)
 data/catalog.txt lists the models the Downloads screen offers. One line per model:

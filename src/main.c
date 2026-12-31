@@ -195,7 +195,7 @@ static int netWins; // online 5v5: rounds to win, 0 while you play none
 #define CD (netWins ? 0 : warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == DM && VAL ? 540.0f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v9.7"
+#define VERSION "v9.8"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -294,6 +294,7 @@ typedef struct {
     int quality, gun, gunSound, hitSound, uiSounds, targetColor; // quality: 0 minimal, 1 low, 2 medium, 3 high, 4 realistic
     int vsync, hitMarker, pointsPopup, scoreHud, editRelease, shotHint; // sounds: 3 = off, 4 = custom file
     float musicVol, trained, sensB, sensE, sensA, sensS; // trained = seconds played in total; sensB / sensE: times the sensitivity while building / editing; sensA / sensS: Valorant's ADS and scoped multipliers
+    int ownPistol, ownKnife, ownReload, ownStep, turn[4]; // your own files. turn: of rifle, sniper, pistol, knife. bit 0: end to end, bit 1: upside down
     int shuffle, plays[NM], env, movement, gunSkin, customMap, customBody, countdown, roundLen, botLevel, headLine, knife, pistolModel, hands, recoil, rifleModel, sniperModel, shortM, edgeCol, charm; // shortM 5v5 to 5 rounds, edgeCol enemies' edge red, purple, yellow;  rifleModel 0 M4 (Valorant: Hush), 1 AK-47 (Valorant: Vandal), 2 custom file; pistolModel 0 silenced, 1 plain; sniperModel 0 AWP, 1 custom file; env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
     float cScale, cX, cY, cZ, cRot, mapScale; // custom gun model transform; mapScale multiplies the auto map size
     int style; // the game this plays and looks like: 0 CS2, 1 Valorant
@@ -343,7 +344,7 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"ui_sounds", 0, &S.uiSounds}, {"target_color", 0, &S.targetColor}, {"custom_scale", &S.cScale, 0},
     {"custom_x", &S.cX, 0}, {"custom_y", &S.cY, 0}, {"custom_z", &S.cZ, 0}, {"custom_rotation", &S.cRot, 0},
     {"vsync", 0, &S.vsync}, {"hit_marker", 0, &S.hitMarker}, {"points_popup", 0, &S.pointsPopup}, {"score_hud", 0, &S.scoreHud}, {"shot_hint", 0, &S.shotHint},
-    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"gun_skin", 0, &S.gunSkin}, {"custom_map", 0, &S.customMap}, {"custom_player", 0, &S.customBody}, {"countdown", 0, &S.countdown}, {"round_length", 0, &S.roundLen}, {"bot_level", 0, &S.botLevel}, {"dm_bots", 0, &S.dmBots}, {"auto_quality", 0, &S.autoQ}, {"head_line", 0, &S.headLine}, {"knife", 0, &S.knife}, {"pistol_model", 0, &S.pistolModel}, {"hand_color", 0, &S.hands}, {"recoil", 0, &S.recoil}, {"rifle_model", 0, &S.rifleModel}, {"sniper_model", 0, &S.sniperModel}, {"short_match", 0, &S.shortM}, {"edge_color", 0, &S.edgeCol}, {"gun_charm", 0, &S.charm}, {"map_scale", &S.mapScale, 0}, {"trained_seconds", &S.trained, 0},
+    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"gun_skin", 0, &S.gunSkin}, {"custom_map", 0, &S.customMap}, {"custom_player", 0, &S.customBody}, {"custom_pistol", 0, &S.ownPistol}, {"custom_knife", 0, &S.ownKnife}, {"custom_reload", 0, &S.ownReload}, {"custom_steps", 0, &S.ownStep}, {"turn_rifle", 0, &S.turn[0]}, {"turn_sniper", 0, &S.turn[1]}, {"turn_pistol", 0, &S.turn[2]}, {"turn_knife", 0, &S.turn[3]}, {"countdown", 0, &S.countdown}, {"round_length", 0, &S.roundLen}, {"bot_level", 0, &S.botLevel}, {"dm_bots", 0, &S.dmBots}, {"auto_quality", 0, &S.autoQ}, {"head_line", 0, &S.headLine}, {"knife", 0, &S.knife}, {"pistol_model", 0, &S.pistolModel}, {"hand_color", 0, &S.hands}, {"recoil", 0, &S.recoil}, {"rifle_model", 0, &S.rifleModel}, {"sniper_model", 0, &S.sniperModel}, {"short_match", 0, &S.shortM}, {"edge_color", 0, &S.edgeCol}, {"gun_charm", 0, &S.charm}, {"map_scale", &S.mapScale, 0}, {"trained_seconds", &S.trained, 0},
     {"key_forward", 0, &S.bind[0]}, {"key_back", 0, &S.bind[1]}, {"key_left", 0, &S.bind[2]}, {"key_right", 0, &S.bind[3]}, {"key_jump", 0, &S.bind[4]}, {"key_jump2", 0, &S.bind[5]},
     {"key_crouch", 0, &S.bind[6]}, {"key_walk", 0, &S.bind[7]}, {"key_primary", 0, &S.bind[8]}, {"key_pistol", 0, &S.bind[9]}, {"key_knife", 0, &S.bind[10]}, {"key_sniper", 0, &S.bind[11]},
     {"key_last_weapon", 0, &S.bind[12]}, {"key_inspect", 0, &S.bind[13]}, {"key_restart", 0, &S.bind[14]}, {"key_scoreboard", 0, &S.bind[15]}, {"key_use", 0, &S.bind[16]}, {"key_grenade", 0, &S.bind[17]}, {"key_next_grenade", 0, &S.bind[18]}, {"key_buy", 0, &S.bind[19]}, {"key_third_person", 0, &S.bind[20]}, {"key_reload", 0, &S.bind[21]}, {"key_drop", 0, &S.bind[22]}, {"key_build_wall", 0, &S.bind[23]}, {"key_build_floor", 0, &S.bind[24]}, {"key_build_ramp", 0, &S.bind[25]}, {"key_build_cone", 0, &S.bind[26]}, {"key_edit", 0, &S.bind[27]},
@@ -415,6 +416,7 @@ static void load_settings(void) {
     S.mapScale = Clamp(S.mapScale, 0.25f, 4), S.sensB = Clamp(S.sensB, 0.1f, 3), S.sensE = Clamp(S.sensE, 0.1f, 3), S.sensA = Clamp(S.sensA, 0.1f, 3), S.sensS = Clamp(S.sensS, 0.1f, 3);
     if (S.movement == 2) S.style = 1; // before v4.4 this was the Valorant movement preset
     S.movement = !!S.movement, S.style = !!S.style;
+    for (int i = 0; i < 4; i++) S.turn[i] &= 3;
     for (int i = 0; i < NB; i++) if (S.bind[i] < 0 || S.bind[i] > 501) S.bind[i] = DEF.bind[i];
     for (int i = B_USE; i < NB && S.bindVer < 39; i++) if (!S.bind[i]) S.bind[i] = DEF.bind[i]; // keys added in v3.9: older files have none; later a cleared key stays cleared
     if (S.bindVer < 40) { // v4.0: three slots (sniper key gone, "Pistol" start weapon became AWP); old default display (exclusive 1920x1440) becomes native borderless
@@ -2614,12 +2616,16 @@ static void resume(void) {
     grab_mouse(), clickHold = 1, go(pausedFrom);
 }
 
-// Custom models: first of these files found next to the exe (rifle slot, sniper slot). Formats are the ones raylib loads.
-static const char *CUSTOM_FILES[2][6] = {{"gun.glb", "gun.gltf", "gun.obj", "gun.iqm", "gun.m3d", "gun.vox"}, {"sniper.glb", "sniper.gltf", "sniper.obj", "sniper.iqm", "sniper.m3d", "sniper.vox"}};
-static Model customGun, customSn;
+// Custom models: first of these files found next to the exe (rifle slot, sniper slot, then any pistol and any knife). Formats are the ones raylib loads.
+static const char *CUSTOM_FILES[4][6] = {{"gun.glb", "gun.gltf", "gun.obj", "gun.iqm", "gun.m3d", "gun.vox"}, {"sniper.glb", "sniper.gltf", "sniper.obj", "sniper.iqm", "sniper.m3d", "sniper.vox"},
+    {"pistol.glb", "pistol.gltf", "pistol.obj", "pistol.iqm", "pistol.m3d", "pistol.vox"}, {"knife.glb", "knife.gltf", "knife.obj", "knife.iqm", "knife.m3d", "knife.vox"}};
+static Model ownM[4];
+static BoundingBox ownBox[4]; // as fitted
 static char usePath[3][192]; // gun, sniper, map picked in Downloads (downloads/active.txt); tried before the files next to the exe
-static float customEm[64], snEm[64]; // per raylib material: 1 = glows
-static const char *customName, *customError, *snName, *snError;
+static float ownEm[4][64]; // per raylib material: 1 = glows
+static const char *ownName[4], *ownErr[4];
+#define OWN_PISTOL (S.ownPistol && ownName[2] && !preview) // the loadout and the HUD show the built-in one
+#define OWN_KNIFE (S.ownKnife && ownName[3] && !preview)
 
 // raylib's glTF loader reads only TEXCOORD_0/1, ignores KHR_texture_transform and never shows emissive.
 // Re-read the UV set each base texture uses, apply its transform, turn untextured emissive materials into glow.
@@ -2713,12 +2719,34 @@ static void load_custom_map(void) {
         return;
     }
 }
-static void load_custom(int k) { // k 0: gun.* (rifle slot), 1: sniper.* (sniper slot)
-    Model *md = k ? &customSn : &customGun;
-    const char **name = k ? &snName : &customName, **err = k ? &snError : &customError;
+static Matrix turn_mtx(int k) { return MatrixMultiply(MatrixRotateY(S.turn[k] & 1 ? PI : 0), MatrixRotateZ(S.turn[k] & 2 ? PI : 0)); }
+static BoundingBox own_box(int k, float from) { // of what lies behind from
+    BoundingBox b = {{9, 9, 9}, {-9, -9, -9}};
+    for (int i = 0; i < ownM[k].meshCount; i++)
+        for (int v = 0; v < ownM[k].meshes[i].vertexCount; v++) {
+            Vector3 p = Vector3Transform(((Vector3 *)ownM[k].meshes[i].vertices)[v], ownM[k].transform);
+            if (p.z >= from) b.min = Vector3Min(b.min, p), b.max = Vector3Max(b.max, p);
+        }
+    return b;
+}
+static void own_turn(int k) { // S.turn has just been set: middle, handle and size once more
+    Matrix *t = &ownM[k].transform;
+    BoundingBox b = own_box(k, -9);
+    Vector3 c = Vector3Scale(Vector3Add(b.min, b.max), -0.5f);
+    *t = MatrixMultiply(MatrixMultiply(*t, MatrixTranslate(c.x, c.y, c.z)), turn_mtx(k)), b = own_box(k, -9);
+    if (k == 3) { // the handle in the hand, a curved blade next to it
+        BoundingBox h = own_box(k, Lerp(b.max.z, b.min.z, 0.3f));
+        c = (Vector3){-(h.min.x + h.max.x) / 2, -(h.min.y + h.max.y) / 2, 0};
+        *t = MatrixMultiply(*t, MatrixTranslate(c.x, c.y, 0)), b.min = Vector3Add(b.min, c), b.max = Vector3Add(b.max, c);
+    }
+    ownBox[k] = b;
+}
+static void load_custom(int k) {
+    Model *md = &ownM[k];
+    const char **name = &ownName[k], **err = &ownErr[k];
     if (*name || *err) return;
     for (int i = -1; i < 6; i++) {
-        const char *f = i < 0 ? usePath[k] : CUSTOM_FILES[k][i];
+        const char *f = i >= 0 ? CUSTOM_FILES[k][i] : k < 2 ? usePath[k] : "";
         if (!*f || !FileExists(f)) continue;
         if (IsFileExtension(f, ".obj")) { // raylib's OBJ loader crashes without UVs/normals: check first
             char *t = LoadFileText(f);
@@ -2727,20 +2755,38 @@ static void load_custom(int k) { // k 0: gun.* (rifle slot), 1: sniper.* (sniper
             if (!ok) { *err = "The .obj needs UVs and normals: re-export with them, or use .glb"; return; }
         }
         *md = LoadModel(f), *name = f;
-        if (IsFileExtension(f, ".glb;.gltf")) fix_gltf(f, md, k ? snEm : customEm);
+        if (IsFileExtension(f, ".glb;.gltf")) memset(ownEm[k], 0, sizeof ownEm[k]), fix_gltf(f, md, ownEm[k]);
         // auto-fit: center, turn the longest horizontal axis to z, scale to rifle length (~1 unit, sniper 1.15). Sliders fine-tune from here.
         BoundingBox bb = GetModelBoundingBox(*md);
         Vector3 sz = Vector3Subtract(bb.max, bb.min), c = Vector3Scale(Vector3Add(bb.min, bb.max), 0.5f);
-        float len = fmaxf(fmaxf(sz.x, sz.y), sz.z) / (k ? 1.15f : 1);
+        float len = fmaxf(fmaxf(sz.x, sz.y), sz.z) / (k == 1 ? 1.15f : 1);
         md->transform = MatrixMultiply(MatrixMultiply(md->transform, MatrixTranslate(-c.x, -c.y, -c.z)), MatrixScale(1 / len, 1 / len, 1 / len));
         if (sz.x > sz.z) md->transform = MatrixMultiply(md->transform, MatrixRotateY(PI / 2));
         for (int m = 0; m < md->materialCount; m++) md->materials[m].shader = sh; // game lighting, textures sampled
+        own_turn(k);
         return;
     }
 }
 #define QUIET (wep == 1 ? VAL ? gkind(1) == 2 : !gkind(1) && !(S.pistolModel & 1) : wep == 0 && VAL && (gkind(0) == 1 || gkind(0) == 3)) // silenced: Moth, Hush, Wasp
 static int thumbGen; // goes up when a custom gun was loaded: its pictures in the inventory are old
-static void load_custom_gun(void) { thumbGen++; if (S.rifleModel == 2) load_custom(0); if (S.sniperModel == 1) load_custom(1); }
+static void load_custom_gun(void) { thumbGen++; if (S.rifleModel == 2) load_custom(0); if (S.sniperModel == 1) load_custom(1); if (S.ownPistol) load_custom(2); if (S.ownKnife) load_custom(3); }
+static void draw_own(int k, Matrix tf) {
+    Model *m = &ownM[k];
+    tf = MatrixMultiply(m->transform, tf);
+    for (int pass = 0; pass < 2; pass++) // opaque first, see-through parts (glass) after
+        for (int i = 0; i < m->meshCount; i++) {
+            int n = m->meshMaterial[i];
+            if ((m->materials[n].maps[MATERIAL_MAP_ALBEDO].color.a < 255) != pass) continue;
+            set_em(n < 64 ? ownEm[k][n] : 0), DrawMesh(m->meshes[i], m->materials[n], tf);
+        }
+    set_em(0);
+}
+static void draw_own_as(int k, int mi) { // in the place of a built-in one, which has the hands and the moves: same length, same back end, a pistol with the same top
+    BoundingBox a = wpBox[mi][0], b = ownBox[k];
+    if (k == 2) a.min.z = fminf(a.min.z, wpBox[mi][3].min.z), a.max.z = fmaxf(a.max.z, wpBox[mi][3].max.z), a.max.y = fmaxf(a.max.y, wpBox[mi][3].max.y);
+    float s = (a.max.z - a.min.z) / fmaxf(b.max.z - b.min.z, 0.01f);
+    draw_own(k, MatrixMultiply(MatrixScale(s, s, s), MatrixTranslate(0, k == 2 ? a.max.y - s * b.max.y : 0, a.max.z - s * b.max.z)));
+}
 
 // Finishes. 0 = the models as built, up to 4 the paint runs from a to b along the weapon, from 5 on a pattern of the shader (SKIN_FN). c: its light, also of the sights and the tracer; rest: what the unpainted parts turn to
 static int skin_of(int mi) { return mi >= WP_HE ? 0 : S.skin[mi] < 0 ? S.gunSkin : S.skin[mi]; } // the finish of a weapon model
@@ -3040,7 +3086,10 @@ static void guns_and_hands(int mi, float t) { // t: seconds
         float pull = since < 1 ? expf(-since * 18) : 0; // trigger
         r.a[4] += 2 * pull, r.a[5] += (10 * pull - 4) * (1 - onBolt);
     }
-    draw_wp(mi, parts, skin_of(mi));
+    if (PIST(mi) && OWN_PISTOL) {
+        draw_own_as(2, mi);
+        if (Vector3Length(magOff) > 0.02f) draw_wp(mi, 2, skin_of(mi)); // shortcut: its magazine is part of the model, so the hand brings a built-in one
+    } else draw_wp(mi, parts, skin_of(mi));
     const Reload *k = reload_mi(mi);
     if (!preview && u >= 0 && k->drop && u < k->drop + .25f) { // the old magazine: in place, then tipping out and gone
         float q = fmaxf(0, u - k->drop) * RELOAD(w);
@@ -3082,7 +3131,8 @@ static void draw_knife(const float *k) { // k: a point of a kn track
     draw_hand(&g, 0); // the knife hangs on the hand
     const Vector3 pv = {0, 0, kb ? 0 : S.knife == 1 ? 0.012f : 0.05f}; // what it turns about: the ring, the pins, the balance point
     rlTranslatef(pv.x, pv.y + k[3], pv.z), rlRotatef(k[0], 1, 0, 0), rlRotatef(k[4], 0, 0, 1), rlTranslatef(-pv.x, -pv.y, -pv.z);
-    if (S.knife == 1) draw_balisong(k[1], k[2], fin);
+    if (OWN_KNIFE) draw_own_as(3, WP_KNIFE + S.knife);
+    else if (S.knife == 1) draw_balisong(k[1], k[2], fin);
     else draw_wp(WP_KNIFE + S.knife, 1, fin);
 }
 
@@ -3297,13 +3347,15 @@ static void hands_move(float now, float dt) {
     for (int i = 0; i < 6; i++) hands[0][i] = run[i] + jump[0][i];
 }
 static void draw_gun(Vector3 at, float t, int flash) {
+    int knifeWas = S.knife;
+    if (OWN_KNIFE) S.knife = 3; // held and swung like the dagger
     rlPushMatrix();
     rlTranslatef(at.x, at.y, at.z);
     rlRotatef(-yaw, 0, 1, 0);
     rlRotatef(pitch + (VSTILL ? vpun.y : 0), 1, 0, 0); // Valorant: the gun goes up with the view, on screen it stays
     Matrix vm = rlGetMatrixTransform(); // view space: the slash trail lives here, so it turns with you
     eyeM = vm, magOff = magRot = (Vector3){0}, boltZ = boltR = cylO = 0;
-    int knife = wep == 2, nade = wep == 5, sniper = wep == 3, custom = (wep == 0 && S.rifleModel == 2 && customName && gkind(0) < 2) || (sniper && S.sniperModel == 1 && snName && !gkind(3));
+    int knife = wep == 2, nade = wep == 5, sniper = wep == 3, custom = (wep == 0 && S.rifleModel == 2 && ownName[0] && gkind(0) < 2) || (sniper && S.sniperModel == 1 && ownName[1] && !gkind(3));
     int silenced = QUIET && wep == 1, mi = wp_of(GID(wep), S.knife);
     int rifle = wep == 0 || (wep > 2 && !nade); // long guns share the rifle position
     if (custom || knife || nade) flash = 0; // shortcut: muzzle position of a custom model is unknown, so no flash
@@ -3369,17 +3421,8 @@ static void draw_gun(Vector3 at, float t, int flash) {
     }
     rlScalef(0.6f, 0.6f, 0.6f);
     if (custom) {
-        Model *cm = sniper ? &customSn : &customGun;
-        float *ce = sniper ? snEm : customEm;
         // shortcut: the rifle and sniper custom models share the scale / position / rotation sliders; give each its own if both get used
-        Matrix tf = MatrixMultiply(cm->transform, MatrixMultiply(MatrixMultiply(MatrixScale(S.cScale, S.cScale, S.cScale), MatrixRotateY(S.cRot * DEG2RAD)), MatrixTranslate(S.cX, S.cY, S.cZ)));
-        for (int pass = 0; pass < 2; pass++) // opaque first, see-through parts (glass) after
-            for (int i = 0; i < cm->meshCount; i++) {
-                int m = cm->meshMaterial[i];
-                if ((cm->materials[m].maps[MATERIAL_MAP_ALBEDO].color.a < 255) != pass) continue;
-                set_em(m < 64 ? ce[m] : 0);
-                DrawMesh(cm->meshes[i], cm->materials[m], tf);
-            }
+        draw_own(sniper, MatrixMultiply(MatrixMultiply(MatrixScale(S.cScale, S.cScale, S.cScale), MatrixRotateY(S.cRot * DEG2RAD)), MatrixTranslate(S.cX, S.cY, S.cZ)));
     } else if (knife) {
         rlPushMatrix(), draw_knife(kn);
         static const Vector2 TIP[5] = {{0.07f, 0.184f}, {-0.002f, -0.137f}, {-0.003f, -0.205f}, {0, -0.208f}, {-0.061f, -0.246f}}; // y, z in the model
@@ -3394,7 +3437,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
         rlPopMatrix();
     } else if (nade) nade_arms(mi, t);
     else guns_and_hands(mi, t);
-    if (VAL && !FNITE && S.charm && !BARE && !custom && !preview) draw_charm(mi, at, t);
+    if (VAL && !FNITE && S.charm && !BARE && !custom && !(wep == 1 && OWN_PISTOL) && !preview) draw_charm(mi, at, t);
     if (flash) { // muzzle flash: a star across the bore, two crossed tongues along it and a soft glow, turned and sized differently each shot
         float k = kick * kick, r = (silenced || mi == WP_HUSH || mi == WP_WASP ? 0.05f : sniper || wep == 4 ? 0.26f : rifle ? 0.17f : 0.12f) * k * (0.85f + 0.3f * fabsf(kickSide)), an = kickSide * PI, ln = r * 1.7f;
         float muzzle = wpBox[mi][silenced ? 2 : 0].min.z - 0.01f;
@@ -3419,7 +3462,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
         set_em(0.4f), box((Vector3){0, 0.093f, 0.03f}, (Vector3){0.033f, 0.034f, 0.001f}, (Color){120, 200, 255, 26}), set_em(0);
     }
     magOff = magRot = (Vector3){0}, boltZ = boltR = cylO = 0; // bodies draw the same guns
-    rlPopMatrix();
+    rlPopMatrix(), S.knife = knifeWas;
 }
 
 #include "menu.h"
@@ -4295,6 +4338,7 @@ int main(int argc, char **argv) {
             if (AMMO && !BARE && (!ammo[wep] || (BPRESS(B_RELOAD) && !building && ammo[wep] < mag(wep) && (!scope || wep == 0))) && !reloadT && (wep < 3 || now >= boltT)) reloadT = now + RELOAD(wep), inspT = -9;
             if (reloadT) for (int k = 0; k < 3; k++) { // each sound on the frame its movement lands
                 float at = reloadT - RELOAD(wep) * (1 - reload_of(wep)->ev[k]);
+                if (S.ownReload && sndC[2].n) { if (now >= at && now - dt < at && (!k || sndC[2].n < 0.6f * RATE)) play_me(sndC[2], 1, 1); continue; } // a whole reload once, a single click with every movement
                 if (now >= at && now - dt < at) play_me(VAL && !FNITE && ((wep == 1 && gkind(1) % 4 == 1) || (wep == 3 && gkind(3) == 2)) ? fxS[FX_RVOPEN + k] : k == 2 && wep > 2 ? sBolt : sRl[!wep][k], 1, wep == 1 && !VAL && gkind(1) ? 0.86f : 1);
                 if (wep == 4 && !gkind(4) && !k) for (int j = 1; j < 5; j++) if (now >= at + .15f * j * RELOAD(4) && now - dt < at + .15f * j * RELOAD(4)) play_me(sRl[0][1], 1, 1); // a click per shell
             }

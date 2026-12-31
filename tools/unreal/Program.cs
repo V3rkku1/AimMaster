@@ -1,7 +1,7 @@
 // Takes a map, a player with its moves, guns and sounds out of an Unreal Engine 4 / 5 game on this computer and writes them as the files AimMaster loads. Reads the game with CUE4Parse (Apache 2.0).
 // It has no window: AimMaster (src/import.h) starts it and shows the screens. They talk in lines, "word<TAB>...". Lines without a tab only say what is going on.
 //   out: game name | open name | ask game, version, key or swap | look kind | took kind name | none kind | item path | bad why | end why
-//   in, after an ask: a game's number or folder | 5.3 | 0x... | list<TAB>kind<TAB>part of a name | take<TAB>kind<TAB>index in that list
+//   in, after an ask: a game's number or folder | 5.3 | 0x... | list or skins<TAB>kind<TAB>part of a name | take or skin<TAB>kind<TAB>index in that list
 // What it takes is guessed from the names. Skipped: a look into AssetRegistry.bin for the types, opening the likely ones is enough.
 using System.Diagnostics;
 using System.IO.Compression;
@@ -71,14 +71,18 @@ if (provider.Files.Count == 0) return End("Nothing to read in there.");
 
 // ---------- what to take ----------
 const string NoMesh = @"(^|/)(T|M|MI|MF|MM|MPC|A|AS|AM|AO|BS|ABP|SKEL|PHYS|PA|NS|P|FX|W|WBP|UI|DA|DT|S|SW|SC|CR|IK|RTG)_[^/]*$|/(anims?|animations?|materials?|textures?|ui|fx|vfx|effects|audio|sounds?)/|skeleton|physics|_phys|animbp";
-const string NoVoice = @"voice|(^|/|_)vo_|dialog|music|(^|/|_)ui(_|/)|footstep|foley";
+const string NoTalk = @"voice|(^|/|_)vo_|dialog|music|(^|/|_)ui(_|/)", NoVoice = NoTalk + "|footstep|foley";
 const string NoGun = @"projectile|bullet|shell|(^|_)mag(_|$|azine)|scope|sight|ammo|attach|barrel|stock|grip|silenc|supp?ress|arms|hand|icon|pickup|holster|rack|case|toy)[^/]*$";
 Kind[] kinds =
 [
     new("Shot sound", "shoot.wav", "fire|shot|shoot", "rifle|assault|ak_?47|m4|(^|_)ar(_|\\d)|close|1p|gun", NoVoice + "|(reload|empty|dry|tail|dist|far(_|$)|impact|explo|fire(place|ball|work|d)|(camp|wild|bon)fire|whiz|flyby|supp?ress|silenc|shotgun|pistol|sniper|loop|rocket|grenade|turret|screenshot|headshot|laser|bow)[^/]*$"),
     new("Kill sound", "kill.wav", "kill|elimin|headshot", "confirm|hitmarker|feedback|notif|2d", NoVoice + "|(streak|skill|painkill)[^/]*$"),
+    new("Reload sound", "reload.wav", "reload|mag_?(in|insert)|clip_?in", "reload|rifle|assault|ak_?47|m4|full|complete|1p", NoTalk + "|(shotgun|shell|sniper|pistol|revolver|rocket|launcher|bow|3p|distant|loop)[^/]*$"),
+    new("Footstep", "step.wav", "foot_?steps?|(^|/|_)steps?(_|\\d|$)", "concrete|default|stone|hard|run|walk|1p", NoTalk + "|(water|wet|mud|snow|ice|land|jump|slide|scuff|turn|creature|monster|horse|robot|loop)[^/]*$"),
     new("Rifle", "gun.glb", "rifle|ak_?47|m4a|ar_?15|scar|assault", "weapon|(^|/)skm?_|gun|full|complete", NoMesh + "|(sniper|scarf|scare|" + NoGun),
     new("Sniper", "sniper.glb", "sniper|awp|awm|kar98|bolt_?action|barrett|dmr", "weapon|(^|/)skm?_|gun|full|complete|rifle", NoMesh + "|(tower|nest|" + NoGun),
+    new("Pistol", "pistol.glb", "pistol|handgun|glock|deagle|desert_?eagle|revolver|m1911|beretta|sidearm", "weapon|(^|/)skm?_|gun|full|complete", NoMesh + "|(" + NoGun),
+    new("Knife", "knife.glb", "knife|dagger|karambit|bayonet|machete|katana|sword", "weapon|(^|/)skm?_|knife|melee", NoMesh + "|(sheath|scabbard|throw|" + NoGun),
     new("Player", "player.glb", "character|player|hero|agent|soldier|operator|operative|mannequin|manny|quinn|trooper|body", "(^|/)skm?_|(^|_)(3p|tp)(_|$)|third|full|soldier|manny", NoMesh + "|(^|/)(weapons?|vehicles?)/|((^|_)(1p|fp|fps)(_|$)|first_?person|arms|hair|(^|_)(face|head|eyes?|teeth|hat|helmet|gloves?|shoes?|boots)(_|$)|weapon|gun|animal|monster|creature|zombie|boss|vehicle|ragdoll|cloth)[^/]*$"),
     new("Map", "map.glb", "", "map|level|arena", @"/engine/|_generated_|menu|lobby|login|entry|transition|loading|test|empty|demo|dev|showcase|cine|gym|template|_(audio|sound|light|lighting|vfx|fx|gameplay|logic|art|nav|sky|post)$"),
 ];
@@ -92,6 +96,7 @@ const string NoMove = "/(abp|bs|am|ao)_|(back|bwd|left|right|_(l|r|b|bl|br|fl|fr
 
 var assets = provider.Files.Values.Where(f => f.IsUePackage).Select(f => (File: f, Path: "/" + f.PathWithoutExtension)).DistinctBy(a => a.Path, StringComparer.OrdinalIgnoreCase).ToList(); // patches bring the same file again
 var took = new string?[kinds.Length];
+var worn = new (GameFile Model, Dictionary<string, UObject> Skins)?[kinds.Length];
 WwiseProvider? wwise = null;
 if (assets.Count == 0) return End("Nothing to read in there: the version, the key or the mappings are wrong.");
 for (var i = 0; i < kinds.Length; i++)
@@ -105,12 +110,22 @@ for (List<GameFile> list = []; ;) // ---------- and what to swap ----------
 {
     var c = Ask("swap").Split('\t');
     if (c.Length < 3 || !int.TryParse(c[1], out var kind) || kind < 0 || kind >= kinds.Length) return 0;
-    if (c[0] == "list")
+    if (c[0] == "skins" && worn[kind] is { } of)
+    {
+        list = assets.Where(a => !IsFor(kinds.Length - 1, a.File) && Names.Skin(a.Path) && a.Path.Contains(c[2], StringComparison.OrdinalIgnoreCase)).Select(a => (a.File, a.Path, Fit: Names.Fit("/" + of.Model.PathWithoutExtension, a.Path)))
+            .Where(a => a.Fit > 0 || c[2] != "").OrderByDescending(a => a.Fit).ThenBy(a => a.Path.Length).Select(a => a.File).Take(200).ToList();
+        foreach (var f in list) Say("item", f.PathWithoutExtension);
+    }
+    else if (c[0] == "list")
     {
         list = (c[2] == "" ? Rank(kind) : assets.Where(a => IsFor(kind, a.File) && a.Path.Contains(c[2], StringComparison.OrdinalIgnoreCase)).OrderBy(a => a.Path.Length).Select(a => a.File)).Take(200).ToList();
         foreach (var f in list) Say("item", f.PathWithoutExtension);
     }
-    else if (int.TryParse(c[2], out var m) && m >= 0 && m < list.Count && !Take(kind, list[m], false)) Say("bad", $"{list[m].NameWithoutExtension} is no {kinds[kind].Name.ToLower()}, or could not be read");
+    else if (c[0] == "skin" && int.TryParse(c[2], out var n) && n >= 0 && n < list.Count && worn[kind] is { } on)
+    {
+        if (Load(list[n]) is not { } skin || !Take(kind, on.Model, false, skin)) Say("bad", $"{list[n].NameWithoutExtension} has no color texture that can be put on this");
+    }
+    else if (c[0] == "take" && int.TryParse(c[2], out var m) && m >= 0 && m < list.Count && !Take(kind, list[m], false)) Say("bad", $"{list[m].NameWithoutExtension} is no {kinds[kind].Name.ToLower()}, or could not be read");
 }
 
 bool IsFor(int kind, GameFile f) => f.Extension.Equals("umap", StringComparison.OrdinalIgnoreCase) == (kinds[kind].File == "map.glb");
@@ -125,19 +140,20 @@ UObject? Load(GameFile f)
     catch (Exception) { return null; }
 }
 
-bool Take(int kind, GameFile f, bool guess)
+bool Take(int kind, GameFile f, bool guess, UObject? skin = null) // skin: on top of those it has
 {
     var file = Path.Combine(here, kinds[kind].File);
     var o = Load(f);
     var note = "";
+    var skins = skin != null && worn[kind] is { } was ? new Dictionary<string, UObject>(was.Skins) : [];
     try
     {
         switch (kinds[kind].File)
         {
-            case "shoot.wav" or "kill.wav":
+            case "shoot.wav" or "kill.wav" or "reload.wav" or "step.wav":
                 if (o is not (USoundWave or UAkAudioEvent) || Wave(o) is not { } wav) return false;
                 var time = BitConverter.ToInt32(wav, 28) is > 0 and var rate ? (float)wav.Length / rate : 0;
-                if (guess && time is < 0.05f or > 5) return false; // every shot starts it again
+                if (guess && (time < 0.05f || time > (kinds[kind].File == "step.wav" ? 1.5f : 5))) return false; // every shot starts it again
                 Bake.Keep(file);
                 File.WriteAllBytes(file, wav);
                 break;
@@ -153,22 +169,23 @@ bool Take(int kind, GameFile f, bool guess)
                 foreach (var (clip, want, bonus, avoid) in moves)
                     foreach (var a in Best(assets, want, bonus, $"{NoMove}|({avoid})[^/]*$").Take(60))
                         if (Load(a) is UAnimSequence seq && Try(() => body.Take(clip, seq))) { Console.WriteLine($"  {clip}: {a.NameWithoutExtension}"); break; }
-                var skin = new Bake(1024, body);
-                skin.Try(f.NameWithoutExtension, () => skin.Mesh(person, [], FTransform.Identity));
-                if (!skin.Save(file, false)) return false;
+                var figure = new Bake(1024, body) { Skins = skins };
+                figure.Try(f.NameWithoutExtension, () => figure.Mesh(person, [], FTransform.Identity));
+                if ((skin != null && !figure.Wear(skin)) || !figure.Save(file, false)) return false;
                 note = $", {body.Clips.Count} of {moves.Length} moves";
                 break;
             default:
-                var gun = new Bake(2048);
+                var gun = new Bake(2048) { Skins = skins };
                 if (o is UStaticMesh or USkinnedAsset) gun.Try(f.NameWithoutExtension, () => gun.Mesh(o, [], FTransform.Identity));
                 else if (o is UBlueprintGeneratedClass b) gun.Try(f.NameWithoutExtension, () => gun.Scene(new BlueprintDto(b), FTransform.Identity));
                 else return false;
-                if (!gun.Save(file, false)) return false;
+                if ((skin != null && !gun.Wear(skin)) || !gun.Save(file, false, true)) return false;
                 break;
         }
     }
     catch (Exception e) { Console.WriteLine($"Left out {f.NameWithoutExtension}: {e.Message}"); return false; }
-    took[kind] = f.NameWithoutExtension + note;
+    worn[kind] = (f, skins);
+    took[kind] = f.NameWithoutExtension + note + (skins.Count > 0 ? " in " + string.Join(", ", skins.Values.Select(x => x.Name)) : "");
     Say("took", $"{kind}", took[kind]!);
     return true;
 }

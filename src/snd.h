@@ -189,13 +189,16 @@ static int gun_snd(int mi) { // the sound of a weapon model
     return (int[]){[WP_PISTOL] = S.pistolModel & 1 || VAL ? GS_PISTOL : GS_MOTH, [WP_AK] = GS_AK, [WP_M4] = GS_M4, [WP_AWP] = GS_AWP, [WP_VANDAL] = GS_VANDAL, [WP_HUSH] = GS_HUSH, [WP_MOTH] = GS_MOTH, [WP_HERON] = GS_HERON, [WP_PUMP] = VAL ? GS_BREAKER : GS_PUMP,
         [WP_SHERIFF] = GS_SHERIFF, [WP_WASP] = GS_SMG, [WP_KESTREL] = GS_KESTREL, [WP_STAG] = GS_STAG, [WP_DEAGLE] = GS_DEAGLE, [WP_FINCH] = GS_FINCH, [WP_HORNET] = GS_HORNET, [WP_ROOK] = GS_ROOK, [WP_STUB] = GS_STUB, [WP_GNAT] = GS_GNAT, [WP_MASTIFF] = GS_MASTIFF, [WP_BASTION] = GS_BASTION, [WP_RAM] = GS_RAM, [WP_TUSK] = GS_TUSK, [WP_GAVEL] = GS_GAVEL, [WP_LYNX] = GS_LYNX, [WP_KNIFE] = 0}[mi < WP_KNIFE ? mi : WP_KNIFE];
 }
+static Snd sndC[4]; // your own files: shot, kill, reload, step
+static const char *sndName[4];
+static Snd step_snd(void) { return S.ownStep && sndC[3].n ? sndC[3] : sStep[GetRandomValue(0, 5)]; }
 static void step_sound(void) { // your own
-    play_me(sStep[GetRandomValue(0, 5)], 0.8f, 0.92f + frand() * 0.16f);
+    play_me(step_snd(), 0.8f, 0.92f + frand() * 0.16f);
     if (jumpH < 0.01f && pos.y > 0.3f && MD->v == NULL) play_me(sImp[1], 0.22f, 0.72f); // up on a crate
 }
 static void land_sound(float hard) { play_me(fxS[FX_LAND], 0.4f + 0.6f * hard, 1.1f - 0.2f * hard); }
 static void step_at(Vector3 p) { // somebody else walks
-    snd_put(sStep[GetRandomValue(0, 5)], &p, 1, 0.9f + frand() * 0.2f, 7, 0.5f);
+    snd_put(step_snd(), &p, 1, 0.9f + frand() * 0.2f, 7, 0.5f);
 }
 static void shot_at(int mi, Vector3 p) { // somebody else's gun: up close the shot, from far mostly its echo off the houses
     int k = gun_snd(mi);

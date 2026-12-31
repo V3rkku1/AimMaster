@@ -61,6 +61,21 @@ static class Selftest
         var glb = SharpGLTF.Schema2.ModelRoot.CreateModel();
         body.Write(glb, glb.UseScene(0), glb.UseScene(0).CreateNode("skin"));
         Check(glb.LogicalNodes.All(x => x.LocalTransform.IsSRT) && glb.LogicalAnimations.Count == 11, "raylib cannot move these bones");
+        foreach (var knife in new[] { false, true })
+            for (var turn = 0; turn < 4; turn++) // a thin barrel and a thick stock, a blade and a handle, whichever way they lie
+            {
+                var p = new List<Vector3>();
+                void Box(float x, float y, float z0, float z1) { for (var i = 0; i < 8; i++) p.Add(new((i & 1) > 0 ? x : -x, (i & 2) > 0 ? y : -y, (i & 4) > 0 ? z0 : z1)); }
+                Box(.01f, .02f, -1, 0);
+                Box(.03f, .1f, 0, .4f);
+                var q = turn == 3 && knife ? Quaternion.CreateFromAxisAngle(Vector3.UnitX, 1.5708f) : Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn * 1.5708f);
+                p = p.Select(v => Vector3.Transform(v, q)).ToList();
+                Bake.Aim([p], [[]], knife);
+                Check(Math.Abs(p[0].Z + 1) < .01f || Math.Abs(p[4].Z + 1) < .01f, $"a {(knife ? "knife" : "gun")} turned {turn} times does not point forward");
+            }
+        Check(Names.Slot(new() { ["MI_AK47"] = 900, ["MI_AK47_Mag"] = 100 }, "MI_AK47_Mag_Gold") == "MI_AK47_Mag" && Names.Slot(new() { ["MI_AK47"] = 900, ["MI_AK47_Mag"] = 100 }, "MI_AK47_Gold") == "MI_AK47", "a skin on the wrong part");
+        Check(Names.Fit("/G/Weapons/AK47/SK_AK47", "/G/Skins/Dragon/MI_AK47_Dragon") > 0 && Names.Fit("/G/Weapons/AK47/SK_AK47", "/G/Weapons/AK47/Materials/MI_Gold") > 0 && Names.Fit("/G/Weapons/AK47/SK_AK47", "/G/Weapons/M4/Materials/MI_M4_Gold") == 0 && Names.Fit("/G/AK47/Meshes/SK_Gun", "/G/AK47/Skins/MI_Red") > 0, "skins of another gun");
+        Check(Names.Skin("/G/T_AK47_D") && !Names.Skin("/G/T_AK47_N") && !Names.Skin("/G/SK_AK47"), "not a skin");
         Console.WriteLine(bad == 0 ? "UnrealImport selftest: ok" : $"UnrealImport selftest: {bad} failed");
         return bad;
     }
