@@ -399,6 +399,12 @@ static int feel_test(int show) { // the published numbers of both games, measure
     S.style = 1; // Riot's stopping times
     NEAR(stop_time(L, 0.61f), 0.055f, 0.004f), NEAR(stop_time(L, 0.25f), 0.104f, 0.004f), NEAR(stop_time(L, 0.001f), 0.16f, 0.005f);
     NEAR(stop_time(0, 0.61f), 0.065f, 0.004f), NEAR(stop_time(0, 0.25f), 0.11f, 0.004f), NEAR(stop_time(0, 0.001f), 0.17f, 0.005f), NEAR(stop_time(L, 0.28f), BEST_STOP[2], 0.004f);
+    still(0), testKeys = R, mv_run(0.1f), NEAR(vel.x / 5.4f, 0.51f, 0.02f), mv_run(0.1f), NEAR(vel.x / 5.4f, 0.8f, 0.02f), mv_run(0.15f), NEAR(vel.x, 5.4f, 0.01f); // speeding up, from footage
+    for (int s = -1; s < 2; s += 2) { // the hands 0.4 s into a run are the same to both sides, and home when you stand
+        still(2), hands_move(1000, 1), vel.x = s * 6.75f;
+        for (int i = 1; i <= 24; i++) hands_move(1000 + i / 60.0f, 1 / 60.0f);
+        NEAR(hands[0], 39, 1), NEAR(hands[1], -4, 1), NEAR(hands[2], -24, 1), NEAR(hands[3], 45, 1), vel.x = 0, hands_move(1002, 1), NEAR(hands[0], 0, 0.1f), NEAR(hands[3], 0, 0.1f);
+    }
     still(0), NEAR(cone(), 0.25f, 0.001f), vel.x = 0.27f * 5.4f, NEAR(cone(), 0.25f, 0.001f), vel.x = 0.5f * 5.4f, NEAR(cone(), 3.25f, 0.001f), vel.x = 5.4f, NEAR(cone(), 6.25f, 0.001f), airborne = 1, NEAR(cone(), 13.25f, 0.001f);
     static const float CLIMB_V[9] = {0, 0.4f, 0.9f, 2.13f, 3.36f, 4.59f, 5.82f, 7.05f, 7.5f}; // UpForge: middle of 124,256 recorded shots, 0 .4 .9 2.1 3.4 4.6 5.9 6.8 7.2
     const Vector2 *q = spray_path(&n);

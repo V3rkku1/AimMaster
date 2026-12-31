@@ -22,6 +22,13 @@ Kills on the map modes show a banner (Valorant style; the CS2 style shows a card
 HUD on the map modes: health, ammo with auto reload and R to reload early, and silhouettes of what you carry (layout per game style, see v4.4). Muzzle flashes light up the room on High.
 Sounds: every gun has its own shots, made by `assets/sfx/make.py` from CC0 recordings (The Free Firearm Sound Library). Hits, kills, casings, bullets flying by, rounds and menus are synthesized by the same script. `src/snd.h` mixes them: see New in v7.0.
 
+New in v9.3: **your hands move like in Valorant** (Valorant style), traced frame by frame in a recording of the game.
+
+- **Running**: both hands swing in their own 0.6 s loop, apart and down, the same in every direction. The gun no longer leans into a strafe. Standing still they breathe in a 2 s loop.
+- **Jumping**: the hands drop out of view at takeoff, come up high at the top, drop again on landing and settle. The view dips 13 cm for 0.17 s when you land (2 cm for 0.28 s before).
+- **Speeding up**: half of the run speed after 0.1 s, all of it after 0.33 s (0.16 s before, a guess). Stopping keeps Riot's numbers.
+- Estimate: the recording shows only the knife, so guns and grenades move half as far, with the same timing.
+
 New in v9.2: **bots that fight like players, your own bots, new gun sounds, seven maps, the gun stays out of walls**.
 
 - **Deathmatch bots** run the map, look round corners, turn to noise, strafe, stop, shoot, crouch, reload out of sight and go for health packs. They fight each other too, with names, kills and deaths of their own: hold the scoreboard key for the table. The round ends when anybody gets to 40. Measured over a minute on each map: 4.1 to 5.2 m/s on average (1.5 to 3.1 before), standing about 0 to 7 % of the time (up to 50 % before).
@@ -201,7 +208,7 @@ New in v5.6: **movement and shooting rebuilt from the real numbers of both games
 - **F6** in Spray Control and Counter-Strafe changes between CS2 and Valorant, to feel the difference.
 - **Real spread crosshair** (Settings > Crosshair): opens up as far as the next bullet can miss. "Recoil crosshair" is on in the CS2 style now, as in the game.
 - `AimMaster.exe --feel` measures the running code against the published numbers. The self-test does the same.
-- Not published, so estimates: how much of Valorant's kick the view shows (60% here), how fast you speed up there, and how recovery time and tap efficiency combine. The knife and the Fortnite modes keep their old rules.
+- Not published, so estimates: how much of Valorant's kick the view shows (60% here), and how recovery time and tap efficiency combine. The knife and the Fortnite modes keep their old rules.
 
 New in v5.5: **realistic graphics**.
 - **Quality "Realistic"** (Settings > Video, now the default; an older "High" moves up once). The four levels below it look as before. It needs a real graphics card: go back to High or Medium if the frame rate drops.
@@ -471,6 +478,7 @@ Results show "Moving shots" (lower is better).
 Where the numbers come from:
 - CS2 weapons and console variables: [GameTracking-CS2](https://github.com/SteamTracking/GameTracking-CS2) (`weapons.vdata`, `convars.txt`, build of 17 December 2026). Jumping and landing: [zer0k-z's analysis](https://github.com/zer0k-z/cs2-movement-issue-bhop). Recoil steps: [AltimorTASDK's table generator](https://gist.github.com/AltimorTASDK/20f923e438e7ff1c11b7).
 - Valorant weapon curves: valorant.gs ([Vandal](https://valorant.gs/weapons/vandal/), [Phantom](https://valorant.gs/weapons/phantom/), [Spectre](https://valorant.gs/weapons/spectre/), [Sheriff](https://valorant.gs/weapons/sheriff/), [Guardian](https://valorant.gs/weapons/guardian/), [Marshal](https://valorant.gs/weapons/marshal/), [Bucky](https://valorant.gs/weapons/bucky/)) and [valorant-api](https://valorant-api.com/v1/weapons), checked against UpForge's recorded shots ([Vandal](https://upforge.gg/valorant/spray-patterns/vandal), [Phantom](https://upforge.gg/valorant/spray-patterns/phantom)). Moving spread and recoil changes: Riot's patch notes [11.08](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-11-08/), [9.10](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-9-10/), [6.11](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-6-11/), [3.0](https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-3-0/). Jump, crouch and walk: [measured from footage](https://raychil.jp/aim/valoaim/).
+- Valorant hands while moving, speeding up, view dip on landing: measured in a 30 fps recording on Ascent with the knife.
 - Valorant view jolt, gun motion, HUD places and banner timing: measured in recordings on archive.org: [1](https://archive.org/details/KitzOfcValorant), [2](https://archive.org/details/valorant_202611), [3](https://archive.org/details/neo-frontier-2.0-vandal-asmr-kinda), [4](https://archive.org/details/20260401_20260401_1421).
 
 ## Site Clear

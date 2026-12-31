@@ -1101,6 +1101,8 @@ static void render_preview(RenderTexture *rt, int cat, int item, int fin, int ca
     float ky = yaw, kp = pitch, ki = inspT, kd = drawT, ksw = swingT, kk = kick, km = moveFrac, kj = jumpH, kt = vmTilt, kl = landT, kb = boltT;
     Vector2 ks = sway;
     Vector3 kv = {airV, bobK, tiltK};
+    float kh[4];
+    memcpy(kh, hands, sizeof kh), memset(hands, 0, sizeof hands);
     int kg[sizeof gk / sizeof *gk];
     memcpy(kg, gk, sizeof gk), *inv_var(cat) = item;
     if (fin >= 0 && mi_of(cat, item) >= 0) S.skin[mi_of(cat, item)] = fin;
@@ -1123,7 +1125,7 @@ static void render_preview(RenderTexture *rt, int cat, int item, int fin, int ca
     draw_gun((Vector3){0, 0, 0}, now, 0);
     EndMode3D();
     EndTextureMode();
-    memcpy(gk, kg, sizeof gk), S = keep, wep = kw, yaw = ky, pitch = kp, inspT = ki, drawT = kd, swingT = ksw, kick = kk, moveFrac = km, jumpH = kj, vmTilt = kt, airV = kv.x, bobK = kv.y, tiltK = kv.z, landT = kl, boltT = kb, sway = ks, preview = 0;
+    memcpy(gk, kg, sizeof gk), S = keep, wep = kw, yaw = ky, pitch = kp, inspT = ki, drawT = kd, swingT = ksw, kick = kk, moveFrac = km, jumpH = kj, vmTilt = kt, airV = kv.x, bobK = kv.y, tiltK = kv.z, landT = kl, boltT = kb, sway = ks, preview = 0, memcpy(hands, kh, sizeof kh);
 }
 static int item_of(int g) { // the loadout item of a gun number
     int w = g & 7, k = g >> 3;

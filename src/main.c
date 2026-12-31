@@ -195,7 +195,7 @@ static int netWins; // online 5v5: rounds to win, 0 while you play none
 #define CD (netWins ? 0 : warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == DM && VAL ? 540.0f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v9.2"
+#define VERSION "v9.3"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -1202,15 +1202,15 @@ static int tracerIdx;
 // Meters (1 Source unit = 0.0254 m). CS2: its console variables. AK 215 u/s, sv_accelerate 5.5, sv_friction 5.2, sv_stopspeed 80, sv_jump_impulse 301.99338, sv_gravity 800.
 // Valorant: run speed from the weapon files, stopping times published by Riot (VSTOP), jump 0.91 m high and 0.65 s long as measured from footage.
 #define MV (FNITE ? 3 : S.movement || ONMAP || S.mode == COUNTER ? 1 + S.style : 0) // maps always move; Creative: builder preset
-typedef struct { float maxSpeed, accel, friction, stopSpeed, jump, gravity, accurate; } Move; // accurate = fraction of max speed
-static const Move MOVES[4] = {{0}, {5.461f, 5.5f, 5.2f, 2.032f, 7.6706f, 20.32f, 0.34f}, {5.4f, 33.75f, 0, 0, 5.6f, 17.2f, 0.28f},
+typedef struct { float maxSpeed, accel, friction, stopSpeed, jump, gravity, accurate; } Move; // accurate = fraction of max speed. accel: Valorant's in run speeds a second
+static const Move MOVES[4] = {{0}, {5.461f, 5.5f, 5.2f, 2.032f, 7.6706f, 20.32f, 0.34f}, {5.4f, 6.6f, 0, 0, 5.6f, 17.2f, 0.28f},
                                {7.31f, 18, 12, 4.9f, 12.2f, 32.5f, 0.3f}}; // builder (Creative): only maxSpeed and accurate are read here, the rest is move_builder
 #define BUILDER (MV == 3)
 static Vector3 pos, vel; // feet position (y = jump height) and velocity
 static float footT, moveFrac, jumpH, duck, walkPh, vmTilt, landT = -9, landV, stamina, jumpBuf = -9; // stamina: CS2 sv_stamina*, 0..80; jumpBuf: time of the last jump press
 // jumpH: feet above the floor; walkPh: step phase; vmTilt: strafe lean of the gun
 static int airborne;
-static float airV, bobK, tiltK; // eased for the gun in your hands: rising 1 .. falling -1, how much it bobs, strafe lean
+static float airV, bobK, tiltK; // eased for the gun in your hands (CS2, Fortnite; Valorant: hands_move): rising 1 .. falling -1, how much it bobs, strafe lean
 static float tag; // just shot: 1, back to 0 in 0.25 s (Valorant) or 1.5 s (CS2). Hits slow you down in both games
 static float mvT, landAt, pressT = -9, duckT = -9, duckSp = 8; // the clock of move_player, and on it: the last landing, jump press and crouch press. duckSp: crouch spam gets slower
 static Vector2 landVel;
@@ -1239,7 +1239,7 @@ static float spring(float x, float to, float *v, float w, float dt) { // to the 
     return *v = (*v - w * t) * e, to + (d + t) * e;
 }
 static float sstep(float a, float b, float x) { x = Clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }
-static float land_dip(void) { float k = ((float)GetTime() - landT) / 0.28f; k = k < 1 ? sinf(powf(k, 0.7f) * PI) : 0; return landV * k * k; } // 0..1, down and back up
+static float land_dip(void) { float k = ((float)GetTime() - landT) / (VHUD ? 0.17f : 0.28f); k = k < 1 ? sinf(powf(k, 0.7f) * PI) : 0; return landV * k * k; } // 0..1, down and back up
 // Builder movement (Creative). Tuning in cm and seconds
 #define MB_WALK UC(548) // run: measured (Fortnite Wiki)
 #define MB_BACK 0.85f // backwards: a guess, not published
@@ -1512,7 +1512,7 @@ static float vstop(float f, int counter) { // Valorant: how fast you lose speed 
     return V[counter][f > 0.61f ? 0 : f > 0.25f ? 1 : 2];
 }
 #define EYE_AT(duck) (EYE * (1 - 0.28f * sstep(0, 1, duck))) // eases into a crouch and out of it
-static float eye_y(void) { return EYE_AT(duck) + pos.y - (VAL || FNITE ? 0.05f : 0.02f) * land_dip() - stepLag; } // CS2 dips the view by angle instead, see cs_landed
+static float eye_y(void) { return EYE_AT(duck) + pos.y - (VHUD ? 0.28f : FNITE ? 0.05f : 0.02f) * land_dip() - stepLag; } // CS2 dips the view by angle instead, see cs_landed
 static int ropeOn; // 1 + the rope you hang on
 static Vector2 rope_dir(const short *r) { return Vector2Normalize(Vector2Subtract(vm_at(MD->v, r[0] + (abs(r[3]) > 1) * r[3], r[1] + (abs(r[3]) < 2) * r[3]), vm_at(MD->v, r[0], r[1]))); } // towards the ledge
 static int zip_ends(Vector3 *a, Vector3 *b) { // where your feet hang at the ends of the zipline. 0: there is none
@@ -1577,7 +1577,7 @@ static void move_player(float dt) {
     if (BUILDER) { move_builder(dt); return; }
     Move mw = MOVES[MV], *mv = &mw;
     float ws = WS;
-    mw.maxSpeed *= ws, mw.accel *= MV == 2 ? ws : 1, mw.jump *= ws, mw.gravity *= ws;
+    mw.maxSpeed *= ws, mw.jump *= ws, mw.gravity *= ws;
     int cs = MV != 2, crouch = BDOWN(B_CROUCH), walk = BDOWN(B_WALK), pressed = jumpHit;
     Vector3 f = forward_dir(yaw, 0), rt = {-f.z, 0, f.x};
     Vector3 wish = Vector3Add(Vector3Scale(f, (float)(BDOWN(B_FWD) - BDOWN(B_BACK))), Vector3Scale(rt, (float)(BDOWN(B_RIGHT) - BDOWN(B_LEFT))));
@@ -1621,7 +1621,7 @@ static void move_player(float dt) {
     if (ground && !cs) { // Valorant: towards the speed you ask for at a set rate, no slope to coast down
         Vector2 v = {vel.x, vel.z}, to = {wish.x * wishSpeed * (wl > 0), wish.z * wishSpeed * (wl > 0)};
         float run = mv->maxSpeed * wep_speed(SCOPED || ADS), sp = Vector2Length(v), along = v.x * to.x + v.y * to.y;
-        v = Vector2MoveTowards(v, to, dt * (wl > 0 && along >= 0 && sp <= wishSpeed + 0.01f ? mv->accel : run * vstop(sp / run, wl > 0 && along < 0))); // shortcut: Riot has not published how fast you speed up, this is as fast as the opposite key stops you
+        v = Vector2MoveTowards(v, to, dt * (wl > 0 && along >= 0 && sp <= wishSpeed + 0.01f ? mv->accel * run - 5.5f * (Vector2Length(to) - Vector2Distance(v, to)) : run * vstop(sp / run, wl > 0 && along < 0))); // quick at first, less and less towards the full speed: half of it after 0.1 s, all after 0.33 s, measured from footage
         vel.x = v.x, vel.z = v.y;
     } else {
         float sp = hspeed();
@@ -3241,6 +3241,23 @@ static void nade_arms(int mi, float t) { // a grenade in your hands: pin out, he
     float in = sstep(busy ? .18f : .06f, busy ? .32f : .22f, g) - sstep(.45f, .85f, g), h[6] = {.075f, -.42f + .29f * in, -.36f, 18, 6, 72}; // the other arm swings forward against the throw
     if (in > 0) rlPushMatrix(), rlLoadIdentity(), rlMultMatrixf(MatrixToFloat(eyeM)), rlScalef(-1, 1, 1), rlMultMatrixf(MatrixToFloat(arm_pose(h, SHOULDER))), rlScalef(-0.6f, 0.6f, 0.6f), draw_hand(&OPEN, 1), rlPopMatrix();
 }
+// Valorant's hands while you move, traced frame by frame in a 30 fps recording with the knife: right hand x y, left hand x y, in 1/960 of the screen's width, y down.
+// They play the same whichever way you run, there is no lean into a strafe.
+static const Key HIDLE[] = {{0, {0, 0, 0, 0}}, {.07f, {-3, -2, -1, -1}}, {.17f, {-8, -3, -1, -5}}, {.25f, {-6, 2, 2, -9}}, {.33f, {0, 7, 5, -13}}, {.42f, {8, 14, 8, -16}}, {.5f, {13, 17, 9, -17}}, {.6f, {16, 21, 9, -16}}, {.7f, {15, 20, 7, -12}}, {.8f, {12, 15, 5, -6}}, {.9f, {7, 8, 3, -2}}, {1, {0, 0, 0, 0}}}, // 2 s
+    HRUN[] = {{0, {41, 6, -41, 34}}, {.1f, {45, 7, -40, 38}}, {.2f, {47, 11, -34, 43}}, {.28f, {47, 15, -27, 41}}, {.35f, {45, 15, -19, 34}}, {.42f, {41, 12, -12, 25}}, {.5f, {40, 5, -12, 25}}, {.58f, {40, 0, -16, 33}}, {.667f, {39, -4, -24, 45}}, {.72f, {38, -3, -28, 52}}, {.78f, {38, 1, -31, 54}}, {.86f, {38, 5, -34, 44}}, {.93f, {40, 6, -38, 36}}, {1, {41, 6, -41, 34}}}, // 0.6 s
+    HJUMP[] = {{0, {0, 0, 0, 0}}, {.08f, {3, 65, -3, 20}}, {.13f, {5, 145, -7, 45}}, {.18f, {7, 210, -10, 90}}, {.23f, {9, 240, -13, 110}}, {.28f, {12, 225, -19, 100}}, {.33f, {12, 170, -19, 77}}, {.385f, {12, 135, -18, 54}}, {.435f, {12, 94, -16, 10}}, {.49f, {12, 49, -15, -27}}, {.54f, {12, 13, -15, -48}}, {.64f, {12, -38, -13, -76}}, {.69f, {12, -60, -12, -86}}, {.77f, {12, -65, -12, -90}}, {.85f, {13, -54, -13, -90}}, {.95f, {15, -31, -13, -90}}, {1, {16, -21, -13, -90}}}, // 0.65 s, then held
+    HLAND[] = {{0, {18, -8, -13, -85}}, {.045f, {38, 38, -16, -25}}, {.09f, {50, 125, -22, 75}}, {.135f, {50, 200, -24, 130}}, {.2f, {45, 245, -20, 110}}, {.27f, {38, 235, -14, 75}}, {.31f, {32, 215, -8, 62}}, {.355f, {26, 128, 0, 39}}, {.4f, {22, 55, 6, 20}}, {.445f, {18, 4, 9, -3}}, {.49f, {16, -20, 9, -18}}, {.535f, {14, -22, 9, -31}}, {.58f, {12, -14, 8, -36}}, {.665f, {10, 0, 7, -22}}, {.76f, {6, 9, 4, -4}}, {.85f, {3, 6, 1, 1}}, {1, {0, 0, 0, 0}}}; // 0.75 s
+static float hands[4]; // the sum of them now
+static void hands_move(float now, float dt) {
+    static float runT, cutT = -9, airT = -9, k, ground = 1, jump[4], from[4]; // k: how much of the track to play. from: where a new track takes over, at cutT
+    static int air;
+    float w = Clamp(hspeed() / (TOPV * wep_speed(SCOPED || ADS)), 0, 1), a[6], b[6], j[6];
+    if (w < 0.03f) runT = now; // the run starts over once you stood still, not when you only turn round
+    if (air != airborne) air = airborne, memcpy(from, jump, sizeof from), cutT = now, airT = now - (air && now - jumpT > 0.1f ? 0.35f : 0), k = air ? 1 : now - landT < 0.1f ? fminf(landV / 0.467f, 1.2f) : 0; // walked off an edge: no push-off. 0.467: a jump on level ground
+    ground = Lerp(ground, !air, 1 - expf(-20 * dt)), w *= ground;
+    track(HIDLE, fmodf(now, 2) / 2, a), track(HRUN, fmodf(now - runT, 0.6f) / 0.6f, b), track(air ? HJUMP : HLAND, Clamp((now - airT) / (air ? 0.65f : 0.75f), 0, 1), j);
+    for (int i = 0; i < 4; i++) jump[i] = Lerp(from[i], j[i] * k, sstep(0, 0.06f, now - cutT)), hands[i] = Lerp(a[i], b[i], w) + jump[i];
+}
 static void draw_gun(Vector3 at, float t, int flash) {
     rlPushMatrix();
     rlTranslatef(at.x, at.y, at.z);
@@ -3255,17 +3272,18 @@ static void draw_gun(Vector3 at, float t, int flash) {
     float dk = Clamp((t - drawT - SWAP / 2) / (VHUD ? 0.21f : fmaxf(0.37f, DEPLOY * 0.85f)), 0, 1), low = (knife ? 0 : powf(1 - dk, VHUD ? 3 : 5)) + dropK; // how far below its place: comes up when drawn (a knife has its own track), drops when put away
     float bx = knife ? 0.12f : nade ? 0.18f : custom ? 0.21f : sniper ? 0.19f : rifle ? 0.17f : 0.12f, by = knife ? -0.09f : nade ? -0.095f : custom ? -0.21f : sniper ? -0.18f : rifle ? -0.165f : -0.12f, bz = knife ? -0.4f : nade ? -0.36f : custom ? -0.56f : sniper ? -0.45f : rifle ? -0.51f : -0.47f; // low-right and held out at arm's length like CS2, so the gun takes less of the screen
     if (VSTILL && !knife && !custom) bx = rifle ? 0.135f : 0.115f, by = rifle ? -0.1f : -0.08f, bz = rifle ? -0.33f : -0.35f; // Valorant: higher and closer
+    float hm = VHUD ? 5.5e-4f * (knife ? 1 : 0.5f * (1 - 0.75f * adsK)) : 0; // to metres at arm's length. shortcut: the recording has only the knife, guns move half as much by eye
     float ik = (t - inspT) / (custom ? 2.2f : 3), ie = custom && ik < 1 ? sinf(ik * PI) : 0, o[6]; // inspect: turn the gun to show its side, then back
     Vector3 mid = Vector3Scale(Vector3Add(wp_box().min, wp_box().max), 0.3f); // 0.6 scale / 2
     if (preview) rlRotatef(vmSpin, 0, 1, 0), rlRotatef(-8, 0, 0, 1), rlTranslatef(0, custom ? 0 : -mid.y, custom ? 0.08f : -mid.z); // inventory: turn on the spot about the middle of the weapon
     else {
-    float ads = 1 - adsK, wb = walkPh * (VAL || FNITE ? 1 : 0.78f), top = -wp_box().max.y * 0.6f - (mi == WP_HUSH ? 0.02f : 0.036f); // wb: CS2 bobs once in 0.98 s at full speed. top: Valorant holds the sights a tenth of the screen under the crosshair, the frame of light is on it (hud_ads)
+    float ads = 1 - adsK, wb = walkPh * (FNITE ? 1 : 0.78f), top = -wp_box().max.y * 0.6f - (mi == WP_HUSH ? 0.02f : 0.036f); // wb: CS2 bobs once in 0.98 s at full speed. top: Valorant holds the sights a tenth of the screen under the crosshair, the frame of light is on it (hud_ads)
     bx *= ads, by = Lerp(by, top, adsK), bz = Lerp(bz, -0.26f, adsK);
-    float mb = bobK * (1 - 0.5f * duck) * (VAL ? 0.75f : 1) * (0.25f + 0.75f * ads), jv = airV; // CS2-style figure-8 bob; jv: +1 takeoff .. -1 falling
-    rlTranslatef(bx + sway.x + sinf(wb) * 0.011f * mb - tiltK * 0.012f * ads, by + sinf(t * 1.6f) * 0.004f + sway.y - sinf(wb) * sinf(wb) * 0.014f * mb - jv * 0.025f - jumpH * 0.012f - land_dip() * 0.035f - low * 0.2f, bz + kick * (VSTILL ? kick * vkick() * 0.017f : 0.02f) + vmK * 0.07f + fabsf(jv) * 0.012f);
-    rlRotatef(-low * 40, 1, 0, 0);
+    float mb = VHUD ? 0 : bobK * (1 - 0.5f * duck) * (VAL ? 0.75f : 1) * (0.25f + 0.75f * ads), jv = VHUD ? 0 : airV, ld = VHUD ? 0 : land_dip(), tl = VHUD ? 0 : tiltK; // CS2-style figure-8 bob; jv: +1 takeoff .. -1 falling
+    rlTranslatef(bx + sway.x + sinf(wb) * 0.011f * mb - tl * 0.012f * ads, by + (VHUD ? 0 : sinf(t * 1.6f) * 0.004f) + sway.y - sinf(wb) * sinf(wb) * 0.014f * mb - jv * 0.025f - (VHUD ? 0 : jumpH * 0.012f) - ld * 0.035f - low * 0.2f, bz + kick * (VSTILL ? kick * vkick() * 0.017f : 0.02f) + vmK * 0.07f + fabsf(jv) * 0.012f);
+    rlTranslatef(hm * hands[0], -hm * hands[1], 0), rlRotatef(-low * 40, 1, 0, 0);
     if (!FNITE) rlRotatef(rc.y * (1 - RVIEW), 1, 0, 0), rlRotatef(-rc.x * (1 - RVIEW), 0, 1, 0); // the barrel points where the bullets go
-    rlRotatef(-tiltK * 6 * ads + sinf(wb) * 1.6f * mb, 0, 0, 1), rlRotatef(land_dip() * 6 + jv * 5, 1, 0, 0); // lean into strafes and steps; gun lags down on takeoff, lifts while falling, nods on landing
+    rlRotatef(-tl * 6 * ads + sinf(wb) * 1.6f * mb, 0, 0, 1), rlRotatef(ld * 6 + jv * 5, 1, 0, 0); // lean into strafes and steps; gun lags down on takeoff, lifts while falling, nods on landing
     rlRotatef(vmK * (wep > 2 ? 14 : rifle ? 8 : 16) + kick * (VSTILL ? kick * vkick() * 1.1f : 2) + sway.y * 120, 1, 0, 0);
     if (VSTILL) rlRotatef(kickSide * kick * kick * vkick() * 1.6f, 0, 0, 1);
     float bk = SNIP(mi) ? (t - boltT + BOLT) / BOLT : 1; // bolt cycle: roll the gun over and pull the bolt
@@ -3304,7 +3322,7 @@ static void draw_gun(Vector3 at, float t, int flash) {
             for (int i = 0; i < 6; i++) p[i] = Lerp(p0[i], KHOLD[!S.knife][i] + o[i], b);
         }
         if (VHUD) { // Valorant: the free hand waits open on the left. It comes in once the knife has settled and is out of the way while you look at the knife
-            float out = 1 - in, a[6] = {bx + 0.195f + 0.05f * out, -0.1f - by - 0.2f * out, -0.34f - bz + 0.08f * out, -6 + 2 * sinf(t * 1.6f) - 20 * out, 4, 42};
+            float out = 1 - in, a[6] = {bx + 0.195f + 0.05f * out + hm * (hands[0] - hands[2]), -0.1f - by - 0.2f * out + hm * (hands[1] - hands[3]), -0.34f - bz + 0.08f * out, -6 - 20 * out, 4, 42};
             rlPushMatrix(), rlScalef(-1, 1, 1), rlMultMatrixf(MatrixToFloat(arm_pose(a, Vector3Subtract(SHOULDER, (Vector3){-bx, by, bz})))), rlScalef(-0.6f, 0.6f, 0.6f), draw_hand(&OPEN, 1), rlPopMatrix();
         }
         const Grip *g = &GRIPS[WP_KNIFE + S.knife][R_GRIP];
@@ -4117,7 +4135,7 @@ int main(int argc, char **argv) {
             if (nw != wep) lastWep = wep, wep = nw, gun_reset(), drawT = swapT = now, inspT = swingT = -9, scope = 0, reloadT = 0, play_me(wep == 2 ? sShing : fxS[FX_EQUIP], 1, 1);
         } else if (state == PAUSE && IsKeyPressed(KEY_ESCAPE)) resume();
         static float airVV, bobV, tiltV;
-        airV = spring(airV, airborne ? Clamp(vel.y / 7.67f, -1, 1) : 0, &airVV, 20, dt), bobK = spring(bobK, fminf(moveFrac, 1), &bobV, 14, dt), tiltK = spring(tiltK, vmTilt, &tiltV, 20, dt);
+        airV = spring(airV, airborne ? Clamp(vel.y / 7.67f, -1, 1) : 0, &airVV, 20, dt), bobK = spring(bobK, fminf(moveFrac, 1), &bobV, 14, dt), tiltK = spring(tiltK, vmTilt, &tiltV, 20, dt), hands_move(now, dt);
         static Vector2 swayV;
         float ms = 0.00025f / 144 / fmaxf(dt, 1e-4f); // by how fast the mouse goes, the same at any frame rate
         sway.x = spring(sway.x, Clamp(-md.x * ms, -0.025f, 0.025f), &swayV.x, 14, dt), sway.y = spring(sway.y, Clamp(md.y * ms, -0.02f, 0.02f), &swayV.y, 14, dt);
