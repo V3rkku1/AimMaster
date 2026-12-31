@@ -400,7 +400,7 @@ static void bind_row(Rectangle r, int i, const char *label) {
 static int field(int id, Rectangle r, char *s, int cap, const char *hint, int hide); // lobby.h
 #define FIND_ID 190
 static const char *TAB_NAMES[NTAB] = {"Mouse", "Crosshair", "Keys", "Game", "Weapons", "Fortnite", "Video", "HUD", "Audio"};
-enum { O_FROM, O_SENS, O_SADS, O_SSCOPE, O_DPI, O_FOV, O_COL, O_RGB, O_DOT = O_RGB + 3, O_LINE, O_LEN, O_GAP, O_THICK, O_XHREC, O_XHDYN, O_STYLE, O_MOVE, O_COUNT, O_LONG, O_SHORT, O_BOTS, O_MAP, O_CMAP, O_CMAPK, O_RECOIL, O_RIFLE, O_LOAD, O_CHARM, O_CG, O_FNS = O_CG + 5, O_FNB, O_FNE, O_FNREL,
+enum { O_FROM, O_SENS, O_SADS, O_SSCOPE, O_DPI, O_FOV, O_COL, O_RGB, O_DOT = O_RGB + 3, O_LINE, O_LEN, O_GAP, O_THICK, O_XHREC, O_XHDYN, O_STYLE, O_MOVE, O_COUNT, O_LONG, O_SHORT, O_BOTS, O_MAP, O_CMAP, O_CMAPK, O_CBODY, O_RECOIL, O_RIFLE, O_LOAD, O_CHARM, O_CG, O_FNS = O_CG + 5, O_FNB, O_FNE, O_FNREL,
        O_WIN, O_RES, O_FPS, O_VSYNC, O_QUAL, O_AUTOQ, O_ENV, O_TCOL, O_EDGE, O_HITM, O_PTS, O_SCORE, O_SHOWFPS, O_SPEED, O_WARN, O_HEAD, O_VOL, O_GUNS, O_KILLS, O_MENUS, O_MUSV, O_SHUF, O_BIND }; // from O_BIND on: a key
 static const struct { short o, tab; const char *sec, *name, *more; } OPTS[] = { // every setting, in the order it shows. more: other words people type to find it
     {O_FROM, T_AIM, "Sensitivity", "Sensitivity from", "game valorant cs2 fortnite convert"}, {O_SENS, T_AIM, "Sensitivity", "Sensitivity", "mouse speed aim edpi"},
@@ -417,7 +417,7 @@ static const struct { short o, tab; const char *sec, *name, *more; } OPTS[] = { 
     {O_BIND + B_RESTART, T_KEYS, "Round", "Restart round", "again"}, {O_BIND + B_SCORE, T_KEYS, "Round", "Scoreboard", "tab score"}, {O_BIND + B_THIRD, T_KEYS, "Round", "Third person", "camera view first"},
     {O_STYLE, T_GAME, "Play like", "Game style", "cs2 valorant"}, {O_MOVE, T_GAME, "Play like", "Movement in aim drills", "walk wasd"},
     {O_COUNT, T_GAME, "Rounds", "Countdown", "start seconds"}, {O_LONG, T_GAME, "Rounds", "Round length", "time seconds duration"}, {O_SHORT, T_GAME, "Rounds", "5v5 match length", "short rounds"},
-    {O_BOTS, T_GAME, "Bots and maps", "Bot difficulty", "easy normal hard enemy level"}, {O_MAP, T_GAME, "Bots and maps", "Map", "dust haven split"}, {O_CMAP, T_GAME, "Bots and maps", "Custom map in Site Clear", "own model"}, {O_CMAPK, T_GAME, "Bots and maps", "Custom map scale", "size"},
+    {O_BOTS, T_GAME, "Bots and maps", "Bot difficulty", "easy normal hard enemy level"}, {O_MAP, T_GAME, "Bots and maps", "Map", "dust haven split"}, {O_CMAP, T_GAME, "Bots and maps", "Custom map in Site Clear", "own model"}, {O_CMAPK, T_GAME, "Bots and maps", "Custom map scale", "size"}, {O_CBODY, T_GAME, "Bots and maps", "Imported player", "own model custom character skin animations"},
     {O_RECOIL, T_GUNS, "Shooting", "Recoil", "kick spread spray"}, {O_RIFLE, T_GUNS, "Shooting", "Rifle", "vandal hush phantom ak m4 gun pattern"},
     {O_LOAD, T_GUNS, "Looks", "Skins, knife, gloves", "loadout finish model inventory"}, {O_CHARM, T_GUNS, "Looks", "Gun charm", "buddy duck"},
     {O_CG, T_GUNS, "Your own gun model", "Custom scale", "size"}, {O_CG + 1, T_GUNS, "Your own gun model", "Custom position X", "left right"}, {O_CG + 2, T_GUNS, "Your own gun model", "Custom position Y", "up down"}, {O_CG + 3, T_GUNS, "Your own gun model", "Custom position Z", "forward back"}, {O_CG + 4, T_GUNS, "Your own gun model", "Custom rotation", "turn"},
@@ -486,6 +486,7 @@ static void opt_row(int o, const char *n, Rectangle r) {
     case O_BOTS: seg(56, r, n, "How fast bots react and how well they shoot", LEVELS, &S.botLevel, 3); break;
     case O_MAP: { int k = S.siteMap % NMAPS; if (cycler(63, r, n, NETLOCK ? "The server picks it" : "Combat modes and your server", MAP_NAMES[S.siteMap], &k, NMAPS) && !NETLOCK) S.siteMap = k; break; }
     case O_CMAP: toggle(53, r, n, cmapMsg, &S.customMap); break;
+    case O_CBODY: { int was = S.customBody; toggle(128, r, n, plMsg, &S.customBody); if (was != S.customBody) load_player(), body_init(); } break;
     case O_CMAPK: slider(58, r, n, "Multiplies the auto size. Applies on restart", &S.mapScale, 0.25f, 4, 0.05f, "%.2f"); break;
     case O_RECOIL: seg(62, r, n, S.recoil ? "Every gun kicks and spreads like the real one, except in hold-fire drills" : "Aim drills: no kick, no spread. Map modes always have both", (const char *[]){"Off", "On"}, &S.recoil, 2); break;
     case O_RIFLE: seg(64, r, n, VAL ? "The Loadout shows what each one is" : "The rifle's kick and speed", VAL ? (const char *[]){"Vandal", "Hush", "Stag", "Wasp", "Mastiff", "Gnat", "Ram", "Tusk", "Bastion"} : (const char *[]){"AK", "M4"}, &S.recoilPat, VAL ? 9 : 2), val_rifle(); break;
@@ -779,7 +780,7 @@ typedef struct { int kind; char name[64], credit[96], thumb[256], id[64], main[9
 static DlItem *dli;
 static int ndl = -1, dlJob = -1, thumbsAsked; // dlJob: item downloading, -2 thumbnails
 static const char *DL_KIND[3] = {"gun", "sniper", "map"}, *DL_LABEL[3] = {"RIFLE SLOT", "SNIPER SLOT", "MAP"};
-static char dlMsg[128];
+static char dlMsg[256];
 static int catalog_parse(const char *txt, int n, DlItem *out, int max) { // items read; skips # comments and bad lines
     int c = 0;
     for (const char *l = txt, *end = txt + n; l < end && c < max;) {
@@ -819,9 +820,8 @@ static void active_load(void) { // downloads/active.txt: "gun|path" lines
 }
 static void active_save(void) { SaveFileText("downloads/active.txt", (char *)TextFormat("gun|%s\nsniper|%s\nmap|%s\n", usePath[0], usePath[1], usePath[2])); }
 static const char *dl_main(const DlItem *d) { return TextFormat("downloads/%s/%s", d->id, d->main); }
-static void dl_use(DlItem *d) { // point the slot at the download and load it now
-    int k = d->kind;
-    snprintf(usePath[k], sizeof usePath[k], "%s", dl_main(d)), active_save();
+static void slot_use(int k, const char *path, const char *title) { // point the slot at the file ("": the one next to the exe) and load it now
+    snprintf(usePath[k], sizeof usePath[k], "%s", path), active_save();
     if (k < 2) {
         Model *md = k ? &customSn : &customGun;
         const char **nm = k ? &snName : &customName, **er = k ? &snError : &customError;
@@ -830,15 +830,44 @@ static void dl_use(DlItem *d) { // point the slot at the download and load it no
         if (k) S.sniperModel = 1, S.gun = 1;
         else S.rifleModel = 2, S.gun = 0;
         load_custom(k);
-        snprintf(dlMsg, sizeof dlMsg, *nm ? "%s is now your %s" : "Could not load %s", d->name, k ? "sniper" : "rifle");
+        snprintf(dlMsg, sizeof dlMsg, *nm ? "%s is now your %s" : "Could not load %s", title, k ? "sniper" : "rifle");
     } else {
         if (cmap.meshCount) UnloadModel(cmap), cmap = (Model){0};
         cmapOk = 0, S.customMap = 1, load_custom_map();
         if (cmapOk) { if (!netOn) S.mode = SITE; }
         else usePath[2][0] = 0, active_save(), load_custom_map(); // keep the old map, not one that can't load
-        snprintf(dlMsg, sizeof dlMsg, cmapOk ? "%s loaded. Play Site Clear on it" : "%s: %s", d->name, cmapMsg);
+        snprintf(dlMsg, sizeof dlMsg, cmapOk ? "%s loaded. Play Site Clear on it" : "%s: %s", title, cmapMsg);
     }
     save_settings();
+}
+static void dl_use(DlItem *d) { slot_use(d->kind, dl_main(d), d->name); }
+// From your games: UnrealImport.exe (tools/unreal, fetched on the first click) writes these next to the exe
+#define IMP_EXE "UnrealImport.exe"
+static void import_use(long since) { // loads and switches on what it has written
+    static const char *F[6] = {"map.glb", "gun.glb", "sniper.glb", "player.glb", "shoot.wav", "kill.wav"}, *N[6] = {"map", "rifle", "sniper", "player", "gun sound", "kill sound"};
+    char got[96] = "", bad[96] = "";
+    for (int i = 0; i < 6; i++) {
+        if (!FileExists(F[i]) || GetFileModTime(F[i]) < since) continue;
+        int ok = 1;
+        if (i < 3) slot_use((i + 2) % 3, "", N[i]), ok = !i ? cmapOk : i == 1 ? !!customName : !!snName;
+        else if (i == 3) S.customBody = 1, load_player(), body_init(), ok = IMPORTED;
+        else if (i == 4) S.gunSound = 4, shotName = NULL, load_custom_sounds(), ok = !!shotName;
+        else S.hitSound = 4, killName = NULL, load_custom_sounds(), ok = !!killName;
+        char *l = ok ? got : bad;
+        snprintf(l + strlen(l), sizeof got - strlen(l), "%s%s", *l ? ", " : "", N[i]);
+    }
+    save_settings();
+    snprintf(dlMsg, sizeof dlMsg, "%s%s%s%s", *got ? "Switched on: " : *bad ? "" : "Nothing was imported", got, *bad ? "   Could not load: " : "", bad);
+}
+extern void glfwRestoreWindow(void *w), *glfwGetCurrentContext(void); // in raylib
+static void import_run(void) {
+    long t = (long)time(NULL);
+    if (!FileExists(IMP_EXE) || !dl_start("!" IMP_EXE)) { snprintf(dlMsg, sizeof dlMsg, "Could not get the importer. Check the connection and try again"); return; }
+    SetWindowState(FLAG_WINDOW_ALWAYS_RUN), MinimizeWindow(); // its console would be behind a fullscreen window. A minimized one sleeps in PollInputEvents without the flag
+    while (dlBusy) PollInputEvents(), WaitTime(0.05);
+    ClearWindowState(FLAG_WINDOW_ALWAYS_RUN), glfwRestoreWindow(glfwGetCurrentContext()), SetWindowFocused(); // RestoreWindow only does resizable windows
+    if (dlFail) snprintf(dlMsg, sizeof dlMsg, "Could not start " IMP_EXE);
+    else import_use(t);
 }
 static void progress_screen(int W, int H) { // one small graph per skill: they share both axes, so they compare at a glance
     float x0 = W * 0.05f, gap = 16 * U, cw = (W - 2 * x0 - 2 * gap) / 3, y0 = 300 * U, ch = (H - 48 * U - y0 - gap) / 2;
@@ -897,7 +926,8 @@ static void downloads_screen(int W, int H) {
     if (dlJob != -1 && !dlBusy) { // a job just ended
         int j = dlJob;
         dlJob = -1;
-        if (j >= 0 && dlFail) snprintf(dlMsg, sizeof dlMsg, "%s: %d of %d files failed. Check the connection and try again", dli[j].name, dlFail, dlTotal);
+        if (j == -3) import_run();
+        else if (j >= 0 && dlFail) snprintf(dlMsg, sizeof dlMsg, "%s: %d of %d files failed. Check the connection and try again", dli[j].name, dlFail, dlTotal);
         else if (j >= 0) dl_use(&dli[j]);
     }
     if (!thumbsAsked && !dlBusy) { // thumbnails: one job for every missing one
@@ -910,6 +940,11 @@ static void downloads_screen(int W, int H) {
         if (n && dl_start(spec)) dlJob = -2;
     }
     if (*dlMsg) txt(dlMsg, x0, 152 * U, 22, C_GOLD);
+    if (button(129, dlJob == -3 ? "Getting the importer..." : "From your games", W - x0 - 330 * U, 112 * U, 330 * U, 1) && !dlBusy && !netOn) {
+        *dlMsg = 0;
+        if (FileExists(IMP_EXE) && GetFileModTime(IMP_EXE) >= GetFileModTime(TextFormat("%sAimMaster.exe", GetApplicationDirectory()))) import_run();
+        else if (dl_start(IMP_EXE "=https://github.com/V3rkku1/AimMaster/releases/download/latest/" IMP_EXE)) dlJob = -3; // a new one with every new version of the game
+    }
     if (!ndl) txt("data/catalog.txt lists nothing", x0, 200 * U, 26, C_TEXT);
     float cw = 330 * U, chh = 340 * U, gap = 22 * U, y0 = 190 * U;
     int cols = (int)fmaxf(1, (W - 2 * x0 + gap) / (cw + gap));

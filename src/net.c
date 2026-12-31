@@ -387,6 +387,14 @@ static void dl_run(void) {
         e = t + strcspn(t, " ");
         if (*e) *e++ = 0;
         char *eq = strchr(t, '=');
+#ifdef _WIN32
+        if (*t == '!') { // "!tool.exe": runs it in a console of its own until it is closed
+            STARTUPINFOA si = {sizeof si};
+            PROCESS_INFORMATION pi;
+            if (CreateProcessA(NULL, t + 1, NULL, NULL, FALSE, CREATE_NEW_CONSOLE, NULL, NULL, &si, &pi)) WaitForSingleObject(pi.hProcess, INFINITE), CloseHandle(pi.hProcess), CloseHandle(pi.hThread);
+            else dlFail++;
+        }
+#endif
         if (eq) *eq = 0, dlFail += !fetch(eq + 1, t), dlDone++;
     }
     dlBusy = 0;

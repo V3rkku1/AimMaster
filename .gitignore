@@ -2,6 +2,8 @@ settings.txt
 raylib-*/
 music/
 map.glb
+player.glb
+/*.wav
 map.gltf
 map.obj
 gun.glb

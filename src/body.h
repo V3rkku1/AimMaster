@@ -23,7 +23,8 @@ typedef struct {
 static Anim anims[NBID];
 static int bn[NBN], clipI[NCL], bodyOK; // -1: not there
 static unsigned char upperB[56], fingerB[56], under[56][56];
-static float clipN[NCL]; // stored frames in one round of the clip
+static const float STRIDE[NCL] = {0, 0.69f, 1.164f, 1.077f, 0, 0.76f}; // m a foot goes forth and back in the built-in clips
+static float clipN[NCL], clipR[NCL]; // stored frames in one round of the clip; what makes its steps as long as the built-in ones
 static int fing[2][4][3]; // right, left; index finger .. little finger; joints
 static Vector3 fingAx[2][4][3]; // what they curl about, in their own frame
 static Quaternion qmix(Quaternion a, Quaternion b, float w) { return QuaternionNlerp(a, a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? (Quaternion){-b.x, -b.y, -b.z, -b.w} : b, w); }
@@ -48,6 +49,9 @@ static void body_init(void) { // after the bot is loaded
                 t->translation = Vector3Lerp(t->translation, Vector3Lerp(p.translation, nx.translation, 0.5f), 0.5f), t->rotation = qmix(t->rotation, qmix(p.rotation, nx.rotation, 0.5f), 0.5f), p = was;
             }
         }
+        float lo = 9, hi = -9;
+        for (int f = 0; f < n; f++) { float z = an->framePoses[f][bn[BN_FTR]].translation.z - an->framePoses[f][bn[BN_HIPS]].translation.z; lo = fminf(lo, z), hi = fmaxf(hi, z); }
+        clipR[i] = IMPORTED && STRIDE[i] > 0 && hi - lo > 0.1f ? STRIDE[i] / (hi - lo) : 1;
     }
     for (int s = 0; s < 2; s++) for (int k = 0; k < 3; k++) if (bArm[s][k] < 0) bodyOK = 0;
     for (int j = 0; j < botM.boneCount && bodyOK; j++) {
@@ -178,7 +182,7 @@ static void body_pose(const Body *B0, Anim *a, float now) { // fills a->pose, a-
         for (int s = 0; s < 2; s++) { // where the clips themselves put the feet
             Quaternion q = fr[i][bn[BN_FTR + s]].rotation;
             Vector3 f = fr[i][bn[BN_FTR + s]].translation;
-            if (i != CL_AIM && i != CL_CROUCH && i != CL_JUMP) reach[s] += (f.z - fr[i][bn[BN_HIPS]].translation.z) * w[i], f.z = fr[i][bn[BN_HIPS]].translation.z;
+            if (i != CL_AIM && i != CL_CROUCH && i != CL_JUMP) reach[s] += (f.z - fr[i][bn[BN_HIPS]].translation.z) * w[i] * clipR[i], f.z = fr[i][bn[BN_HIPS]].translation.z;
             foot[s] = Vector3Add(foot[s], Vector3Scale(f, w[i])), footQ[s] = QuaternionAdd(footQ[s], QuaternionScale(q, footQ[s].x * q.x + footQ[s].y * q.y + footQ[s].z * q.z + footQ[s].w * q.w < 0 ? -w[i] : w[i]));
         }
     }
@@ -379,9 +383,10 @@ static void draw_body(const Body *B, float now, int mode) { // mode 0: shadow (w
     if (mode == 1) { Vector3 b = Vector3RotateByAxisAngle((Vector3){0, 0, -0.1f - 0.45f * Clamp(-B->pitch / 80, 0, 1)}, (Vector3){0, 1, 0}, (a->leg - B->yaw) * DEG2RAD); rlTranslatef(b.x, 0, b.z); } // body behind the eyes, further back the more you look down: legs and feet show, the cut-off waist stays out of view
     rlScalef(sc, sc, sc);
     float fl = B->hitT > 0 ? 1 - Clamp((now - B->hitT) / 0.2f, 0, 1) : 0;
-    if (SOLDIER) draw_soldier(B->suit, fl * 0.35f, mode == 1);
+    if (IMPORTED) draw_player(B->suit, fl * 0.35f);
+    else if (SOLDIER) draw_soldier(B->suit, fl * 0.35f, mode == 1);
     else set_bones(1);
-    for (int m = 0; !SOLDIER && m < botM.meshCount; m++) {
+    for (int m = 0; !IMPORTED && !SOLDIER && m < botM.meshCount; m++) {
         if (mode == 1 && botM.meshMaterial[m] == 2) continue; // first person: no glowing joints in your view
         Material mt = botM.materials[botM.meshMaterial[m]];
         int jn = botM.meshMaterial[m] == 2;
@@ -391,7 +396,7 @@ static void draw_body(const Body *B, float now, int mode) { // mode 0: shadow (w
     }
     set_em(0), set_bones(0);
     if (mode == 2 && SOLDIER && VHUD) { Color f[3]; fit_colors(B->suit, f), draw_kit(f, fl * 0.35f, Vector3Length(Vector3Transform(B->p, rlGetMatrixModelview())) < 40); }
-    if (mode == 2 && !SOLDIER) draw_gear(ColorBrightness(B->suit, -0.25f), fl * 0.35f);
+    if (mode == 2 && !IMPORTED && !SOLDIER) draw_gear(ColorBrightness(B->suit, -0.25f), fl * 0.35f);
     if (a->gun && mode != 1) {
         Matrix rm = a->rm;
         if (dead) { // it drops out of the hands and lies down on its side

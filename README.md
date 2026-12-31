@@ -22,6 +22,11 @@ Kills on the map modes show a banner (Valorant style; the CS2 style shows a card
 HUD on the map modes: health, ammo with auto reload and R to reload early, and silhouettes of what you carry (layout per game style, see v4.4). Muzzle flashes light up the room on High.
 Sounds: every gun has its own shots, made by `assets/sfx/make.py` from CC0 recordings (The Free Firearm Sound Library). Hits, kills, casings, bullets flying by, rounds and menus are synthesized by the same script. `src/snd.h` mixes them: see New in v7.0.
 
+New in v9.7: **your games in AimMaster, with one button**.
+
+- **Downloads > From your games** finds the Unreal Engine games on your computer and brings over a map, a player with their moves, a rifle, a sniper and the shot and kill sounds. See [From your games](#from-your-games-unreal-engine-imports).
+- **Settings > Game > Imported player** switches the imported character on and off.
+
 New in v9.6: **no more killcams, a better Deathmatch**.
 
 - **Killcams are gone**: the replay from the killer's eyes, and the slow-motion bullet camera with its setting. After a death you see who it was, then you are back.
@@ -453,7 +458,7 @@ New in v4.1:
 - **Body fixes**: crouching bends the knees and hips (head drops as far as the crouch hitbox), knees tuck in jumps, the pistol is held out in both hands and the knife forward in the right hand. Third person: the crosshair now sits on the spot your shot lands.
 - **Smoother menus**: the home screen splits the modes into two tabs, **Aim Drills** and **Combat** (arrow keys left / right pick a mode, up / down switch tabs). Combat modes show a map picker (Dust, Night Yard, Harbor, Old Town) right under Play. The results screen has **Next: <mode>** (TAB) next to Play Again (SPACE / ENTER) and Main Menu (ESC). Shorter key hints at the bottom.
 - **Better sounds**: gunshots keep their real echo (close and far microphone recordings mixed), bots far away sound far away, six footstep variants on stone, and bullets thud into walls, crates and bodies. All CC0.
-- **Downloads** (main menu): free CC0 models from Poly Haven, one click to download and use. Ships with a bolt-action rifle (sniper slot) and a fort map for Site Clear. Add your own links in `data/catalog.txt`.
+- **Downloads** (main menu): free CC0 models from Poly Haven, one click to download and use. Ships with a bolt-action rifle (sniper slot) and a fort map for Site Clear. Add your own links in `data/catalog.txt`. **From your games** imports from Unreal Engine games on your computer.
 - **Media card** shows the song's cover: the one the player publishes to Windows (Spotify, browsers with YouTube...), else a lookup of the title on Deezer. The app's mark sits in the corner (Spotify, YouTube, YouTube Music, SoundCloud, Twitch, VLC).
 - **New HUD**: one strip on top with kills, time and accuracy; health and armor bottom left; weapon slots with the grenade row and an ammo box with a tick per round bottom right.
 - **Alt-Tab in Borderless** works: the window is no longer always on top, so another game comes to the front.
@@ -518,22 +523,21 @@ Original attack-site map: spawn in the south, two doors (main lane and mid) into
 
 Scale and up axis are detected (Source units, Z-up, or meters, Y-up). Walkable floor is found by casting down a 1.25 m grid and keeping the largest connected area, so roofs and the skybox are skipped. Each life puts you on a random spot and 4 bots 12-70 m away, out of sight of your spawn. Maps belong to their owners: keep them local, never share or commit them.
 
-### Maps and guns from Unreal Engine games
-`UnrealImport.exe` (`UnrealImport-windows.zip` on the Releases page) reads the packed files of an Unreal Engine 4 or 5 game with [CUE4Parse](https://github.com/FabianFG/CUE4Parse) and writes the file AimMaster loads. Unzip it into the folder of `AimMaster.exe`, open a terminal there:
+### From your games: Unreal Engine imports
+**Downloads > From your games** takes a map, a player with their moves, a rifle, a sniper, a shot sound and a kill sound out of an Unreal Engine 4 or 5 game on your computer, and switches them on.
 
-```
-UnrealImport "D:\Games\MyGame\Content\Paks" UE5_3 Warehouse
-```
+1. The first click downloads `UnrealImport.exe` (55 MB, built from `tools/unreal`, it reads the files with [CUE4Parse](https://github.com/FabianFG/CUE4Parse)). It lists your Steam and Epic games made with Unreal. Type a number, or drag in the folder of another one.
+2. It picks the pieces by their names and shows the list. Enter takes it. A number takes another one for that piece: type part of its name.
+3. AimMaster comes back with everything loaded. The map plays in Site Clear.
 
-1. The folder with the `.pak` / `.utoc` files, the engine version (or a game CUE4Parse knows by name, such as `Valorant`), and the name of a map, a mesh or a blueprint. Part of a name lists everything that matches.
-2. `--key 0x...` for an encrypted game, `--usmap file.usmap` for most Unreal 5 games (the mappings of exactly that build). You bring both, none are included.
-3. A map becomes `map.glb`: switch on Settings > Game > Custom map in Site Clear. A mesh becomes `gun.glb`, with `--sniper` `sniper.glb`: Loadout > Custom model. A file that was there before is kept as `.bak`.
+It only asks when it has to: for the engine version when the game does not say it, and for the **AES key** of an encrypted game. It has no keys and does not look for any. Most Unreal 5 games also need mappings: it makes them from the game itself, or takes a `.usmap` file you put next to it.
 
-- Sublevels, World Partition, instances, foliage, landscapes and spline meshes come along, baked into one mesh per material. Textures are 512 px on maps, 2048 px on guns.
-- Left out: glass, decals and light shafts, lights, animations, and everything further than 290 m from the middle of the map (sky, scenery).
-- Materials keep their colour texture only. Landscapes made of several layers show one of them. Behind the gaps of leaves and fences you see the map, but no players.
-- Tested with the Unreal 5.8 and 6.0 projects CUE4Parse ships for its tests, not with a released game.
-- Only import from games you own, and check their terms: some forbid reading their files. Keep what you import to yourself.
+- **Files**: `map.glb`, `player.glb`, `gun.glb`, `sniper.glb`, `shoot.wav` and `kill.wav` next to `AimMaster.exe`. Your own first ones are kept as `.bak`. Switch back in Settings > Game (Custom map, Imported player), Settings > Audio and Loadout.
+- **Player**: any character with the usual human Unreal bones, bent into the skeleton of the bots. All bots and players wear it, a little tinted by their side. Walk, run, sprint, crouch, crouch walk, jump and death come from the game when a fitting clip is found, the built-in ones fill the gaps. Aiming, reloading and hits stay ours.
+- **Not imported**: first person hands and reloads, faces, cloth, voices, music. Sounds in RAD Audio or FMOD banks are left out, Wwise is untested.
+- **Maps**: sublevels, World Partition, instances, foliage, landscapes and spline meshes come along, baked into one mesh per material. Left out: glass, decals, lights, and everything further than 290 m from the middle. Materials keep their colour texture only. Landscapes made of several layers show one of them. Behind the gaps of leaves and fences you see the map, but no players.
+- Tested with the Unreal 5.8 and 6.0 projects CUE4Parse ships for its tests, not with a released game. Names are guessed, so expect to swap a piece.
+- Only import from games you own, and check their terms: some forbid reading their files, and games with an anti-cheat may mind. Close the game first. Keep what you import to yourself.
 - Building it: `dotnet publish tools/unreal -c Release -r win-x64` (.NET 10 SDK). Test: `tools/unreal/test.sh <empty folder>`.
 
 ## Arenas

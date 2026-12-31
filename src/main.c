@@ -195,7 +195,7 @@ static int netWins; // online 5v5: rounds to win, 0 while you play none
 #define CD (netWins ? 0 : warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == DM && VAL ? 540.0f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v9.6"
+#define VERSION "v9.7"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -294,7 +294,7 @@ typedef struct {
     int quality, gun, gunSound, hitSound, uiSounds, targetColor; // quality: 0 minimal, 1 low, 2 medium, 3 high, 4 realistic
     int vsync, hitMarker, pointsPopup, scoreHud, editRelease, shotHint; // sounds: 3 = off, 4 = custom file
     float musicVol, trained, sensB, sensE, sensA, sensS; // trained = seconds played in total; sensB / sensE: times the sensitivity while building / editing; sensA / sensS: Valorant's ADS and scoped multipliers
-    int shuffle, plays[NM], env, movement, gunSkin, customMap, countdown, roundLen, botLevel, headLine, knife, pistolModel, hands, recoil, rifleModel, sniperModel, shortM, edgeCol, charm; // shortM 5v5 to 5 rounds, edgeCol enemies' edge red, purple, yellow;  rifleModel 0 M4 (Valorant: Hush), 1 AK-47 (Valorant: Vandal), 2 custom file; pistolModel 0 silenced, 1 plain; sniperModel 0 AWP, 1 custom file; env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
+    int shuffle, plays[NM], env, movement, gunSkin, customMap, customBody, countdown, roundLen, botLevel, headLine, knife, pistolModel, hands, recoil, rifleModel, sniperModel, shortM, edgeCol, charm; // shortM 5v5 to 5 rounds, edgeCol enemies' edge red, purple, yellow;  rifleModel 0 M4 (Valorant: Hush), 1 AK-47 (Valorant: Vandal), 2 custom file; pistolModel 0 silenced, 1 plain; sniperModel 0 AWP, 1 custom file; env = arena theme; movement 0 off, 1 CS2, 2 Valorant; roundLen 0 30 s, 1 60 s, 2 120 s
     float cScale, cX, cY, cZ, cRot, mapScale; // custom gun model transform; mapScale multiplies the auto map size
     int style; // the game this plays and looks like: 0 CS2, 1 Valorant
     int siteMap, dailyDay, dailyBest, recoilPat, recoilXh, bindVer, sensCs; // siteMap: see MAP_NAMES; recoilPat 0 AK, 1 M4; recoilXh: crosshair follows the spray; bindVer: settings file already has the v3.9 keys; sensCs: the game whose sensitivity numbers show: 0 Valorant, 1 CS2, 2 Fortnite
@@ -343,7 +343,7 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"ui_sounds", 0, &S.uiSounds}, {"target_color", 0, &S.targetColor}, {"custom_scale", &S.cScale, 0},
     {"custom_x", &S.cX, 0}, {"custom_y", &S.cY, 0}, {"custom_z", &S.cZ, 0}, {"custom_rotation", &S.cRot, 0},
     {"vsync", 0, &S.vsync}, {"hit_marker", 0, &S.hitMarker}, {"points_popup", 0, &S.pointsPopup}, {"score_hud", 0, &S.scoreHud}, {"shot_hint", 0, &S.shotHint},
-    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"gun_skin", 0, &S.gunSkin}, {"custom_map", 0, &S.customMap}, {"countdown", 0, &S.countdown}, {"round_length", 0, &S.roundLen}, {"bot_level", 0, &S.botLevel}, {"dm_bots", 0, &S.dmBots}, {"auto_quality", 0, &S.autoQ}, {"head_line", 0, &S.headLine}, {"knife", 0, &S.knife}, {"pistol_model", 0, &S.pistolModel}, {"hand_color", 0, &S.hands}, {"recoil", 0, &S.recoil}, {"rifle_model", 0, &S.rifleModel}, {"sniper_model", 0, &S.sniperModel}, {"short_match", 0, &S.shortM}, {"edge_color", 0, &S.edgeCol}, {"gun_charm", 0, &S.charm}, {"map_scale", &S.mapScale, 0}, {"trained_seconds", &S.trained, 0},
+    {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"gun_skin", 0, &S.gunSkin}, {"custom_map", 0, &S.customMap}, {"custom_player", 0, &S.customBody}, {"countdown", 0, &S.countdown}, {"round_length", 0, &S.roundLen}, {"bot_level", 0, &S.botLevel}, {"dm_bots", 0, &S.dmBots}, {"auto_quality", 0, &S.autoQ}, {"head_line", 0, &S.headLine}, {"knife", 0, &S.knife}, {"pistol_model", 0, &S.pistolModel}, {"hand_color", 0, &S.hands}, {"recoil", 0, &S.recoil}, {"rifle_model", 0, &S.rifleModel}, {"sniper_model", 0, &S.sniperModel}, {"short_match", 0, &S.shortM}, {"edge_color", 0, &S.edgeCol}, {"gun_charm", 0, &S.charm}, {"map_scale", &S.mapScale, 0}, {"trained_seconds", &S.trained, 0},
     {"key_forward", 0, &S.bind[0]}, {"key_back", 0, &S.bind[1]}, {"key_left", 0, &S.bind[2]}, {"key_right", 0, &S.bind[3]}, {"key_jump", 0, &S.bind[4]}, {"key_jump2", 0, &S.bind[5]},
     {"key_crouch", 0, &S.bind[6]}, {"key_walk", 0, &S.bind[7]}, {"key_primary", 0, &S.bind[8]}, {"key_pistol", 0, &S.bind[9]}, {"key_knife", 0, &S.bind[10]}, {"key_sniper", 0, &S.bind[11]},
     {"key_last_weapon", 0, &S.bind[12]}, {"key_inspect", 0, &S.bind[13]}, {"key_restart", 0, &S.bind[14]}, {"key_scoreboard", 0, &S.bind[15]}, {"key_use", 0, &S.bind[16]}, {"key_grenade", 0, &S.bind[17]}, {"key_next_grenade", 0, &S.bind[18]}, {"key_buy", 0, &S.bind[19]}, {"key_third_person", 0, &S.bind[20]}, {"key_reload", 0, &S.bind[21]}, {"key_drop", 0, &S.bind[22]}, {"key_build_wall", 0, &S.bind[23]}, {"key_build_floor", 0, &S.bind[24]}, {"key_build_ramp", 0, &S.bind[25]}, {"key_build_cone", 0, &S.bind[26]}, {"key_edit", 0, &S.bind[27]},
@@ -1699,8 +1699,10 @@ static int bone_under(int j, int root) { // j is root or one of its descendants
     return 0;
 }
 static Model solM; // the players, same skeleton as the simple figure of the Minimal quality
-#define SOLDIER (S.quality && solM.meshCount)
-static void bot_bones(void) { Transform *p = botPose; UpdateModelAnimationBones(SOLDIER ? solM : botM, (ModelAnimation){botM.boneCount, 1, botM.bones, &p}, 0); } // botPose to the shader
+static Model plM; // player.glb, out of another game: same skeleton again
+#define IMPORTED (S.customBody && plM.meshCount)
+#define SOLDIER (!IMPORTED && S.quality && solM.meshCount)
+static void bot_bones(void) { Transform *p = botPose; UpdateModelAnimationBones(IMPORTED ? plM : SOLDIER ? solM : botM, (ModelAnimation){botM.boneCount, 1, botM.bones, &p}, 0); } // botPose to the shader
 static const unsigned char *embedP;
 static int embedN;
 static unsigned char *embed_file(const char *name, int *size) {
@@ -1709,12 +1711,33 @@ static unsigned char *embed_file(const char *name, int *size) {
     memcpy(d, embedP, embedN), *size = embedN;
     return d;
 }
+static const char *plMsg = "Get one with Downloads > From your games";
+static void load_player(void) { // the imported player and how everybody moves. After load_weapons, before body_init
+    if (plM.meshCount) UnloadModel(plM), plM = (Model){0};
+    if (botA) UnloadModelAnimations(botA, botAN), botA = NULL;
+    if (S.customBody && FileExists("player.glb")) {
+        plM = LoadModel("player.glb"), botA = LoadModelAnimations("player.glb", &botAN);
+        if (plM.meshCount && plM.boneCount == botM.boneCount && botAN && botA[0].boneCount == botM.boneCount) {
+            for (int i = 0; i < plM.materialCount; i++) {
+                Texture *t = &plM.materials[i].maps[MATERIAL_MAP_ALBEDO].texture;
+                plM.materials[i].shader = sh;
+                if (t->id && t->id != rlGetTextureIdDefault()) GenTextureMipmaps(t), SetTextureFilter(*t, TEXTURE_FILTER_ANISOTROPIC_8X);
+            }
+            plMsg = "Using player.glb";
+            return;
+        }
+        if (botA) UnloadModelAnimations(botA, botAN);
+        UnloadModel(plM), plM = (Model){0}, plMsg = "player.glb has another skeleton";
+    }
+    embedP = md_bot, embedN = (int)(md_bot_end - md_bot);
+    SetLoadFileDataCallback(embed_file), botA = LoadModelAnimations("bot.glb", &botAN), SetLoadFileDataCallback(NULL);
+}
 static void load_weapons(void) {
     embedP = md_hands, embedN = (int)(md_hands_end - md_hands);
     SetLoadFileDataCallback(embed_file);
     handM = LoadModel("hands.glb");
     embedP = md_bot, embedN = (int)(md_bot_end - md_bot);
-    botM = LoadModel("bot.glb"), botA = LoadModelAnimations("bot.glb", &botAN);
+    botM = LoadModel("bot.glb");
     SetLoadFileDataCallback(NULL);
     for (int m = 0; m < botM.materialCount; m++) botM.materials[m].shader = sh;
     static const char *an[3] = {"DEF-upper_arm", "DEF-forearm", "DEF-hand"};
@@ -3131,6 +3154,17 @@ static void draw_soldier(Color suit, float flash, int legs) { // meshes: shirt, 
     float z = 0;
     SetShaderValue(sh, camoLoc, &z, SHADER_UNIFORM_FLOAT), set_nrm(0), set_bones(0);
 }
+static void draw_player(Color suit, float flash) { // as they came, with a touch of the side they are on
+    set_bones(1), set_em(flash);
+    for (int m = 0; m < plM.meshCount; m++) {
+        Material mt = plM.materials[plM.meshMaterial[m]];
+        Color c = mt.maps[MATERIAL_MAP_ALBEDO].color;
+        mt.maps[MATERIAL_MAP_ALBEDO].color = ColorTint(c, ColorLerp(WHITE, ColorBrightness(suit, 0.4f), 0.3f));
+        DrawMesh(plM.meshes[m], mt, plM.transform);
+        plM.materials[plM.meshMaterial[m]].maps[MATERIAL_MAP_ALBEDO].color = c; // the maps are shared
+    }
+    set_em(0), set_bones(0);
+}
 #include "body.h"
 static const Color TG_COLORS[6] = {{0, 212, 255, 255}, {255, 70, 80, 255}, {255, 220, 40, 255}, {40, 255, 130, 255}, {255, 80, 220, 255}, {235, 240, 248, 255}};
 static Body self_body(Vector3 eye, float now) { return (Body){pos, vel, eye, yaw, pitch, duck, walkPh, GID(wep), airborne, S.knife, {70, 78, 64, 255}, {40, 150, 255, 255}, 1 + skin_of(wp_of(GID(wep), S.knife)), BID_ME, lastShotT, .throwT = nadeT, .rel = reloadT ? 1 - (reloadT - now) / RELOAD(wep) : 0, .swingT = swingT, .ads = ADS || SCOPED}; } // olive suit, blue joints: not a bot
@@ -4059,7 +4093,7 @@ int main(int argc, char **argv) {
     hdrLoc = GetShaderLocation(sh, "hdr");
     wpnLoc = GetShaderLocation(sh, "wpn"), paintLoc = GetShaderLocation(sh, "paint"), paint2Loc = GetShaderLocation(sh, "paint2"), paint3Loc = GetShaderLocation(sh, "paint3"), restLoc = GetShaderLocation(sh, "rest"), patLoc = GetShaderLocation(sh, "pat"), roughLoc = GetShaderLocation(sh, "rough"), nrmLoc = GetShaderLocation(sh, "nrm"), gridLoc = GetShaderLocation(sh, "grid"), surfLoc = GetShaderLocation(sh, "surf"), lineLoc = GetShaderLocation(sh, "lineCol"), fogLoc = GetShaderLocation(sh, "fogCol"), siteLoc = GetShaderLocation(sh, "site"), headLoc = GetShaderLocation(sh, "headLine"), flashLoc = GetShaderLocation(sh, "flash");
     active_load(), load_custom_gun();
-    load_weapons(), body_init();
+    load_weapons(), load_player(), body_init();
     if (argc > 1 && !strcmp(argv[1], "--bodies")) return body_test(); // needs the models, so not in --selftest
     load_custom_map();
     layout(0);

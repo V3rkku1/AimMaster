@@ -12,5 +12,12 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CUE4Parse-Conversion" Version="1.2.2.202612" />
+    <EmbeddedResource Include="../../assets/models/bot.glb" LogicalName="bot.glb" />
+    <EmbeddedResource Include="licenses.txt" LogicalName="licenses.txt" />
+    <EmbeddedResource Include="obj/vgmstream-win64.zip" LogicalName="vgmstream.zip" />
   </ItemGroup>
+  <Target Name="Vgmstream" BeforeTargets="BeforeBuild">
+    <DownloadFile SourceUrl="https://github.com/vgmstream/vgmstream/releases/download/r2168/vgmstream-win64.zip" DestinationFolder="obj" Condition="!Exists('obj/vgmstream-win64.zip')" />
+    <VerifyFileHash File="obj/vgmstream-win64.zip" Hash="692d45070852a35c1fa42726aa3c9de528e44eec925d37d99b1074256b99a229" />
+  </Target>
 </Project>
