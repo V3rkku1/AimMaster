@@ -311,7 +311,7 @@ static Blk blk_part(const Blk *b, Vector3 off, Vector3 s) { // a box sitting on 
     o.c = Vector3Add(b->c, (Vector3){off.x * c + off.z * n, off.y, off.z * c - off.x * n}), o.s = s;
     return o;
 }
-enum { G_FLOOR, G_WALL, G_SIDE, G_CRATE, G_CONT, G_DARK, G_CAP, G_TRIM, G_STONE, G_FRAME, G_GLASS, G_LIT, G_SHUT, G_METAL, G_AC, G_BAND, G_PIPE, G_GLOW, G_FOOT, G_ROLL, G_NEON, G_PATCH, NG };
+enum { G_FLOOR, G_WALL, G_SIDE, G_CRATE, G_CONT, G_DARK, G_CAP, G_TRIM, G_STONE, G_FRAME, G_GLASS, G_LIT, G_SHUT, G_METAL, G_AC, G_BAND, G_PIPE, G_GLOW, G_FOOT, G_ROLL, G_NEON, G_PATCH, G_CONT1, G_CONT2, NG };
 #define NZONE 8 // parts of a map that can look different, see LOOKS
 static struct { Blk *b; int n, cap; } vgs[NG * NZONE];
 static int vg_zone(int k, Vector3 p);
@@ -389,6 +389,10 @@ static void dt_wall(const Blk *b, int id) {
                     }
                 }
                 DT(G_FRAME, a, y, 0.05f, wh, 0, 0.05f), DT(G_FRAME, a, y + wh * 0.18f, w, 0.05f, 0, 0.045f);
+                if (PALT && (r & 3) == 1 && r < 27 && (S.siteMap == 15 || S.siteMap == 16 || S.siteMap == 6 || S.siteMap == 3)) { // flowers on the sill
+                    DT(G_FRAME, a, y - wh / 2 - 0.02f, w, 0.22f, 0.19f, 0.42f);
+                    for (int k = 0; k < 26; k++) leaf(DP(a + vr(-0.48f, 0.48f) * w, y - wh / 2 + vr(0.1f, 0.34f), vr(0.22f, 0.44f)), dt_out(), 0.16f, k % 4 ? k & 1 ? T_LEAF1 : T_LEAF : k & 8 ? T_AWN : T_SIGN);
+                }
                 if (r > 26 && !(kind & 4) && dt_free(a, y - wh / 2 - 0.5f, 0.9f, 0.6f)) { // air conditioner under the sill
                     float ay = y - wh / 2 - 0.48f;
                     DT(G_AC, a, ay, 0.86f, 0.58f, 0.06f, 0.38f), DT(G_DARK, a - 0.12f, ay, 0.5f, 0.48f, 0.38f, 0.385f);
@@ -454,6 +458,7 @@ static void vg_build(void) {
         Vector3 z = b->s, o = {0};
         int wall = b->k == MB_CRATE && z.y >= 4, small = b->k <= MB_CONT && !wall;
         if (b->k == MB_BARREL || b->k == MB_DOOR || b->k == MB_SLAB) continue; // real models, doors that turn: drawn on their own
+        if (b->sh) { shape(b); continue; }
         if (wall) {
             PUT(i < MD->nOut ? G_WALL : G_SIDE, o, z);
             PUT(PALT ? G_FOOT : G_DARK, (Vector3){0, 0.2f - z.y / 2, 0}, (Vector3){z.x + 0.06f, 0.4f, z.z + 0.06f});
@@ -468,12 +473,12 @@ static void vg_build(void) {
         else if (b->k == MB_ROOF) PUT(G_SIDE, o, z);
         else if (b->k == MB_LOW) PUT(G_SIDE, o, z), PUT(G_CAP, (Vector3){0, z.y / 2 - 0.04f, 0}, (Vector3){z.x + 0.08f, 0.1f, z.z + 0.08f});
         else {
-            PUT(small && b->k == MB_CRATE ? PALT && i * 7 % 5 < 2 ? G_GLOW : G_CRATE : G_CONT, o, z);
+            PUT(small && b->k == MB_CRATE ? RADIANITE(b, i) ? G_GLOW : G_CRATE : PALT && i % 3 ? i % 3 > 1 ? G_CONT2 : G_CONT1 : G_CONT, o, z);
             for (int e = 0; e < 12; e++) { // a beam along every edge
                 int a = e / 4, u = (a + 1) % 3, v = (a + 2) % 3;
-                float d[3], q[3] = {0.14f, 0.14f, 0.14f}, zz[3] = {z.x, z.y, z.z};
+                float d[3], q[3] = {0.18f, 0.18f, 0.18f}, zz[3] = {z.x, z.y, z.z};
                 d[a] = 0, d[u] = (e & 1 ? 0.5f : -0.5f) * zz[u], d[v] = (e & 2 ? 0.5f : -0.5f) * zz[v], q[a] = zz[a] + 0.02f;
-                PUT(b->k == MB_CONT ? G_TRIM : G_DARK, (Vector3){d[0], d[1], d[2]}, (Vector3){q[0], q[1], q[2]});
+                PUT(b->k == MB_CONT ? G_TRIM : PALT && !RADIANITE(b, i) ? G_FRAME : G_DARK, (Vector3){d[0], d[1], d[2]}, (Vector3){q[0], q[1], q[2]});
             }
         }
     }
@@ -498,13 +503,13 @@ static void vg_build(void) {
         vt_add(T_FAR, MT_PLASTER, P->wall, 1), vt_add(T_FAR1, MT_PLASTER, P->side, 1), vt_add(T_FARROOF, MT_CONT, P->roof, 1);
         const Color *sk = PSKY[MD->mood ? MD->mood : THEME->sky];
         vt_add(T_STONE, MT_CONCRETE, ColorLerp(P->wall, (Color){170, 172, 170, 255}, 0.5f), 0), vt_hills((Color){sk[4].r, sk[4].g, sk[4].b, 255});
-        vt_add(T_SALT, MT_PLASTER, (Color){236, 226, 246, 255}, 0), vt_add(T_CRYST, -1, (Color){132, 64, 200, 255}, 1);
+        vt_add(T_SALT, MT_PLASTER, S.siteMap == 18 || S.siteMap == 13 ? (Color){244, 248, 255, 255} : (Color){236, 226, 246, 255}, 0), vt_add(T_WOOD, MT_WOOD, ColorBrightness(P->wood, 0.12f), 0), vt_add(T_GOLD, -1, (Color){226, 178, 84, 255}, 0), vt_add(T_CRYST, -1, S.siteMap == 17 ? (Color){244, 128, 190, 255} : (Color){132, 64, 200, 255}, 1);
         if (vt[T_CRYST].n) vg[nvg - 1].em = 0.3f;
         if (!MD->v) return;
         vg_put(G_FLOOR, (Blk){{0, -0.05f, 0}, {w, 0.1f, w}});
         for (z = 0; !z || (lk = part_n(z)); z++) {
         P = z ? &lk->p : PAL;
-        VG(G_FLOOR, z ? lk->mf : MD->mFloor, P->floor), VG(G_WALL, z ? lk->mw : MD->mWall, P->wall), VG(G_SIDE, z ? lk->ms : MD->mSide, P->side), VG(G_CRATE, MT_WOOD, P->wood), VG(G_CONT, MT_CONT, P->band), VG(G_CAP, MT_CONCRETE, ColorBrightness(P->wall, 0.2f)), VG(G_BAND, MT_CONCRETE, P->band), VG(G_FOOT, MT_CONCRETE, ColorBrightness(P->floor, -0.2f));
+        VG(G_FLOOR, z ? lk->mf : MD->mFloor, P->floor), VG(G_WALL, z ? lk->mw : MD->mWall, P->wall), VG(G_SIDE, z ? lk->ms : MD->mSide, P->side), VG(G_CRATE, MT_WOOD, ColorBrightness(P->wood, -0.18f)), VG(G_CONT, MT_CONT, P->band), VG(G_CONT1, MT_CONT, (Color){84, 140, 194, 255}), VG(G_CONT2, MT_CONT, (Color){210, 214, 218, 255}), VG(G_CAP, MT_CONCRETE, ColorBrightness(P->wall, 0.2f)), VG(G_BAND, MT_CONCRETE, P->band), VG(G_FOOT, MT_CONCRETE, ColorBrightness(P->floor, -0.2f));
         VG(G_TRIM, -1, P->trim);
         if (THEME->sky == 5 && vgs[G_TRIM + z * NG].n) vg[nvg - 1].em = 0.9f; // neon at night
         VG(G_GLOW, MT_CONCRETE, P_MINT);

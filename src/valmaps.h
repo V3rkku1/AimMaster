@@ -1,8 +1,9 @@
 // Layouts for the Valorant style: Split, Corrode and Haven, traced by hand from the public minimaps (walls, cover, heavens, ramps). Plain numbers, no game files.
 // Everything is in minimap pixels: x grows toward the attackers' spawn, y from the A side to the B / C side. vm_build() in main.c turns it into boxes.
-// Heights: from the callout list Riot publishes, checked against pictures of the game. Skipped: doors that open, breakable walls, slopes under about half a metre.
+// Heights: from the callout list Riot publishes, checked against pictures of the game. Skipped: slopes under about half a metre.
 enum { MB_CRATE, MB_CONT, MB_BARREL, MB_LOW, MB_FLOOR, MB_ROOF, MB_DOOR, MB_SLAB, MB_RAMPX, MB_RAMPY }; // the first eight are Blk kinds; ramps become steps, a door turns round its middle, two slabs beside each other are one that slides apart or breaks
-typedef struct { short x0, y0, x1, y1; float h0, h1; int k, w; } Mb; // corners, bottom and top (ramps: height at x0 / y0 and at x1 / y1), kind; w > 0: a bar this wide from corner to corner instead of a box
+enum { SH_WELL = 1, SH_KIOSK, SH_BASIN, SH_STAR, SH_BOAT, SH_ROCK, SH_SAND }; // what a box is drawn as
+typedef struct { short x0, y0, x1, y1; float h0, h1; int k, w, sh; } Mb; // corners, bottom and top (ramps: height at x0 / y0 and at x1 / y1), kind; w > 0: a bar this wide from corner to corner instead of a box
 typedef struct { short x0, y0, x1, y1, sx, sy, yaw, a, n; } SiteDef; // plant zone, where you start, which way you look, the spots that guard it: a .. a + n - 1
 typedef struct { float s; const short *edge; const Mb *mb; int nmb; const short (*sp)[2]; int nsp; SiteDef st[3]; int nst; short duel[4]; Color trim, wall, side, floor; short gate[6], rope[3][4]; int steel; const Mb *gnd; int ngnd, real; short gout[6], sw[2][2], zip[4]; } VMap; // sw: the switch of each pair of slabs, none: it stands shut until it is shot to pieces. zip: a line to ride, x and y of both ends, from top to top. gnd: hills and floors in real metres, MB_FLOOR and ramps with x0 < x1; without them the ground is flat. Everything else stands on them, its heights are counted from there. steel: a bit for every outline that is a ship's side. s: metres per pixel. edge: outlines, -1 ends one, -2 the list. duel: where the two 1v1 players start. trim: accent colour; wall, side, floor: paint over the outer walls, buildings and ground. gate: two teleporters, x, y and the way you come out. rope: x, y, how high in cm, which way the ledge is: -1, 1 along y, -2, 2 along x, in the end counted from the lowest ground real: a layout of the real game, everything VS_ bigger, so you run, jump and shoot VS_ further there; gout: gates that only take you here, one way
 
@@ -21,7 +22,8 @@ static const short SPLIT_WALL[] = {
     -2};
 #define BX 2.7f  // crates as measured in pictures of the game, times VS_: one, half of one, two stacked
 #define BXS 1.35f
-#define BX2 5.3f
+#define BX2 5.4f
+#define BXH 4.05f // one with a half on top
 static const Mb SPLIT_GND[] = {
     // A side: back, site, screens up to the defenders, main, lobby, sewer
     {228, 104, 248, 131, 0, 1, MB_RAMPX}, {248, 46, 436, 131, 1, 1, MB_FLOOR}, {240, 131, 393, 283, 1, 1, MB_FLOOR}, {212, 165, 240, 197, 0, 1, MB_RAMPY}, {214, 197, 240, 251, 1, 1, MB_FLOOR}, {191, 197, 214, 251, 2, 1, MB_RAMPX},
@@ -49,13 +51,13 @@ static const Mb SPLIT_MB[] = {
     {238, 294, 394, 388, 4.7f, 6, MB_ROOF}, {360, 387, 393, 421, 4.7f, 6, MB_ROOF}, {270, 387, 310, 425, 4.7f, 6, MB_ROOF}, {360, 420, 448, 459, 8.6f, 10, MB_ROOF}, {388, 458, 449, 564, 4.9f, 6.5f, MB_ROOF}, {440, 588, 508, 664, 6.1f, 7.5f, MB_ROOF}, {336, 611, 545, 728, 4.7f, 6, MB_ROOF},
     {516, 795, 592, 912, 6, 9, MB_ROOF}, {604, 612, 704, 748, 6, 9, MB_ROOF}, {604, 188, 690, 430, 5.5f, 9, MB_ROOF}, {604, 430, 640, 508, 5.5f, 9, MB_ROOF},
     // A side cover
-    {327, 94, 358, 110, 0, BX}, {293, 129, 310, 146, 0, BX2}, {350, 250, 366, 266, 0, 3.4f}, {453, 250, 486, 267, 0, 3.4f, MB_CONT}, {645, 129, 661, 146, 0, BX}, {661, 129, 671, 146, 0, BXS}, {687, 129, 724, 139, 0, 1.2f, MB_LOW}, {741, 129, 752, 146, 0, BX},
+    {327, 94, 358, 110, 0, BX}, {293, 129, 310, 146, 0, BX2}, {350, 250, 366, 266, 0, BXH}, {453, 250, 486, 267, 0, 3.4f, MB_CONT}, {645, 129, 661, 146, 0, BX}, {661, 129, 671, 146, 0, BXS}, {687, 129, 724, 139, 0, 1.2f, MB_LOW}, {741, 129, 752, 146, 0, BX},
     {700, 347, 718, 362, 0, BX}, {700, 362, 718, 377, 0, BX2}, {306, 370, 321, 387, 0, BX}, {321, 371, 331, 387, 0, BXS}, {446, 374, 462, 396, 0, BX}, {438, 386, 446, 396, 0, BXS},
     // mid cover
-    {428, 420, 447, 432, 0, BX}, {420, 420, 428, 431, 0, BXS}, {506, 506, 522, 524, 0, BX}, {557, 510, 566, 520, 0, 1.2f, MB_BARREL}, {591, 509, 606, 542, 0, 5.8f, MB_CONT}, {677, 582, 694, 606, 0, 1.2f, MB_BARREL}, {606, 612, 622, 629, 0, BX},
+    {428, 420, 447, 432, 0, BX}, {420, 420, 428, 431, 0, BXS}, {506, 506, 522, 524, 0, BX}, {557, 510, 566, 520, 0, 1.2f, MB_BARREL}, {591, 509, 606, 542, 0, BX2, MB_CONT}, {677, 582, 694, 606, 0, 1.2f, MB_BARREL}, {606, 612, 622, 629, 0, BX},
     // B side cover
-    {430, 664, 446, 681, 0, 1.8f}, {605, 737, 689, 747, 0, 1.2f, MB_LOW}, {270, 738, 287, 755, 0, BX}, {726, 761, 743, 779, 0, BX}, {791, 776, 807, 859, 0, 1.4f, MB_LOW},
-    {327, 779, 342, 794, 0, BX}, {605, 833, 663, 859, 0, 1.4f, MB_LOW}, {653, 826, 663, 834, 0, 1.2f, MB_BARREL}, {398, 838, 414, 855, 0, BX2}, {517, 841, 535, 859, 0, BX}, {517, 831, 528, 841, 0, 1.2f, MB_BARREL}, {346, 866, 363, 882, 0, 3.2f},
+    {430, 664, 446, 681, 0, BX}, {605, 737, 689, 747, 0, 1.2f, MB_LOW}, {270, 738, 287, 755, 0, BX}, {726, 761, 743, 779, 0, BX}, {791, 776, 807, 859, 0, 1.4f, MB_LOW},
+    {327, 779, 342, 794, 0, BX}, {605, 833, 663, 859, 0, 1.4f, MB_LOW}, {653, 826, 663, 834, 0, 1.2f, MB_BARREL}, {398, 838, 414, 855, 0, BX2}, {517, 841, 535, 859, 0, BX}, {517, 831, 528, 841, 0, 1.2f, MB_BARREL}, {346, 866, 363, 882, 0, BX},
     {234, 930, 250, 947, 0, BX}, {250, 930, 259, 940, 0, BXS}, {606, 945, 623, 962, 0, BX}, {502, 946, 519, 962, 0, BX}, {333, 953, 351, 995, 0, 3.4f, MB_CONT}, {438, 961, 456, 978, 0, BX}, {417, 977, 438, 995, 0, BX}, {438, 978, 456, 995, 0, BX2, MB_CONT},
 };
 static const short SPLIT_SP[][2] = {
@@ -92,9 +94,9 @@ static const Mb CORRODE_MB[] = {
     {339, 495, 367, 529, 3.7f, 6, MB_ROOF}, {279, 710, 347, 797, 4.7f, 6, MB_ROOF}, {407, 366, 508, 443, 6, 9, MB_ROOF}, {371, 572, 448, 682, 6, 9, MB_ROOF}, {293, 81, 448, 143, 6, 9, MB_ROOF},
     // A side cover
     {389, 126, 403, 142, 0, BX}, {396, 147, 410, 162, 0, BX}, {482, 155, 511, 168, 0, BX, MB_CONT}, {639, 191, 654, 205, 0, BX}, {366, 198, 382, 212, 0, BX2}, {663, 254, 678, 269, 0, BX}, {753, 291, 768, 305, 0, BX}, {696, 326, 710, 342, 0, BX},
-    {500, 280, 511, 262, 0, BX, MB_CRATE, 15}, {906, 423, 921, 414, 0, 1.4f, MB_CRATE, 10}, {753, 413, 782, 426, 0, BX, MB_CONT}, {167, 611, 183, 627, 0, 3.8f},
+    {500, 280, 511, 262, 0, BX, MB_CRATE, 15}, {906, 423, 921, 414, 0, 1.4f, MB_CRATE, 10}, {753, 413, 782, 426, 0, BX, MB_CONT}, {167, 611, 183, 627, 0, BXH},
     // mid cover
-    {574, 455, 589, 470, 0, BX}, {752, 504, 768, 591, 0, 2, MB_CRATE}, {745, 575, 752, 591, 0, 1.2f, MB_BARREL}, {891, 501, 918, 527, 0, 1.6f, MB_LOW}, {996, 490, 1006, 508, 0, BX},
+    {574, 455, 589, 470, 0, BX}, {752, 504, 768, 591, 0, 2, MB_LOW}, {745, 575, 752, 591, 0, 1.2f, MB_BARREL}, {891, 501, 918, 527, 0, 1.6f, MB_LOW}, {996, 490, 1006, 508, 0, BX},
     // B side cover
     {681, 597, 696, 612, 0, BX}, {681, 612, 690, 620, 0, 1.2f, MB_BARREL}, {467, 719, 483, 733, 0, BX}, {732, 733, 740, 748, 0, BX}, {382, 739, 439, 767, 0, 2.6f, MB_CONT}, {396, 810, 425, 826, 0, BX}, {509, 783, 525, 798, 0, BX}, {188, 797, 204, 812, 0, BX},
     {276, 797, 288, 804, 0, BXS}, {317, 926, 331, 941, 0, BXS}, {296, 869, 311, 882, 0, BX}, {567, 869, 583, 884, 0, BX}, {924, 597, 938, 604, 0, 1.4f, MB_CRATE, 11},
@@ -141,13 +143,13 @@ static const Mb HAVEN_MB[] = {
     {296, 100, 336, 190, 4.7f, 6, MB_ROOF}, {217, 156, 297, 190, 4.7f, 6, MB_ROOF}, {444, 600, 566, 690, 6, 9, MB_ROOF}, {390, 600, 445, 705, 4.7f, 6, MB_ROOF}, {668, 440, 736, 567, 4.7f, 6, MB_ROOF}, {456, 306, 522, 428, 6, 9, MB_ROOF}, {520, 371, 600, 413, 6, 9, MB_ROOF},
     {372, 408, 435, 433, 4.8f, 9, MB_ROOF}, {481, 499, 489, 537, 4.8f, 9, MB_ROOF}, {355, 587, 396, 602, 4.8f, 9, MB_ROOF}, {607, 341, 647, 349, 4.8f, 9, MB_ROOF}, {700, 780, 740, 788, 4.8f, 9, MB_ROOF},
     // A side cover
-    {335, 87, 350, 103, 0, BX}, {390, 148, 403, 209, 0, 3.2f, MB_CONT, 18}, {458, 157, 474, 188, 0, 5}, {474, 171, 487, 188, 0, BX}, {594, 172, 609, 163, 0, BX, MB_CRATE, 15}, {273, 202, 287, 217, 0, BX}, {458, 236, 471, 250, 0, BX}, {659, 270, 682, 280, 0, BX},
-    {666, 280, 682, 284, 0, BXS}, {339, 334, 355, 351, 0, BX}, {331, 342, 339, 351, 0, BXS}, {678, 348, 694, 364, 0, 4.2f}, {85, 354, 109, 363, 0, 1.2f, MB_LOW}, {457, 411, 474, 428, 0, BX}, {643, 411, 658, 433, 0, BX}, {90, 459, 111, 474, 0, BX}, {798, 473, 814, 487, 0, BX},
+    {335, 87, 350, 103, 0, BX}, {390, 148, 403, 209, 0, 3.2f, MB_CONT, 18}, {458, 157, 474, 188, 0, BX2}, {474, 171, 487, 188, 0, BX}, {594, 172, 609, 163, 0, BX, MB_CRATE, 15}, {273, 202, 287, 217, 0, BX}, {458, 236, 471, 250, 0, BX}, {659, 270, 682, 280, 0, BX},
+    {666, 280, 682, 284, 0, BXS}, {339, 334, 355, 351, 0, BX}, {331, 342, 339, 351, 0, BXS}, {678, 348, 694, 364, 0, BXH}, {85, 354, 109, 363, 0, 1.2f, MB_LOW}, {457, 411, 474, 428, 0, BX}, {643, 411, 658, 433, 0, BX}, {90, 459, 111, 474, 0, BX}, {798, 473, 814, 487, 0, BX},
     // B and mid cover
-    {381, 473, 420, 549, 0, 2.6f, MB_CONT}, {420, 496, 435, 526, 0, 1.4f, MB_LOW}, {466, 432, 482, 450, 0, 3.4f}, {458, 432, 466, 442, 0, BXS}, {279, 477, 289, 543, 0, 1.4f, MB_LOW}, {582, 479, 596, 495, 0, BX}, {412, 573, 482, 588, 0, 1.4f, MB_LOW}, {680, 578, 689, 611, 0, BX}, {666, 595, 680, 611, 0, BX},
+    {381, 473, 420, 549, 0, 2.6f, MB_CONT}, {420, 496, 435, 526, 0, 1.4f, MB_LOW}, {466, 432, 482, 450, 0, BXH}, {458, 432, 466, 442, 0, BXS}, {279, 477, 289, 543, 0, 1.4f, MB_LOW}, {582, 479, 596, 495, 0, BX}, {412, 573, 482, 588, 0, 1.4f, MB_LOW}, {680, 578, 689, 611, 0, BX}, {666, 595, 680, 611, 0, BX},
     // C side cover
     {509, 601, 523, 619, 0, BX}, {549, 601, 559, 613, 0, 1.2f, MB_BARREL}, {734, 633, 751, 651, 0, BX}, {734, 625, 743, 633, 0, 1.2f, MB_BARREL}, {627, 672, 643, 689, 0, BX}, {635, 665, 643, 672, 0, BXS}, {765, 696, 780, 710, 0, BX}, {381, 740, 428, 757, 0, BX, MB_CONT}, {680, 765, 697, 782, 0, BX}, {680, 757, 689, 765, 0, BXS},
-    {280, 773, 297, 790, 0, BX}, {396, 789, 412, 850, 0, BX, MB_CONT}, {412, 789, 428, 803, 0, 4.2f}, {505, 811, 521, 826, 0, BX}, {318, 858, 335, 873, 0, BX}, {381, 895, 428, 943, 0, BX, MB_CONT}, {367, 934, 381, 943, 0, BXS},
+    {280, 773, 297, 790, 0, BX}, {396, 789, 412, 850, 0, BX, MB_CONT}, {412, 789, 428, 803, 0, BXH}, {505, 811, 521, 826, 0, BX}, {318, 858, 335, 873, 0, BX}, {381, 895, 428, 943, 0, BX, MB_CONT}, {367, 934, 381, 943, 0, BXS},
 };
 static const short HAVEN_SP[][2] = {
     {360, 110}, {420, 110}, {425, 185}, {350, 180}, {300, 230}, {380, 270}, {445, 225}, {305, 280}, {318, 125}, {300, 160}, {490, 280}, {230, 330}, // 0..11 A

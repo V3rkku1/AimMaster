@@ -16,10 +16,10 @@ static const Pal PALS[NMAPS + 1] = { // order of MAPS
     {{236, 178, 146, 255}, {246, 222, 190, 255}, {188, 178, 172, 255}, {108, 104, 128, 255}, {222, 104, 128, 255}, {186, 125, 92, 255}, {108, 98, 118, 255}},    // Terrace
     {{170, 190, 220, 255}, {226, 226, 226, 255}, {240, 244, 250, 255}, {84, 112, 164, 255}, {255, 134, 60, 255}, {168, 130, 112, 255}, {236, 242, 250, 255}},   // Frostline
     {{206, 200, 180, 255}, {250, 236, 208, 255}, {200, 196, 180, 255}, {66, 142, 130, 255}, {226, 96, 72, 255}, {176, 110, 78, 255}, {36, 150, 136, 255}},       // Jade
-    {{250, 222, 188, 255}, {236, 176, 148, 255}, {206, 196, 182, 255}, {196, 108, 84, 255}, {214, 92, 72, 255}, {176, 124, 86, 255}, {200, 104, 78, 255}},     // Ascent
+    {{250, 222, 188, 255}, {236, 176, 148, 255}, {188, 160, 148, 255}, {196, 108, 84, 255}, {214, 92, 72, 255}, {176, 124, 86, 255}, {200, 104, 78, 255}},     // Ascent
     {{246, 206, 152, 255}, {238, 178, 124, 255}, {220, 190, 146, 255}, {78, 140, 152, 255}, {224, 146, 62, 255}, {188, 130, 84, 255}, {82, 144, 150, 255}},     // Bind
-    {{226, 218, 190, 255}, {212, 200, 166, 255}, {190, 184, 160, 255}, {112, 150, 112, 255}, {226, 138, 66, 255}, {166, 116, 80, 255}, {92, 138, 112, 255}},     // Lotus
-    {{206, 218, 234, 255}, {120, 156, 192, 255}, {238, 243, 250, 255}, {216, 122, 62, 255}, {246, 196, 66, 255}, {166, 130, 104, 255}, {234, 240, 248, 255}},     // Icebox
+    {{226, 206, 180, 255}, {204, 192, 172, 255}, {198, 184, 162, 255}, {146, 150, 128, 255}, {176, 158, 84, 255}, {166, 116, 80, 255}, {104, 106, 128, 255}},     // Lotus
+    {{206, 218, 234, 255}, {132, 152, 178, 255}, {208, 226, 255, 255}, {216, 122, 62, 255}, {222, 168, 62, 255}, {150, 158, 170, 255}, {234, 240, 248, 255}},     // Icebox
     {{232, 226, 216, 255}, {150, 196, 204, 255}, {176, 176, 182, 255}, {84, 140, 150, 255}, {236, 124, 84, 255}, {198, 144, 92, 255}, {70, 104, 122, 255}},   // Pit
 };
 #define PAL (&PALS[S.siteMap])
@@ -57,7 +57,7 @@ static const struct Part *part_at(Vector3 p, int *n) { // n: which part of this 
 }
 static const Color P_MINT = {84, 222, 168, 255}, P_FRAME = {84, 96, 110, 255};
 // loose faces, merged into one mesh per colour like the boxes
-enum { T_ROOF, T_UNDER, T_BRACE, T_LEAF, T_LEAF1, T_LEAF2, T_SIGN, T_FAR, T_FAR1, T_FARROOF, T_AWN, T_AWN1, T_SIGN1, T_STONE, T_HILL, T_HILL1, T_PANE, T_LIT, T_SALT, T_CRYST, NT };
+enum { T_ROOF, T_UNDER, T_BRACE, T_LEAF, T_LEAF1, T_LEAF2, T_SIGN, T_FAR, T_FAR1, T_FARROOF, T_AWN, T_AWN1, T_SIGN1, T_STONE, T_HILL, T_HILL1, T_PANE, T_LIT, T_SALT, T_CRYST, T_WOOD, T_GOLD, NT };
 static struct { float *v; int n, cap; } vt[NT];
 static void vt_face(int k, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 out, int own) { // out: roughly where it looks; own: light it as if it looked exactly there
     Vector3 n = Vector3CrossProduct(Vector3Subtract(c, a), Vector3Subtract(d, b));
@@ -420,27 +420,20 @@ static void clutter(float L, float top) { // a side of a wall in the CS2 style: 
         b.yaw = vr(0, 3), vg_put(vr(0, 1) < 0.5f ? G_PATCH : G_STONE, b);
     }
 }
+#include "props.h"
 static void dress(void) { // everything round the walls
     vrS = 77 + S.siteMap, memset(dtTaken, 0, sizeof dtTaken);
     if (MD->v) site_letters(), skyline();
+    if (MD->v && PALT) paving();
     for (int i = 0; i < NMAP; i++) {
         const Blk *b = &MAP[i];
         float top = b->c.y + b->s.y / 2 - b->f, bot = b->c.y - b->s.y / 2 - b->f;
         for (int sd = 0; sd < 4; sd++) {
             dtB = b, dtSd = sd;
             float L = sd & 2 ? b->s.z : b->s.x;
-            if (b->k <= MB_CONT && b->s.y < 4 && b->k != MB_CONT) { // crate: posts and slanted braces, a field about 1.8 m wide
-                int nu = (int)fmaxf(1, roundf(L / 1.8f)), nv = (int)fmaxf(1, roundf(b->s.y / 1.8f));
-                Vector3 n = dt_out();
-                float w = L / nu, h = b->s.y / nv;
-                for (int u = 0; u < nu; u++) for (int v = 0; v < nv; v++) {
-                    float a0 = u * w - L / 2, y0 = bot + v * h;
-                    vt_bar(T_BRACE, DP(a0, y0 + ((u + v) % 2 ? h : 0), 0), DP(a0 + w, y0 + ((u + v) % 2 ? 0 : h), 0), n, 0.1f, 0.045f);
-                    if (u) vt_bar(T_BRACE, DP(a0, y0, 0), DP(a0, y0 + h, 0), n, 0.13f, 0.06f);
-                    if (v) vt_bar(T_BRACE, DP(a0, y0, 0), DP(a0 + w, y0, 0), n, 0.13f, 0.06f);
-                }
-                continue;
-            }
+            if (b->sh) continue;
+            if (b->k == MB_CRATE && b->s.y < 4) { crate_side(L, bot, RADIANITE(b, i)); continue; }
+            if (b->k == MB_CONT) { container_side(L, sd & 2 ? b->s.x : b->s.z, bot); if ((S.siteMap == 18 || S.siteMap == 13) && open_at(DP(0, top + 0.3f, -0.2f))) snow_lip(L, top); continue; }
             if (b->k != MB_CRATE || b->s.y < 4) continue;
             int z = 0, up = PALT && MD->v && part_at(DP(0, 0, 0.5f), &z) ? part_at(DP(0, 0, 0.5f), &z)->up : 0, nb = (int)fmaxf(1, L / 3.3f);
             int seen = open_at(DP(0, top - 0.6f, 0.5f)) || open_at(DP(0.4f * L, top - 0.6f, 0.5f)) || open_at(DP(-0.4f * L, top - 0.6f, 0.5f));
@@ -448,9 +441,10 @@ static void dress(void) { // everything round the walls
             if (seen && MD->v && top > 8 && L > 2.5f && vr(0, 1) < 0.3f) { // a wire to the wall across
                 Vector3 p = DP(vr(-0.3f, 0.3f) * L, vr(6, 7.6f), 0.02f), n = Vector3RotateByAxisAngle(dt_out(), (Vector3){0, 1, 0}, vr(-0.5f, 0.5f));
                 float l = open_at(Vector3Add(p, Vector3Scale(n, 0.1f))) ? map_hit((Ray){p, n}) : 99;
-                if (l > 5 && l < 22) wire(p, Vector3Add(p, Vector3Scale(n, l)), l * 0.05f, up & UP_TIMBER && vr(0, 1) < 0.6f);
+                if (l > 5 && l < 22) { int hk = vr(0, 1) < 0.7f ? hang_kind() : 0; Vector3 q = Vector3Add(p, Vector3Scale(n, l)); wire(p, q, l * 0.05f, !hk && up & UP_TIMBER && vr(0, 1) < 0.6f); if (hk) hang(p, q, l * 0.05f, hk); }
             }
             if (!PALT && bot < 0.1f && seen) clutter(L, top);
+            if (PALT && MD->v) wall_deco(i, L, bot, top, seen);
             if (seen && up & UP_TIMBER && top > 8.5f && L > 1) { // light plaster between beams, the posts beside the windows
                 float w = L / nb, lo = 5, hi = top - 0.25f;
                 vg_put(G_STONE, dt_box(0, (lo + hi) / 2, L, hi - lo, 0, 0.008f)), vg_put(G_FRAME, dt_box(0, lo, L + 0.1f, 0.3f, 0, 0.16f)), vg_put(G_FRAME, dt_box(0, hi - 0.1f, L, 0.22f, 0, 0.1f));

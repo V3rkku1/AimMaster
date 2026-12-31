@@ -739,7 +739,7 @@ static void cylz(float x, float y, float zFront, float len, float r, Color c) { 
 }
 
 // ---------- site map: original attack-site layout (meters), spawn south, site north through two doors ----------
-typedef struct { Vector3 c, s; int k; float yaw, f; } Blk; // center, size, kind: 0 wall (crate if under 4 m), 1 shipping container, 2 barrels, 3 low stone wall, 4 raised floor or step, 5 roof; yaw: turned about y, radians; f: height of the ground it stands on
+typedef struct { Vector3 c, s; int k; float yaw, f; int sh; } Blk; // center, size, kind: 0 wall (crate if under 4 m), 1 shipping container, 2 barrels, 3 low stone wall, 4 raised floor or step, 5 roof; yaw: turned about y, radians; f: height of the ground it stands on; sh: drawn as something else than a box, see SH_WELL
 static const Blk MAP_PIT[] = { // "Pit": 1v1 to 2v2, 20 by 26 m. Both halves are the same, turned half round about (0, -2)
     {{-10.3f, 3, -2}, {0.6f, 6, 27.2f}}, {{10.3f, 3, -2}, {0.6f, 6, 27.2f}}, {{0, 3, 11.3f}, {21, 6, 0.6f}}, {{0, 3, -15.3f}, {21, 6, 0.6f}}, // outer walls
     {{0, 3, 5.6f}, {11, 6, 0.6f}}, {{0, 3, -9.6f}, {11, 6, 0.6f}}, // hides the start
@@ -941,7 +941,13 @@ static void vm_build(MapDef *m) { // outlines become walls, ramps become steps
         }
         if (st || n >= cap) continue;
         Vector2 p = vm_at(v, k->x0, k->y0), q = vm_at(v, k->x1, k->y1);
-        b[n] = k->w ? vm_bar(p, q, k->w * v->s, k->h0, k->h1, k->k) : (Blk){{(p.x + q.x) / 2, (k->h0 + k->h1) / 2, (p.y + q.y) / 2}, {fabsf(q.x - p.x), k->h1 - k->h0, fabsf(q.y - p.y)}, k->k}, b[n++].f = f;
+        float h = k->h1 - k->h0, lo = k->h0, x0 = k->x0, x1 = k->x1, y0 = k->y0, y1 = k->y1;
+        int box = i >= 0 && v->real && !k->w && k->k <= MB_LOW, nl = box && k->k <= MB_CONT && (x1 - x0) * v->s > 1.2f ? (int)ceilf(h / BX - 0.2f) : 1; // crates over one high: one box each, the topmost may be a half
+        for (int c = 0; box && c < 4; c++) { float g = vm_gnd(v, c & 1 ? x1 - 1 : x0 + 1, c & 2 ? y1 - 1 : y0 + 1); if (g < lo && g > lo - 1) lo = g; } // on a slope it goes down to the ground at every corner
+        for (int l = 0; l < fmaxf(nl, 1) && n < cap; l++) {
+            float a = l ? k->h0 + l * BX : lo, e = l + 1 < nl ? k->h0 + (l + 1) * BX : k->h1;
+            b[n] = k->w ? vm_bar(p, q, k->w * v->s, a, e, k->k) : (Blk){{(p.x + q.x) / 2, (a + e) / 2, (p.y + q.y) / 2}, {fabsf(q.x - p.x), e - a, fabsf(q.y - p.y)}, k->k}, b[n].sh = k->sh, b[n++].f = f;
+        }
     }
     for (int i = 0; i < n; i++) { float g = b[i].k == MB_LOW || b[i].k == MB_SLAB ? 0.02f : b[i].k == MB_FLOOR || b[i].k == MB_ROOF ? 0.008f : 0; b[i].s.x += g, b[i].s.z += g; } // rails on stairs, floors on walls: faces in one plane would flicker
     float (*sp)[2] = malloc(v->nsp * sizeof *sp);

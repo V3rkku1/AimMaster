@@ -111,7 +111,9 @@ static void bars_find(void) { // once a map. No barriers where that leaves a sit
         int n = 0;
         q[n++] = k, navH[k] = -2;
         for (int j = 0; j < n; j++) for (int e = 0; e < 9; e++) { int t = q[j] + e % 3 - 1 + (e / 3 - 1) * NVN; if (t >= 0 && t < NVN * NVN && navH[t] == -1) navH[t] = -2, q[n++] = t; }
-        for (int j = 0; j < n && n < 45; j++) navH[q[j]] = navH[k - 1];
+        int low = 1; // a fountain is wider than a crate but one sees over it
+        for (int j = 0; j < n && low; j++) { Vector2 p = nav_at(q[j]); low = open_at((Vector3){p.x, navH[k - 1] + 3, p.y}); }
+        for (int j = 0; j < n && (n < 45 || low); j++) navH[q[j]] = navH[k - 1];
     }
     static float open[NVN * NVN];
     memcpy(open, navH, sizeof navH);

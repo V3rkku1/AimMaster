@@ -769,6 +769,13 @@ static int selftest(void) {
         }
     }
     S.mode = SITE;
+    for (S.siteMap = 0; S.siteMap < NMAPS; S.siteMap++) if (MD->v && MD->v->real) for (int i = 0; i < NMAP; i++) { // boxes are one crate or half of one, and stand on the ground or on another box
+        const Blk *b = &MAP[i];
+        if (b->k != MB_CRATE || b->sh || b->yaw || b->s.y > 4 || fminf(b->s.x, b->s.z) < 1.2f) continue;
+        float y = b->c.y - b->s.y / 2, under = -9; // a box on a slope starts at its lowest corner
+        for (int q = 0; q < 5; q++) under = fmaxf(under, top_at(b->c.x + (q & 1 ? 0.45f : -0.45f) * b->s.x * (q < 4), b->c.z + (q & 2 ? 0.45f : -0.45f) * b->s.z * (q < 4), y + 1.1f, 0));
+        if (b->s.y < BXS - 0.01f || b->s.y > BX + 1 || (y > 0.01f && y - under > 0.05f)) ok = 0, printf("map %d box %d (%.1f, %.1f): %.2f high, %.2f over the ground\n", S.siteMap, i, b->c.x, b->c.z, b->s.y, y - under);
+    }
     for (S.siteMap = 0; S.siteMap < NMAPS; S.siteMap++) { // every map: bots stand clear of the blocks; none can see where that site's round starts
         for (int i = 0; i < NSPOTS; i++)
             if (in_block(BOT_SPOTS[i][0], BOT_SPOTS[i][1], 0.45f)) ok = 0, printf("map %d spot %d in a block\n", S.siteMap, i);
