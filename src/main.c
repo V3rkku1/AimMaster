@@ -1064,6 +1064,7 @@ static int roomy(Vector3 p) { // no wall within 0.5 m at chest height
 #include "pieces.h"
 #include "nav.h"
 static int shotCnt, throwCnt;
+static struct { Vector3 eye; float yaw, pitch; int how; } aimed; // your last shot, for the host to judge. how: 0 bullets, 1 the Breaker's slug, 2 a slash, 3 a stab
 static int homePg; // the menu: 0 lobby, 1 modes, 2 servers
 static Vector3 throwP, throwV; // last grenade you threw, sent to the other players
 static int throwT;
@@ -1076,7 +1077,7 @@ static int net_mates(int a, int b), net_test(void);
 static int deaths, heads, php = 100; // php: player health in Site Clear
 static float msgT = -9, deathT = -9, clearAt;
 static Vector3 killerP; // death cam looks here
-typedef struct { Vector3 p, v; float t; int type, live, remote; float age; int by, hits; unsigned met; } Nade; // type 0 HE, 1 flash, 2 smoke, 3 molotov, 4 incendiary; remote: the 1v1 opponent threw it (they apply its damage); age: how much of its flight is worked out; by: 5v5, who threw it; hits: loud bounces; met: who it has hit
+typedef struct { Vector3 p, v; float t; int type, live, remote; float age; int by, hits; unsigned met; } Nade; // type 0 HE, 1 flash, 2 smoke, 3 molotov, 4 incendiary; remote: somebody else on the server threw it (the host works out its damage); age: how much of its flight is worked out; by: 5v5, who threw it; hits: loud bounces; met: who it has hit
 typedef struct { Vector3 p; float t, r, tick; int type, remote, by, nf, dmg; Vector3 f[16]; unsigned out; } Area; // smoke cloud or fire on the ground: its flames, which of them smoke has put out, what the next burn does
 #define NNADE 16 // in the air at once, and clouds and fires at once
 static Nade nades[NNADE];
@@ -1095,6 +1096,8 @@ static Vector3 boomP;
 static float flashT = -9, flashFull, flashAll, nadeT = -9; // player flashed at, for how long: see flash_len; last throw
 static float dmgT = -9, parmor = 100; // damage indicator time; player armor (Kevlar + helmet)
 static Vector3 dmgFrom;
+static int net_person(int b);
+static void net_deal_for(int by, int v, int dmg, int head, int gun);
 static void arena_hit(int b, int dmg, int head, Vector3 at, float now), pack_drop(Vector3 p, float now);
 static int smoke_blocks(Vector3 a, Vector3 b);
 static void nades_shift(float d);
@@ -2140,6 +2143,7 @@ typedef struct {
     int up, gun, armor, nade[4], money, k, d, a, hurt, tgt, burst, job, stand, miss, post, rk, sc, shots, hum, use, nShot, nThrow, killBy, killGun, killHead, paid, ask, given; Nade thr; // ask: 1 + the gun they want a mate to buy, given: they got one this round. hum: a person at another computer plays it, paid: what they earned so far (their game keeps the purse), use: who holds the Use key. nShot, nThrow, thr, kill*: what the host tells the others about a bot: shots and throws so far, the last throw, who killed it. rk: kills this round, sc: combat score of the match. shots: gone from the magazine. gun: weapon number. hurt: a bit for everyone who hit it (assists). job: attack: which way in, defence: which site. miss: grenades it found no throw for
 } Plr;
 static Plr pl[10];
+#define HOST (netOn && netHost)
 #define GUEST (netOn && !netHost) // on somebody else's server: its host plays the bots and the rounds
 #define AFAR(i) (netWins && (GUEST || pl[(i)].hum)) // bots[i] is moved by another computer
 #define BOTUP(i, t) (TEAM(i) == (t) && bots[i].hp > 0 && !pl[i].hum) // a bot of team t that is still up
@@ -2169,15 +2173,26 @@ static Vector3 bot_head(const Bot *b, float now) { // strafes across your line o
 }
 static Vector3 body_mid(int i, float now);
 static void foe_trace(int i, int g, Vector3 h, Vector3 b, float now);
+static int body_ray(Ray ray, Vector3 h, Vector3 m, float fat, float *best) { // somebody with their head at h and the middle of the body under m: 1 head, 0 body, -1 missed or behind *best
+    int r = -1;
+    RayCollision rh = GetRayCollisionSphere(ray, h, 0.3f + fat), rb = GetRayCollisionBox(ray, (BoundingBox){{m.x - 0.42f - fat, h.y - EYE, m.z - 0.42f - fat}, {m.x + 0.42f + fat, h.y - 0.3f, m.z + 0.42f + fat}});
+    if (rh.hit && rh.distance < *best) *best = rh.distance, r = 1;
+    if (rb.hit && rb.distance < *best) *best = rb.distance, r = 0;
+    return r;
+}
+static int gun_dmg(int g, int part, float d) { // a bullet of gun number g at d metres. part: 0 head, 1 body, 2 leg
+    int w = g & 7;
+    if (!VAL) return !part ? w == 1 && g < 8 ? 90 : 150 : w == 3 ? 150 : w == 1 && g > 7 ? 49 : 34; // CS2 helmets: a pistol head shot leaves 10 hp, the Deagle's does not (53 x 3.9 x 0.93), its body shot does 49
+    int raw = val_dmg(vg_of(g), d, part);
+    return S.mode == TAC ? raw : (raw * 2 + 2) / 3; // 5v5 has real shields; elsewhere against 150 (100 health + 50 shield), scaled to the bots' 100 hp and rounded up
+}
 static int bot_ray(Ray ray, float now, float *best, int *head) { // nearest living bot closer than *best, -1 none
     int bi = -1;
     for (int i = 0; i < NBOT; i++) {
         if (bots[i].hp <= 0 || MATES(ME, i)) continue; // no friendly fire: bullets pass your team
         Vector3 h = bot_head(&bots[i], now);
-        Vector3 m = Vector3Add(h, body_mid(i, now)); // they bend forward: the box goes where you see the body
-        RayCollision rh = GetRayCollisionSphere(ray, h, 0.3f), rb = GetRayCollisionBox(ray, (BoundingBox){{m.x - 0.42f, h.y - EYE, m.z - 0.42f}, {m.x + 0.42f, h.y - 0.3f, m.z + 0.42f}});
-        if (rh.hit && rh.distance < *best) *best = rh.distance, bi = i, *head = 1;
-        if (rb.hit && rb.distance < *best) *best = rb.distance, bi = i, *head = 0;
+        int r = body_ray(ray, h, Vector3Add(h, body_mid(i, now)), 0, best); // they bend forward: the box goes where you see the body
+        if (r >= 0) bi = i, *head = r;
     }
     return bi;
 }
@@ -3270,6 +3285,13 @@ static int player_hurt(int dmg, Vector3 from, float now) { // returns 1 on death
     return 1;
 }
 static int slug; // the shot is the Breaker's right click: one shell that bursts into five pellets 7.5 m out
+static Vector2 pellet(const ValGun *g, int i) { // where pellet i flies beside the aim, degrees. g: Valorant's gun, 0 the CS2 pump
+    float r = (!i ? 0 : g ? i < 6 ? 1.4f : 2.7f : i < 4 ? 1.1f : 2.3f) * (g ? g->wide : 1), a = i * (g ? i < 6 ? 1.257f : 0.698f : i < 4 ? 2.094f : 1.047f);
+    return (Vector2){r * cosf(a), r * sinf(a)};
+}
+static Vector2 slug_bit(int i) { return i ? (Vector2){3.4f * cosf(i * PI / 2), 3.4f * sinf(i * PI / 2)} : (Vector2){0}; } // and the five pieces of a slug that has burst
+static float pellet_dmg(const ValGun *g, int part, float d) { return g ? val_dmg((int)(g - VG), d, part) * (S.mode == TAC ? 1 : 2 / 3.0f) : (part ? 9.5f : 16.5f) * Clamp(1.25f - d / 28, 0.1f, 1); } // full damage to 7 m
+#define SLUG_R (7.5f * WS) // where it bursts
 static int pump_fire(Vector3 eye, float ay, float ap, float now, Vector3 *end) { // ten pellets in a fixed pattern, one in the middle, three round it, six outside: aim decides, not luck. Valorant: the Breaker and the Stub fifteen, 1 + 5 + 9, the Gavel twelve. shortcut: pellets stop at the first wall, let them through once somebody misses it. 1 if it hit someone
     float sum[NBOT] = {0};
     int hd[NBOT] = {0}, v = VAL && !FNITE, any = 0;
@@ -3279,20 +3301,19 @@ static int pump_fire(Vector3 eye, float ay, float ap, float now, Vector3 *end) {
     Vector3 from = eye;
     if (v && slug) { // it flies as one lump first: whoever or whatever it meets before that takes all of it
         Ray ray = {eye, forward_dir(ay, ap)};
-        float R = 7.5f * WS, best = fminf(map_ray(ray).distance, R), q = best;
+        float best = fminf(map_ray(ray).distance, SLUG_R), q = best;
         int head;
-        far = bot_ray(ray, now, &q, &head) >= 0 || best < R ? 0 : R, from = Vector3Add(eye, Vector3Scale(ray.direction, far));
+        far = bot_ray(ray, now, &q, &head) >= 0 || best < SLUG_R ? 0 : SLUG_R, from = Vector3Add(eye, Vector3Scale(ray.direction, far));
     }
     for (int i = 0; i < (v ? slug ? 5 : g->pel : 10); i++) {
-        float r = (!i ? 0 : v ? i < 6 ? 1.4f : 2.7f : i < 4 ? 1.1f : 2.3f) * (v ? g->wide : 1), a = i * (v ? i < 6 ? 1.257f : 0.698f : i < 4 ? 2.094f : 1.047f);
-        if (v && slug) r = !i || !far ? 0 : 3.4f, a = i * PI / 2;
-        Ray ray = {from, forward_dir(ay + r * cosf(a), ap + r * sinf(a))};
+        Vector2 o = v && slug ? Vector2Scale(slug_bit(i), far > 0) : pellet(v ? g : 0, i);
+        Ray ray = {from, forward_dir(ay + o.x, ap + o.y)};
         RayCollision m = map_ray(ray);
         float best = m.hit ? m.distance : 1e9f;
         int head = 0, k = pcHit, bi = bot_ray(ray, now, &best, &head);
         Vector3 e = Vector3Add(from, Vector3Scale(ray.direction, fminf(best, 60)));
         if (!i) *end = e;
-        if (bi >= 0) sum[bi] += v ? val_dmg(GUN_I, best, head ? 0 : e.y < bots[bi].p.y + EYE * 0.42f ? 2 : 1) * (S.mode == TAC ? 1 : 2 / 3.0f) : (head ? 16.5f : 9.5f) * Clamp(1.25f - best / 28, 0.1f, 1), hd[bi] += head, at[bi] = e; // full damage to 7 m
+        if (bi >= 0) sum[bi] += pellet_dmg(v ? g : 0, head ? 0 : e.y < bots[bi].p.y + EYE * 0.42f ? 2 : 1, best), hd[bi] += head, at[bi] = e;
         else if (k >= 0) pc_damage(k, 6, e, now);
         else if (m.hit && S.quality >= 2) decals[decalIdx++ % 64] = (Decal){e, m.normal, now, 0};
     }
@@ -3414,6 +3435,7 @@ static void nade_you(int dmg, int by, int gun, Vector3 at, float now) { // your 
 }
 static void nade_hurt(int i, int dmg, int by, int gun, Vector3 at, Vector3 eye, float now) { // bots[i], whoever that is in this mode
     if (dmg < 1 || MATES(i, by)) return;
+    if (HOST && by != ME && net_person(by)) { net_deal_for(by, i, dmg, 0, gun); return; }
     killGun = gun;
     if (S.mode == ARENA) arena_hit(i, dmg, 0, at, now);
     else if (S.mode == TAC && by != ME) tac_hurt(i, dmg, 0, by, gun, at, now);
@@ -3428,9 +3450,9 @@ static void nade_go(Nade *n, Vector3 eye, float now) { // detonate
         for (int k = 0; k < 6; k++) puff(n->p, (Vector3){frand() - 0.5f, frand(), frand() - 0.5f}, (Color){70, 64, 58, 255}, 1.6f);
         for (int i = 0; i < NNADE; i++) if (areas[i].type == 2 && area_on(&areas[i], now) && Vector3Distance(areas[i].p, n->p) < 250 * UNIT) smk[i].hole = n->p, smk[i].holeT = now;
         pen = 0.6f, wear = 0.2f;
-        for (int i = 0; i < NBOT && !n->remote; i++) if (bots[i].hp > 0) nade_hurt(i, he_dmg(n->p, bots[i].p), n->by, 5, Vector3Add(bots[i].p, (Vector3){0, 1.2f, 0}), eye, now);
-        int d = BOTS && !n->remote ? he_dmg(n->p, pos) : 0;
-        if (d) nade_you(d, n->by, 5, n->p, now);
+        for (int i = 0; i < NBOT && (!n->remote || HOST); i++) if (bots[i].hp > 0) nade_hurt(i, he_dmg(n->p, bots[i].p), n->by, 5, Vector3Add(bots[i].p, (Vector3){0, 1.2f, 0}), eye, now);
+        int d = (n->remote ? HOST && !deadUntil : BOTS) ? he_dmg(n->p, pos) : 0;
+        if (d) n->remote ? nade_hurt(ME, d, n->by, 5, pos, eye, now) : nade_you(d, n->by, 5, n->p, now);
         pen = 0.775f, wear = 0.5f;
     } else if (n->type == 1) {
         float full, all;
@@ -3490,10 +3512,10 @@ static void nades_tick(float now, Vector3 eye) {
             lit += fire_lit(a, j, now), wet += in, a->out |= (unsigned)in << j;
         }
         if (wet * 3 > a->nf) { a->t = 0, play_at(sWhoosh2, a->p); continue; } // smoke on more than a third of it puts all of it out
-        if (!lit || a->remote || now - a->tick < 0.2f) continue;
+        if (!lit || (a->remote && !HOST) || now - a->tick < 0.2f) continue;
         a->tick += 0.2f, a->dmg = (int)fminf(a->dmg + 1, 8), pen = 1, wear = 0; // 1, 2, 3 .. 8 every 0.2 s, straight through armor
         for (int j = 0; j < NBOT; j++) if (bots[j].hp > 0 && fire_at(a, bots[j].p, now)) nade_hurt(j, a->dmg, a->by, 6, Vector3Add(bots[j].p, (Vector3){0, 1, 0}), eye, now);
-        if (BOTS && jumpH < 0.3f && fire_at(a, pos, now)) nade_you(a->dmg, a->by, 6, a->p, now);
+        if ((a->remote ? !deadUntil : BOTS) && jumpH < 0.3f && fire_at(a, pos, now)) a->remote ? nade_hurt(ME, a->dmg, a->by, 6, pos, eye, now) : nade_you(a->dmg, a->by, 6, a->p, now);
         pen = 0.775f, wear = 0.5f;
     }
 }
@@ -4037,6 +4059,7 @@ int main(int argc, char **argv) {
                 play_me(kn == 2 ? sStab : swingSide > 0 ? sWhoosh : sWhoosh2, 1, 1), shotCnt += netOn;
                 Bot *hb = 0;
                 float hd = 2.2f;
+                aimed.eye = eye, aimed.yaw = yaw, aimed.pitch = pitch, aimed.how = 1 + kn;
                 for (int i = 0; ONMAP && i < NBOT; i++) {
                     Vector3 c = Vector3Subtract(bot_head(&bots[i], now), (Vector3){0, 0.6f, 0});
                     float d = Vector3Distance(eye, c);
@@ -4098,7 +4121,8 @@ int main(int argc, char **argv) {
                 Vector3 end = Vector3Add(eye, Vector3Scale(ray.direction, 40));
                 if (ray.direction.z < 0) end = Vector3Add(eye, Vector3Scale(ray.direction, (WALL_Z - eye.z) / ray.direction.z));
                 int hitAny = 0;
-                if (wep == 4 || (VAL && !FNITE && VLW->pel)) hitAny = pump_fire(eye, ay, ap, now, &end);
+                aimed.eye = eye, aimed.how = 0, aimed.yaw = ay + rk.x + miss.x, aimed.pitch = ap + rk.y + miss.y;
+                if (wep == 4 || (VAL && !FNITE && VLW->pel)) aimed.how = slug, aimed.yaw = ay, aimed.pitch = ap, hitAny = pump_fire(eye, ay, ap, now, &end);
                 else if (ONMAP) { // nearest of wall, bot head, bot body
                     RayCollision mh = map_pass(ray, VAL && !FNITE ? VLW->pen : -1);
                     float best = mh.hit ? mh.distance : 1e9f;
@@ -4108,11 +4132,7 @@ int main(int argc, char **argv) {
                     end = Vector3Add(eye, Vector3Scale(ray.direction, fminf(best, 200)));
                     if (bi >= 0) {
                         hitAny = 1, hits++;
-                        int dmg = (head ? wep == 1 && !gkind(1) ? 90 : 150 : wep == 3 ? 150 : wep == 1 && gkind(1) ? 49 : 34) * left; // CS2 helmets: a pistol head shot leaves 10 hp, the Deagle's does not (53 x 3.9 x 0.93), its body shot does 49; wallbangs do half
-                        if (VAL) { // 5v5 has real shields; elsewhere against 150 (100 health + 50 shield), scaled to the bots' 100 hp and rounded up
-                            int raw = val_dmg(GUN_I, best, head ? 0 : end.y < bots[bi].p.y + EYE * 0.42f ? 2 : 1);
-                            dmg = (int)((S.mode == TAC ? raw : (raw * 2 + 2) / 3) * left);
-                        }
+                        int dmg = gun_dmg(GID(wep), head ? 0 : end.y < bots[bi].p.y + EYE * 0.42f ? 2 : 1, best) * left; // CS2 wallbangs do half
                         if (FNITE) dmg = wep == 3 ? head ? 260 : 116 : head ? 50 : 33;
                         if (S.mode == ARENA) arena_hit(bi, dmg, head, end, now);
                         else bot_hit(&bots[bi], dmg, head, end, eye, now); // head = one tap, body = 3 hits, sniper one-shots

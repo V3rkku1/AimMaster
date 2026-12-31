@@ -2,12 +2,16 @@
 // Included by main.c after the bots and grenades. The host passes on what everybody sends about themself, and keeps the score, the clock and the map.
 // 5v5 Bomb: the host plays the bots, the bomb, the rounds and the money (tac.h) and sends the others a picture of it all; whoever sits on a bot's seat moves, buys, bleeds and hits by themself, as in the other kinds.
 // Arena: rounds without coming back. A team that is down gives the other one a point, then everybody starts on the other side.
-// shortcut: each game decides its own hits (as in the old 1v1), so nothing stops a cheater. Play with people you trust; the host would have to check every shot to change that.
+// The host decides who was hit: your game shows your hit at once and sends the shot, the host puts the target back to where you saw it (up to HIT_OLD ago), shoots again and does the damage. The same for grenades and fire.
+// shortcut: how much health, money and which guns somebody has, and how they walk, is still up to their own game. Move those to the host before you play with strangers.
 #define NPL 10
 #define MAGIC "AM90" // another number when the packets or the maps change
 #define MATCH_T (net.style ? 540.0f : 600.0f)
 #define ROUND_L 100.0f // seconds of an arena round
 #define LAG 0.05f // others are shown this far in the past, so that there is always a packet to move them toward
+#define NLOOK 32 // moments of everybody the host remembers, at 60 a second
+#define HIT_OLD 0.5f // seconds: ping, LAG and a few lost packets
+#define NHIT 6 // hits in every packet: each one is sent until five others came after it
 #define SRV_LOST 10.0f // seconds of silence until somebody counts as gone
 typedef struct { // what a player sends about themself. Places in 1/128, angles in 1/90 degree
     short x, y, z, yaw, pitch, nx, ny, nz, vx, vy, vz; // n, v: the last throw
@@ -16,7 +20,8 @@ typedef struct { // what a player sends about themself. Places in 1/128, angles 
     unsigned short ms, cash; // ms: their clock
 } PState;
 typedef struct { char name[16]; unsigned short level, ping, kills, deaths; unsigned char used, team, card, rank; } PInfo;
-typedef struct { char magic[4]; unsigned char type, team, card, rank; unsigned short level, ping; unsigned pass; float t; char name[16]; PState s; } CPkt; // 'S': player to host. t comes back in Snap.echo, team 255: any
+typedef struct { short eye[3], yaw, pitch, head[3]; signed char mx, mz; unsigned char who, gun, how, shot; } Hit; // a shot that hit somebody, for the host to judge: from where, which way, whom, where their head was on your screen and how far the body leans from under it. shot: its number, one shell can hit two
+typedef struct { char magic[4]; unsigned char type, team, card, rank; unsigned short level, ping; unsigned pass; float t; char name[16]; PState s; Hit hit[NHIT]; unsigned char nHit, pad; } CPkt; // 'S': player to host. t comes back in Snap.echo, team 255: any. nHit: hits so far, number i is in hit[i % NHIT]
 typedef struct { // the round of a 5v5, as the host has it. Times in 1/100 s, players and teams by number
     unsigned char rd, atk, carry, who, half, prog, over, won, why, call, callBy, lost[2];
     unsigned short hum, since, bomb; // hum: a bit for every person who plays this round. bomb: how long it has been down, 65535: it is not
@@ -39,8 +44,10 @@ static const int LIMITS[3][4] = {{20, 40, 50, 100}, {5, 7, 10, 13}, {13, 5, 13, 
 enum { PH_LOBBY, PH_PLAY, PH_OVER };
 enum { R_WAIT, R_LIVE, R_OVER }; // an arena round
 typedef struct { float t; Vector3 p; float yaw, pitch, duck; } Look; // a moment of somebody, on their own clock
-static struct { PInfo i; PState s, was; unsigned ip; int port, shown; unsigned short hurt; float t, echo; Look h[16]; int hn; float off; } P[NPL]; // off: from their clock to ours
+static struct { PInfo i; PState s, was; unsigned ip; int port, shown; unsigned short hurt; float t, echo; Look h[NLOOK]; int hn; float off; unsigned char nHit, shot, gun, gunWas; int met; float hitT, dueT, upT; } P[NPL]; // off: from their clock to ours. The rest is for judge(): their last hit, whom it met, when the next one may come; upT: last alive
 static struct { unsigned ip, pass, ban[8]; int port, id, phase, map, style, kind, max, limit, match, win, round, rst, rwin, seen, size[2], tk[2], nban, in, wish; float left, overT, sendT, openT, rT; char name[24]; } net; // size: players a team. round: its number, seen: the one this game is in, rst: R_*, rwin: who won it, rT: when that began. in: this game is in the match, not in the lobby
+static Hit myHits[NHIT];
+static unsigned char nMyHit;
 static PState mine; // counters that live as long as the program: throws, shots, damage
 static struct { unsigned ip; int port, ping, recent; float seen; char code[8]; Info i; } srvs[32]; // what the browser found. code: it came from the public list, joined by its party code
 static int nsrv;
@@ -56,6 +63,8 @@ static int atOf[NPL], idOf[10]; // 5v5: which of the ten a player number is here
 static int net_team(int b) { return P[b == ME ? net.id : PID(b)].i.team; }
 static int net_mates(int a, int b) { return netOn && net.kind && net_team(a) == net_team(b); }
 static const char *net_name(int b) { return P[b == ME ? net.id : PID(b)].i.name; }
+static int net_person(int b) { return P[b == ME ? net.id : PID(b)].i.used == 1; }
+static void net_deal_for(int by, int v, int dmg, int head, int gun) { PState *s = &P[FID(net.id) == by ? net.id : PID(by)].s; s->dealt[v == ME ? net.id : PID(v)] += dmg, s->hitHead = head, s->hitGun = gun; } // the host: a guest did damage. net_player does the rest
 static int net_count(void) { int n = 0; for (int i = 0; i < NPL; i++) n += P[i].i.used == 1; return n; } // used: 1 a person, 2 a bot in a 5v5
 static void clean(char *s, int n) { s[n - 1] = 0; for (; *s; s++) if (*s < 32 || *s > 126) *s = '?'; } // names come from strangers
 static unsigned hash(const char *s) { unsigned h = 2166136261u; while (*s) h = (h ^ (unsigned char)*s++) * 16777619u; return h; }
@@ -284,9 +293,13 @@ static void arena_reset(void) {
     arena_spawn(), tac.spec = -1, net.seen = mine.rnd = 0;
     if (net.kind || net.max == 2) arena_side(net.kind ? P[net.id].i.team : net.id > 0); // the first time everybody starts on their side
 }
-static void arena_hit(int b, int dmg, int head, Vector3 at, float now) { // the shooter decides hits; the one who is hit takes them from `dealt`
+static void arena_hit(int b, int dmg, int head, Vector3 at, float now) { // you hit bots[b]. As the host: done, whoever it is takes it from `dealt`. As a guest: shown at once, and off to the host
     if (bots[b].hp <= 0 || net.phase != PH_PLAY || net_mates(ME, b)) return;
     if (netWins) tac_mark(ME, b, (int)fminf(dmg, bots[b].hp + pl[b].armor), head), pl[b].hurt |= 1 << ME;
+    if (GUEST && killGun <= 0) {
+        Vector3 h = bot_head(&bots[b], now), m = body_mid(b, now);
+        myHits[nMyHit++ % NHIT] = (Hit){{QP(aimed.eye.x), QP(aimed.eye.y), QP(aimed.eye.z)}, (short)(remainderf(aimed.yaw, 360) * 90), (short)(aimed.pitch * 90), {QP(h.x), QP(h.y), QP(h.z)}, (signed char)Clamp(m.x * QS, -127, 127), (signed char)Clamp(m.z * QS, -127, 127), PID(b), GID(wep), aimed.how, shotCnt};
+    }
     mine.dealt[PID(b)] += dmg, mine.hitHead = head, mine.hitGun = killGun > 0 ? killGun : GID(wep), lastPts = dmg, hitT = now, bots[b].hitT = now;
     play_hit();
     if (S.quality >= 2) burst(at, head == 1 ? WHITE : (Color){255, 90, 90, 255}, head ? 14 : 6, 4);
@@ -313,25 +326,30 @@ static void net_hurt(int by, int d, float now) {
     php = 0, deaths++, streak = 0, scope = 0, deadUntil = now + (net.kind == K_ARENA ? 1e6f : 2.5f + KILLCAM), tac.specT = now + 1.6f + KILLCAM, deathT = now, killerP = bot_head(b, now);
     mine.deaths++, mine.by = by, mine.byHead = P[by].s.hitHead, mine.byGun = P[by].s.hitGun, P[net.id].s = mine, net_died(net.id, now);
 }
+static void look_put(int i, float t);
 static void look_add(int i, float now) { // keeps where player i was
     PState *s = &P[i].s;
-    Look *l = &P[i].h[(P[i].hn + 15) % 16];
+    Look *l = &P[i].h[(P[i].hn + NLOOK - 1) % NLOOK];
     float dt = P[i].hn ? (unsigned short)(s->ms - P[i].was.ms) / 1000.0f : 0, t = P[i].hn ? l->t + dt : 0, off = now - t;
     if (P[i].hn && (!dt || dt > 30)) return; // the same packet again, or one that came late
     if (!P[i].hn || fabsf(off - P[i].off) > 0.4f) P[i].hn = 0, P[i].off = off; // new here, or was away
     else P[i].off = off < P[i].off ? off : Lerp(P[i].off, off, 0.003f); // the fastest packet sets the clock
-    P[i].h[P[i].hn++ % 16] = (Look){t, {s->x / QS, s->y / QS, s->z / QS}, s->yaw / 90.0f, Clamp(s->pitch / 90.0f, -89, 89), s->duck / 255.0f};
+    look_put(i, t);
+}
+static void look_put(int i, float t) {
+    const PState *s = &P[i].s;
+    P[i].h[P[i].hn++ % NLOOK] = (Look){t, {s->x / QS, s->y / QS, s->z / QS}, s->yaw / 90.0f, Clamp(s->pitch / 90.0f, -89, 89), s->duck / 255.0f};
 }
 static Vector3 look_v(int i, int k) { // their speed at moment k, from the ones around it
-    int n = P[i].hn, a = k > 0 && k > n - 15 ? k - 1 : k, b = k < n - 1 ? k + 1 : k;
-    Look p = P[i].h[a % 16], q = P[i].h[b % 16];
+    int n = P[i].hn, a = k > 0 && k > n - NLOOK + 1 ? k - 1 : k, b = k < n - 1 ? k + 1 : k;
+    Look p = P[i].h[a % NLOOK], q = P[i].h[b % NLOOK];
     return a == b || Vector3Distance(p.p, q.p) > 3 ? (Vector3){0} : Vector3Scale(Vector3Subtract(q.p, p.p), 1 / (q.t - p.t));
 }
 static Look look_at(int i, float now, Vector3 *v) { // where to show player i: on a curve through their packets, up to 60 ms further on if the next one is late
     float t = now - P[i].off - LAG;
     *v = (Vector3){0};
-    for (int n = P[i].hn, k = n - 1; k > 0 && k > n - 15; k--) {
-        Look a = P[i].h[(k - 1) % 16], b = P[i].h[k % 16];
+    for (int n = P[i].hn, k = n - 1; k > 0 && k > n - NLOOK + 1; k--) {
+        Look a = P[i].h[(k - 1) % NLOOK], b = P[i].h[k % NLOOK];
         if (t < a.t) continue;
         float d = b.t - a.t, u = fminf((t - a.t) / d, 1), u2 = u * u, u3 = u2 * u;
         if (Vector3Distance(a.p, b.p) > 3) return b; // came back somewhere else
@@ -341,7 +359,7 @@ static Look look_at(int i, float now, Vector3 *v) { // where to show player i: o
         if (t > b.t) p = Vector3Add(p, Vector3Scale(vb, fminf(t - b.t, 0.06f)));
         return (Look){t, p, a.yaw + wrap180(b.yaw - a.yaw) * u, Lerp(a.pitch, b.pitch, u), Lerp(a.duck, b.duck, u)};
     }
-    return P[i].h[P[i].hn > 15 ? (P[i].hn + 2) % 16 : 0];
+    return P[i].h[P[i].hn > NLOOK - 1 ? (P[i].hn + 2) % NLOOK : 0];
 }
 static void net_player(int i, float now, float dt) { // what changed about player i since the last look
     int k = BI(i);
@@ -383,12 +401,14 @@ static void net_player(int i, float now, float dt) { // what changed about playe
         if (netHost && s->nTook != w->nTook && s->took < 12) drops[s->took] = (typeof(drops[0])){b->p, s->left, gun_ok(s->left) ? now : 0};
     }
     if (s->deaths != w->deaths) net_died(i, now);
-    if (s->nade != w->nade) { // simulated here for its flash, smoke and fire; whoever threw it deals the damage
+    if (s->nade != w->nade) { // flies here too: for its flash, smoke and fire, and on the host for its damage
         Vector3 v = {s->vx / QS, s->vy / QS, s->vz / QS};
         if (Vector3Length(v) > 40) v = Vector3Scale(Vector3Normalize(v), 40);
+        if (netHost && (now - o->throwT < 0.4f || Vector3Distance((Vector3){s->nx / QS, s->ny / QS, s->nz / QS}, l.p) > 5)) goto thrown; // not from the other end of the map
         nades[nadeIdx++ % NNADE] = (Nade){{s->nx / QS, s->ny / QS, s->nz / QS}, v, now, s->nadeType % 5, 1, 1, 0, k};
         play_at(sWhoosh, nades[(nadeIdx - 1) % NNADE].p), o->throwT = now;
     }
+thrown:
     if (s->shot != w->shot && s->hp) { // sound, and a tracer along their view
         Vector3 h = bot_head(b, now), f = forward_dir(o->yaw, o->pitch);
         b->shotT = now;
@@ -438,6 +458,61 @@ static void host_start(void) { // START in the lobby
     if (net.kind == K_ARENA) next_round((float)GetTime());
 }
 static int lead(int t) { int b = -1; for (int i = 0; i < NPL; i++) if (P[i].i.used && i != t && (b < 0 || P[i].i.kills > P[b].i.kills)) b = i; return b; } // most kills, t left out
+static float gun_gap(int g, int how) { // the least time from one hit of a gun to the next
+    if (how > 1) return how == 3 ? 0.9f : 0.4f;
+    if (VAL) { const ValGun *v = &VG[vg_of(g)]; return v == &VG[17] ? 0.06f : 1 / fmaxf(v->rate, v->ads * (v->burst ? v->burst : 1)); }
+    return (g & 7) == 3 ? 1.455f : (g & 7) == 4 ? 1 : (g & 7) == 1 ? 0.15f : 0.09f;
+}
+static int judge(int k, const Hit *q, float now) { // the host: did player k hit them? The damage, 0 no
+    int j = q->who, g = q->gun, kn = q->how > 1, pump, r = -1, saw = 0, heads_ = 0;
+    if (j >= NPL || j == k || !P[j].i.used || q->how > 3 || net.phase != PH_PLAY || net_mates(FID(k), FID(j)) || (net.kind == K_TAC && now < tac.live) || (net.kind == K_ARENA && net.rst != R_LIVE)) return 0;
+    if (!gun_ok(g) || kn != (g == 2) || (g != P[k].gun && g != P[k].gunWas) || now - P[k].upT > 0.4f) return 0; // what they hold or have just put away; two can shoot each other
+    const ValGun *v = VAL ? &VG[vg_of(g)] : 0;
+    pump = !kn && ((g & 7) == 4 || (v && v->pel));
+    if (q->how == 1 && (!v || g != 4)) return 0;
+    if (q->shot == P[k].shot && P[k].hitT) { if (!pump || P[k].met >> j & 1) return 0; } // the same shot again
+    else {
+        float due = g == P[k].s.hitGun ? P[k].dueT : fminf(P[k].dueT, P[k].hitT + 0.6f);
+        if (now + 0.35f < due) return 0; // faster than the gun; packets can come in a bunch
+        P[k].dueT = fmaxf(due, now) + 0.95f * gun_gap(g, q->how), P[k].hitT = now, P[k].shot = q->shot, P[k].met = 0;
+    }
+    P[k].met |= 1 << j;
+    Vector3 eye = {q->eye[0] / QS, q->eye[1] / QS, q->eye[2] / QS}, h = {q->head[0] / QS, q->head[1] / QS, q->head[2] / QS}, at = {P[k].s.x / QS, P[k].s.y / QS, P[k].s.z / QS}, m = Vector3Add(h, (Vector3){Clamp(q->mx / QS, -0.4f, 0.4f), 0, Clamp(q->mz / QS, -0.4f, 0.4f)});
+    if (hypotf(eye.x - at.x, eye.z - at.z) > 1.5f || eye.y < at.y || eye.y > at.y + EYE + 1) return 0; // not their eye
+    for (int i = P[j].hn - 1; i >= 0 && i > P[j].hn - NLOOK && !saw; i--) { // were they there?
+        const Look *l = &P[j].h[i % NLOOK];
+        if (now - P[j].off - l->t > HIT_OLD) break;
+        saw = hypotf(h.x - l->p.x, h.z - l->p.z) < 0.5f && fabsf(h.y - l->p.y - EYE_AT(l->duck)) < 0.6f;
+    }
+    if (!saw) return 0;
+    if (kn) { Vector3 c = Vector3Subtract(h, (Vector3){0, 0.6f, 0}); return Vector3Distance(eye, c) < 2.3f && clear_line(eye, c) ? q->how == 3 ? 200 : 55 : 0; }
+    float yw = q->yaw / 90.0f, pt = q->pitch / 90.0f, sum = 0, legs = h.y - EYE + EYE * 0.42f;
+    Vector3 from = eye;
+#define PART(ray, d) (r ? 0 : from.y + (ray).direction.y * (d) < legs ? 2 : 1)
+    if (!pump) {
+        Ray ray = {eye, forward_dir(yw, pt)};
+        RayCollision w = map_pass(ray, v ? v->pen : -1);
+        float d = w.hit ? w.distance : 1e9f;
+        r = body_ray(ray, h, m, 0.03f, &d); // a finger more than on their screen: the numbers in the packet are rounded
+        return r < 0 ? 0 : (P[k].s.hitHead = r, (int)(gun_dmg(g, PART(ray, d), d) * pass_left(d)));
+    }
+    int burst = 0;
+    if (q->how) { // the slug, still in one piece
+        Ray ray = {eye, forward_dir(yw, pt)};
+        float d = fminf(map_ray(ray).distance, SLUG_R);
+        burst = d >= SLUG_R && body_ray(ray, h, m, 0.03f, &d) < 0;
+        if (burst) from = Vector3Add(eye, Vector3Scale(ray.direction, SLUG_R));
+    }
+    for (int i = 0; i < (q->how ? 5 : v ? v->pel : 10); i++) {
+        Vector2 o = q->how ? Vector2Scale(slug_bit(i), burst) : pellet(v, i);
+        Ray ray = {from, forward_dir(yw + o.x, pt + o.y)};
+        RayCollision w = map_ray(ray);
+        float d = w.hit ? w.distance : 1e9f;
+        if ((r = body_ray(ray, h, m, 0.03f, &d)) >= 0) sum += pellet_dmg(v, PART(ray, d), d), heads_ += r;
+    }
+#undef PART
+    return P[k].s.hitHead = heads_ >= 5, (int)sum;
+}
 static void host_packet(const CPkt *p, unsigned ip, int port, float now) {
     int k = 1, free = -1, t5 = net.kind == K_TAC;
     for (; k < NPL && !(P[k].i.used == 1 && P[k].ip == ip && P[k].port == port); k++) if (!P[k].i.used && free < 0 && k < net.max) free = k;
@@ -449,13 +524,24 @@ static void host_packet(const CPkt *p, unsigned ip, int port, float now) {
         for (int i = 0; i < NPL; i++) if (P[i].i.used) t[P[i].i.team]++;
         int more = net.kind ? net.size[1] - t[1] - net.size[0] + t[0] : 0; // the team with more empty places, else the smaller one
         int side = netWins ? P[free].i.team : t5 ? P[0].i.team ^ !team_room(P[0].i.team) : more ? more > 0 : t[1] < t[0]; // 5v5: friends play together
-        k = free, memset(&P[k], 0, sizeof P[k]), P[k].ip = ip, P[k].port = port, P[k].i.team = side, P[k].i.used = 1;
+        k = free, memset(&P[k], 0, sizeof P[k]), P[k].ip = ip, P[k].port = port, P[k].i.team = side, P[k].i.used = 1, P[k].nHit = p->nHit;
         play(fxS[FX_JOIN]);
     }
     PInfo *i = &P[k].i;
     memcpy(i->name, p->name, sizeof i->name), clean(i->name, sizeof i->name), i->level = p->level, i->ping = p->ping, i->card = p->card, i->rank = p->rank % 19;
     if (p->team < 2 && p->team != i->team && net.phase == PH_LOBBY && team_room(p->team)) i->team = p->team;
-    if (!netWins || (pl[BI(k)].hum && p->s.rnd == net.round)) P[k].s = p->s;
+    if (!netWins || (pl[BI(k)].hum && p->s.rnd == net.round)) {
+        PState was = P[k].s, *s = &P[k].s;
+        *s = p->s, memcpy(s->dealt, was.dealt, sizeof s->dealt), s->hitHead = was.hitHead, s->hitGun = was.hitGun; // those are ours
+        if (s->hp) P[k].upT = now;
+        if (s->gun != P[k].gun) P[k].gunWas = P[k].gun, P[k].gun = s->gun;
+        if ((signed char)(p->nHit - P[k].nHit) > NHIT) P[k].nHit = p->nHit - NHIT;
+        while ((signed char)(p->nHit - P[k].nHit) > 0) { // a packet that came late has none
+            const Hit *q = &p->hit[P[k].nHit++ % NHIT];
+            int d = judge(k, q, now);
+            if (d) s->dealt[q->who] += d, s->hitGun = q->gun, s->hitHead = q->how > 1 ? 2 : s->hitHead;
+        }
+    } else P[k].nHit = p->nHit;
     P[k].t = now, P[k].echo = p->t;
 }
 static void client_snap(const Snap *p, int size, float now) {
@@ -544,9 +630,14 @@ static void net_tick(float now, float dt) { // every frame, in the browser too
     net.sendT = now + (net.in ? 1 / 60.0f : 0.1f);
     if (!netHost && !net.ip) return;
     if (!netHost) {
-        CPkt c = {MAGIC, 'S', net.wish, S.card, my_rank(), my_level(), (unsigned short)Clamp(P[net.id].echo, 0, 999), net.pass, now, "", mine};
+        CPkt c = {MAGIC, 'S', net.wish, S.card, my_rank(), my_level(), (unsigned short)Clamp(P[net.id].echo, 0, 999), net.pass, now, "", mine, .nHit = nMyHit};
+        memcpy(c.hit, myHits, sizeof c.hit);
         memcpy(c.name, myName, sizeof c.name), net_send(&c, sizeof c, net.ip, net.port);
         return;
+    }
+    for (int i = 0; i < NPL; i++) if (i == net.id || P[i].i.used == 2) { // you and the bots: remembered as they are sent
+        if (P[i].off) P[i].off = 0, P[i].hn = 0;
+        look_put(i, now);
     }
     Snap *o = &u.s;
     memset(o, 0, sizeof *o), memcpy(o->magic, MAGIC, 4), o->type = 'A', o->phase = net.phase, o->map = S.siteMap, o->style = S.style, o->kind = net.kind, o->max = net.max, o->limit = net.limit, o->match = net.match, o->win = net.win, o->round = net.round, o->rst = net.rst, o->rwin = net.rwin, o->size[0] = net.size[0], o->size[1] = net.size[1], o->left = (unsigned short)fmaxf(net.left, 0), o->tk[0] = net.tk[0], o->tk[1] = net.tk[1], memcpy(o->name, net.name, sizeof o->name);
@@ -557,6 +648,53 @@ static void net_tick(float now, float dt) { // every frame, in the browser too
 static void host_kick(int i) { // and not back in until the server closes
     for (int k = 0; k < 3; k++) net_note(i, 'N', 3);
     net.ban[net.nban++ % 8] = P[i].ip, P[i].i.used = 0;
+}
+static int judge_test(void) { // a guest shoots at another one, the host judges it
+    int ok = 1;
+    static CPkt c;
+#define OKJ(x) (ok &= (x) ? 1 : (printf("hit test failed, line %d: %s\n", __LINE__, #x), 0))
+    S.mode = ARENA, S.siteMap = 0;
+    for (int st = 0; st < 2; st++) {
+        S.style = st, netOn = netHost = 1, memset(&net, 0, sizeof net), memset(P, 0, sizeof P), memset(bots, 0, sizeof bots), memset(opp, 0, sizeof opp);
+        net.kind = K_DM, net.phase = PH_PLAY, net.max = 4, P[0].i.used = P[1].i.used = P[2].i.used = 1, killGun = -1;
+        Vector3 p = SITE_SPAWN, e = up_eye(p);
+        float far = 0, open = 0, shut = 0, sd = 99;
+        for (float a = 0; a < 360; a += 5) { float d = map_hit((Ray){e, forward_dir(a, 0)}); if (d > far) far = d, open = a; if (d < sd) sd = d, shut = a; }
+        OKJ(far > 9 && sd < 20);
+        float now = 100, side = open + 90;
+        Vector3 at = Vector3Add(p, Vector3Scale(forward_dir(open, 0), 7)), go = Vector3Scale(forward_dir(side, 0), 6);
+        for (int i = 0; i < 60; i++, now += 1 / 60.0f) { // two walks to the side for a second; where they are at `now`: at
+            Vector3 q = Vector3Add(at, Vector3Scale(go, now - 101));
+            P[2].s = (PState){.x = QP(q.x), .y = QP(q.y), .z = QP(q.z), .hp = 100, .gun = 0}, look_put(2, now);
+        }
+        c = (CPkt){MAGIC, 'S', 255, .t = 1, .name = "Ann"}, c.s = (PState){.x = QP(p.x), .y = QP(p.y), .z = QP(p.z), .hp = 100, .gun = 0}, P[1].ip = 11, P[1].port = 1;
+        c.nHit = P[1].nHit = nMyHit, host_packet(&c, 11, 1, now);
+#define SHOOT(g, ago, yw, h_, headshot) (killGun = -1, netHost = 0, net.id = 1, wep = (g) & 7, gk[wep] = (g) >> 3, bots[BI(2)].hp = 100, bots[BI(2)].p = Vector3Add(at, Vector3Scale(go, -(ago))), aimed.eye = e, aimed.how = (h_), aimed.yaw = (yw) - atan2f(6 * (ago), 7) * RAD2DEG, aimed.pitch = (headshot) ? 0 : -8, shotCnt++, \
+        arena_hit(BI(2), 1, 0, at, now), netHost = 1, net.id = 0, c.s.gun = (g), c.nHit = nMyHit, memcpy(c.hit, myHits, sizeof c.hit), was = P[1].s.dealt[2], host_packet(&c, 11, 1, now), host_packet(&c, 11, 1, now), P[1].s.dealt[2] - was)
+        int was, d;
+        float sgn = 1; // which way is right: the yaw that leads to somebody at the side
+        { Vector3 f = forward_dir(open - 10, 0); if (Vector3DotProduct(f, go) > 0) sgn = -1; }
+        OKJ(sgn == 1);
+        d = SHOOT(0, 0, open, 0, 1), OKJ(d == gun_dmg(0, 0, 6.7f) && P[1].s.hitHead == 1); // the head, now; and only once
+        now += 0.2f, d = SHOOT(0, 0.2f, open, 0, 1), OKJ(d == gun_dmg(0, 0, 6.7f)); // where they were when it was shot
+        now += 0.2f, d = SHOOT(0, 0.05f, open, 0, 0), OKJ(d == gun_dmg(0, 1, 6.7f) && !P[1].s.hitHead);
+        now += 0.05f, d = SHOOT(0, 0.95f, open, 0, 1), OKJ(!d); // too long ago
+        now += 0.05f, d = SHOOT(0, 0.5f, open + 20, 0, 1), OKJ(!d); // beside them
+        look_put(2, now), now += 0.1f, e.x += 4, d = SHOOT(0, 0, open, 0, 1), e.x -= 4, OKJ(!d); // from somewhere else
+        now += 0.1f, d = SHOOT(3, 0, open, 0, 1), OKJ(d > 100), now += 0.4f, look_put(2, now), d = SHOOT(3, 0, open, 0, 1), OKJ(!d); // a sniper does not fire that fast
+        now += 3, look_put(2, now), d = SHOOT(4, 0, open, 0, 1), OKJ(d > 60 && d < 400); // pellets
+        now += 3, look_put(2, now), d = SHOOT(2, 0, open, 3, 1), OKJ(!d); // a knife from seven metres
+        Vector3 b = Vector3Add(p, Vector3Scale(forward_dir(shut, 0), sd + 0.6f));
+        at = b, P[2].s.x = QP(b.x), P[2].s.y = QP(b.y), P[2].s.z = QP(b.z), now += 3, look_put(2, now), map_pass((Ray){e, forward_dir(shut, 0)}, st ? 0 : -1);
+        int bang = pass_left(sd + 0.6f) < 1;
+        d = SHOOT(st ? 1 : 0, 0, shut, 0, 1), OKJ(bang ? d < 160 : !d); // behind a wall
+        // a grenade of theirs hurts on the host; a dead one does not shoot
+        at = Vector3Add(p, Vector3Scale(forward_dir(open, 0), 7)), was = P[1].s.dealt[2], net.id = 0, nade_hurt(BI(2), 57, BI(1), 5, at, e, now), OKJ(P[1].s.dealt[2] - was == 57 && P[1].s.hitGun == 5);
+        was = mine.dealt[2], bots[BI(2)].hp = 100, bot_hit(&bots[BI(2)], 40, 0, at, e, now), OKJ(mine.dealt[2] - was == 40); // the way of the pellets
+        c.s.hp = 0, P[2].s.x = QP(at.x), P[2].s.y = QP(at.y), P[2].s.z = QP(at.z), now += 1, look_put(2, now), d = SHOOT(0, 0, open, 0, 1), OKJ(!d);
+    }
+    memset(gk, 0, sizeof gk), memset(bots, 0, sizeof bots), S.style = S.siteMap = S.mode = wep = 0, netOn = netHost = 0, memset(&net, 0, sizeof net), memset(P, 0, sizeof P), memset(&mine, 0, sizeof mine);
+    return ok;
 }
 static int arena_mate_hit(void) { // a shot at your own team: 1 if it counted
     int was = mine.dealt[2];
@@ -661,7 +799,7 @@ static int net_test(void) { // --selftest
     }
     S.mode = S.style = S.siteMap = wep = 0, S.movement = mv0;
     netOn = netHost = nfeed = 0, memset(&net, 0, sizeof net), memset(P, 0, sizeof P);
-    ok &= tacnet_test();
+    ok &= judge_test(), ok &= tacnet_test();
     if (!ok) printf("server test failed\n");
     return ok;
 }

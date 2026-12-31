@@ -949,7 +949,7 @@ static int tac_soak(Plr *p, int dmg, int head) { // what gets through the shield
 }
 static void bot_hit(Bot *b, int dmg, int kind, Vector3 at, Vector3 eye, float now) { // kind: 0 body, 1 head, 2 knife
     if (S.mode == TAC && VAL && now < tac.live) return; // not through the barriers
-    if (S.mode == TAC && AFAR(b - bots)) { arena_hit((int)(b - bots), dmg, kind, at, now); return; } // whoever keeps its health takes it off
+    if (S.mode == ARENA || (S.mode == TAC && AFAR(b - bots))) { arena_hit((int)(b - bots), dmg, kind, at, now); return; } // whoever keeps its health takes it off
     hitT = now;
     play_hit();
     if (S.quality >= 2) burst(at, kind == 1 ? WHITE : VAL ? (Color){120, 240, 220, 255} : (Color){255, 90, 90, 255}, kind ? 14 : 6, 4);
