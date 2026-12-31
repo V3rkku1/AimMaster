@@ -185,7 +185,7 @@ static int netWins; // online 5v5: rounds to win, 0 while you play none
 #define CD (netWins ? 0 : warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == DM && VAL ? 540.0f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v8.1"
+#define VERSION "v9.0"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -4524,10 +4524,10 @@ int main(int argc, char **argv) {
             glow((Vector3){q.x, 1.4f, q.y}, 2.2f, Fade(gc, 0.14f + 0.5f * hot));
             sprites(0, 1);
         }
-        for (int k = 0; VDM && !inMenu && k < NA(packs); k++) if (packs[k].t) { // health packs: a white box with a green cross that turns
+        for (int k = 0; VDM && !inMenu && k < NA(packs); k++) if (packs[k].t) { // health packs: a green box with a white cross that turns
             Vector3 p = Vector3Add(packs[k].p, (Vector3){0, 0.35f + 0.05f * sinf(now * 3 + k), 0});
-            rlPushMatrix(), rlTranslatef(p.x, p.y, p.z), rlRotatef(now * 90, 0, 1, 0), box((Vector3){0}, (Vector3){0.4f, 0.3f, 0.2f}, WHITE);
-            set_em(0.7f), box((Vector3){0}, (Vector3){0.2f, 0.06f, 0.21f}, (Color){40, 220, 130, 255}), box((Vector3){0}, (Vector3){0.06f, 0.2f, 0.21f}, (Color){40, 220, 130, 255}), set_em(0), rlPopMatrix();
+            rlPushMatrix(), rlTranslatef(p.x, p.y, p.z), rlRotatef(now * 90, 0, 1, 0), set_em(0.6f), box((Vector3){0}, (Vector3){0.4f, 0.3f, 0.2f}, (Color){40, 200, 120, 255});
+            box((Vector3){0}, (Vector3){0.2f, 0.06f, 0.21f}, WHITE), box((Vector3){0}, (Vector3){0.06f, 0.2f, 0.21f}, WHITE), set_em(0), rlPopMatrix();
         }
         for (int k = 0; S.mode == TAC && !inMenu && k < 12; k++) if (drops[k].t) { // weapons on the ground
             int mi = wp_of(drops[k].gun, 0);

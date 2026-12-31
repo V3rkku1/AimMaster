@@ -223,12 +223,12 @@ static void hud_top(int W, const char *ll, const char *lv, const char *mid, cons
     if (u >= 0) DrawRectangleRec((Rectangle){x - bw / 2, y + h - 3 * U, bw, 3 * U}, Fade(WHITE, 0.12f)), DrawRectangleRec((Rectangle){x - bw / 2, y + h - 3 * U, bw * u, 3 * U}, hurry ? C_RED : CS_HUD);
 }
 static void hud_weapons(int W, int H, float now) { // what you carry, bottom right: silhouettes, bright for a moment after a switch
-    int pw = PRIM, v = VHUD, n = 0, row[3];
+    int pw = wep == 3 || wep == 4 ? wep : PRIM, v = VHUD, n = 0, row[3];
     float wa = 0.5f + 0.5f * Clamp(2 - (now - drawT), 0, 1), x = W - (v ? 82 : 58) * U, rh = (v ? 84 : 54) * U, y = H - (v ? 170 : FNITE ? 232 : ONMAP ? 158 : 40) * U;
     for (int k = 0; k < 3; k++) { int i = v ? 2 - k : k; if (i || pw >= 0) row[n++] = i; } // Bomb Plant: no primary bought. Valorant: the knife on top
     if (v) DrawRectangleRec((Rectangle){W - 53 * U, y - n * rh, 1.5f * U, n * rh}, Fade(WHITE, 0.35f));
     for (int j = 0; j < n; j++) {
-        int i = row[j], w = i == 1 ? SLOT2 : i ? i : pw, on = i ? wep == w : wep == 0 || wep == 3;
+        int i = row[j], w = i == 1 ? SLOT2 : i ? i : pw, on = wep == w;
         float ry = y - (n - j) * rh, a = on ? 1 : 0.55f * wa, ih = (on ? 52 : 40) * U;
         const char *nm = i == 2 ? TextToUpper(KNIFE_NAMES[S.knife]) : w == 3 && S.sniperModel == 1 && snName && !gkind(3) ? "CUSTOM SNIPER" : w == 0 && S.rifleModel == 2 && customName && gkind(0) < 2 ? "CUSTOM" : gun_name(GID(w));
         float iw = gun_icon(GID(w), x + U, ry + (rh - ih) / 2 + U, ih, Fade(BLACK, 0.5f * a)); // drop shadow: readable on any wall

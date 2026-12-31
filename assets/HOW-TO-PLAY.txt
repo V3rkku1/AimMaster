@@ -17,6 +17,7 @@ WASD move, Space jump, Ctrl crouch, Shift walk, F inspect, R reload on the maps 
 ESC pause (Alt-Tab also pauses), F11 windowed / borderless, F5 third person (map modes)
 Grenade: G takes it out, G again or X next kind. Hold a mouse button to pull the pin, let go to throw: left far, right underhand, both in between
 E plant, defuse, pick up; B buy menu (5v5, Match, Bomb Plant; number keys buy)
+T drops your weapon (5v5). In the buy menu of the Valorant style: ask a mate for a gun, or buy one for a mate
 In 5v5, Valorant style: Z marker for your team, Enter ready (ends the buy phase), right click in the buy menu sells
 Rebind everything in Settings > Keys (build keys: Settings > Fortnite). Tip: put Jump (second key) on WHEEL DOWN for bunny hops.
 Modes page: TAB switches between Aim Drills, Combat and Fortnite; click a card to play it, or arrow keys and Enter
@@ -26,10 +27,12 @@ GAME STYLE
 Top bar, right: CS2 or VALORANT. Changes the look, HUD, movement and gunplay, and sets that game's sensitivity unit and FOV.
 Speeds, stops, jumps, recoil and spread use the numbers of the real games. The Valorant HUD and gun animations are timed on recordings of it.
 CS2: learn the fixed AK pattern, counter-strafe, bunny hop. Valorant: stop before you shoot, tap or short bursts, no bunny hops.
-CS2 maps: Saltworks, Ironyard, Sunkeep. Valorant maps: Relay, Vane, Terrace, Split, Corrode, Haven. Both: Lagoon, Nightfall, Drydock, Campanile, Frostline, Jade.
-Valorant guns: Collection. Rifles Vandal, Hush (silenced), Stag (one shot per click), Wasp (SMG); pistols Moth, 9mm, Sheriff (revolver, one to the head); snipers Heron, Kestrel (light).
+CS2 maps: Saltworks, Ironyard, Sunkeep. Valorant maps: Relay, Vane, Terrace, Split, Corrode, Haven, Ascent, Bind, Lotus, Icebox. Both: Lagoon, Nightfall, Drydock, Campanile, Frostline, Jade.
+Valorant guns: Collection. Rifles Vandal, Hush (silenced), Stag (one shot per click), Mastiff (bursts down the sights), Bastion (one shot per click); SMGs Wasp, Gnat; machine guns Ram, Tusk;
+pistols Finch (right click: three at once), Moth (silenced), Hornet (automatic), Rook, Sheriff (revolver, one to the head), Stub (two barrels); shotguns Breaker (right click: a shell that bursts), Gavel; snipers Heron, Kestrel (light), Lynx (two shots).
+Bullets go through crates and thin walls and lose damage. Deathmatch: first to 40, health packs where somebody falls.
 Gun charm: Settings > Weapons. Colour of the edge round enemies: Settings > Video.
-Split: press Use (E) at a rope, forward and back climb, jump lets go. Vane: press Use (E) at a turning door. Relay: walk into a gate to come out of the other one.
+Split: press Use (E) at a rope, forward and back climb, jump lets go. Vane: press Use (E) at a turning door. Relay: walk into a gate to come out of the other one. Bind: the gates go one way. Lotus: press Use (E) at a turning door.
 
 5V5 (Combat tab)
 You and four bots against five. First to 13 with a lead of two, sides change after 12 rounds. Guns and grenades only, no abilities.
