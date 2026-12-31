@@ -48,7 +48,8 @@ static void play_hit(void) {
 #define HMAP (HCARDS + NM) // map chips
 #define HLOB (HMAP + NMAPS) // lobby, servers, inventory: see lobby.h, loadout.h
 #define BOTID (200 + (NWP + 5) * NSKIN) // the page of the bots, counted from HLOB
-#define NHOV (HLOB + BOTID + 80)
+#define IMPID (BOTID + 80) // From your games: import.h
+#define NHOV (HLOB + IMPID + 90)
 static float hov[NHOV];
 static int wasOver[NHOV], dragId = -1, typeId = -1, bindWait = -1;
 static const char *TG_NAMES[6] = {"Cyan", "Red", "Yellow", "Green", "Pink", "White"};
@@ -841,34 +842,9 @@ static void slot_use(int k, const char *path, const char *title) { // point the 
     save_settings();
 }
 static void dl_use(DlItem *d) { slot_use(d->kind, dl_main(d), d->name); }
-// From your games: UnrealImport.exe (tools/unreal, fetched on the first click) writes these next to the exe
-#define IMP_EXE "UnrealImport.exe"
-static void import_use(long since) { // loads and switches on what it has written
-    static const char *F[6] = {"map.glb", "gun.glb", "sniper.glb", "player.glb", "shoot.wav", "kill.wav"}, *N[6] = {"map", "rifle", "sniper", "player", "gun sound", "kill sound"};
-    char got[96] = "", bad[96] = "";
-    for (int i = 0; i < 6; i++) {
-        if (!FileExists(F[i]) || GetFileModTime(F[i]) < since) continue;
-        int ok = 1;
-        if (i < 3) slot_use((i + 2) % 3, "", N[i]), ok = !i ? cmapOk : i == 1 ? !!customName : !!snName;
-        else if (i == 3) S.customBody = 1, load_player(), body_init(), ok = IMPORTED;
-        else if (i == 4) S.gunSound = 4, shotName = NULL, load_custom_sounds(), ok = !!shotName;
-        else S.hitSound = 4, killName = NULL, load_custom_sounds(), ok = !!killName;
-        char *l = ok ? got : bad;
-        snprintf(l + strlen(l), sizeof got - strlen(l), "%s%s", *l ? ", " : "", N[i]);
-    }
-    save_settings();
-    snprintf(dlMsg, sizeof dlMsg, "%s%s%s%s", *got ? "Switched on: " : *bad ? "" : "Nothing was imported", got, *bad ? "   Could not load: " : "", bad);
-}
-extern void glfwRestoreWindow(void *w), *glfwGetCurrentContext(void); // in raylib
-static void import_run(void) {
-    long t = (long)time(NULL);
-    if (!FileExists(IMP_EXE) || !dl_start("!" IMP_EXE)) { snprintf(dlMsg, sizeof dlMsg, "Could not get the importer. Check the connection and try again"); return; }
-    SetWindowState(FLAG_WINDOW_ALWAYS_RUN), MinimizeWindow(); // its console would be behind a fullscreen window. A minimized one sleeps in PollInputEvents without the flag
-    while (dlBusy) PollInputEvents(), WaitTime(0.05);
-    ClearWindowState(FLAG_WINDOW_ALWAYS_RUN), glfwRestoreWindow(glfwGetCurrentContext()), SetWindowFocused(); // RestoreWindow only does resizable windows
-    if (dlFail) snprintf(dlMsg, sizeof dlMsg, "Could not start " IMP_EXE);
-    else import_use(t);
-}
+enum { IMP_OFF, IMP_GET, IMP_WAIT, IMP_GAME, IMP_VERSION, IMP_KEY, IMP_WORK, IMP_END }; // Downloads > From your games, import.h
+static int impAt;
+static void import_open(void), import_screen(int W, int H);
 static void progress_screen(int W, int H) { // one small graph per skill: they share both axes, so they compare at a glance
     float x0 = W * 0.05f, gap = 16 * U, cw = (W - 2 * x0 - 2 * gap) / 3, y0 = 300 * U, ch = (H - 48 * U - y0 - gap) / 2;
     txt("Progress", x0, 84 * U, 56, C_TEXT);
@@ -917,7 +893,7 @@ static void progress_screen(int W, int H) { // one small graph per skill: they s
     }
 }
 static void downloads_screen(int W, int H) {
-    (void)H;
+    if (impAt) { import_screen(W, H); return; }
     if (ndl < 0) dli = calloc(30, sizeof *dli), ndl = catalog_parse((const char *)cat_txt, (int)(cat_txt_end - cat_txt), dli, 30);
     float x0 = W * 0.05f;
     txt("Downloads", x0, 84 * U, 56, C_TEXT);
@@ -926,8 +902,7 @@ static void downloads_screen(int W, int H) {
     if (dlJob != -1 && !dlBusy) { // a job just ended
         int j = dlJob;
         dlJob = -1;
-        if (j == -3) import_run();
-        else if (j >= 0 && dlFail) snprintf(dlMsg, sizeof dlMsg, "%s: %d of %d files failed. Check the connection and try again", dli[j].name, dlFail, dlTotal);
+        if (j >= 0 && dlFail) snprintf(dlMsg, sizeof dlMsg, "%s: %d of %d files failed. Check the connection and try again", dli[j].name, dlFail, dlTotal);
         else if (j >= 0) dl_use(&dli[j]);
     }
     if (!thumbsAsked && !dlBusy) { // thumbnails: one job for every missing one
@@ -940,10 +915,9 @@ static void downloads_screen(int W, int H) {
         if (n && dl_start(spec)) dlJob = -2;
     }
     if (*dlMsg) txt(dlMsg, x0, 152 * U, 22, C_GOLD);
-    if (button(129, dlJob == -3 ? "Getting the importer..." : "From your games", W - x0 - 330 * U, 112 * U, 330 * U, 1) && !dlBusy && !netOn) {
-        *dlMsg = 0;
-        if (FileExists(IMP_EXE) && GetFileModTime(IMP_EXE) >= GetFileModTime(TextFormat("%sAimMaster.exe", GetApplicationDirectory()))) import_run();
-        else if (dl_start(IMP_EXE "=https://github.com/V3rkku1/AimMaster/releases/download/latest/" IMP_EXE)) dlJob = -3; // a new one with every new version of the game
+    if (button(129, "From your games", W - x0 - 330 * U, 112 * U, 330 * U, 1) && !dlBusy) {
+        if (netOn) snprintf(dlMsg, sizeof dlMsg, "Leave the server first");
+        else import_open();
     }
     if (!ndl) txt("data/catalog.txt lists nothing", x0, 200 * U, 26, C_TEXT);
     float cw = 330 * U, chh = 340 * U, gap = 22 * U, y0 = 190 * U;

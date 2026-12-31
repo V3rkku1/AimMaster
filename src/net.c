@@ -387,14 +387,6 @@ static void dl_run(void) {
         e = t + strcspn(t, " ");
         if (*e) *e++ = 0;
         char *eq = strchr(t, '=');
-#ifdef _WIN32
-        if (*t == '!') { // "!tool.exe": runs it in a console of its own until it is closed
-            STARTUPINFOA si = {sizeof si};
-            PROCESS_INFORMATION pi;
-            if (CreateProcessA(NULL, t + 1, NULL, NULL, FALSE, CREATE_NEW_CONSOLE, NULL, NULL, &si, &pi)) WaitForSingleObject(pi.hProcess, INFINITE), CloseHandle(pi.hProcess), CloseHandle(pi.hThread);
-            else dlFail++;
-        }
-#endif
         if (eq) *eq = 0, dlFail += !fetch(eq + 1, t), dlDone++;
     }
     dlBusy = 0;
@@ -533,4 +525,52 @@ int raw_mouse_take(float *x, float *y) { // counts since the last call; 0 when n
 #else
 void raw_mouse_grab(void *hwnd) { (void)hwnd; }
 int raw_mouse_take(float *x, float *y) { (void)x, (void)y; return 0; } // X11: GLFW's XInput2 raw motion, measured exact
+#endif
+
+// ---------- the importer (tools/unreal): a program without a window that we talk to in lines ----------
+#ifdef _WIN32
+static HANDLE impP, impIn, impOut;
+int imp_line(char *s, int cap);
+void imp_stop(void) { if (impP) TerminateProcess(impP, 0), CloseHandle(impP), CloseHandle(impIn), CloseHandle(impOut), impP = NULL; }
+int imp_start(const char *exe) {
+    SECURITY_ATTRIBUTES sa = {sizeof sa, NULL, TRUE};
+    STARTUPINFOA si = {sizeof si};
+    PROCESS_INFORMATION pi;
+    HANDLE r, w;
+    char cmd[64];
+    imp_stop(), imp_line(NULL, 0);
+    if (!CreatePipe(&r, &impIn, &sa, 0)) return 0;
+    if (!CreatePipe(&impOut, &w, &sa, 0)) { CloseHandle(r), CloseHandle(impIn); return 0; }
+    SetHandleInformation(impIn, HANDLE_FLAG_INHERIT, 0), SetHandleInformation(impOut, HANDLE_FLAG_INHERIT, 0);
+    si.dwFlags = STARTF_USESTDHANDLES, si.hStdInput = r, si.hStdOutput = si.hStdError = w;
+    snprintf(cmd, sizeof cmd, "%s", exe);
+    int ok = CreateProcessA(NULL, cmd, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi);
+    CloseHandle(r), CloseHandle(w);
+    if (ok) impP = pi.hProcess, CloseHandle(pi.hThread);
+    else CloseHandle(impIn), CloseHandle(impOut);
+    return ok;
+}
+void imp_say(const char *s) {
+    DWORD n;
+    if (impP) WriteFile(impIn, s, (DWORD)strlen(s), &n, NULL), WriteFile(impIn, "\n", 1, &n, NULL);
+}
+int imp_line(char *s, int cap) { // 1: a line, 0: nothing yet, -1: it has ended. s NULL: forget what is left
+    static char buf[16384];
+    static int n;
+    if (!s) return n = 0;
+    DWORD more = 0, got = 0;
+    int up = impP && PeekNamedPipe(impOut, NULL, 0, NULL, &more, NULL);
+    if (up && more && n < (int)sizeof buf && ReadFile(impOut, buf + n, more < sizeof buf - n ? more : (DWORD)sizeof buf - n, &got, NULL)) n += got;
+    char *e = memchr(buf, '\n', n);
+    if (!e && n < (int)sizeof buf) return up ? 0 : -1;
+    int len = e ? (int)(e - buf) : n, eat = len + !!e;
+    snprintf(s, cap, "%.*s", len, buf), s[strcspn(s, "\r")] = 0;
+    memmove(buf, buf + eat, n - eat), n -= eat;
+    return 1;
+}
+#else // UnrealImport.exe is a Windows program
+void imp_stop(void) {}
+int imp_start(const char *exe) { (void)exe; return 0; }
+void imp_say(const char *s) { (void)s; }
+int imp_line(char *s, int cap) { (void)s, (void)cap; return -1; }
 #endif

@@ -1,6 +1,8 @@
 // Takes a map, a player with its moves, guns and sounds out of an Unreal Engine 4 / 5 game on this computer and writes them as the files AimMaster loads. Reads the game with CUE4Parse (Apache 2.0).
-// Double-click it, or Downloads > From your games in AimMaster. What it takes is guessed from the names; afterwards every piece can be swapped.
-// Skipped: a window of its own, a console does. A look into AssetRegistry.bin for the types: opening the likely ones is enough.
+// It has no window: AimMaster (src/import.h) starts it and shows the screens. They talk in lines, "word<TAB>...". Lines without a tab only say what is going on.
+//   out: game name | open name | ask game, version, key or swap | look kind | took kind name | none kind | item path | bad why | end why
+//   in, after an ask: a game's number or folder | 5.3 | 0x... | list<TAB>kind<TAB>part of a name | take<TAB>kind<TAB>index in that list
+// What it takes is guessed from the names. Skipped: a look into AssetRegistry.bin for the types, opening the likely ones is enough.
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Text.Json;
@@ -26,23 +28,24 @@ using Microsoft.Win32;
 const RegexOptions Any = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 var here = AppContext.BaseDirectory;
 if (args is ["--selftest"]) return Selftest.Run();
+if (!Console.IsInputRedirected) { Console.WriteLine("This is a part of AimMaster. Open AimMaster: Downloads > From your games"); Console.ReadLine(); return 1; }
+using var input = new StreamReader(Console.OpenStandardInput()); // UTF-8 both ways, whatever the console is set to
+Console.SetOut(new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true, NewLine = "\n" });
 File.WriteAllBytes(Path.Combine(here, "UnrealImport-licenses.txt"), Resource("licenses.txt"));
 
 // ---------- which game ----------
 var games = Installed().Distinct().SelectMany(Paks).ToList();
 string? paks = args.Length > 0 ? Paks(args[0]).FirstOrDefault() : null;
+foreach (var g in games) Say("game", Name(g));
 while (paks == null)
 {
-    Console.WriteLine(games.Count > 0 ? "Unreal Engine games on this computer:\n" : "Found no Unreal Engine game from Steam or Epic.\n");
-    foreach (var (i, g) in games.Index()) Console.WriteLine($"  {i + 1,2}  {Name(g)}");
-    var s = Ask(games.Count > 0 ? "\nWhich one? Its number, or drag the folder of another one in here:" : "Drag the folder of a game in here and press Enter:");
-    if (s == "") return 1;
+    var s = Ask("game");
     if (int.TryParse(s, out var n) && n > 0 && n <= games.Count) paks = games[n - 1];
-    else if ((paks = Directory.Exists(s) ? Paks(s).FirstOrDefault() : null) == null) Console.WriteLine($"\nNo Unreal Engine game in {s}\n");
+    else if ((paks = Directory.Exists(s) ? Paks(s).FirstOrDefault() : null) == null) Say("bad", $"No Unreal Engine game in {s}");
 }
 var project = Path.GetFullPath(Path.Combine(paks, "..", ".."));
 var exe = Directory.Exists(Path.Combine(project, "Binaries")) ? new DirectoryInfo(Path.Combine(project, "Binaries")).EnumerateFiles("*.exe", SearchOption.AllDirectories).MaxBy(f => f.Length)?.FullName : null;
-Console.WriteLine($"\nOpening {Name(paks)}");
+Say("open", Name(paks));
 
 PropertyUtil.SearchPropertyInTemplate = true; // placed blueprints leave out what they did not change
 var version = Version();
@@ -55,11 +58,12 @@ try
     provider.PostMount();
     while (provider.RequiredKeys.Count > 0)
     {
-        var k = Ask($"{(provider.Files.Count > 0 ? "Part of this game" : "This game")} is locked. Its AES key (0x...), or Enter to go on without:");
+        var k = Ask("key");
         if (k == "") break;
         try { foreach (var g in provider.RequiredKeys.ToList()) provider.SubmitKey(g, new FAesKey(k)); }
-        catch (Exception e) { Console.WriteLine(e.Message); }
+        catch (Exception e) { Say("bad", e.Message); continue; }
         provider.PostMount();
+        if (provider.RequiredKeys.Count > 0) Say("bad", "This key does not open all of it");
     }
 }
 catch (Exception e) { return End($"Could not open the game: {e.Message}"); }
@@ -92,22 +96,21 @@ WwiseProvider? wwise = null;
 if (assets.Count == 0) return End("Nothing to read in there: the version, the key or the mappings are wrong.");
 for (var i = 0; i < kinds.Length; i++)
 {
-    Console.WriteLine($"\nLooking for: {kinds[i].Name}");
-    foreach (var f in Rank(i).Take(60))
-        if (Take(i, f, true)) break;
+    Say("look", $"{i}");
+    if (!Rank(i).Take(60).Any(f => Take(i, f, true))) Say("none", $"{i}");
 }
-if (took.All(t => t == null) && provider.MappingsContainer == null && version >= EGame.GAME_UE5_0) Console.WriteLine($"\nThis game probably needs its mappings: put the .usmap of exactly this version in {here} and try again.");
+if (took.All(t => t == null) && provider.MappingsContainer == null && version >= EGame.GAME_UE5_0) Say("bad", $"This game needs its mappings: put the .usmap of exactly this version in {here} and try again");
 
-while (true) // ---------- and what to swap ----------
+for (List<GameFile> list = []; ;) // ---------- and what to swap ----------
 {
-    Console.WriteLine();
-    for (var i = 0; i < kinds.Length; i++) Console.WriteLine($"  {i + 1}  {kinds[i].Name,-11} {took[i] ?? "-"}");
-    if (!int.TryParse(Ask("\nEnter: done. A number: take another one for it:"), out var n) || n < 1 || n > kinds.Length) return 0;
-    var part = Ask("Part of its name, or Enter for the likely ones:");
-    var list = (part == "" ? Rank(n - 1) : assets.Where(a => IsFor(n - 1, a.File) && a.Path.Contains(part, StringComparison.OrdinalIgnoreCase)).OrderBy(a => a.Path.Length).Select(a => a.File)).Take(40).ToList();
-    foreach (var (i, f) in list.Index()) Console.WriteLine($"  {i + 1,2}  {f.PathWithoutExtension}");
-    if (list.Count == 0) Console.WriteLine("Nothing is called that");
-    else if (int.TryParse(Ask("Which one?"), out var m) && m > 0 && m <= list.Count && !Take(n - 1, list[m - 1], false)) Console.WriteLine($"{list[m - 1].NameWithoutExtension} is no {kinds[n - 1].Name.ToLower()}, or could not be read");
+    var c = Ask("swap").Split('\t');
+    if (c.Length < 3 || !int.TryParse(c[1], out var kind) || kind < 0 || kind >= kinds.Length) return 0;
+    if (c[0] == "list")
+    {
+        list = (c[2] == "" ? Rank(kind) : assets.Where(a => IsFor(kind, a.File) && a.Path.Contains(c[2], StringComparison.OrdinalIgnoreCase)).OrderBy(a => a.Path.Length).Select(a => a.File)).Take(200).ToList();
+        foreach (var f in list) Say("item", f.PathWithoutExtension);
+    }
+    else if (int.TryParse(c[2], out var m) && m >= 0 && m < list.Count && !Take(kind, list[m], false)) Say("bad", $"{list[m].NameWithoutExtension} is no {kinds[kind].Name.ToLower()}, or could not be read");
 }
 
 bool IsFor(int kind, GameFile f) => f.Extension.Equals("umap", StringComparison.OrdinalIgnoreCase) == (kinds[kind].File == "map.glb");
@@ -166,7 +169,7 @@ bool Take(int kind, GameFile f, bool guess)
     }
     catch (Exception e) { Console.WriteLine($"Left out {f.NameWithoutExtension}: {e.Message}"); return false; }
     took[kind] = f.NameWithoutExtension + note;
-    Console.WriteLine($"{kinds[kind].Name}: {took[kind]}");
+    Say("took", $"{kind}", took[kind]!);
     return true;
 }
 static bool Try(Func<bool> f) { try { return f(); } catch (Exception) { return false; } }
@@ -206,8 +209,15 @@ static byte[] Resource(string name)
     s.CopyTo(m);
     return m.ToArray();
 }
-static string Ask(string what) { Console.Write(what + " "); return Console.ReadLine()?.Trim().Trim('"') ?? ""; }
-static int End(string why) { Ask($"\n{why}\nEnter closes this window."); return 1; }
+static void Say(params string[] s) => Console.WriteLine(string.Join('\t', s.Select(x => x.ReplaceLineEndings(" "))));
+string Ask(string what)
+{
+    Say("ask", what);
+    if (input.ReadLine() is { } s) return s.Trim(' ', '"');
+    Environment.Exit(0); // AimMaster is gone
+    return "";
+}
+static int End(string why) { Say("end", why); return 1; }
 
 static IEnumerable<string> Installed() // the folders of Steam's and Epic's games
 {
@@ -250,9 +260,9 @@ EGame Version() // Unreal stamps its own version into the exe of a game. Some ga
     }
     while (true)
     {
-        var s = Ask("Which Unreal Engine version is it? (4.27, 5.3 ...)");
+        var s = Ask("version");
         if (Enum.TryParse("GAME_UE" + s.Replace('.', '_'), true, out EGame said)) return said;
-        if (s == "") return EGame.GAME_UE5_3;
+        Say("bad", $"No version {s}");
     }
 }
 string? Mappings() // the names of what is saved in most Unreal 5 games: a .usmap next to this program, or read out of the game's exe

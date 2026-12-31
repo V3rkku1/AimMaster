@@ -24,7 +24,7 @@ Sounds: every gun has its own shots, made by `assets/sfx/make.py` from CC0 recor
 
 New in v9.7: **your games in AimMaster, with one button**.
 
-- **Downloads > From your games** finds the Unreal Engine games on your computer and brings over a map, a player with their moves, a rifle, a sniper and the shot and kill sounds. See [From your games](#from-your-games-unreal-engine-imports).
+- **Downloads > From your games** finds the Unreal Engine games on your computer and brings over a map, a player with their moves, a rifle, a sniper and the shot and kill sounds. All on one screen: a picture of every piece, change it, turn it off. See [From your games](#from-your-games-unreal-engine-imports).
 - **Settings > Game > Imported player** switches the imported character on and off.
 
 New in v9.6: **no more killcams, a better Deathmatch**.
@@ -526,13 +526,13 @@ Scale and up axis are detected (Source units, Z-up, or meters, Y-up). Walkable f
 ### From your games: Unreal Engine imports
 **Downloads > From your games** takes a map, a player with their moves, a rifle, a sniper, a shot sound and a kill sound out of an Unreal Engine 4 or 5 game on your computer, and switches them on.
 
-1. The first click downloads `UnrealImport.exe` (55 MB, built from `tools/unreal`, it reads the files with [CUE4Parse](https://github.com/FabianFG/CUE4Parse)). It lists your Steam and Epic games made with Unreal. Type a number, or drag in the folder of another one.
-2. It picks the pieces by their names and shows the list. Enter takes it. A number takes another one for that piece: type part of its name.
-3. AimMaster comes back with everything loaded. The map plays in Site Clear.
+1. **Pick a game.** Your Steam and Epic games made with Unreal are listed. For another one, drop its folder on the window. The very first time this fetches `UnrealImport.exe` (55 MB, built from `tools/unreal`, it reads the files with [CUE4Parse](https://github.com/FabianFG/CUE4Parse)).
+2. **Watch it fill.** Six cards, each with a picture of what was found; a click on a sound plays it. Everything marked ON is in your game right away.
+3. **Change** shows the likely other ones and a search. **Turn off** goes back to the built-in one. The map plays in Site Clear.
 
-It only asks when it has to: for the engine version when the game does not say it, and for the **AES key** of an encrypted game. It has no keys and does not look for any. Most Unreal 5 games also need mappings: it makes them from the game itself, or takes a `.usmap` file you put next to it.
+It only asks when it has to: for the engine version when the game does not say it, and for the **AES key** of an encrypted game. It has no keys and does not look for any. Most Unreal 5 games also need mappings: it makes them from the game itself, or takes a `.usmap` file you put next to `AimMaster.exe`.
 
-- **Files**: `map.glb`, `player.glb`, `gun.glb`, `sniper.glb`, `shoot.wav` and `kill.wav` next to `AimMaster.exe`. Your own first ones are kept as `.bak`. Switch back in Settings > Game (Custom map, Imported player), Settings > Audio and Loadout.
+- **Files**: `map.glb`, `player.glb`, `gun.glb`, `sniper.glb`, `shoot.wav` and `kill.wav` next to `AimMaster.exe`. Your own first ones are kept as `.bak`. The switches are also in Settings > Game (Custom map, Imported player), Settings > Audio and Loadout.
 - **Player**: any character with the usual human Unreal bones, bent into the skeleton of the bots. All bots and players wear it, a little tinted by their side. Walk, run, sprint, crouch, crouch walk, jump and death come from the game when a fitting clip is found, the built-in ones fill the gaps. Aiming, reloading and hits stay ours.
 - **Not imported**: first person hands and reloads, faces, cloth, voices, music. Sounds in RAD Audio or FMOD banks are left out, Wwise is untested.
 - **Maps**: sublevels, World Partition, instances, foliage, landscapes and spline meshes come along, baked into one mesh per material. Left out: glass, decals, lights, and everything further than 290 m from the middle. Materials keep their colour texture only. Landscapes made of several layers show one of them. Behind the gaps of leaves and fences you see the map, but no players.

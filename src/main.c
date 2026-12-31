@@ -4054,6 +4054,7 @@ static void buy_menu(int W, int H, float now) {
 #include "hud.h"
 #include "lobby.h"
 #include "loadout.h"
+#include "import.h"
 
 int main(int argc, char **argv) {
     for (int i = 0; i < NMAPS; i++) vm_build(&MAPS[i]);
@@ -4476,7 +4477,7 @@ int main(int argc, char **argv) {
         dispScore = Lerp(dispScore, (float)score, Clamp(dt * 12, 0, 1));
 
         snd_tick(eye, yaw, ONMAP && (state == PLAY || state == COUNTDOWN), state == PLAY ? flashed(now) : 0);
-        lobby_render(camLoc, now), inv_render(camLoc, now);
+        lobby_render(camLoc, now), inv_render(camLoc, now); import_render(camLoc);
         for (int i = 0; state == MENU && homePg != PG_SRV && menu_tab(S.mode) == 1 && i < NM; i++) if (homePg ? menu_tab(i) == 1 : i == S.mode) render_mode_art(i, camLoc, (int)(modeCard.x * 1.5f), (int)(modeCard.y * 1.5f));
         static int iconKey;
         int ik = 1 + S.rifleModel + 8 * S.pistolModel + 32 * S.knife + 256 * S.sniperModel + 1024 * S.style;
