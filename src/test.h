@@ -671,13 +671,13 @@ static int selftest(void) {
         S.style = 1, S.movement = 1, wep = 0;
         vel = (Vector3){9, 3, 0}, pos = (Vector3){0, 1, 0}, move_player(1 / 128.0f), ok &= hspeed() < 5.41f;
         php = 100, parmor = ARMOR0, player_hurt(40, pos, 0), ok &= php == 86 && parmor == 24, php = 100;
-        ok &= mag(0) == 25 && mag(1) == 13;
+        ok &= mag(0) == 25 && mag(1) == VG[vg_of(GID(1))].mag;
         int md = S.mode, pt = S.recoilPat, rm = S.rifleModel;
         S.recoilPat = 2, val_rifle(), ok &= S.rifleModel == 3 && wp_of(GID(0), 0) == WP_STAG && mag(0) == 12, S.recoilPat = pt, S.rifleModel = rm;
         S.mode = MATCH, own_none(), money = 3000, bought = 0; // the shop: the second gun of a round pays the first one back, a sale returns the price
-        buy_item(2, 0), ok &= ownGun == 24 && wep == 0 && mag(0) == 30 && money == 1400, buy_item(6, 0), ok &= ownGun == 0 && money == 100 && mag(0) == 25;
-        buy_item(1, 0), ok &= !ownPist && money == 100, sell_item(6), ok &= ownGun < 0 && wep == 1 && money == 3000;
-        buy_item(9, 0), ok &= parmor == 25 && money == 2600, buy_item(10, 0), ok &= parmor == 50 && money == 2000, buy_item(12, 0), buy_item(12, 0), ok &= nadeCnt[1] == 2 && buy_ok(12) == 1, sell_item(12), ok &= nadeCnt[1] == 1 && money == 1800;
+        buy_item(7, 0), ok &= ownGun == 24 && wep == 0 && mag(0) == 30 && money == 1400, buy_item(13, 0), ok &= ownGun == 0 && money == 100 && mag(0) == 25;
+        buy_item(5, 0), ok &= !ownPist && money == 100, sell_item(13), ok &= ownGun < 0 && wep == 1 && money == 3000;
+        buy_item(20, 0), ok &= parmor == 25 && money == 2600, buy_item(21, 0), ok &= parmor == 50 && money == 2000, buy_item(23, 0), buy_item(23, 0), ok &= nadeCnt[1] == 2 && buy_ok(23) == 1, sell_item(23), ok &= nadeCnt[1] == 1 && money == 1800;
         Plr sh = {.armor = 50};
         ok &= tac_soak(&sh, 160, 1) >= 100 && (sh.armor = 50, tac_soak(&sh, 40, 0) + tac_soak(&sh, 40, 0) + tac_soak(&sh, 40, 0) < 100 && sh.armor == 0); // a head shot kills through heavy shields, three to the body do not
         ok &= val_dmg(vg_of(9), 20, 0) == 160 && val_dmg(vg_of(9), 40, 0) == 145 && val_dmg(vg_of(24), 40, 1) == 20;

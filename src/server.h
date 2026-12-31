@@ -4,7 +4,7 @@
 // Arena: rounds without coming back. A team that is down gives the other one a point, then everybody starts on the other side.
 // shortcut: each game decides its own hits (as in the old 1v1), so nothing stops a cheater. Play with people you trust; the host would have to check every shot to change that.
 #define NPL 10
-#define MAGIC "AM80" // another number when the packets or the maps change
+#define MAGIC "AM90" // another number when the packets or the maps change
 #define MATCH_T 600.0f
 #define ROUND_L 100.0f // seconds of an arena round
 #define LAG 0.05f // others are shown this far in the past, so that there is always a packet to move them toward
@@ -12,7 +12,7 @@
 typedef struct { // what a player sends about themself. Places in 1/128, angles in 1/90 degree
     short x, y, z, yaw, pitch, nx, ny, nz, vx, vy, vz; // n, v: the last throw
     unsigned short dealt[NPL]; // damage done to each player, counted up: a lost packet costs nothing
-    unsigned char duck, hp, gun, skin, shot, nade, nadeType, deaths, hitHead, hitGun, by, byHead, byGun, act, rnd, own, armor, use, nTook, took, left; // 5v5: own: their best gun, use: hold the Use key, nTook, took, left: weapons picked up so far, which one, what lies there instead. act: how far into the reload, 0: not. rnd: the round they came in. hit*: my last hit. by*: who killed me last
+    unsigned char duck, hp, gun, skin, shot, nade, nadeType, deaths, hitHead, hitGun, by, byHead, byGun, act, rnd, own, armor, use, nTook, took, left, ask, pad[3]; // ask: 1 + the gun they want a mate to buy. 5v5: own: their best gun, use: hold the Use key, nTook, took, left: weapons picked up so far, which one, what lies there instead. act: how far into the reload, 0: not. rnd: the round they came in. hit*: my last hit. by*: who killed me last
     unsigned short ms, cash; // ms: their clock
 } PState;
 typedef struct { char name[16]; unsigned short level, ping, kills, deaths; unsigned char used, team, card, rank; } PInfo;
@@ -59,7 +59,7 @@ static const char *net_name(int b) { return P[b == ME ? net.id : PID(b)].i.name;
 static int net_count(void) { int n = 0; for (int i = 0; i < NPL; i++) n += P[i].i.used == 1; return n; } // used: 1 a person, 2 a bot in a 5v5
 static void clean(char *s, int n) { s[n - 1] = 0; for (; *s; s++) if (*s < 32 || *s > 126) *s = '?'; } // names come from strangers
 static unsigned hash(const char *s) { unsigned h = 2166136261u; while (*s) h = (h ^ (unsigned char)*s++) * 16777619u; return h; }
-static int gun_ok(int g) { return g < 5 || g == 8 || g == 9 || g == 11 || g == 16 || g == 24; }
+static int gun_ok(int g) { for (int i = 0; i < NA(VGUN); i++) if (g == VGUN[i]) return 1; return g == 2; }
 
 // ---------- join codes: an IPv4 address and 3 check bits in 7 letters ----------
 static const char B32[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -343,18 +343,25 @@ static void net_player(int i, float now, float dt) { // what changed about playe
         o->lag = l.p.y - fl < 0.3f && fabsf(dy) > 9 * dt && fabsf(dy) < 1 ? o->lag + dy : o->lag, o->lag *= expf(-dt * 14); // a stair comes at once: shown as a climb
         b->p = l.p, b->p.y -= o->lag;
     }
-    if (s->act && !w->act) play_at(s->gun == 9 && VAL ? fxS[FX_RVOPEN] : sRl[(s->gun & 7) != 1][0], b->p);
+    if (s->act && !w->act) play_at((s->gun == 9 || s->gun == 41 || s->gun == 19) && VAL ? fxS[FX_RVOPEN] : sRl[(s->gun & 7) != 1][0], b->p);
     o->rel = s->act ? (s->act - 1) / 254.0f + 1e-3f : 0;
     unsigned short d = s->dealt[net.id] - P[i].hurt;
     P[i].hurt = s->dealt[net.id];
     if (d && d <= 1000 && !net_mates(ME, k)) net_hurt(i, d, now);
     if (netWins) {
         pl[k].gun = gun_ok(s->own) ? s->own : 1, pl[k].armor = s->armor, pl[k].money = s->cash, pl[k].use = s->use;
+        if (!pl[k].given || !s->ask) pl[k].ask = s->ask && gun_ok(s->ask - 1) ? s->ask : 0;
         for (int j = 0; j < NPL && netHost; j++) { // what they did to the bots, and to each other
             int x = FID(j), hit = (unsigned short)(s->dealt[j] - w->dealt[j]);
             if (j == i || x == ME || !hit || hit > 1000) continue;
             if (!pl[x].hum) tac_hurt(x, hit, s->hitHead == 1, k, gun_ok(s->hitGun) || s->hitGun == 5 || s->hitGun == 6 ? s->hitGun : 0, up_eye(bots[x].p), now);
             else tac_mark(k, x, hit < 100 ? hit : 100, s->hitHead), pl[x].hurt |= 1 << k;
+        }
+        if (netHost && s->nTook != w->nTook && s->took >= TOOK_LAY) { // dropped, or bought for a mate
+            int x = s->took - TOOK_LAY - 10;
+            if (s->took == TOOK_LAY + 1) tac_lay(k, -1, now);
+            else if (gun_ok(s->left) && s->took == TOOK_LAY) tac_lay(k, s->left, now);
+            else if (gun_ok(s->left) && x >= 0 && x < NPL && TEAM(FID(x)) == TEAM(k) && PREP) tac_give(FID(x), s->left, now), pl[FID(x)].given = 1;
         }
         if (netHost && s->nTook != w->nTook && s->took < 12) drops[s->took] = (typeof(drops[0])){b->p, s->left, gun_ok(s->left) ? now : 0};
     }
@@ -514,7 +521,7 @@ static void net_tick(float now, float dt) { // every frame, in the browser too
     } else mine.hp = mine.rnd = 0;
     mine.x = QP(pos.x), mine.y = QP(pos.y), mine.z = QP(pos.z), mine.yaw = (short)(remainderf(yaw, 360) * 90), mine.pitch = (short)(pitch * 90), mine.duck = (unsigned char)(255 * Clamp(duck, 0, 1)), mine.hp = net.in && !deadUntil ? php : 0, mine.ms = (unsigned short)(int)fmod(now * 1000.0, 65536), mine.act = net.in && reloadT ? 1 + (int)(254 * Clamp(1 - (reloadT - now) / RELOAD(wep), 0, 1)) : 0, mine.gun = GID(wep), mine.skin = skin_of(wp_of(GID(wep), S.knife));
     mine.shot = shotCnt, mine.nade = throwCnt, mine.nadeType = throwT, mine.nx = QP(throwP.x), mine.ny = QP(throwP.y), mine.nz = QP(throwP.z), mine.vx = QP(throwV.x), mine.vy = QP(throwV.y), mine.vz = QP(throwV.z);
-    mine.own = MY_GUN, mine.armor = (unsigned char)Clamp(parmor, 0, 255), mine.cash = (unsigned short)money, mine.use = netWins && pl[ME].use, mine.nTook = tac.nTook, mine.took = tac.took, mine.left = tac.left;
+    mine.own = MY_GUN, mine.armor = (unsigned char)Clamp(parmor, 0, 255), mine.cash = (unsigned short)money, mine.use = netWins && pl[ME].use, mine.nTook = tac.nTook, mine.took = tac.took, mine.left = tac.left, mine.ask = netWins ? tac.ask : 0;
     P[net.id].s = mine;
     if (now < net.sendT) return;
     net.sendT = now + (net.in ? 1 / 60.0f : 0.1f);

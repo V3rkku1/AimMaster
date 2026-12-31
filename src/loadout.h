@@ -29,7 +29,7 @@ static void equip(int c, int i, int f) { // f -1: keep the finish
     int mi = mi_of(c, i);
     if (f >= 0 && mi >= 0) S.skin[mi] = f;
     if (c != 7) *inv_var(c) = i;
-    if (c == 0) S.gun = 0, S.recoilPat = VAL && i != 2 ? (int[]){1, 0, 0, 2, 3}[i] : S.recoilPat;
+    if (c == 0) S.gun = 0, S.recoilPat = VAL && i != 2 ? rifle_kind(i) : S.recoilPat;
     if (c == 3) S.gun = 1;
     if (mi < 0 && c != 4) load_custom_gun();
     ui(FX_TICK), save_settings(), fix_prim();
@@ -55,6 +55,7 @@ static void hide_toggle(int id, Rectangle r) { // S.gun 2: only the crosshair
 }
 
 // ---------- Valorant: COLLECTION ----------
+static const char *HD[5] = {"SIDEARMS", "SMG / SHOTGUN", "RIFLES", "SNIPER / HEAVY", "MELEE"}; // the weapons of the collection in columns
 static int selC = -1, selI; // the open weapon, -1: all of them
 static void weapon_page(int W, int H, float y0) { // one weapon: finishes on the left, the weapon turning
     float x0 = 40 * U, gw = 166 * U, gap = 10 * U, gh = fminf(116 * U, (H - y0 - 100 * U) / 6 - gap), px = x0 + 3 * gw + 2 * gap + 40 * U;
@@ -80,7 +81,7 @@ static void weapon_page(int W, int H, float y0) { // one weapon: finishes on the
     else if (plain(111, (Rectangle){W - 40 * U - 300 * U, H - 110 * U, 300 * U, 62 * U}, on ? "EQUIPPED" : "EQUIP", 28, V_RED, on)) equip(selC, selI, -1);
 }
 static void collection(int W, int H) {
-    float x0 = 40 * U, y0 = 100 * U, pw = 230 * U, gap = 14 * U, gx = x0 + pw + 34 * U, cw = (W - gx - 40 * U - 4 * gap) / 5, ch = fminf(170 * U, (H - y0 - 90 * U - 4 * gap) / 5);
+    float x0 = 40 * U, y0 = 100 * U, pw = 230 * U, gap = 14 * U, gx = x0 + pw + 34 * U, cw = (W - gx - 40 * U - 4 * gap) / 5, ch = fminf(170 * U, (H - y0 - 90 * U - 5 * gap) / 6);
     if (selC >= 0) { weapon_page(W, H, y0); return; }
     card_art((Rectangle){x0, y0 + 36 * U, pw, 420 * U}, S.card, 1); // the player card
     txt("PLAYER CARD", x0, y0, 20, C_MUTED);
@@ -90,15 +91,13 @@ static void collection(int W, int H) {
     if (d) S.card = (S.card + (d == -1 ? 7 : 1)) % 8, save_settings();
     if (tile(113, (Rectangle){x0, y0 + 548 * U, pw, 124 * U}, 4, S.hands, -1, 0, inv_item(4, S.hands)->name)) equip(4, (S.hands + 1) % 3, -1);
     hide_toggle(114, (Rectangle){x0, y0 + 684 * U, pw, 40 * U});
-    static const char *HD[5] = {"SIDEARMS", "SMGS", "RIFLES", "SNIPERS", "MELEE"};
-    static const signed char G[5][5][2] = {{{1, 0}, {1, 1}, {1, 2}, {-1}, {-1}}, {{0, 4}, {-2}, {7, 0}, {-1}, {-1}}, {{0, 0}, {0, 1}, {0, 3}, {0, 2}, {-1}}, {{3, 2}, {3, 0}, {3, 1}, {-1}, {-1}}, {{2, 0}, {2, 1}, {2, 2}, {2, 3}, {2, 4}}}; // -1 nothing, -2 a heading
+    static const signed char G[5][6][2] = {{{1, 1}, {1, 5}, {1, 3}, {1, 0}, {1, 4}, {1, 2}}, {{0, 6}, {0, 4}, {7, 0}, {7, 1}, {-1}, {-1}}, {{0, 5}, {0, 3}, {0, 0}, {0, 1}, {0, 9}, {0, 2}}, {{3, 2}, {3, 3}, {3, 0}, {3, 1}, {0, 7}, {0, 8}}, {{2, 0}, {2, 1}, {2, 2}, {2, 3}, {2, 4}, {-1}}}; // -1 nothing
     for (int c = 0; c < 5; c++) {
         float x = gx + c * (cw + gap), y = y0 + 36 * U;
         ctxt(HD[c], x + cw / 2, y0, 20, C_MUTED);
-        for (int k = 0; k < 5 && G[c][k][0] != -1; k++) {
+        for (int k = 0; k < 6 && G[c][k][0] != -1; k++) {
             int cat = G[c][k][0], i = G[c][k][1];
-            if (cat == -2) { ctxt("SHOTGUNS", x + cw / 2, y + 2 * U, 20, C_MUTED), y += 36 * U; continue; }
-            if (tile(120 + c * 5 + k, (Rectangle){x, y, cw, ch}, cat, i, fin_of(cat, i), on_now(cat, i), TextToUpper(inv_item(cat, i)->name))) selC = cat, selI = i, ui(FX_TICK);
+            if (tile(120 + c * 6 + k, (Rectangle){x, y, cw, ch}, cat, i, fin_of(cat, i), on_now(cat, i), TextToUpper(inv_item(cat, i)->name))) selC = cat, selI = i, ui(FX_TICK);
             y += ch + gap;
         }
     }

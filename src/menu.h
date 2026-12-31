@@ -22,7 +22,7 @@ static void load_custom_sounds(void) {
 }
 static void play_gun(int i) { // three takes in turn, so a spray is not one sample looping
     if (S.gunSound == 4 && shotName) play_me(shotC, 1, 1);
-    else if (S.gunSound < 3) play_me(gunN[S.gunSound == 1 ? GS_PISTOL : S.gunSound ? GS_HUSH : gun_snd(wp_of(GID(wep), S.knife))][i % 3], 0.62f, 1);
+    else if (S.gunSound < 3) play_me(gunN[S.gunSound == 1 ? GS_PISTOL : S.gunSound ? GS_HUSH : gun_snd(wp_of(GID(wep), S.knife))][i % 3], 0.62f, S.gunSound ? 1 : gun_pitch(wp_of(GID(wep), S.knife)));
 }
 static float killFxT = -9;
 static int killN, killHead;
@@ -408,7 +408,7 @@ static const struct { short o, tab; const char *sec, *name, *more; } OPTS[] = { 
     {O_BIND + B_JUMP, T_KEYS, "Moving", "Jump", "space"}, {O_BIND + B_JUMP2, T_KEYS, "Moving", "Jump (second key)", "bhop bunny scroll wheel"}, {O_BIND + B_CROUCH, T_KEYS, "Moving", "Crouch", "duck"}, {O_BIND + B_WALK, T_KEYS, "Moving", "Walk (Fortnite: sprint)", "shift run"},
     {O_BIND + B_RIFLE, T_KEYS, "Weapons", "Primary weapon", "rifle gun"}, {O_BIND + B_PISTOL, T_KEYS, "Weapons", "Pistol", "secondary gun"}, {O_BIND + B_KNIFE, T_KEYS, "Weapons", "Knife", "melee"}, {O_BIND + B_LAST, T_KEYS, "Weapons", "Last weapon", "switch"},
     {O_BIND + B_RELOAD, T_KEYS, "Weapons", "Reload", "turn piece"}, {O_BIND + B_INSPECT, T_KEYS, "Weapons", "Inspect", "look"},
-    {O_BIND + B_NADE, T_KEYS, "Grenades and 5v5", "Take out grenade", "smoke flash nade ability"}, {O_BIND + B_NEXTNADE, T_KEYS, "Grenades and 5v5", "Next grenade", "smoke flash nade ability"}, {O_BIND + B_USE, T_KEYS, "Grenades and 5v5", "Use / plant", "defuse bomb spike"}, {O_BIND + B_BUY, T_KEYS, "Grenades and 5v5", "Buy menu", "shop"}, {O_BIND + B_PING, T_KEYS, "Grenades and 5v5", "Ping", "mark"},
+    {O_BIND + B_NADE, T_KEYS, "Grenades and 5v5", "Take out grenade", "smoke flash nade ability"}, {O_BIND + B_NEXTNADE, T_KEYS, "Grenades and 5v5", "Next grenade", "smoke flash nade ability"}, {O_BIND + B_USE, T_KEYS, "Grenades and 5v5", "Use / plant", "defuse bomb spike"}, {O_BIND + B_BUY, T_KEYS, "Grenades and 5v5", "Buy menu", "shop"}, {O_BIND + B_DROP, T_KEYS, "Grenades and 5v5", "Drop weapon / bomb", "throw give spike knife"}, {O_BIND + B_PING, T_KEYS, "Grenades and 5v5", "Ping", "mark"},
     {O_BIND + B_RESTART, T_KEYS, "Round", "Restart round", "again"}, {O_BIND + B_SCORE, T_KEYS, "Round", "Scoreboard", "tab score"}, {O_BIND + B_THIRD, T_KEYS, "Round", "Third person", "camera view first"},
     {O_STYLE, T_GAME, "Play like", "Game style", "cs2 valorant"}, {O_MOVE, T_GAME, "Play like", "Movement in aim drills", "walk wasd"},
     {O_COUNT, T_GAME, "Rounds", "Countdown", "start seconds"}, {O_LONG, T_GAME, "Rounds", "Round length", "time seconds duration"}, {O_SHORT, T_GAME, "Rounds", "5v5 match length", "short rounds"}, {O_KCAM, T_GAME, "Rounds", "Bullet camera", "slow motion killcam"},
@@ -484,7 +484,7 @@ static void opt_row(int o, const char *n, Rectangle r) {
     case O_CMAPK: slider(58, r, n, "Multiplies the auto size. Applies on restart", &S.mapScale, 0.25f, 4, 0.05f, "%.2f"); break;
     case O_KCAM: toggle(HSET + 25, r, n, "Slow motion along the shot that wins a round against bots", &S.killCam); break;
     case O_RECOIL: seg(62, r, n, S.recoil ? "Every gun kicks and spreads like the real one, except in hold-fire drills" : "Aim drills: no kick, no spread. Map modes always have both", (const char *[]){"Off", "On"}, &S.recoil, 2); break;
-    case O_RIFLE: seg(64, r, n, VAL ? "Vandal: one-tap at any range. Hush: less kick. Stag: single shots. Wasp: fast and light" : "The rifle's kick and speed", VAL ? (const char *[]){"Vandal", "Hush", "Stag", "Wasp"} : (const char *[]){"AK", "M4"}, &S.recoilPat, VAL ? 4 : 2), val_rifle(); break;
+    case O_RIFLE: seg(64, r, n, VAL ? "The Loadout shows what each one is" : "The rifle's kick and speed", VAL ? (const char *[]){"Vandal", "Hush", "Stag", "Wasp", "Mastiff", "Gnat", "Ram", "Tusk", "Bastion"} : (const char *[]){"AK", "M4"}, &S.recoilPat, VAL ? 9 : 2), val_rifle(); break;
     case O_LOAD: {
         Rectangle b = {r.x + r.width - 280 * U, r.y + 5 * U, 260 * U, r.height - 10 * U};
         row_base(r, n, "Pick them with a preview in the Loadout");
@@ -1060,23 +1060,25 @@ static void card(int i, Rectangle r, float f, int on) { // f = hover 0..1, on: t
 typedef struct { const char *name, *src; int rar; } Item;
 static const Color RARITY[6] = {{176, 195, 217, 255}, {75, 105, 255, 255}, {136, 71, 255, 255}, {211, 44, 230, 255}, {235, 75, 75, 255}, {228, 174, 57, 255}};
 static const Item INV_RIFLE[3] = {{"M4 Carbine", "Red dot, rail handguard", 4}, {"AK-47", "Wood and blued steel", 4}, {"Custom Rifle", "From Downloads, or gun.glb next to the exe", 3}};
-static const Item INV_RIFLE_V[5] = {{"Hush", "Silenced: faster, less kick, 30 rounds", 4}, {"Vandal", "One-tap at any range, 25 rounds", 4}, {"Custom Rifle", "From Downloads, or gun.glb next to the exe", 3}, {"Stag", "Single shots, two to the body, 12 rounds", 3}, {"Wasp", "Submachine gun: light, silenced, 30 rounds", 2}};
+static const Item INV_RIFLE_V[10] = {{"Hush", "Silenced: faster, less kick, 30 rounds", 4}, {"Vandal", "One-tap at any range, 25 rounds", 4}, {"Custom Rifle", "From Downloads, or gun.glb next to the exe", 3}, {"Stag", "Single shots, two to the body, 12 rounds", 3}, {"Wasp", "Submachine gun: light, silenced, 30 rounds", 2},
+    {"Mastiff", "Rifle: right click aims and fires three at a time", 3}, {"Gnat", "Submachine gun: very fast, right click fires four at a time", 2}, {"Ram", "Machine gun: 50 rounds, steadier the longer it fires", 3}, {"Tusk", "Heavy machine gun: 100 rounds, through walls", 4}, {"Bastion", "Marksman rifle: 18 rounds, two to the body", 4}};
 static const Item INV_PISTOL[3] = {{"9mm Silenced", "Quiet shot, almost no flash", 4}, {"9mm Pistol", "Polymer frame, steel slide", 3}, {"Desert Eagle", "One to the head, 7 rounds, kicks hard", 5}};
-static const Item INV_PISTOL_V[3] = {{"Moth", "Silenced: quiet shot, almost no flash", 4}, {"9mm Pistol", "Polymer frame, steel slide", 3}, {"Sheriff", "Revolver: one to the head up to 30 m, 6 rounds", 5}};
+static const Item INV_PISTOL_V[6] = {{"Moth", "Silenced: quiet shot, almost no flash", 4}, {"Finch", "The free one. Right click fires three at once", 2}, {"Sheriff", "Revolver: one to the head up to 30 m, 6 rounds", 5}, {"Hornet", "Automatic, 15 rounds", 3}, {"Rook", "One to the head up to 10 m, 8 rounds", 4}, {"Stub", "Sawn-off, two barrels: for corners", 3}};
 static const Item INV_KNIFE[5] = {{"Karambit", "Claw blade, spins on its ring", 5}, {"Butterfly", "Channel handles, real flips", 5}, {"M9 Bayonet", "Saw back, F tosses it", 5}, {"Dagger", "Double edge, brass guard", 5}, {"Kukri", "Heavy forward-curved chopper", 5}};
 static const Item INV_SNIPER[2] = {{"AWP", "Bolt action with scope and bipod", 5}, {"Custom Sniper", "From Downloads, or sniper.glb next to the exe", 3}};
-static const Item INV_SNIPER_V[3] = {{"Heron", "Bolt action, square hooded scope", 5}, {"Custom Sniper", "From Downloads, or sniper.glb next to the exe", 3}, {"Kestrel", "Light and quick, one zoom, 5 rounds", 3}};
+static const Item INV_SNIPER_V[4] = {{"Heron", "Bolt action, square hooded scope", 5}, {"Custom Sniper", "From Downloads, or sniper.glb next to the exe", 3}, {"Kestrel", "Light and quick, one zoom, 5 rounds", 3}, {"Lynx", "Two barrels: two quick shots, then reload", 4}};
 static const Item INV_GLOVES[3] = {{"Gloves", "Dark tactical gloves", 2}, {"Bare Hands", "Bare hands, jacket sleeve", 1}, {"Tan Gloves", "Desert gloves", 2}};
 static const Item INV_FINISH[NSKIN] = {{"Factory", "The guns and knives as they come", 0}, {"Ivory", "Cream running into gold", 1}, {"Fade", "Pink running into blue, on metal too", 5}, {"Crimson", "Deep red anodized", 2}, {"Graphite", "Grey-blue, no wood. Default of the Valorant style", 1},
     {"Nightbloom", "Violet lacquer, veins that breathe", 5}, {"Regalia", "Ivory over navy, a gold seam between them", 4}, {"Wyrm", "Scales with embers underneath", 5}, {"Lacquer", "Red and black, flames edged with gold", 4}, {"Static", "A bad signal in neon", 4},
     {"Halo", "White shell, a line of light running through it", 4}, {"Event Horizon", "A galaxy going down the drain", 5}, {"Hexcore", "Carbon plates, the gaps run through the rainbow", 5}, {"Undertow", "Deep water, foam on the crests", 4}, {"Hanami", "Cherry blossom on ivory", 3}, {"Damascus", "Folded steel", 3}, {"Laurel", "Gold filigree on black", 5}};
-static const Item INV_SHOTGUN[1] = {{"Breaker", "Pump shotgun, five shells. Buy it in 5v5", 3}};
+static const Item INV_SHOTGUN[2] = {{"Breaker", "Pump shotgun. Right click: a shell that bursts 7.5 m out", 3}, {"Gavel", "Automatic shotgun, five shells", 4}};
 static const Item *inv_item(int c, int i) { return &(const Item *[]){VAL ? INV_RIFLE_V : INV_RIFLE, VAL ? INV_PISTOL_V : INV_PISTOL, INV_KNIFE, VAL ? INV_SNIPER_V : INV_SNIPER, INV_GLOVES, INV_FINISH, INV_FINISH, INV_SHOTGUN}[c][i]; }
-static const int INV_N[2][8] = {{3, 3, 5, 2, 3}, {5, 3, 5, 3, 3, 0, 0, 1}}; // items per slot. 0 rifle, 1 pistol, 2 knife, 3 sniper, 4 gloves, 7 shotgun
+static const int INV_N[2][8] = {{3, 3, 5, 2, 3}, {10, 6, 5, 4, 3, 0, 0, 2}}; // items per slot. 0 rifle, 1 pistol, 2 knife, 3 sniper, 4 gloves, 7 shotgun
 static int mi_of(int c, int i) { // the model of an item, -1: a custom gun or no gun
-    return c == 0 ? VAL ? (int[]){WP_HUSH, WP_VANDAL, -1, WP_STAG, WP_WASP}[i] : (int[]){WP_M4, WP_AK, -1}[i] : c == 1 ? i == 2 ? VAL ? WP_SHERIFF : WP_DEAGLE : VAL && !i ? WP_MOTH : WP_PISTOL : c == 2 ? WP_KNIFE + i : c == 3 ? VAL ? (int[]){WP_HERON, -1, WP_KESTREL}[i] : (int[]){WP_AWP, -1}[i] : c == 7 ? WP_PUMP : -1;
+    return c == 0 ? VAL ? (int[]){WP_HUSH, WP_VANDAL, -1, WP_STAG, WP_WASP, WP_MASTIFF, WP_GNAT, WP_RAM, WP_TUSK, WP_BASTION}[i] : (int[]){WP_M4, WP_AK, -1}[i] : c == 1 ? VAL ? wp_of(1 + 8 * PI_KIND[i], 0) : i == 2 ? WP_DEAGLE : WP_PISTOL : c == 2 ? WP_KNIFE + i : c == 3 ? VAL ? (int[]){WP_HERON, -1, WP_KESTREL, WP_LYNX}[i] : (int[]){WP_AWP, -1}[i] : c == 7 ? i ? WP_GAVEL : WP_PUMP : -1;
 }
-static int shotVar; // the shotgun has one model
+static int rifle_kind(int i) { return i > 4 ? i - 1 : (int[]){1, 0, 0, 2, 3}[i]; } // rifle_item the other way round
+static int shotVar; // which shotgun the pictures show
 static int *inv_var(int c) { return c == 0 ? &S.rifleModel : c == 1 ? &S.pistolModel : c == 2 ? &S.knife : c == 3 ? &S.sniperModel : c == 4 ? &S.hands : &shotVar; }
 static const char *inv_missing(int c, int i) { // custom slot without its file: say what to do
     if (c == 0 && i == 2 && !customName) return customError ? customError : "Not found: put gun.glb next to the exe";
@@ -1096,8 +1098,8 @@ static void render_preview(RenderTexture *rt, int cat, int item, int fin, int ca
     int kg[sizeof gk / sizeof *gk];
     memcpy(kg, gk, sizeof gk), *inv_var(cat) = item;
     if (fin >= 0 && mi_of(cat, item) >= 0) S.skin[mi_of(cat, item)] = fin;
-    if (VAL && !cat && item != 2) S.recoilPat = (int[]){1, 0, 0, 2, 3}[item];
-    gk[0] = S.recoilPat, gk[1] = S.pistolModel == 2, gk[3] = S.sniperModel == 2;
+    if (VAL && !cat && item != 2) S.recoilPat = rifle_kind(item);
+    gk[0] = S.recoilPat, gk[1] = VAL ? PI_KIND[S.pistolModel] : S.pistolModel == 2, gk[3] = S.sniperModel > 1 ? S.sniperModel - 1 : 0, gk[4] = shotVar;
     wep = cat == 7 ? 4 : cat < 4 ? cat : 0;
     yaw = pitch = kick = moveFrac = jumpH = vmTilt = airV = bobK = tiltK = boltT = 0, inspT = drawT = swingT = landT = -9, sway = (Vector2){0, 0};
     preview = cat != 4, vmSpin = iconPass ? -90 : 90 + 35 * sinf(now * 0.7f); // gloves: first-person view so the hands show
@@ -1119,7 +1121,8 @@ static void render_preview(RenderTexture *rt, int cat, int item, int fin, int ca
 }
 static int item_of(int g) { // the loadout item of a gun number
     int w = g & 7, k = g >> 3;
-    return (!VAL && w != 1) || w == 2 || w == 4 ? *inv_var(w == 4 ? 7 : w) : w == 0 ? S.rifleModel == 2 && customName && k < 2 ? 2 : (int[]){1, 0, 3, 4}[k] : k ? 2 : w == 1 ? S.pistolModel & 1 : S.sniperModel == 1;
+    if (w == 2 || (!VAL && w != 1)) return *inv_var(w == 4 ? 7 : w);
+    return w == 4 ? k : w == 0 ? S.rifleModel == 2 && customName && k < 2 ? 2 : rifle_item(k) : w == 1 ? VAL ? (int[]){1, 2, 0, 3, 4, 5}[k] : k ? 2 : S.pistolModel & 1 : k ? k + 1 : S.sniperModel == 1;
 }
 static void inv_leave(void) { save_settings(), fix_prim(), go(invReturn); }
 static int chip(int id, float *x, float y, const char *s, int on) { // one of a row of choices; x moves on to the next

@@ -202,7 +202,7 @@ static void body_pose(const Body *B0, Anim *a, float now) { // fills a->pose, a-
     fwd0 = Vector3Subtract(botPose[bn[BN_HEAD]].translation, fwd0); // how far that moves the head: taken back in full below
 
     // ---- back and head toward the aim
-    float blade = (longG ? -26 : 0) * (1 - (0.3f - 0.65f * st) * a->mv), ht = now - B->hitT, hk = B->hitT > 0 && ht >= 0 && ht < 0.5f ? sinf(fminf(ht / 0.07f, 1) * PI / 2) * expf(-ht * 9) : 0, sh = now - B->shotT, heavy = SNIP(mi) || mi == WP_PUMP || mi == WP_SHERIFF || mi == WP_DEAGLE, kick = B->shotT > 0 && sh >= 0 && sh < 0.6f && !bare ? expf(-sh * (heavy ? 8 : 15)) * (heavy ? 2 : 1) : 0, jolt = kick * sinf(B->shotT * 977); // jolt: to a side, another one each shot
+    float blade = (longG ? -26 : 0) * (1 - (0.3f - 0.65f * st) * a->mv), ht = now - B->hitT, hk = B->hitT > 0 && ht >= 0 && ht < 0.5f ? sinf(fminf(ht / 0.07f, 1) * PI / 2) * expf(-ht * 9) : 0, sh = now - B->shotT, heavy = SNIP(mi) || BRK(mi) || mi == WP_GAVEL || mi == WP_PUMP || mi == WP_SHERIFF || mi == WP_DEAGLE, kick = B->shotT > 0 && sh >= 0 && sh < 0.6f && !bare ? expf(-sh * (heavy ? 8 : 15)) * (heavy ? 2 : 1) : 0, jolt = kick * sinf(B->shotT * 977); // jolt: to a side, another one each shot
     float bend = -B->pitch * 0.55f - 5 * kick - 14 * hk + 0.8f * sinf(now * 1.8f + B->id); // and they breathe
     for (int k = 0; k < 3; k++) turn_bone(bn[BN_S1 + k], QuaternionMultiply(QuaternionFromAxisAngle(side, bend * (float[]){.25f, .35f, .4f}[k] * DEG2RAD), QuaternionFromAxisAngle(up, (tw + blade + 10 * hk - 3 * kick + 1.5f * jolt) * (float[]){.3f, .35f, .35f}[k] * DEG2RAD)));
     for (int k = 0; k < 2; k++) { // neck half of the way, head the rest: level and on the target, cheek toward the stock
@@ -320,6 +320,7 @@ static void body_pose(const Body *B0, Anim *a, float now) { // fills a->pose, a-
                 track(k->mag, u, o), magOff = (Vector3){o[0], o[1], o[2]}, magRot = (Vector3){o[3], o[4], o[5]}, l = hand_at(mi, k->left, u, 1), r = hand_at(mi, k->right, u, 0);
                 if (k->drop && u < .3f) a->parts &= ~2; // shortcut: the old magazine just goes, nobody sees it fall
                 if (mi == WP_SHERIFF) a->cyl = REV_OPEN(u), a->parts |= REV_LOADER(u) ? 2 : 0;
+                if (BRK(mi)) a->cyl = REV_OPEN(u), a->parts |= u > .26f && u < .69f ? 2 : 0;
                 if (mi == WP_PUMP && u < .75f && fmodf(u + .1f, .15f) < .09f) a->parts |= 2;
             } else if (sh >= 0 && sh < 0.12f && B->shotT > 0 && !SNIP(mi) && mi != WP_PUMP && mi != WP_SHERIFF) boltZ = 0.05f * (1 - sh / 0.12f);
             a->mag = magOff, a->magR = magRot, a->bolt = boltZ;
@@ -402,7 +403,7 @@ static Vector3 foe_muz(int i, Vector3 h, Vector3 to, float now) { // where the s
 static void body_flash(int i, float shotT, float now) { // the light of a shot at the muzzle of bots[i], like Valorant's: a white star with red spikes, wider than high, for four frames at 60
     const Anim *a = &anims[BID_BOT(i)];
     int mi = wp_of(a->wep, 0);
-    float t = now - shotT, k = 1 - t / 0.07f, q = shotT * 977 - floorf(shotT * 977), z = EYE / 1.7f * (HUSHED(mi) ? 0.35f : SNIP(mi) || mi == WP_PUMP ? 1.6f : PIST(mi) ? 0.8f : 1) * (0.8f + 0.4f * q) * (0.6f + 0.4f * k), n = q * 2 * PI;
+    float t = now - shotT, k = 1 - t / 0.07f, q = shotT * 977 - floorf(shotT * 977), z = EYE / 1.7f * (HUSHED(mi) ? 0.35f : SNIP(mi) || BRK(mi) || mi == WP_GAVEL || mi == WP_PUMP ? 1.6f : PIST(mi) ? 0.8f : 1) * (0.8f + 0.4f * q) * (0.6f + 0.4f * k), n = q * 2 * PI;
     if (shotT <= 0 || k <= 0 || k > 1 || mi >= WP_KNIFE || !a->gun || a->t != now) return;
     Vector3 p = Vector3Add(a->muz, Vector3Scale(a->muzF, 0.04f)), x = Vector3Add(Vector3Scale(camR, cosf(n)), Vector3Scale(camU, sinf(n))), y = Vector3Add(Vector3Scale(camR, -sinf(n)), Vector3Scale(camU, cosf(n)));
     glow(p, 0.22f * z, Fade((Color){255, 84, 48, 255}, 0.3f * k)); // no bigger: from the front it must not hide the head

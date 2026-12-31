@@ -77,7 +77,7 @@ static void host_tick(float now) {
         const Plr *p = &pl[k];
         Body o = tac_body(k, now);
         s->x = QP(b->p.x), s->y = QP(b->p.y), s->z = QP(b->p.z), s->yaw = (short)(remainderf(p->yaw, 360) * 90), s->pitch = (short)(p->pitch * 90), s->duck = o.duck > 0 ? 255 : 0, s->hp = b->hp > 0 ? b->hp : 0;
-        s->gun = o.wep, s->act = o.rel > 0 ? 1 + (int)(254 * o.rel) : 0, s->shot = p->nShot, s->deaths = p->d, s->by = p->killBy == ME ? 0 : PID(p->killBy), s->byHead = p->killHead, s->byGun = p->killGun, s->own = p->gun, s->armor = p->armor, s->cash = p->money, s->rnd = net.round;
+        s->gun = o.wep, s->act = o.rel > 0 ? 1 + (int)(254 * o.rel) : 0, s->shot = p->nShot, s->deaths = p->d, s->by = p->killBy == ME ? 0 : PID(p->killBy), s->byHead = p->killHead, s->byGun = p->killGun, s->own = p->gun, s->armor = p->armor, s->cash = p->money, s->ask = p->ask, s->rnd = net.round;
         s->nade = p->nThrow, s->nadeType = p->thr.type, s->nx = QP(p->thr.p.x), s->ny = QP(p->thr.p.y), s->nz = QP(p->thr.p.z), s->vx = QP(p->thr.v.x), s->vy = QP(p->thr.v.y), s->vz = QP(p->thr.v.z);
         s->ms = (unsigned short)(int)fmod(now * 1000.0, 65536);
     }

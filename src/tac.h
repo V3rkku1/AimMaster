@@ -1,6 +1,7 @@
 // 5v5: you and four bots against five. Attack and defend, money, grenades, a bomb that one of them carries.
 // Included by main.c after the bots' legs (bots_tick) and the grenades. Players: 0-3 your team, 4-8 the others (the bots[] of that number), 9 you
 static const char *net_name(int b);
+static int gun_ok(int g), idOf[10];
 static void net_deal(int v, int by, int dmg, int head, int gun), net_down(int by, int gun, int head), net_seats(int fresh);
 static const char *tac_name(int i) { return netWins ? net_name(i) : ((const char *[10]){"Mika", "Juno", "Taro", "Nils", "Ivar", "Lena", "Bruno", "Kato", "Dara", "You"})[i]; }
 #define FREEZE (VAL ? 30.0f : 8.0f) // seconds to buy before the round goes live
@@ -268,9 +269,10 @@ static void tac_over(int atk, const char *why, int bomb, float now) { // the att
     play(fxS[won ? FX_WIN : FX_LOSE]), mt.you += won, mt.them += !won, mt.won = won, mt.why = why, mt.over = fmaxf(now + 4.5f, deadUntil ? deathT + 1.6f + KILLCAM : 0), score += won ? 500 : 0, buyOpen = 0, msgT = -9;
     for (int i = 0; i < 10; i++) {
         int t = TEAM(i), l = tac.lost[t] > 4 ? 4 : tac.lost[t];
+        if (VAL && t != w && pl[i].up && (t == tac.atk ? !bombT : bombT > 0)) { tac_pay(i, 1000); continue; } // lost and kept the guns: attackers who did not plant, defenders who let it go off
         tac_pay(i, t == w ? VAL ? 3000 : bomb ? 3500 : 3250 : VAL ? 1900 + 500 * (l > 2 ? 2 : l) : 1400 + 500 * l);
         if (t == tac.atk && bombT) tac_pay(i, VAL ? 300 : t == w ? 0 : 800);
-        if (t != w && t == tac.atk && !bombT && pl[i].up) tac_pay(i, VAL ? -900 : -1400 - 500 * l); // ran out of time and kept the guns: little or nothing
+        if (!VAL && t != w && t == tac.atk && !bombT && pl[i].up) tac_pay(i, -1400 - 500 * l); // ran out of time and kept the guns: nothing
     }
     tac.lost[w] = 0, tac.lost[!w]++;
 }
@@ -285,11 +287,14 @@ static void tac_buy(int t) { // the bots of a team buy together: rifles, armor a
 #define GET(c, what) if (p->money >= (c)) p->money -= (c), what
         if (VAL) { // first round: a pistol or a light shield. Saving: only what still leaves a full buy after a lost round
             int left = save ? p->money + 1900 - full : p->money, r = GetRandomValue(0, 2);
-            if (save ? left >= 2650 : rd % HALF && !awp && r == 0 && p->money >= PRICE[1] + 1500) p->money -= save ? 2250 : PRICE[1], p->gun = save ? 16 : 3, awp |= !save;
-            else if (!save && gun_price(p->gun) < 2000 && rd % HALF && p->money >= 2900) p->money -= 2900, p->gun = r & 1 ? 8 : 0;
-            else if (gun_price(p->gun) < 800 && left >= 2000) p->money -= 1600, p->gun = 24;
-            else if (gun_price(p->gun) < 800 && left >= 950 && r) p->money -= r > 1 ? 950 : 850, p->gun = r > 1 ? 11 : 4;
-            else if (p->gun == 1 && left >= 800 && !r) p->money -= 800, p->gun = 9;
+            static const unsigned char MID[4] = {24, 40, 12, 48}, LOW[4] = {4, 11, 11, 40}, PIS[3] = {9, 17, 25}; // for what is left
+            int full = GetRandomValue(0, 8), m = MID[GetRandomValue(0, 3)], lo = LOW[GetRandomValue(0, 3)];
+            if (save ? left >= 2650 : rd % HALF && !awp && r == 0 && p->money >= PRICE[1] + 1500) { int k = save ? r ? 16 : 32 : 3; p->money -= gun_price(k), p->gun = k, awp |= !save; }
+            else if (!save && gun_price(p->gun) < 2000 && rd % HALF && p->money >= 2900) p->money -= 2900, p->gun = full > 7 ? 64 : full & 1 ? 8 : 0;
+            else if (gun_price(p->gun) < 800 && left >= 2000) p->money -= gun_price(m), p->gun = m;
+            else if (gun_price(p->gun) < 800 && left >= 1100 && r) p->money -= gun_price(lo), p->gun = lo;
+            else if (p->gun == 1 && left >= gun_price(PIS[r])) p->money -= gun_price(PIS[r]), p->gun = PIS[r];
+            if (rd % HALF && gun_price(p->gun) < 2000) p->ask = 1 + (full & 1 ? 8 : 0); // a mate with money to spare can buy it
             if (p->armor < 35 && !save && rd % HALF) GET(1000, p->armor = 50);
             if (p->armor < 25 && (save ? left >= 2000 : 1)) GET(400, p->armor = 25);
         } else if (save) { if (p->gun == 1 && p->money >= 2000 && frand() < 0.35f) p->money -= 700, p->gun = 9; } // a Deagle now and then
@@ -326,7 +331,7 @@ static void tac_round(float now) { // both teams at their start, everyone buys
     net_seats(1); // who of the ten is a person, from this round on
     if (!rd || rd == HALF || rd >= 2 * HALF) { // sides change at half time, then every round of overtime
         if (rd) tac.atk = !tac.atk;
-        for (int i = 0; i < 10; i++) if (!pl[i].hum) pl[i].money = 0, tac_pay(i, i == ME ? -money : 0), tac_pay(i, rd >= 2 * HALF ? 6000 : 800), pl[i].gun = 1, pl[i].armor = 0, memset(pl[i].nade, 0, sizeof pl[i].nade);
+        for (int i = 0; i < 10; i++) if (!pl[i].hum) pl[i].money = 0, tac_pay(i, i == ME ? -money : 0), tac_pay(i, rd >= 2 * HALF ? VAL ? 5000 : 6000 : 800), pl[i].gun = 1, pl[i].armor = 0, memset(pl[i].nade, 0, sizeof pl[i].nade);
         own_none(), memset(tac.lost, 0, sizeof tac.lost);
         parmor = 0, wep = 1;
     }
@@ -334,7 +339,8 @@ static void tac_round(float now) { // both teams at their start, everyone buys
     for (int i = 0; i < 5; i++) ammo[i] = mag(i);
     jumpH = airborne = stepLag = duck = reloadT = scope = 0;
     memset(hurtT, 0, sizeof hurtT), memset(tac.clutch, 0, sizeof tac.clutch), memset(tac.worth, 0, sizeof tac.worth), ping.t = -99;
-    for (int i = 0; i < 10; i++) pl[i].rk = 0;
+    for (int i = 0; i < 10; i++) pl[i].rk = pl[i].ask = pl[i].given = 0;
+    tac.ask = 0;
     if (!rd) memset(said, 0, sizeof said);
     roundT = now, tac.live = now + FREEZE, tac.bars = VAL && nbar, bombT = plantP = tac.prog = 0, tac.who = tac.spec = tac.pick = lob[0].who = lob[1].who = -1;
     if (GUEST) return;
@@ -394,8 +400,13 @@ static int tac_spots(int i, int j, float now) { // i sees j: nothing between the
 static void tac_noise(int by, float r, float now) { // the others within r turn to it
     for (int k = 0; k < ME; k++) if (TEAM(k) != TEAM(by) && bots[k].hp > 0 && !pl[k].hum && !bots[k].seen && now > pl[k].lookT && Vector3Distance(pl[k].eye, pl[by].eye) < r) pl[k].look = pl[by].eye, pl[k].lookT = now + 1.2f;
 }
-static const struct { float hit, far, gap, rnd; int mag; float load; } BG[25] = { // a bot's shooting by gun number: chance to hit, the distance (squared) that halves it, seconds between shots; rounds, seconds to reload
-    [0] = {0.3f, 1600, 0.1f, 0, 28, 2.5f}, [8] = {0.3f, 1600, 0.09f, 0, 30, 2.7f}, [16] = {0.42f, 1600, 0.3f, 0.15f, 12, 2.5f}, [24] = {0.3f, 500, 0.075f, 0, 30, 2.25f}, [1] = {0.38f, 500, 0.24f, 0.12f, 12, 1.9f}, [9] = {0.34f, 900, 0.42f, 0.2f, 7, 2.2f}, [3] = {0.6f, 1e9f, 1.6f, 0, 5, 3.7f}, [11] = {0.5f, 1e9f, 0.9f, 0, 5, 2.5f}, [4] = {0.9f, 150, 0.95f, 0, 5, 2.5f}};
+static void tac_run(int by, float now) { // running steps, for the bots of the other team: they turn to it within 30 m, within 15 they know the place. Walking and crouching is silent. shortcut: only people make noise, the bots do not hear each other
+    tac_noise(by, 30, now);
+    for (int k = 0; k < ME; k++) if (TEAM(k) != TEAM(by) && bots[k].hp > 0 && !pl[k].hum && Vector3Distance(pl[k].eye, pl[by].eye) < 15) { pl[by].at = tac_feet(by), pl[by].seenT = now; return; }
+}
+static const struct { float hit, far, gap, rnd; int mag; float load; } BG[NGUN] = { // a bot's shooting by gun number: chance to hit, the distance (squared) that halves it, seconds between shots; rounds, seconds to reload
+    [0] = {0.3f, 1600, 0.1f, 0, 28, 2.5f}, [8] = {0.3f, 1600, 0.09f, 0, 30, 2.7f}, [16] = {0.42f, 1600, 0.3f, 0.15f, 12, 2.5f}, [24] = {0.3f, 500, 0.075f, 0, 30, 2.25f}, [1] = {0.38f, 500, 0.24f, 0.12f, 12, 1.9f}, [9] = {0.34f, 900, 0.42f, 0.2f, 7, 2.2f}, [3] = {0.6f, 1e9f, 1.6f, 0, 5, 3.7f}, [11] = {0.5f, 1e9f, 0.9f, 0, 5, 2.5f}, [4] = {0.9f, 150, 0.95f, 0, 5, 2.5f},
+    [17] = {0.38f, 500, 0.24f, 0.12f, 13, 1.5f}, [25] = {0.27f, 250, 0.1f, 0, 15, 1.5f}, [33] = {0.34f, 700, 0.3f, 0.15f, 8, 1.5f}, [41] = {0.85f, 90, 0.4f, 0, 2, 1.75f}, [32] = {0.29f, 1600, 0.11f, 0, 24, 2.5f}, [40] = {0.26f, 300, 0.07f, 0, 20, 2.25f}, [48] = {0.26f, 900, 0.08f, 0, 50, 3.25f}, [56] = {0.26f, 1200, 0.08f, 0, 100, 5}, [64] = {0.3f, 2000, 0.15f, 0, 18, 2.5f}, [19] = {0.52f, 1e9f, 0.55f, 0, 2, 3.8f}, [12] = {0.75f, 120, 0.32f, 0, 5, 2.2f}};
 static void tac_reload(int i, float now) { pl[i].shots = 0, pl[i].burst = 0, pl[i].fireT = pl[i].loadT = now + BG[pl[i].gun].load; }
 static signed char HAND[NMAPS + 1][2] = {{13, 2}, {7, 5}, {3, 4}, {14, 2}, {-2, 5}, {8, 16}, {6, 12}, {18, 0}, {-4, -12}, {-5, -8}, {11, 1}, {7, 6}, {10, 5}, {0, 8}, {14, 6}}; // a hand for one side, so that both win about half of the rounds on every map: percent off the defenders' reaction time and onto the attackers', half as much for how often they hit; CS2 and Valorant style. Found by playing bots against bots
 static void tac_shoot(int i, int j, float now) {
@@ -412,7 +423,7 @@ static void tac_shoot(int i, int j, float now) {
     foe_shot(i, g, p->eye, to, now);
     if (i == tac.spec) kick = 1, vmKV += 9, lastShotT = now;
     tac_noise(i, 22, now);
-    int pel = w == 4 ? (int)(11 * Clamp(1.35f - d / 14, 0.2f, 1)) : 1; // shotgun: how many of its pellets
+    int pel = w == 4 || (VAL && VG[vg_of(g)].pel) ? (int)((VAL ? 0.73f * VG[vg_of(g)].pel : 11) * Clamp(1.35f - d / 14, 0.2f, 1)) : 1; // shotgun: how many of its pellets
     if (hit) tac_hurt(j, VAL ? pel * val_dmg(vg_of(g), d, head ? 0 : 1 + (w < 3 && frand() < 0.15f)) : g == 3 ? 130 : g == 1 ? head ? 90 : 28 : head ? 150 : 34, head, i, g, to, now);
 }
 static void tac_bot(int i, float now, float dt) {
@@ -431,7 +442,7 @@ static void tac_bot(int i, float now, float dt) {
     if (j >= 0 && !VAL) { Vector3 v = Vector3Subtract(pl[j].eye, p->eye); held = !b->moving && fabsf(remainderf(atan2f(v.x, -v.z) * RAD2DEG - p->yaw, 360)) < 12 ? 0.6f : 1; }
     if (j < 0) { if (b->seen) p->look = up_eye(pl[p->tgt].at), p->lookT = now + 2.5f; b->seen = 0; }
     else if (!b->seen || j != p->tgt) { if (!t && !b->seen && now - tac.sayT > 4) tac.sayT = now, tac_say(i, TextFormat("%s at %s", tac_name(j), place(pl[j].eye)), now); b->react = bot_rt() * (b->seen ? 0.6f : held) * (VAL && t == tac.atk && !bombT ? SWING_RT : 1) * (1 + (t == tac.atk ? 0.01f : -0.01f) * HAND[S.siteMap][VAL]), b->seen = now, p->tgt = j, p->burst = 0; if (tac.los[i][ME]) b->err = ang_to(pl[ME].eye, p->eye); }
-    p->stand = b->seen && Vector3Distance(p->eye, pl[p->tgt].eye) < (BG[p->gun].far < 1000 ? 20 : 45) && now - b->seen < 3.5f; // stops to fight; a duel that goes nowhere is fought on the move
+    p->stand = b->seen && Vector3Distance(p->eye, pl[p->tgt].eye) < (BG[p->gun].far < 600 ? 20 : 45) && now - b->seen < 3.5f; // stops to fight; a duel that goes nowhere is fought on the move
     int walks = b->walk && !THERE(i) && !p->stand;
     int foe = -1; // on its way: the last place somebody near was seen at
     for (int k = 0; walks && k < 10; k++) if (TEAM(k) != t && pl[k].up && now - pl[k].seenT < 4 && Vector3Distance(pl[k].at, b->p) < (foe < 0 ? 40 : Vector3Distance(pl[foe].at, b->p))) foe = k;
@@ -665,6 +676,43 @@ static void tac_bomb(float now, float dt) {
     }
     if (!tac.on) tac.who = -1, tac.prog = 0;
 }
+static void tac_lay(int i, int g, float now) { // in front of player i. g: a gun, -1 the bomb
+    Vector3 p = tac_feet(i), e = up_eye(p), f = forward_dir(i == ME ? yaw : pl[i].yaw, 0);
+    p = Vector3Add(p, Vector3Scale(f, Clamp(map_hit((Ray){e, f}) - 0.5f, 0, 2.4f)));
+    p.y = top_at(p.x, p.z, p.y + 0.5f, 1);
+    if (g >= 0) drops[dropN++ % 12] = (typeof(drops[0])){p, g, now};
+    else if (tac.carry == i) tac.carry = -1, tac.dropT = now, bombP = (Vector3){p.x, p.y + 0.05f, p.z}, nav_to(NAV_BOMB, p.x, p.z);
+}
+#define TOOK_LAY 200 // tac.took, for the host: I dropped tac.left. 201: the bomb. 210 on: I bought it for that player number
+static void tac_tell(int what, int g) { tac.took = what, tac.left = g, tac.nTook++; }
+static void tac_drop(float now) { // the gun in your hand; with the knife out the bomb
+    if (!pl[ME].up || tac.who == ME || mt.over) return;
+    int g = wep == 2 && tac.carry == ME ? -1 : wep == 1 && ownPist ? 1 + 8 * ownPist : wep == PRIM ? ownGun : -2;
+    if (g < -1) { play(fxS[FX_NO]); return; }
+    if (GUEST) tac_tell(TOOK_LAY + (g < 0), g); else tac_lay(ME, g, now);
+    play(fxS[FX_EQUIP]);
+    if (g < 0) return;
+    for (int k = 0; VAL && k < NSHOP; k++) if (SHOP[k].gun == g) bought &= ~(1u << k); // no money back for a gun that is gone
+    if ((g & 7) == 1) own_gun(1); else ownGun = -1, wep = 1;
+    drawT = now, reloadT = scope = 0, ammo[wep] = mag(wep);
+}
+static void tac_give(int i, int g, float now) { // somebody bought it for player i: a bot has it at once, a person finds it at their feet
+    if (!pl[i].hum && i != ME) { pl[i].gun = g, pl[i].ask = 0, pl[i].shots = 0; return; }
+    drops[dropN++ % 12] = (typeof(drops[0])){tac_feet(i), g, now};
+}
+static void tac_help(float now) { // buy phase: a bot with money buys for the people who ask
+    for (int i = 0; i < 10; i++) {
+        int g = (i == ME ? tac.ask : pl[i].ask) - 1;
+        if ((i != ME && !pl[i].hum) || !pl[i].up || g < 0 || pl[i].given || !gun_ok(g)) continue;
+        for (int k = 0; k < ME && !pl[i].given; k++) if (BOTUP(k, TEAM(i)) && pl[k].money >= gun_price(g)) pl[k].money -= gun_price(g), pl[i].given = 1, tac_give(i, g, now), i == ME ? tac_say(k, TextFormat("%s for you", gun_name(g)), now) : (void)0;
+    }
+}
+static void tac_treat(int i, float now) { // you buy the gun mate i asks for
+    int g = pl[i].ask - 1;
+    if (g < 0 || money < gun_price(g)) { play(fxS[FX_NO]); return; }
+    money -= gun_price(g), pl[i].ask = 0, pl[i].given = 1, play(fxS[FX_TICK]);
+    if (GUEST) tac_tell(TOOK_LAY + 10 + idOf[i], g); else tac_give(i, g, now);
+}
 static void tac_guns(float now) { // weapons on the ground: Use swaps, a bot with only a pistol takes one it walks over
     tac.pick = -1;
     for (int k = 0; k < 12; k++) {
@@ -672,8 +720,9 @@ static void tac_guns(float now) { // weapons on the ground: Use swaps, a bot wit
         if (pl[ME].up && Vector3Distance(pos, drops[k].p) < 1.6f && ((drops[k].gun & 7) == 1 ? drops[k].gun >> 3 != ownPist : drops[k].gun != ownGun)) tac.pick = k;
         for (int i = 0; i < ME && drops[k].t && !GUEST; i++) if (bots[i].hp > 0 && !pl[i].hum && Vector3Distance(bots[i].p, drops[k].p) < 1.2f && (pl[i].gun == 1 || (!VAL && pl[i].gun == 9 && (drops[k].gun & 7) != 1) || (VAL && (drops[k].gun & 7) != 3 && gun_price(drops[k].gun) > gun_price(pl[i].gun) + 600))) { int had = pl[i].gun; pl[i].gun = drops[k].gun, pl[i].shots = 0, drops[k].gun = had, drops[k].t = had == 1 ? 0 : now; }
     }
-    if (tac.pick < 0 || tac.who == ME || !BPRESS(B_USE)) return;
-    int g = drops[tac.pick].gun, had = (g & 7) == 1 ? ownPist ? 9 : -1 : ownGun;
+    if (tac.pick < 0 || tac.who == ME || (!BPRESS(B_USE) && drops[tac.pick].gun != tac.ask - 1)) return; // what you asked for you take at once
+    int g = drops[tac.pick].gun, had = (g & 7) == 1 ? ownPist ? 1 + 8 * ownPist : -1 : ownGun;
+    if (g == tac.ask - 1) tac.ask = 0;
     drops[tac.pick] = (typeof(drops[0])){pos, had, had < 0 ? 0 : now}, own_gun(g), tac.took = tac.pick, tac.left = had, tac.nTook++;
     lastWep = SLOT2, wep = g & 7, drawT = now, reloadT = scope = 0, ammo[wep] = mag(wep), play_me(fxS[FX_EQUIP], 1, 1);
 }
@@ -705,7 +754,9 @@ static void tac_tick(float now, float dt, Vector3 *eye) {
     if (!tac.worth[0] && now >= tac.live) for (int i = 0; i < 10; i++) tac.worth[TEAM(i)] += 800 + (VAL ? gun_price(i == ME ? MY_GUN : pl[i].gun) : 0) + 20 * (i == ME ? parmor : pl[i].armor);
     if (PREP && pl[ME].up && bar_stop(&pos, tac.atk)) eye->x = pos.x, eye->z = pos.z;
     if (pl[ME].up) pl[ME].eye = *eye, pl[ME].v = vel, pl[ME].yaw = yaw, tac.steps = moveFrac > 0.6f && !airborne ? tac.steps + dt : 0;
-    if (tac.steps > 0.4f) tac.steps = 0, tac_noise(ME, 9, now);
+    if (tac.steps > 0.4f && !GUEST) tac.steps = 0, tac_run(ME, now);
+    if (BPRESS(B_DROP) && !buyOpen) tac_drop(now);
+    if (!GUEST && VAL && PREP) tac_help(now);
     if (shotCnt != tac.shots) tac.shots = shotCnt, tac_noise(ME, 22, now);
     static int turn;
     turn = (turn + 1) % 3;
@@ -716,14 +767,15 @@ static void tac_tick(float now, float dt, Vector3 *eye) {
     }
     for (int i = 0; i < ME; i++) {
         pl[i].up = bots[i].hp > 0;
-        if (AFAR(i)) { Opp *o = &opp[i]; pl[i].eye = bot_head(&bots[i], now), pl[i].yaw = o->yaw, pl[i].pitch = o->pitch, pl[i].v = o->vel, pl[i].v.y = 0; continue; }
+        if (AFAR(i)) { Opp *o = &opp[i]; pl[i].eye = bot_head(&bots[i], now), pl[i].yaw = o->yaw, pl[i].pitch = o->pitch, pl[i].v = o->vel, pl[i].v.y = 0; if (!GUEST && pl[i].up && Vector3Length(pl[i].v) > 3.4f * WS && now - pl[i].fireT > 0.4f) pl[i].fireT = now, tac_run(i, now); continue; } // fireT: a person's last loud step
         if (!pl[i].up) continue;
         Vector3 was = pl[i].eye, e = up_eye(bots[i].p);
         if (dt > 0 && Vector3Distance(was, e) < 2) pl[i].v = Vector3Lerp(pl[i].v, Vector3Scale(Vector3Subtract(e, was), 1 / dt), Clamp(dt * 30, 0, 1)), pl[i].v.y = 0;
         pl[i].eye = e, tac_bot(i, now, dt);
     }
-    if (GUEST) { if (now >= tac.live) tac_guns(now); if (bombT) tac_beep(now); pl[ME].use = pl[ME].up && BDOWN(B_USE) && hspeed() < 0.5f && !airborne; }
-    else if (now >= tac.live) {
+    if (GUEST) { tac_guns(now); if (bombT) tac_beep(now); pl[ME].use = pl[ME].up && BDOWN(B_USE) && hspeed() < 0.5f && !airborne; }
+    else if (now < tac.live) tac_guns(now);
+    else {
         for (int t = 0; t < 2; t++) {
             lob_tick(t, now);
             if (now >= side[t].think && !mt.over) side[t].think = now + 0.2f, t == tac.atk ? tac_attack(t, now) : tac_defend(t, now);
@@ -823,6 +875,19 @@ static int tac_test(void) { // every big map: ways into the sites, room for ten.
     for (int i = 4; i < ME; i++) tac_hurt(i, 500, 1, ME, 0, eye, now);
     CK(hurtT[ME][4].dmg >= 100 && hurtT[ME][4].dmg <= 150 && hurtT[ME][4].heads == 1 && pl[ME].sc >= 5 * 100 + 550), tac_tick(now + dt, dt, &eye), CK(mt.you == 2 && !strcmp(tac.call, "ACE") && tac.callBy == ME);
     mt.you = 5, mt.them = 4, mt.over = now, tac_tick(now, dt, &eye), CK(mt.done);
+    // the shop: every gun is in every table; dropping, buying for a mate, a mate buying for you, the thousand of a saved round
+    for (int i = 0; i < NSHOP; i++) if (SHOP[i].gun >= 0) CK(gun_ok(SHOP[i].gun) && BG[SHOP[i].gun].mag > 0 && VG[vg_of(SHOP[i].gun)].mag > 0);
+    memset(&mt, 0, sizeof mt), mt.you = 2, money = 5000, php = 100, deadUntil = 0, tac_next(now), bought = 0;
+    buy_item(13, now), CK(ownGun == 0 && money == 2100), tac_drop(now), CK(ownGun < 0 && wep == 1 && !bought && drops[(dropN + 11) % 12].t && !drops[(dropN + 11) % 12].gun && Vector3Distance(drops[(dropN + 11) % 12].p, pos) < 2.6f);
+    wep = 2, tac.carry = ME, tac_drop(now), CK(tac.carry < 0 && hypotf(bombP.x - pos.x, bombP.z - pos.z) < 2.6f);
+    money = 3000, pl[1].ask = 9, tac_treat(1, now), CK(pl[1].gun == 8 && !pl[1].ask && money == 100);
+    pl[2].money = 3500, pl[0].money = pl[1].money = pl[3].money = 0, tac.ask = 9, tac_help(now), CK(pl[2].money == 600 && pl[ME].given), tac.pick = -1, tac_guns(now), CK(ownGun == 8 && !tac.ask && wep == 0);
+    for (int i = 0, was = 0; i < 4; i++) { // attackers alive without a plant, then with one; defenders alive after a defuse is no loss, after the bang it is
+        int a = i < 2, boom = i & 1, los = a ? tac.atk : !tac.atk, k = los ? 5 : 1;
+        if (!a && !boom) continue;
+        mt.over = 0, bombT = boom ? now : 0, pl[k].up = 1, pl[k].money = 0, tac.lost[los] = 2, tac_over(!a, "Out of time", 0, now), CK(pl[k].money == (a && boom ? 2900 + 300 : 1000)), was++;
+    }
+    bombT = 0;
     S.style = S.shortM = 0, parmor = 0, own_none(), memset(said, 0, sizeof said), memset(hurtT, 0, sizeof hurtT), msgT = -9;
     S.botLevel = lv, S.mode = S.siteMap = kills = heads = score = streak = bestStreak = deaths = nfeed = shotsFired = hits = 0, ttkSum = errSum = 0, errN = 0, money = 800, bombT = deadUntil = 0, nadeIdx = 0, wep = 0;
     memset(&mt, 0, sizeof mt), memset(&tac, 0, sizeof tac), memset(pl, 0, sizeof pl), memset(bots, 0, sizeof bots), memset(nades, 0, sizeof nades), memset(areas, 0, sizeof areas), memset(drops, 0, sizeof drops);

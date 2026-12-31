@@ -51,6 +51,17 @@ EMBED(wp_deagle, "assets/guns/deagle.glb")
 EMBED(wp_wasp, "assets/guns/wasp.glb")
 EMBED(wp_kestrel, "assets/guns/kestrel.glb")
 EMBED(wp_stag, "assets/guns/stag.glb")
+EMBED(wp_finch, "assets/guns/finch.glb")
+EMBED(wp_hornet, "assets/guns/hornet.glb")
+EMBED(wp_rook, "assets/guns/rook.glb")
+EMBED(wp_stub, "assets/guns/stub.glb")
+EMBED(wp_gnat, "assets/guns/gnat.glb")
+EMBED(wp_mastiff, "assets/guns/mastiff.glb")
+EMBED(wp_bastion, "assets/guns/bastion.glb")
+EMBED(wp_ram, "assets/guns/ram.glb")
+EMBED(wp_tusk, "assets/guns/tusk.glb")
+EMBED(wp_gavel, "assets/guns/gavel.glb")
+EMBED(wp_lynx, "assets/guns/lynx.glb")
 EMBED(wp_karambit, "assets/guns/karambit.glb")
 EMBED(wp_butterfly, "assets/guns/butterfly.glb")
 EMBED(wp_bayonet, "assets/guns/bayonet.glb")
@@ -274,13 +285,13 @@ typedef struct {
     int style; // the game this plays and looks like: 0 CS2, 1 Valorant
     int siteMap, dailyDay, dailyBest, recoilPat, recoilXh, bindVer, sensCs; // siteMap: see MAP_NAMES; recoilPat 0 AK, 1 M4; recoilXh: crosshair follows the spray; bindVer: settings file already has the v3.9 keys; sensCs: the game whose sensitivity numbers show: 0 Valorant, 1 CS2, 2 Fortnite
     int chDyn, killCam, speedGraph; // chDyn: the crosshair opens to the real spread; killCam: slow bullet camera on the last kill
-    int srvKind, srvMax, srvLimit, srvA, srvB, srvOpen, key[2], card, skin[19]; // the server you host: K_*, seats, which score limit, players in team A and B, in the public list. key: makes your party code. card: your player card. skin: a finish per weapon model, -1 the one for all (gunSkin)
+    int srvKind, srvMax, srvLimit, srvA, srvB, srvOpen, key[2], card, skin[30]; // the server you host: K_*, seats, which score limit, players in team A and B, in the public list. key: makes your party code. card: your player card. skin: a finish per weapon model, -1 the one for all (gunSkin)
     int bind[32]; // raylib key code, 400 + mouse button, 500 wheel up, 501 wheel down, 0 unbound
 } Settings;
-enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_PING, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, B_THIRD, B_RELOAD, B_WALL, B_FLOOR, B_RAMP, B_CONE, B_EDIT, NB };
-#define DEFAULTS {.srvMax = 10, .srvLimit = 1, .srvA = 5, .srvB = 5, .skin = {[0 ... 18] = -1}, .sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .chCol = {255, 136, 0}, .w = 0, .h = 0, \
+enum { B_FWD, B_BACK, B_LEFT, B_RIGHT, B_JUMP, B_JUMP2, B_CROUCH, B_WALK, B_RIFLE, B_PISTOL, B_KNIFE, B_PING, B_LAST, B_INSPECT, B_RESTART, B_SCORE, B_USE, B_NADE, B_NEXTNADE, B_BUY, B_THIRD, B_RELOAD, B_DROP, B_WALL, B_FLOOR, B_RAMP, B_CONE, B_EDIT, NB };
+#define DEFAULTS {.srvMax = 10, .srvLimit = 1, .srvA = 5, .srvB = 5, .skin = {[0 ... 29] = -1}, .sens = 0.4f, .dpi = 800, .fov = 103, .volume = 60, .chLen = 6, .chGap = 3, .chThick = 2, .chCol = {255, 136, 0}, .w = 0, .h = 0, \
                   .fullscreen = 2, .charm = 1, .fps = 0, .chDot = 1, .chOutline = 1, .quality = 4, .uiSounds = 1, .cScale = 1, .hitMarker = 1, .pointsPopup = 1, .scoreHud = 1, .shotHint = 1, .musicVol = 40, .movement = 1, .countdown = 3, .roundLen = 1, .botLevel = 1, .mapScale = 1, .rifleModel = 1, .pistolModel = 1, .recoil = 1, .editRelease = 1, .sensB = 1, .sensE = 1, .sensA = 1, .sensS = 1, .killCam = 1, .speedGraph = 0, \
-                  .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, KEY_Z, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B, KEY_F5, KEY_R, KEY_Q, KEY_E, KEY_C, KEY_V, KEY_G}}
+                  .bind = {KEY_W, KEY_S, KEY_A, KEY_D, KEY_SPACE, 0, KEY_LEFT_CONTROL, KEY_LEFT_SHIFT, KEY_ONE, KEY_TWO, KEY_THREE, KEY_Z, KEY_Q, KEY_F, KEY_R, KEY_TAB, KEY_E, KEY_G, KEY_X, KEY_B, KEY_F5, KEY_R, KEY_T, KEY_Q, KEY_E, KEY_C, KEY_V, KEY_G}}
 #define NMAPS 15
 #define DUEL NMAPS // the small arena: only on servers
 static const char *MAP_NAMES[NMAPS + 1] = {"Lagoon", "Nightfall", "Drydock", "Campanile", "Split", "Corrode", "Haven", "Saltworks", "Ironyard", "Sunkeep", "Relay", "Vane", "Terrace", "Frostline", "Jade", "Pit"};
@@ -320,11 +331,12 @@ static const struct { const char *k; float *f; int *i; } KEYS[] = {
     {"music_volume", &S.musicVol, 0}, {"shuffle", 0, &S.shuffle}, {"environment", 0, &S.env}, {"movement", 0, &S.movement}, {"gun_skin", 0, &S.gunSkin}, {"custom_map", 0, &S.customMap}, {"countdown", 0, &S.countdown}, {"round_length", 0, &S.roundLen}, {"bot_level", 0, &S.botLevel}, {"head_line", 0, &S.headLine}, {"knife", 0, &S.knife}, {"pistol_model", 0, &S.pistolModel}, {"hand_color", 0, &S.hands}, {"recoil", 0, &S.recoil}, {"rifle_model", 0, &S.rifleModel}, {"sniper_model", 0, &S.sniperModel}, {"short_match", 0, &S.shortM}, {"edge_color", 0, &S.edgeCol}, {"gun_charm", 0, &S.charm}, {"map_scale", &S.mapScale, 0}, {"trained_seconds", &S.trained, 0},
     {"key_forward", 0, &S.bind[0]}, {"key_back", 0, &S.bind[1]}, {"key_left", 0, &S.bind[2]}, {"key_right", 0, &S.bind[3]}, {"key_jump", 0, &S.bind[4]}, {"key_jump2", 0, &S.bind[5]},
     {"key_crouch", 0, &S.bind[6]}, {"key_walk", 0, &S.bind[7]}, {"key_primary", 0, &S.bind[8]}, {"key_pistol", 0, &S.bind[9]}, {"key_knife", 0, &S.bind[10]}, {"key_sniper", 0, &S.bind[11]},
-    {"key_last_weapon", 0, &S.bind[12]}, {"key_inspect", 0, &S.bind[13]}, {"key_restart", 0, &S.bind[14]}, {"key_scoreboard", 0, &S.bind[15]}, {"key_use", 0, &S.bind[16]}, {"key_grenade", 0, &S.bind[17]}, {"key_next_grenade", 0, &S.bind[18]}, {"key_buy", 0, &S.bind[19]}, {"key_third_person", 0, &S.bind[20]}, {"key_reload", 0, &S.bind[21]}, {"key_build_wall", 0, &S.bind[22]}, {"key_build_floor", 0, &S.bind[23]}, {"key_build_ramp", 0, &S.bind[24]}, {"key_build_cone", 0, &S.bind[25]}, {"key_edit", 0, &S.bind[26]},
+    {"key_last_weapon", 0, &S.bind[12]}, {"key_inspect", 0, &S.bind[13]}, {"key_restart", 0, &S.bind[14]}, {"key_scoreboard", 0, &S.bind[15]}, {"key_use", 0, &S.bind[16]}, {"key_grenade", 0, &S.bind[17]}, {"key_next_grenade", 0, &S.bind[18]}, {"key_buy", 0, &S.bind[19]}, {"key_third_person", 0, &S.bind[20]}, {"key_reload", 0, &S.bind[21]}, {"key_drop", 0, &S.bind[22]}, {"key_build_wall", 0, &S.bind[23]}, {"key_build_floor", 0, &S.bind[24]}, {"key_build_ramp", 0, &S.bind[25]}, {"key_build_cone", 0, &S.bind[26]}, {"key_edit", 0, &S.bind[27]},
     {"server_teams", 0, &S.srvKind}, {"server_seats", 0, &S.srvMax}, {"server_limit", 0, &S.srvLimit}, {"server_team_a", 0, &S.srvA}, {"server_team_b", 0, &S.srvB}, {"server_public", 0, &S.srvOpen}, {"party_key_1", 0, &S.key[0]}, {"party_key_2", 0, &S.key[1]}, {"player_card", 0, &S.card}, {"site_map", 0, &S.siteMap}, {"daily_day", 0, &S.dailyDay}, {"daily_best", 0, &S.dailyBest}, {"recoil_pattern", 0, &S.recoilPat}, {"recoil_crosshair", 0, &S.recoilXh}, {"binds_version", 0, &S.bindVer}, {"sens_cs2", 0, &S.sensCs}, {"crosshair_spread", 0, &S.chDyn}, {"bullet_cam", 0, &S.killCam}, {"speed_graph", 0, &S.speedGraph}, {"style", 0, &S.style},
 };
 #define NKEYS (int)(sizeof(KEYS) / sizeof(KEYS[0]))
 
+static int skin_at(int i) { return i < 13 ? i : i == 18 ? 13 : i < 18 ? i + 12 : i - 5; } // number in the file to weapon model: the Deagle (18) and the guns of v9.0 (19 on) came after the knives (13 to 17)
 static void save_settings(void) {
     char tmp[600];
     snprintf(tmp, sizeof tmp, "%s", data_path("settings.tmp")); // written beside the old file, then swapped in: a crash or a full disk never costs you your scores
@@ -333,7 +345,7 @@ static void save_settings(void) {
     for (int i = 0; i < NKEYS; i++)
         if (KEYS[i].f) fprintf(f, "%s=%g\n", KEYS[i].k, *KEYS[i].f);
         else fprintf(f, "%s=%d\n", KEYS[i].k, *KEYS[i].i);
-    for (int i = 0; i < 19; i++) fprintf(f, "skin_%d=%d\n", i == 13 ? 18 : i - (i > 13), S.skin[i]); // the Deagle came later and is number 18 in the file
+    for (int i = 0; i < 30; i++) fprintf(f, "skin_%d=%d\n", i, S.skin[skin_at(i)]);
     for (int m = 0; m < NM; m++) {
         fprintf(f, "best_%d=%d\nplays_%d=%d\n", m, S.best[m], m, S.plays[m]);
         for (int i = 0; i < 8; i++) fprintf(f, "recent_%d_%d=%d\n", m, i, S.recent[m][i]);
@@ -341,9 +353,10 @@ static void save_settings(void) {
     if (!(ferror(f) | fclose(f))) file_swap(tmp, data_path("settings.txt"));
 }
 
+static int rifle_item(int k) { return k > 3 ? k + 1 : (int[]){1, 0, 3, 4}[k]; } // the inventory item of a Valorant rifle, 2 is the custom one
 static void val_rifle(void) { // the Valorant rifles shoot differently: the model follows the gun
-    if (!VAL) { if (S.rifleModel > 2) S.rifleModel = 1; S.recoilPat &= 1, S.sniperModel &= 1; }
-    else if (S.rifleModel != 2) S.rifleModel = (int[]){1, 0, 3, 4}[S.recoilPat];
+    if (!VAL) { if (S.rifleModel > 2) S.rifleModel = 1; if (S.pistolModel > 2) S.pistolModel = 1; if (S.sniperModel > 1) S.sniperModel = 0; if (S.recoilPat > 1) S.recoilPat = 0; }
+    else if (S.rifleModel != 2) S.rifleModel = rifle_item(S.recoilPat);
 }
 static void load_settings(void) {
     FILE *f = fopen(data_path("settings.txt"), "r");
@@ -353,7 +366,7 @@ static void load_settings(void) {
             if (!(fabsf(v) < 1e7f)) v = 0; // also catches nan
             if (sscanf(k, "recent_%d_%d", &a, &b) == 2 && a >= 0 && a < NM && b >= 0 && b < 8) S.recent[a][b] = (int)v;
             else if (sscanf(k, "best_%d", &a) == 1 && a >= 0 && a < NM) S.best[a] = (int)v;
-            else if (sscanf(k, "skin_%d", &a) == 1 && a >= 0 && a < 19) S.skin[a == 18 ? 13 : a + (a > 12)] = v >= 0 && v < NSKIN ? (int)v : -1;
+            else if (sscanf(k, "skin_%d", &a) == 1 && a >= 0 && a < 30) S.skin[skin_at(a)] = v >= 0 && v < NSKIN ? (int)v : -1;
             else if (sscanf(k, "plays_%d", &a) == 1 && a >= 0 && a < NM) S.plays[a] = (int)v;
             else if (sscanf(k, "recent%d", &b) == 1 && b >= 0 && b < 8) S.recent[0][b] = (int)v; // v1.5 files: Gridshot only
             else if (!strcmp(k, "best")) S.best[0] = (int)v;
@@ -367,7 +380,7 @@ static void load_settings(void) {
     S.fov = Clamp(S.fov, 70, 130);
     S.dpi = Clamp(S.dpi, 100, 32000);
     for (int i = 0; i < 3; i++) S.chCol[i] = Clamp(roundf(S.chCol[i]), 0, 255);
-    S.chColor = abs(S.chColor) % 7, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 5, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % NSKIN, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 3, S.hands = abs(S.hands) % 3, S.recoil = abs(S.recoil) % 2, S.rifleModel = abs(S.rifleModel) % 5, S.sniperModel = abs(S.sniperModel) % 3, S.shortM = !!S.shortM, S.edgeCol = abs(S.edgeCol) % 3, S.charm = abs(S.charm) % 4;
+    S.chColor = abs(S.chColor) % 7, S.targetColor = abs(S.targetColor) % 6, S.quality = abs(S.quality) % 5, S.fullscreen = abs(S.fullscreen) % 3, S.mode = abs(S.mode) % NM, S.env = abs(S.env) % NENV, S.movement = abs(S.movement) % 3, S.gunSkin = abs(S.gunSkin) % NSKIN, S.countdown = abs(S.countdown) % 4, S.roundLen = abs(S.roundLen) % 3, S.botLevel = abs(S.botLevel) % 3, S.knife = abs(S.knife) % 5, S.pistolModel = abs(S.pistolModel) % 6, S.hands = abs(S.hands) % 3, S.recoil = abs(S.recoil) % 2, S.rifleModel = abs(S.rifleModel) % 10, S.sniperModel = abs(S.sniperModel) % 4, S.shortM = !!S.shortM, S.edgeCol = abs(S.edgeCol) % 3, S.charm = abs(S.charm) % 4;
     S.mapScale = Clamp(S.mapScale, 0.25f, 4), S.sensB = Clamp(S.sensB, 0.1f, 3), S.sensE = Clamp(S.sensE, 0.1f, 3), S.sensA = Clamp(S.sensA, 0.1f, 3), S.sensS = Clamp(S.sensS, 0.1f, 3);
     if (S.movement == 2) S.style = 1; // before v4.4 this was the Valorant movement preset
     S.movement = !!S.movement, S.style = !!S.style;
@@ -385,8 +398,9 @@ static void load_settings(void) {
     if (S.bindVer < 55 && S.quality == 3) S.quality = 4; // v5.5: the new top level replaces "High" once
     if (S.bindVer < 56 && !VAL) S.recoilXh = 1; // v5.6: as in CS2 since September 2026
     if (S.bindVer < 59) S.bind[B_PING] = KEY_Z; // v5.9: the place of the old sniper key
-    S.bindVer = 59;
-    S.siteMap = map_slot(VAL, S.siteMap) < 0 ? MAP_ORDER[VAL][0] : S.siteMap, S.recoilPat = abs(S.recoilPat) % 4, S.recoilXh = !!S.recoilXh, S.chDyn = !!S.chDyn, S.killCam = !!S.killCam, S.speedGraph = !!S.speedGraph, S.sensCs = abs(S.sensCs) % 3;
+    if (S.bindVer < 60) for (int i = 0; i < B_WALL; i++) if (i != B_DROP && S.bind[i] == S.bind[B_DROP]) S.bind[B_DROP] = 0; // v9.0: the drop key, unless you use T for something else
+    S.bindVer = 60;
+    S.siteMap = map_slot(VAL, S.siteMap) < 0 ? MAP_ORDER[VAL][0] : S.siteMap, S.recoilPat = abs(S.recoilPat) % 9, S.recoilXh = !!S.recoilXh, S.chDyn = !!S.chDyn, S.killCam = !!S.killCam, S.speedGraph = !!S.speedGraph, S.sensCs = abs(S.sensCs) % 3;
     S.srvKind = abs(S.srvKind) % 4, S.srvA = S.srvA < 1 || S.srvA > 5 ? 5 : S.srvA, S.srvB = S.srvB < 1 || S.srvB > 5 ? 5 : S.srvB, S.srvOpen = !!S.srvOpen, S.srvMax = S.srvMax < 2 || S.srvMax > 10 ? 10 : S.srvMax, S.srvLimit = abs(S.srvLimit) % 4, S.card = abs(S.card) % 8;
     if (S.mode == ARENA) S.mode = 0; // the game ended while on a server
     if (S.gun == 3) S.gun = 0, S.rifleModel = 2; // "Custom" start weapon moved to the inventory
@@ -1108,20 +1122,23 @@ static Vector2 rc; // recoil in degrees (x right, y up): bullets go here, the vi
 #define NSLOT(type) ((type) > 3 ? 3 : (type)) // molotov and incendiary share a pocket
 static int nade_kind(int slot, int team);
 static int gk[6], ownPist; // which gun sits in each slot where you buy them; ownPist: the bought pistol
-static int gkind(int w) { // Valorant has several guns for a slot. Rifle: 0 Vandal, 1 Hush, 2 Stag, 3 Wasp; pistol: 1 Sheriff; sniper: 1 Kestrel. CS2: rifle 1 M4, pistol 1 Deagle. Grenades: their type
+static const unsigned char PI_KIND[6] = {2, 0, 1, 3, 4, 5}; // inventory item to pistol, and back
+static int gkind(int w) { // Valorant has several guns for a slot. Rifle: 0 Vandal, 1 Hush, 2 Stag, 3 Wasp, 4 Mastiff, 5 Gnat, 6 Ram, 7 Tusk, 8 Bastion; pistol: 0 Finch, 1 Sheriff, 2 Moth, 3 Hornet, 4 Rook, 5 Stub; sniper: 1 Kestrel, 2 Lynx; shotgun: 1 Gavel. CS2: rifle 1 M4, pistol 1 Deagle. Grenades: their type
     if (w == 5) return nade_kind(nadeType, 0);
     if (FNITE || (!VAL && w != 1)) return w || S.recoilPat != 1 ? 0 : 1;
-    return BUYS || (S.mode == ARENA && deadUntil) ? gk[w] : w == 0 ? S.recoilPat : w == 1 ? S.pistolModel == 2 : w == 3 ? S.sniperModel == 2 : 0;
+    return BUYS || (S.mode == ARENA && deadUntil) ? gk[w] : w == 0 ? S.recoilPat : w == 1 ? VAL ? PI_KIND[S.pistolModel] : S.pistolModel == 2 : w == 3 && S.sniperModel > 1 ? S.sniperModel - 1 : 0;
 }
 #define GID(w) ((w) + 8 * gkind(w)) // gun number: the slot, and which gun of that slot
 static int mag(int w);
+static const unsigned char VGUN[20] = {0, 8, 16, 24, 32, 40, 48, 56, 64, 1, 9, 17, 25, 33, 41, 3, 11, 19, 4, 12}; // every gun number of the Valorant style
+#define NGUN 65
 static const float RELOADS[2][5] = {{2.467f, 2.2f, 0, 3.667f, 4.2f}, {3.067f, 2.2f, 0, 3.667f, 4.2f}}; // AK, M4
 #define RELOAD(w) (VAL ? (w) == 4 && FNITE ? 4.2f : VG[gun_i(w)].reload : RELOADS[S.recoilPat][w])
 #define ARMOR0 (VAL && !FNITE ? 50 : 100) // heavy shields / Kevlar + helmet / Fortnite shield
 static const char *gun_name(int g) { // g: gun number
     int w = g & 7, k = g >> 3;
     if (w == 5) return (const char *[]){"HE GRENADE", "FLASHBANG", "SMOKE GRENADE", "MOLOTOV", "INCENDIARY"}[k];
-    return w == 4 ? "BREAKER" : w == 3 ? !VAL ? "AWP" : k ? "KESTREL" : "HERON" : w == 1 ? k ? VAL ? "SHERIFF" : "DEAGLE" : VAL && !(S.pistolModel & 1) ? "MOTH" : "PISTOL" : VAL ? (const char *[]){"VANDAL", "HUSH", "STAG", "WASP"}[k] : S.rifleModel ? "AK-47" : "M4A1";
+    return w == 4 ? k ? "GAVEL" : "BREAKER" : w == 3 ? !VAL ? "AWP" : (const char *[]){"HERON", "KESTREL", "LYNX"}[k] : w == 1 ? VAL ? (const char *[]){"FINCH", "SHERIFF", "MOTH", "HORNET", "ROOK", "STUB"}[k] : k ? "DEAGLE" : "PISTOL" : VAL ? (const char *[]){"VANDAL", "HUSH", "STAG", "WASP", "MASTIFF", "GNAT", "RAM", "TUSK", "BASTION"}[k] : S.rifleModel ? "AK-47" : "M4A1";
 }
 static float cs_fov(void);
 static float val_zoom(void), val_run(int scoped);
@@ -1130,8 +1147,9 @@ static float scope_fov(void) { // across the screen. Valorant: 103 degrees divid
 }
 static float bloom; // pistol: spread grows with fast follow-up shots
 #define AMMO (ONMAP || S.mode == SPRAY)
+#define MANUAL (wep == 3 ? gkind(3) < 2 : wep == 4 && !gkind(4)) // a bolt or a pump to work after every shot
 #define SCOPED (wep == 3 && scope && (gkind(3) || GetTime() >= boltT)) // the Kestrel stays at your eye between shots
-#define BOLT (VAL ? 1 / (VLW->rate * (gkind(3) && scope ? 0.8f : 1)) : 1.455f) // sniper: seconds a shot, Operator 0.6 a second, AWP 41 a minute
+#define BOLT (VAL ? 1 / (VLW->rate * (gkind(3) == 1 && scope ? 0.8f : 1)) : 1.455f) // sniper: seconds a shot, Operator 0.6 a second, AWP 41 a minute
 static float drawT = -9, swingT = -9; // last weapon switch, last knife attack
 #define SWAP 0.06f // Valorant cuts from one weapon to the next and has the new one up within a tenth of a second; here the old one drops out of view in that gap. Firing waits for DEPLOY as before
 static float swapT = -9, dropK; // when the old weapon began to drop; how far it is while it is drawn
@@ -1387,7 +1405,7 @@ static int try_hurdle(Vector3 f, float now) { // jump at a low wall, rail or win
     return 0;
 }
 #include "feel.h"
-static int mag(int w) { return w == 2 ? 0 : w == 4 ? 5 : VAL ? VG[gun_i(w)].mag : w ? w > 2 ? 5 : gkind(1) ? 7 : 12 : 30; }
+static int mag(int w) { return w == 2 ? 0 : w == 4 && !VAL ? 5 : VAL ? VG[gun_i(w)].mag : w ? w > 2 ? 5 : gkind(1) ? 7 : 12 : 30; }
 static float val_run(int scoped) { return VLW->pace[scoped && VLW->pace[1]] / 0.8f; }
 static float val_zoom(void) { return VLW->zoom[scope > 1 && VLW->zoom[1]]; }
 static void move_builder(float dt) {
@@ -1601,17 +1619,18 @@ static void move_player(float dt) {
 // Weapon models, embedded in the exe. raylib has no load-from-memory for models, so its file callback serves the bytes.
 static Vector3 magOff, magRot; // reload pose: magazine offset, rotation (deg about its front lip); zero = in place
 static float boltZ, boltR, cylO; // bolt or slide: pulled back (units), bolt handle turned up (deg). Revolver: hammer 0..1, cylinder turned (deg), cylO: swung out 0..1
-enum { WP_PISTOL, WP_AK, WP_M4, WP_AWP, WP_VANDAL, WP_HUSH, WP_MOTH, WP_HERON, WP_PUMP, WP_SHERIFF, WP_WASP, WP_KESTREL, WP_STAG, WP_DEAGLE, WP_KNIFE, WP_HE = WP_KNIFE + 5, NWP = WP_HE + 5 }; // knives follow in S.knife order, grenades by type. Parts (meshes): 0 body, 1 magazine (shotgun: a shell), 2 bolt (pistols: silencer, shotgun: pump), 3 pistol slide (revolver: 1 speedloader, 2 hammer, 3 cylinder); butterfly: handle, blade, latch. Grenades: 1 pin (molotov: lighter), 2 lever
+enum { WP_PISTOL, WP_AK, WP_M4, WP_AWP, WP_VANDAL, WP_HUSH, WP_MOTH, WP_HERON, WP_PUMP, WP_SHERIFF, WP_WASP, WP_KESTREL, WP_STAG, WP_DEAGLE, WP_FINCH, WP_HORNET, WP_ROOK, WP_STUB, WP_GNAT, WP_MASTIFF, WP_BASTION, WP_RAM, WP_TUSK, WP_GAVEL, WP_LYNX, WP_KNIFE, WP_HE = WP_KNIFE + 5, NWP = WP_HE + 5 }; // knives follow in S.knife order, grenades by type. Parts (meshes): 0 body, 1 magazine (shotgun: a shell), 2 bolt (pistols: silencer, shotgun: pump), 3 pistol slide (revolver: 1 speedloader, 2 hammer, 3 cylinder; Stub: 1 shells, 2 hammers, 3 barrels; Lynx: 1 rounds, 2 barrels); butterfly: handle, blade, latch. Grenades: 1 pin (molotov: lighter), 2 lever
 #include "snd.h"
 static Model wpModel[NWP], handM, botM; // rigged hand; bot body
 static BoundingBox wpBox[NWP][4]; // per part
 #define RIFLE wp_of(0, 0) // what bots hold
-#define PIST(mi) ((mi) == WP_PISTOL || (mi) == WP_MOTH || (mi) == WP_SHERIFF || (mi) == WP_DEAGLE)
+#define PIST(mi) ((mi) == WP_PISTOL || (mi) == WP_MOTH || (mi) == WP_SHERIFF || ((mi) >= WP_DEAGLE && (mi) <= WP_STUB))
+#define BRK(mi) ((mi) == WP_STUB || (mi) == WP_LYNX) // two barrels that tip down to load
 #define SNIP(mi) ((mi) == WP_AWP || (mi) == WP_HERON || (mi) == WP_KESTREL)
-#define GUN_PARTS(mi) ((mi) == WP_PISTOL && S.pistolModel ? 11 : (mi) == WP_SHERIFF ? 13 : 15) // no silencer; the speedloader shows only in the hand
+#define GUN_PARTS(mi) ((mi) == WP_PISTOL && S.pistolModel ? 11 : (mi) == WP_SHERIFF || BRK(mi) ? 13 : 15) // no silencer; the speedloader shows only in the hand
 static int wp_of(int g, int knife) { // the model of a gun number
     int w = g & 7, k = g >> 3;
-    return w == 0 ? VAL ? (int[]){WP_VANDAL, WP_HUSH, WP_STAG, WP_WASP}[k] : S.rifleModel ? WP_AK : WP_M4 : w == 1 ? k ? VAL ? WP_SHERIFF : WP_DEAGLE : VAL && !(S.pistolModel & 1) ? WP_MOTH : WP_PISTOL : w == 2 ? WP_KNIFE + knife : w == 5 ? WP_HE + k : w == 3 ? !VAL ? WP_AWP : k ? WP_KESTREL : WP_HERON : WP_PUMP;
+    return w == 0 ? VAL ? (int[]){WP_VANDAL, WP_HUSH, WP_STAG, WP_WASP, WP_MASTIFF, WP_GNAT, WP_RAM, WP_TUSK, WP_BASTION}[k] : S.rifleModel ? WP_AK : WP_M4 : w == 1 ? VAL ? (int[]){WP_FINCH, WP_SHERIFF, WP_MOTH, WP_HORNET, WP_ROOK, WP_STUB}[k] : k ? WP_DEAGLE : WP_PISTOL : w == 2 ? WP_KNIFE + knife : w == 5 ? WP_HE + k : w == 3 ? !VAL ? WP_AWP : (int[]){WP_HERON, WP_KESTREL, WP_LYNX}[k] : k ? WP_GAVEL : WP_PUMP;
 }
 static ModelAnimation *botA;
 static int botAN, bArm[2][3] = {{-1, -1, -1}, {-1, -1, -1}}; // [right, left][upper arm, forearm, hand]
@@ -1650,7 +1669,7 @@ static void load_weapons(void) {
         mp[MATERIAL_MAP_METALNESS] = mp[MATERIAL_MAP_OCCLUSION], mp[MATERIAL_MAP_OCCLUSION] = (MaterialMap){0}; // the mask goes to the shader's texture1
         for (int k = 0; k < 3; k++) if (mp[k].texture.id > 1) GenTextureMipmaps(&mp[k].texture), SetTextureFilter(mp[k].texture, TEXTURE_FILTER_ANISOTROPIC_8X);
     }
-    const unsigned char *b[NWP] = {wp_pistol, wp_ak47, wp_m4, wp_awp, wp_vandal, wp_hush, wp_moth, wp_heron, wp_breaker, wp_sheriff, wp_wasp, wp_kestrel, wp_stag, wp_deagle, wp_karambit, wp_butterfly, wp_bayonet, wp_dagger, wp_kukri, wp_he, wp_flash, wp_smoke, wp_molotov, wp_incend}, *e[NWP] = {wp_pistol_end, wp_ak47_end, wp_m4_end, wp_awp_end, wp_vandal_end, wp_hush_end, wp_moth_end, wp_heron_end, wp_breaker_end, wp_sheriff_end, wp_wasp_end, wp_kestrel_end, wp_stag_end, wp_deagle_end, wp_karambit_end, wp_butterfly_end, wp_bayonet_end, wp_dagger_end, wp_kukri_end, wp_he_end, wp_flash_end, wp_smoke_end, wp_molotov_end, wp_incend_end};
+    const unsigned char *b[NWP] = {wp_pistol, wp_ak47, wp_m4, wp_awp, wp_vandal, wp_hush, wp_moth, wp_heron, wp_breaker, wp_sheriff, wp_wasp, wp_kestrel, wp_stag, wp_deagle, wp_finch, wp_hornet, wp_rook, wp_stub, wp_gnat, wp_mastiff, wp_bastion, wp_ram, wp_tusk, wp_gavel, wp_lynx, wp_karambit, wp_butterfly, wp_bayonet, wp_dagger, wp_kukri, wp_he, wp_flash, wp_smoke, wp_molotov, wp_incend}, *e[NWP] = {wp_pistol_end, wp_ak47_end, wp_m4_end, wp_awp_end, wp_vandal_end, wp_hush_end, wp_moth_end, wp_heron_end, wp_breaker_end, wp_sheriff_end, wp_wasp_end, wp_kestrel_end, wp_stag_end, wp_deagle_end, wp_finch_end, wp_hornet_end, wp_rook_end, wp_stub_end, wp_gnat_end, wp_mastiff_end, wp_bastion_end, wp_ram_end, wp_tusk_end, wp_gavel_end, wp_lynx_end, wp_karambit_end, wp_butterfly_end, wp_bayonet_end, wp_dagger_end, wp_kukri_end, wp_he_end, wp_flash_end, wp_smoke_end, wp_molotov_end, wp_incend_end};
     for (int i = 0; i < NWP; i++) { // modelled in the game's frame: muzzle / blade to -z, origin where the hand code wants it
         embedP = b[i], embedN = (int)(e[i] - b[i]);
         SetLoadFileDataCallback(embed_file);
@@ -2100,19 +2119,20 @@ static void layout(float at) { // all targets of the selected mode
 
 // ---------- 5v5: who is in it. Players 0-3 your team, 4-8 the others (the bots[] of that number), 9 you ----------
 #define ME 9
+#define WS 1.0f
 #define TEAM(i) ((i) > 3 && (i) < ME) // 0 yours, 1 theirs
 #define MATES(i, j) (S.mode == TAC ? TEAM(i) == TEAM(j) : S.mode == ARENA && net_mates(i, j))
 typedef struct {
     Vector3 eye, v, push, at, look, hold; // push: side steps, on top of the way. at: where the other team saw it last. look: turned to until lookT. hold: the angle it watches
     float yaw, pitch, seenT, lookT, fireT, goT, loadT, tossT; // loadT: reloading until then. tossT: threw a grenade of type toss
     int toss;
-    int up, gun, armor, nade[4], money, k, d, a, hurt, tgt, burst, job, stand, miss, post, rk, sc, shots, hum, use, nShot, nThrow, killBy, killGun, killHead, paid; Nade thr; // hum: a person at another computer plays it, paid: what they earned so far (their game keeps the purse), use: who holds the Use key. nShot, nThrow, thr, kill*: what the host tells the others about a bot: shots and throws so far, the last throw, who killed it. rk: kills this round, sc: combat score of the match. shots: gone from the magazine. gun: weapon number. hurt: a bit for everyone who hit it (assists). job: attack: which way in, defence: which site. miss: grenades it found no throw for
+    int up, gun, armor, nade[4], money, k, d, a, hurt, tgt, burst, job, stand, miss, post, rk, sc, shots, hum, use, nShot, nThrow, killBy, killGun, killHead, paid, ask, given; Nade thr; // ask: 1 + the gun they want a mate to buy, given: they got one this round. hum: a person at another computer plays it, paid: what they earned so far (their game keeps the purse), use: who holds the Use key. nShot, nThrow, thr, kill*: what the host tells the others about a bot: shots and throws so far, the last throw, who killed it. rk: kills this round, sc: combat score of the match. shots: gone from the magazine. gun: weapon number. hurt: a bit for everyone who hit it (assists). job: attack: which way in, defence: which site. miss: grenades it found no throw for
 } Plr;
 static Plr pl[10];
 #define GUEST (netOn && !netHost) // on somebody else's server: its host plays the bots and the rounds
 #define AFAR(i) (netWins && (GUEST || pl[(i)].hum)) // bots[i] is moved by another computer
 #define BOTUP(i, t) (TEAM(i) == (t) && bots[i].hp > 0 && !pl[i].hum) // a bot of team t that is still up
-static struct { int atk, carry, who, on, half, spec, shots, pick, took, left, nTook, by, gun, lost[2]; float live, prog, dropT, beep, specT, steps, sayT; int bars, clutch[2], worth[2], callBy; const char *call; char los[10][10]; } tac; // bars: the barriers of the buy phase stand. atk: the attacking team. carry: who has the bomb, -1 nobody. who: plants or defuses, prog 0..1. live: the round starts. spec: the mate you watch. pick: weapon at your feet. by, gun: what killed you
+static struct { int atk, carry, who, on, half, spec, shots, pick, took, left, nTook, ask, by, gun, lost[2]; float live, prog, dropT, beep, specT, steps, sayT; int bars, clutch[2], worth[2], callBy; const char *call; char los[10][10]; } tac; // bars: the barriers of the buy phase stand. atk: the attacking team. carry: who has the bomb, -1 nobody. who: plants or defuses, prog 0..1. live: the round starts. spec: the mate you watch. pick: weapon at your feet. ask: 1 + the gun you want a mate to buy. by, gun: what killed you
 #define SPEC ((S.mode == TAC || S.mode == ARENA) && tac.spec >= 0) // you watch a mate: the view, the health and the weapon are theirs
 static struct { int site, st; float go, util, think; } side[2]; // what each team is up to, see tac.h
 static int killGun = -1; // what the feed shows for a kill by a grenade: 5 HE, 6 fire
@@ -2171,9 +2191,10 @@ static const int PRICES[2][7] = {{2700, 4750, 1000, 300, 200, 300, 400}, {2900, 
 #define PRICE PRICES[S.style]
 typedef struct { const char *name; int price, gun, armor, nade, col; } Ware; // gun: gun number or -1; armor: points; nade: 1 + the type; col: column of the menu
 static const Ware SHOP_CS[8] = {{0, 2700, 0}, {0, 4750, 3}, {"Kevlar + Helmet", 1000, -1, 100, 0, 1}, {"HE Grenade", 300, -1, 0, 1, 2}, {"Flashbang", 200, -1, 0, 2, 2}, {"Smoke Grenade", 300, -1, 0, 3, 2}, {"Molotov", 400, -1, 0, 4, 2}, {0, 700, 9, 0, 0, 3}},
-    SHOP_VAL[15] = {{0, 0, 1}, {0, 800, 9}, {0, 1600, 24, 0, 0, 1}, {0, 850, 4, 0, 0, 1}, {0, 2250, 16, 0, 0, 2}, {0, 2900, 8, 0, 0, 2}, {0, 2900, 0, 0, 0, 2}, {0, 950, 11, 0, 0, 3}, {0, 4700, 3, 0, 0, 3}, {"Light Shields", 400, -1, 25, 0, 4}, {"Heavy Shields", 1000, -1, 50, 0, 4}, {"Frag", 300, -1, 0, 1, 5}, {"Flash", 200, -1, 0, 2, 5}, {"Smoke", 300, -1, 0, 3, 5}, {"Molotov", 400, -1, 0, 4, 5}};
+    SHOP_VAL[] = {{0, 0, 1}, {0, 300, 41}, {0, 450, 25}, {0, 500, 17}, {0, 600, 33}, {0, 800, 9}, {0, 1100, 40, 0, 0, 1}, {0, 1600, 24, 0, 0, 1}, {0, 850, 4, 0, 0, 1}, {0, 1850, 12, 0, 0, 1}, {0, 2050, 32, 0, 0, 2}, {0, 2250, 16, 0, 0, 2}, {0, 2900, 8, 0, 0, 2}, {0, 2900, 0, 0, 0, 2}, {0, 2900, 64, 0, 0, 2},
+        {0, 950, 11, 0, 0, 3}, {0, 2400, 19, 0, 0, 3}, {0, 4700, 3, 0, 0, 3}, {0, 1600, 48, 0, 0, 3}, {0, 3200, 56, 0, 0, 3}, {"Light Shields", 400, -1, 25, 0, 4}, {"Heavy Shields", 1000, -1, 50, 0, 4}, {"Frag", 300, -1, 0, 1, 5}, {"Flash", 200, -1, 0, 2, 5}, {"Smoke", 300, -1, 0, 3, 5}, {"Molotov", 400, -1, 0, 4, 5}};
 #define SHOP (VAL ? SHOP_VAL : SHOP_CS)
-#define NSHOP (VAL ? 15 : 8)
+#define NSHOP (VAL ? NA(SHOP_VAL) : 8)
 static int gun_price(int g) { for (int i = 0; i < NSHOP; i++) if (SHOP[i].gun == g) return SHOP[i].price; return 0; }
 #define MY_GUN (ownGun >= 0 ? ownGun : 1 + 8 * ownPist)
 static void own_gun(int g) { if ((g & 7) == 1) ownPist = g >> 3; else ownGun = g; gk[g & 7] = g >> 3; } // it takes the place of what was in that slot
@@ -2579,7 +2600,7 @@ static void load_custom(int k) { // k 0: gun.* (rifle slot), 1: sniper.* (sniper
         return;
     }
 }
-#define QUIET (wep == 1 ? !gkind(1) && !(S.pistolModel & 1) : wep == 0 && VAL && gkind(0) & 1) // silenced: Moth, Hush, Wasp
+#define QUIET (wep == 1 ? VAL ? gkind(1) == 2 : !gkind(1) && !(S.pistolModel & 1) : wep == 0 && VAL && (gkind(0) == 1 || gkind(0) == 3)) // silenced: Moth, Hush, Wasp
 static int thumbGen; // goes up when a custom gun was loaded: its pictures in the inventory are old
 static void load_custom_gun(void) { thumbGen++; if (S.rifleModel == 2) load_custom(0); if (S.sniperModel == 1) load_custom(1); }
 
@@ -2616,6 +2637,10 @@ static BoundingBox wp_box(void) { // the equipped weapon, for framing its previe
 static Matrix part_mtx(int mi, int i) { // where a moving part of a gun is now
     if (mi == WP_SHERIFF && i == 2) return MatrixMultiply(MatrixMultiply(MatrixTranslate(0, -0.01f, -0.057f), MatrixRotateX(-32 * (1 - boltZ) * DEG2RAD)), MatrixTranslate(0, 0.01f, 0.057f)); // hammer
     if ((mi >= WP_KNIFE && mi < WP_HE) || !i || (PIST(mi) && i == 2)) return MatrixIdentity();
+    if (BRK(mi)) { // the barrels tip down about their hinge, the rounds go with them
+        Matrix m = MatrixMultiply(MatrixMultiply(MatrixTranslate(0, 0, 0.0345f), MatrixRotateX(-38 * cylO * DEG2RAD)), MatrixTranslate(0, 0, -0.0345f)); // see stub() in make.py
+        return i > 1 ? m : MatrixMultiply(MatrixTranslate(magOff.x, magOff.y, magOff.z), m);
+    }
     if (mi == WP_SHERIFF && i == 3) { // the cylinder turns about its middle and swings out to the left on its arm
         const float c = 0.01495f; // see sheriff() in make.py
         const Vector3 arm = {-0.00805f, -0.01035f, 0};
@@ -2764,7 +2789,7 @@ static Grip hand_grip(int mi, int g, int left) { // a grip, on the part it holds
         for (int i = 0; i < 20; i++) a.a[i] *= 0.45f;
     }
     else if (g == L_MAG) a = grip_on(a, part_mtx(mi, 1), left);
-    else if (g == L_BOLT || g == R_BOLT || (g == L_FORE && mi == WP_PUMP)) a = grip_on(a, part_mtx(mi, PIST(mi) ? 3 : 2), left);
+    else if (g == L_BOLT || g == R_BOLT || (g == L_FORE && (mi == WP_PUMP || mi == WP_LYNX))) a = grip_on(a, part_mtx(mi, PIST(mi) ? 3 : 2), left);
     return a;
 }
 static Grip hand_at(int mi, const Hold *h, float u, int left) {
@@ -2816,6 +2841,12 @@ static const Reload RL_REV = { // revolver: flick it open, tip the empties out, 
     {{0, {-.10f, -.40f, .26f}}, {.27f, {-.10f, -.40f, .26f, 20}}, {.41f, {-.004f, .014f, .10f, 4}}, {.47f, {0, .002f, .05f}}, {.535f, {0}}, {.565f, {0}}, {.61f, {-.01f, .01f, .07f}}, {.70f, {-.12f, -.36f, .24f, 20}}, {1, {-.12f, -.36f, .24f}}},
     {{.04f, .13f, L_MAG, CLEAR}, {.70f, .84f, L_FORE, {.05f, -.05f, 0}}},
     {{0}}, {.10f, .52f, .685f}, 0};
+static const Reload RL_BRK = { // two barrels: tip them down, tip the empties out, push two in, close
+    {{0}, {.07f, {-.02f, .04f, .02f, 10, 10, 14}}, {.12f, {-.045f, .055f, .02f, 14, 12, -8}}, {.20f, {-.05f, .09f, .03f, 44, 8, -6}}, {.255f, {-.05f, .075f, .03f, 38, 8, -4}}, {.36f, {-.03f, .07f, .0f, 14, -12, -12}}, {.50f, {-.03f, .075f, .0f, 12, -14, -12}}, {.535f, {-.03f, .06f, -.01f, 7, -14, -12}},
+     {.63f, {-.04f, .06f, .0f, 6, -4, -8}}, {.69f, {-.03f, .055f, .01f, 14, 4, 6}}, {.76f, {-.02f, .035f, .01f, 6, 3, 4}}, {1}},
+    {{0, {-.10f, -.40f, .26f}}, {.27f, {-.10f, -.40f, .26f}}, {.41f, {-.004f, .014f, .10f}}, {.47f, {0, .002f, .05f}}, {.535f, {0}}, {1}},
+    {{.04f, .13f, L_MAG, CLEAR}, {.57f, .66f, L_FORE, {.05f, -.05f, 0}}},
+    {{0}}, {.10f, .52f, .685f}, 0};
 #define REV_OPEN(u) (sstep(.09f, .135f, u) - sstep(.655f, .69f, u)) // the cylinder
 #define REV_LOADER(u) ((u) > .26f && (u) < .70f)
 #define SHELL_T(k) (.05f + .15f * (k)) // five shells pushed in from below, one every .15; the empty hand fetches the next
@@ -2826,7 +2857,7 @@ static const Reload RL_PUMP = {
     {{0}, SHELL(0), SHELL(1), SHELL(2), SHELL(3), SHELL(4), {1}},
     {{.01f, .05f, L_MAG, CLEAR}, {.76f, .86f, L_FORE, {.05f, -.03f, 0}}},
     {{0}}, {.135f, .435f, .90f}, 0};
-static const Reload *reload_mi(int mi) { return mi == WP_PUMP ? &RL_PUMP : SNIP(mi) ? &RL_AWP : mi == WP_SHERIFF ? &RL_REV : PIST(mi) ? &RL_PISTOL : mi == WP_AK ? &RL_AK : mi == WP_VANDAL ? &RL_VANDAL : &RL_BOX; }
+static const Reload *reload_mi(int mi) { return mi == WP_PUMP ? &RL_PUMP : SNIP(mi) ? &RL_AWP : mi == WP_SHERIFF ? &RL_REV : BRK(mi) ? &RL_BRK : PIST(mi) ? &RL_PISTOL : mi == WP_AK ? &RL_AK : mi == WP_VANDAL ? &RL_VANDAL : &RL_BOX; }
 #define reload_of(w) reload_mi(wp_of(GID(w), 0))
 static float bolt_cycle(float x) { // AWP, x 0..1: the hand goes to the knob, up, back, forward, down and home. Sets the bolt, returns how much of the hand is on it
     boltR = 62 * (sstep(.24f, .33f, x) - sstep(.66f, .74f, x)), boltZ = 0.115f * (sstep(.33f, .43f, x) - sstep(.54f, .64f, x));
@@ -2842,7 +2873,7 @@ static float act_u(float t) { // how far into the reload the gun and hands are, 
     return VHUD && !preview && wep == 0 && DEPLOY > 0.5f && u < 1 && (S.rifleModel != 2 || gkind(0) > 1) ? 0.58f + 0.42f * u : -1;
 }
 static void guns_and_hands(int mi, float t) { // t: seconds
-    int w = PIST(mi) ? 1 : SNIP(mi) ? 3 : mi == WP_PUMP ? 4 : 0, parts = GUN_PARTS(mi) & (mi == WP_PUMP ? 13 : 15); // the shell shows only in the loading hand
+    int w = PIST(mi) ? 1 : SNIP(mi) ? 3 : mi == WP_PUMP || mi == WP_GAVEL ? 4 : mi == WP_LYNX ? 3 : 0, parts = GUN_PARTS(mi) & (mi == WP_PUMP ? 13 : 15); // the shell shows only in the loading hand
     float u = act_u(t), since = t - lastShotT, up = t - drawT, o[6], onBolt = 0;
     Grip l = GRIPS[mi][L_FORE], r = GRIPS[mi][R_GRIP];
     if (!preview) {
@@ -2854,6 +2885,7 @@ static void guns_and_hands(int mi, float t) { // t: seconds
             if (mi == WP_PUMP) boltZ = 0.05f * (sstep(.87f, .90f, u) - sstep(.92f, .95f, u)), parts |= u < .75f && fmodf(u + .1f, .15f) < .09f ? 2 : 0;
             if (PIST(mi) && !ammo[1]) boltZ = 0.045f * (1 - sstep(.77f, .79f, u)); // locked open until the thumb drops it
             if (mi == WP_SHERIFF) cylO = REV_OPEN(u), boltR = 200 * sstep(.60f, .72f, u), parts |= REV_LOADER(u) ? 2 : 0;
+            if (BRK(mi)) cylO = REV_OPEN(u), parts |= u > .26f && u < .69f ? 2 : 0;
             if (SNIP(mi)) onBolt = bolt_cycle((u - .54f) / .46f);
             l = hand_at(mi, k->left, u, 1), r = hand_at(mi, k->right, u, 0);
         } else {
@@ -3102,8 +3134,8 @@ static void draw_gun(Vector3 at, float t, int flash) {
     if (!FNITE) rlRotatef(rc.y * (1 - RVIEW), 1, 0, 0), rlRotatef(-rc.x * (1 - RVIEW), 0, 1, 0); // the barrel points where the bullets go
     rlRotatef(-tiltK * 6 * ads + sinf(wb) * 1.6f * mb, 0, 0, 1), rlRotatef(land_dip() * 6 + jv * 5, 1, 0, 0); // lean into strafes and steps; gun lags down on takeoff, lifts while falling, nods on landing
     rlRotatef(vmK * (wep > 2 ? 14 : rifle ? 8 : 16) + kick * (VSTILL ? 0.3f : 2) + sway.y * 120, 1, 0, 0);
-    float bk = sniper ? (t - boltT + BOLT) / BOLT : 1; // bolt cycle: roll the gun over and pull the bolt
-    if (sniper && reloadT) bk = (1 - (reloadT - t) / RELOAD(3) - .54f) / .46f;
+    float bk = SNIP(mi) ? (t - boltT + BOLT) / BOLT : 1; // bolt cycle: roll the gun over and pull the bolt
+    if (SNIP(mi) && reloadT) bk = (1 - (reloadT - t) / RELOAD(3) - .54f) / .46f;
     if (bk > 0 && bk < 1) { // the bolt side turned up to you
         float e = sstep(.06f, .26f, bk) * (1 - sstep(.74f, .96f, bk)), pull = sstep(.33f, .43f, bk) - sstep(.54f, .64f, bk);
         rlTranslatef(-0.075f * e, 0.075f * e - 0.01f * pull, -0.07f * e + 0.018f * pull), rlRotatef(-8 * e, 0, 1, 0), rlRotatef(5 * e + 3 * pull, 1, 0, 0), rlRotatef(15 * e, 0, 0, 1);
@@ -3225,19 +3257,30 @@ static int player_hurt(int dmg, Vector3 from, float now) { // returns 1 on death
     php = 0, deaths++, streak = 0, deathT = msgT = now, msg = S.mode == SITE ? "Killed. Pre-aim the angle at head height" : "Killed", deadUntil = now + (FNITE ? 1.6f : 2.2f + KILLCAM), killerP = from, scope = 0;
     return 1;
 }
-static int pump_fire(Vector3 eye, float ay, float ap, float now, Vector3 *end) { // ten pellets in a fixed pattern, one in the middle, three round it, six outside: aim decides, not luck. Valorant: fifteen, 1 + 5 + 9. 1 if it hit someone
+static int slug; // the shot is the Breaker's right click: one shell that bursts into five pellets 7.5 m out
+static int pump_fire(Vector3 eye, float ay, float ap, float now, Vector3 *end) { // ten pellets in a fixed pattern, one in the middle, three round it, six outside: aim decides, not luck. Valorant: the Breaker and the Stub fifteen, 1 + 5 + 9, the Gavel twelve. shortcut: pellets stop at the first wall, let them through once somebody misses it. 1 if it hit someone
     float sum[NBOT] = {0};
     int hd[NBOT] = {0}, v = VAL && !FNITE, any = 0;
     Vector3 at[NBOT];
-    for (int i = 0; i < (v ? 15 : 10); i++) {
-        float r = !i ? 0 : v ? i < 6 ? 1.4f : 2.7f : i < 4 ? 1.1f : 2.3f, a = i * (v ? i < 6 ? 1.257f : 0.698f : i < 4 ? 2.094f : 1.047f);
-        Ray ray = {eye, forward_dir(ay + r * cosf(a), ap + r * sinf(a))};
+    const ValGun *g = VLW;
+    float far = 0; // where the shell of the Breaker's right click bursts
+    Vector3 from = eye;
+    if (v && slug) { // it flies as one lump first: whoever or whatever it meets before that takes all of it
+        Ray ray = {eye, forward_dir(ay, ap)};
+        float best = fminf(map_ray(ray).distance, 7.5f), q = best;
+        int head;
+        far = bot_ray(ray, now, &q, &head) >= 0 || best < 7.5f ? 0 : 7.5f, from = Vector3Add(eye, Vector3Scale(ray.direction, far));
+    }
+    for (int i = 0; i < (v ? slug ? 5 : g->pel : 10); i++) {
+        float r = (!i ? 0 : v ? i < 6 ? 1.4f : 2.7f : i < 4 ? 1.1f : 2.3f) * (v ? g->wide : 1), a = i * (v ? i < 6 ? 1.257f : 0.698f : i < 4 ? 2.094f : 1.047f);
+        if (v && slug) r = !i || !far ? 0 : 3.4f, a = i * PI / 2;
+        Ray ray = {from, forward_dir(ay + r * cosf(a), ap + r * sinf(a))};
         RayCollision m = map_ray(ray);
         float best = m.hit ? m.distance : 1e9f;
         int head = 0, k = pcHit, bi = bot_ray(ray, now, &best, &head);
-        Vector3 e = Vector3Add(eye, Vector3Scale(ray.direction, fminf(best, 60)));
+        Vector3 e = Vector3Add(from, Vector3Scale(ray.direction, fminf(best, 60)));
         if (!i) *end = e;
-        if (bi >= 0) sum[bi] += v ? val_dmg(8, best, head ? 0 : e.y < bots[bi].p.y + EYE * 0.42f ? 2 : 1) * (S.mode == TAC ? 1 : 2 / 3.0f) : (head ? 16.5f : 9.5f) * Clamp(1.25f - best / 28, 0.1f, 1), hd[bi] += head, at[bi] = e; // full damage to 7 m
+        if (bi >= 0) sum[bi] += v ? val_dmg(GUN_I, best, head ? 0 : e.y < bots[bi].p.y + EYE * 0.42f ? 2 : 1) * (S.mode == TAC ? 1 : 2 / 3.0f) : (head ? 16.5f : 9.5f) * Clamp(1.25f - best / 28, 0.1f, 1), hd[bi] += head, at[bi] = e; // full damage to 7 m
         else if (k >= 0) pc_damage(k, 6, e, now);
         else if (m.hit && S.quality >= 2) decals[decalIdx++ % 64] = (Decal){e, m.normal, now, 0};
     }
@@ -3646,10 +3689,10 @@ static void sell_item(int i) { // Valorant: what you bought this round goes back
 }
 static void throw_shell(Vector3 eye, float now) { // out of the right side of the gun
     Vector3 f = forward_dir(yaw, pitch), rt = Vector3Normalize(Vector3CrossProduct(f, (Vector3){0, 1, 0}));
-    int slow = wep > 2; // pulled out by hand, not blown out, and closer to the middle: the gun is turned over then
+    int slow = MANUAL; // pulled out by hand, not blown out, and closer to the middle: the gun is turned over then
     shells[shellIdx++ % 24] = (Shell){Vector3Add(Vector3Add(eye, Vector3Scale(f, 0.6f)), Vector3Add(Vector3Scale(rt, slow ? 0.15f : 0.22f), (Vector3){0, slow ? -0.13f : -0.2f, 0})), Vector3Add(vel, Vector3Add(Vector3Scale(rt, (2.2f + frand()) * (slow ? 0.5f : 1)), (Vector3){(frand() - 0.5f) * 0.6f, (2 + frand()) * (slow ? 0.7f : 1), (frand() - 0.5f) * 0.6f})), Vector3Normalize((Vector3){frand() - 0.5f, frand() - 0.5f, frand() - 0.5f}), now, (900 + frand() * 900) * (slow ? 0.6f : 1), 0, 0, wep};
 }
-#define SHELL_OUT (wep == 4 ? 0.36f : 0.43f * BOLT) // see bolt_cycle
+#define SHELL_OUT (!MANUAL ? 0 : wep == 4 ? 0.36f : 0.43f * BOLT) // see bolt_cycle
 #define BOLT_SND (wep == 3 ? 0.64f * BOLT : 0.75f)
 static void buy_item(int i, float now) {
     if (i >= NSHOP || buy_ok(i)) { play(fxS[FX_NO]); return; }
@@ -3661,7 +3704,7 @@ static void buy_item(int i, float now) {
     if (w->armor) parmor = ownArmor = w->armor;
     if (w->nade) nadeCnt[w->nade - 1]++, nadeType = w->nade - 1;
 }
-static RenderTexture buyRT[15]; // the guns of the buy menu, drawn before the frame
+static RenderTexture buyRT[NA(SHOP_VAL)]; // the guns of the buy menu, drawn before the frame
 static void buy_icon(int i, Vector2 c, float s) { // flat 2D icons for gear and grenades
     Color m = {200, 204, 210, 255}, d = {70, 74, 80, 255};
     if (i == 2) { // vest + helmet
@@ -3694,11 +3737,11 @@ static void nade_glyph(int i, Vector2 c, float s, Color k) { // flat, one colour
 }
 // CS2 / Valorant-style buy screen: money and buy time on top, a column per category, a card per item. Click or a number key buys, in the Valorant style a right click sells
 static void buy_menu(int W, int H, float now) {
-    static const char *COL[2][6] = {{"PRIMARY", "GEAR", "GRENADES", "SIDEARM"}, {"SIDEARMS", "SMG / SHOTGUN", "RIFLES", "SNIPERS", "SHIELDS", "UTILITY"}};
+    static const char *COL[2][6] = {{"PRIMARY", "GEAR", "GRENADES", "SIDEARM"}, {"SIDEARMS", "SMG / SHOTGUN", "RIFLES", "SNIPER / HEAVY", "SHIELDS", "UTILITY"}};
     const Color C_MONEY = {120, 220, 120, 255};
     int v = VAL, nc = v ? 6 : 4, i = 0;
     DrawRectangle(0, 0, W, H, Fade(v ? V_NAVY : C_BG, 0.86f));
-    float x0 = W * (v ? 0.05f : 0.08f), y0 = 70 * U, gap = (v ? 12 : 18) * U, cw = (W - 2 * x0 - (nc - 1) * gap) / nc, top = y0 + 130 * U, ht = H - top - 110 * U, left = fmaxf(0, BUY_T - (now - roundT));
+    float x0 = W * (v ? 0.05f : 0.08f), y0 = 70 * U, gap = (v ? 12 : 18) * U, cw = (W - 2 * x0 - (nc - 1) * gap) / nc, top = y0 + 130 * U, ht = H - top - (v ? 158 : 110) * U, left = fmaxf(0, BUY_T - (now - roundT));
     txt("BUY", x0, y0, 64, C_TEXT);
     txt(TextFormat("Buy time  %.0f s", left), x0 + 150 * U, y0 + 26 * U, 24, C_MUTED);
     if (S.mode == TAC && VAL) txt(TextFormat("Next round at least  %d cr", (int)fminf(9000, money + 1900 + 500 * fminf(tac.lost[0], 2))), x0 + 340 * U, y0 + 26 * U, 24, C_MUTED); // what a loss pays
@@ -3709,7 +3752,7 @@ static void buy_menu(int W, int H, float now) {
     for (int c = 0; c < nc; c++) {
         int n = 0;
         while (i + n < NSHOP && SHOP[i + n].col == c) n++;
-        float cx = x0 + c * (cw + gap), rh = v ? (ht - 3 * gap) / 4 : n < 2 ? (ht - gap) / 2 : (ht - (n - 1) * gap) / n;
+        float cx = x0 + c * (cw + gap), rh = v ? (ht - 5 * gap) / 6 : n < 2 ? (ht - gap) / 2 : (ht - (n - 1) * gap) / n;
         txt(COL[v][c], cx, top - 34 * U, 22, C_MUTED);
         for (int k = 0; k < n; k++, i++) {
             const Ware *w = &SHOP[i];
@@ -3729,14 +3772,22 @@ static void buy_menu(int W, int H, float now) {
             else if (w->armor && v) shield_icon(art.x + art.width / 2, art.y + art.height / 2, (w->armor > 25 ? 32 : 22) * U, Fade(V_CREAM, a));
             else if (w->gun < 0) buy_icon(w->nade ? 2 + w->nade : 2, (Vector2){art.x + art.width / 2, art.y + art.height / 2}, fminf(1.6f, art.height / (95 * U)) * U);
             txt(buy_name(i), r.x + pad, by, nz, Fade(C_TEXT, a));
-            const char *pc = st == 1 && w->nade && !have ? "FULL" : st == 1 ? (lim > 1 ? TextFormat("%d / %d", have, lim) : sell && over ? "SELL" : "OWNED") : w->price ? TextFormat(v ? "%d" : CASH, COST(i)) : "FREE";
+            const char *pc = st == 1 && w->nade && !have ? "FULL" : st == 1 ? (lim > 1 ? TextFormat("%d / %d", have, lim) : sell && over ? "SELL" : "OWNED") : v && tac.ask && tac.ask == w->gun + 1 ? "ASKED" : w->price ? TextFormat(v ? "%d" : CASH, COST(i)) : "FREE";
             txt(pc, r.x + r.width - pad - tw(pc, nz), by, nz, st == 1 ? C_ACCENT : st == 2 ? C_RED : C_MONEY);
             if (w->nade && have && st != 1) txt(TextFormat("%d / %d", have, lim), r.x + r.width - pad - tw(TextFormat("%d / %d", have, lim), 20), r.y + (v ? 8 : 16) * U, 20, C_ACCENT);
             if (over && LPRESS) buy_item(i, now);
-            if (over && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) sell_item(i);
+            if (over && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) { if (v && S.mode == TAC && st != 1 && w->gun >= 0 && w->price) tac.ask = tac.ask == w->gun + 1 ? 0 : w->gun + 1, play(fxS[FX_TICK]); else sell_item(i); } // a gun you do not have: ask for it
         }
     }
-    ctxt(TextFormat(v ? "Click or 1 - 9 to buy      Right click: sell      %s / ESC close" : "Click or 1 - 8 to buy      %s / ESC close", key_name(S.bind[B_BUY])), W / 2.0f, H - 70 * U, 22, C_MUTED);
+    for (int k = 0, n = 0; v && S.mode == TAC && k < 4; k++) if (pl[k].ask && pl[k].up) { // the mates who ask you for a gun
+        int id = 130 + k, g = pl[k].ask - 1;
+        const char *s = TextFormat("%s wants a %s   %d", tac_name(k), gun_name(g), gun_price(g));
+        Rectangle r = {x0 + n++ * (W - 2 * x0 + gap) / 4, H - 122 * U, (W - 2 * x0 - 3 * gap) / 4, 38 * U};
+        int over = hover_track(id, r);
+        DrawRectangleRec(r, Fade(ColorBrightness(C_GLASS, 0.15f * hov[id]), 0.95f)), DrawRectangleLinesEx(r, 1 * U, Fade(C_ACCENT, 0.4f + 0.6f * hov[id])), ctxt(s, r.x + r.width / 2, r.y + 8 * U, 21, money < gun_price(g) ? C_MUTED : C_TEXT);
+        if (over && LPRESS) tac_treat(k, now);
+    }
+    ctxt(TextFormat(v ? S.mode == TAC ? "Click or 1 - 9: buy      Right click: sell, or ask a mate for it      %s / ESC close" : "Click or 1 - 9 to buy      Right click: sell      %s / ESC close" : "Click or 1 - 8 to buy      %s / ESC close", key_name(S.bind[B_BUY])), W / 2.0f, H - 70 * U, 22, C_MUTED);
 }
 
 #include "hud.h"
@@ -3986,21 +4037,26 @@ int main(int argc, char **argv) {
             if (AMMO && !BARE && (!ammo[wep] || (BPRESS(B_RELOAD) && !building && ammo[wep] < mag(wep) && (!scope || wep == 0))) && !reloadT && (wep < 3 || now >= boltT)) reloadT = now + RELOAD(wep), inspT = -9;
             if (reloadT) for (int k = 0; k < 3; k++) { // each sound on the frame its movement lands
                 float at = reloadT - RELOAD(wep) * (1 - reload_of(wep)->ev[k]);
-                if (now >= at && now - dt < at) play_me(wep == 1 && VAL && gkind(1) ? fxS[FX_RVOPEN + k] : k == 2 && wep > 2 ? sBolt : sRl[!wep][k], 1, wep == 1 && !VAL && gkind(1) ? 0.86f : 1);
-                if (wep == 4 && !k) for (int j = 1; j < 5; j++) if (now >= at + .15f * j * RELOAD(4) && now - dt < at + .15f * j * RELOAD(4)) play_me(sRl[0][1], 1, 1); // a click per shell
+                if (now >= at && now - dt < at) play_me(VAL && !FNITE && ((wep == 1 && gkind(1) % 4 == 1) || (wep == 3 && gkind(3) == 2)) ? fxS[FX_RVOPEN + k] : k == 2 && wep > 2 ? sBolt : sRl[!wep][k], 1, wep == 1 && !VAL && gkind(1) ? 0.86f : 1);
+                if (wep == 4 && !gkind(4) && !k) for (int j = 1; j < 5; j++) if (now >= at + .15f * j * RELOAD(4) && now - dt < at + .15f * j * RELOAD(4)) play_me(sRl[0][1], 1, 1); // a click per shell
             }
             if (act_u(now) >= .755f && act_u(now - dt) < .755f && !reloadT) play_me(sRl[1][2], 1, 1);
             static float shellOf; // the shot whose casing is out
-            if (wep > 2 && !BARE && lastShotT != shellOf && now - lastShotT >= SHELL_OUT && now - lastShotT < 1) shellOf = lastShotT, SCOPED ? (void)0 : throw_shell(eye, now); // out when the bolt or the pump is all the way back
-            if (wep > 2 && !BARE && boltT - now < BOLT_SND && boltT - now > BOLT_SND - dt) play_me(sBolt, 1, 1); // bolt pulled 0.45 s after the shot, pump 0.25 s
+            if (wep > 2 && !BARE && lastShotT != shellOf && now - lastShotT >= SHELL_OUT && now - lastShotT < 1) shellOf = lastShotT, SCOPED || (VAL && wep == 3 && gkind(3) == 2) ? (void)0 : throw_shell(eye, now); // out when the bolt or the pump is all the way back
+            if (MANUAL && boltT - now < BOLT_SND && boltT - now > BOLT_SND - dt) play_me(sBolt, 1, 1); // bolt pulled 0.45 s after the shot, pump 0.25 s
             if (reloadT && now >= reloadT) ammo[wep] = mag(wep), reloadT = 0;
-            int autoF = HOLDFIRE || (wep == 0 && !(VAL && gkind(0) == 2)); // rifles are full-auto, the Stag is not
+            int autoF = HOLDFIRE || (VAL && !FNITE ? !VLW->semi : wep == 0), rmb = VAL && !FNITE && !building && !buyOpen && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
             gun_tick(dt, now - lastShotT - SHOT_GAP);
             if (AMMO && !BARE && !ammo[wep] && !building && !deadUntil && !buyOpen && !clickHold && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) play(fxS[FX_DRY]);
-            int fire = !BARE && !building && !deadUntil && !buyOpen && !clickHold && now - drawT > DEPLOY && (wep < 3 || now >= boltT) && !(AMMO && (!ammo[wep] || reloadT)) && (autoF ? IsMouseButtonDown(MOUSE_BUTTON_LEFT) && now >= fireT : IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && (!REALGUN || now - lastShotT >= SHOT_GAP)); // the time it takes to raise the gun after a switch; pistols no faster than the real ones
+            int can = !BARE && !building && !deadUntil && !buyOpen && !clickHold && now - drawT > DEPLOY && (wep < 3 || now >= boltT) && !(AMMO && (!ammo[wep] || reloadT)), three = ADS && VLW->burst;
+            slug = rmb && wep == 4 && !gkind(4);
+            if (!can) burstL = 0;
+            else if (!burstL && now >= burstT && now - lastShotT >= SHOT_GAP && (three ? IsMouseButtonDown(MOUSE_BUTTON_LEFT) : rmb && ALT_CLASSIC)) burstL = three ? VLW->burst : 3, burstT = three ? 0 : now + 0.45f; // 2.22 of the Finch's a second
+            int fire = can && (burstL ? now - lastShotT >= SHOT_GAP || burstL == (three ? VLW->burst : 3) : slug || (!three && now >= burstT && (autoF ? IsMouseButtonDown(MOUSE_BUTTON_LEFT) && now >= fireT : IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && (!REALGUN || now - lastShotT >= SHOT_GAP)))); // the time it takes to raise the gun after a switch; pistols no faster than the real ones
             if (fire) {
                 inspT = -9;
-                if (autoF) fireT = fmaxf(fireT, now - dt) + (wep == 1 ? 0.1f : SHOT_GAP); // AK 600 rpm, M4 666 rpm, Vandal 9.75 and Phantom 11 a second
+                if (burstL) burstL--;
+                if (autoF) fireT = fmaxf(fireT, now - dt) + (wep == 1 && !(VAL && !VLW->semi) ? 0.1f : SHOT_GAP); // AK 600 rpm, M4 666 rpm, Vandal 9.75 and Phantom 11 a second
                 shotsFired++;
                 kick = 1, kickSide = frand() * 2 - 1;
                 if (VAL && !FNITE) val_jolt(0);
@@ -4023,38 +4079,31 @@ int main(int argc, char **argv) {
                 Vector3 f = forward_dir(yaw, pitch), rt = Vector3Normalize(Vector3CrossProduct(f, (Vector3){0, 1, 0}));
                 Vector3 muzzle = Vector3Add(Vector3Add(eye, Vector3Scale(f, 0.55f)), Vector3Add(Vector3Scale(rt, 0.12f), (Vector3){0, -0.1f, 0}));
                 shells[shellIdx++ % 24] = (Shell){Vector3Add(muzzle, Vector3Add(Vector3Scale(f, 0.3f), Vector3Scale(rt, 0.06f))), Vector3Add(Vector3Scale(f, 0.8f), (Vector3){0, 0.35f, 0}), {0, 1, 0}, now, 0, 1, 0, 0}; // smoke puff at the muzzle
-                if (wep < 2) throw_shell(eye, now);
+                if (wep < 2 && !(VAL && wep == 1 && gkind(1) == 5)) throw_shell(eye, now);
                 Vector3 end = Vector3Add(eye, Vector3Scale(ray.direction, 40));
                 if (ray.direction.z < 0) end = Vector3Add(eye, Vector3Scale(ray.direction, (WALL_Z - eye.z) / ray.direction.z));
                 int hitAny = 0;
-                if (wep == 4) hitAny = pump_fire(eye, ay, ap, now, &end);
+                if (wep == 4 || (VAL && !FNITE && VLW->pel)) hitAny = pump_fire(eye, ay, ap, now, &end);
                 else if (ONMAP) { // nearest of wall, bot head, bot body
-                    RayCollision mh = map_ray(ray);
-                    float best = mh.hit ? mh.distance : 1e9f, pen = 1e9f; // pen: bullet went through a crate here (wallbang)
-                    if (mh.hit && mapBlk >= 0 && THIN(&MAP[mapBlk])) { // crates are thin wood: shoot through, half damage after
-                        RayCollision ex = blk_ray((Ray){Vector3Add(ray.position, Vector3Scale(ray.direction, mh.distance + 4)), Vector3Negate(ray.direction)}, &MAP[mapBlk]);
-                        float exitD = mh.distance + 4 - ex.distance;
-                        if (ex.hit && exitD - mh.distance < 3) {
-                            if (S.quality >= 2) decals[decalIdx++ % 64] = (Decal){mh.point, mh.normal, now, 0};
-                            RayCollision m2 = map_ray((Ray){Vector3Add(ray.position, Vector3Scale(ray.direction, exitD + 0.02f)), ray.direction});
-                            pen = mh.distance, best = m2.hit ? exitD + 0.02f + m2.distance : 1e9f, mh = m2, mh.distance = best;
-                        }
-                    }
+                    RayCollision mh = map_pass(ray, VAL && !FNITE ? VLW->pen : -1);
+                    float best = mh.hit ? mh.distance : 1e9f;
                     int head = 0, bi = bot_ray(ray, now, &best, &head);
+                    float left = pass_left(best);
+                    for (int k = 0; k < npass && S.quality >= 2; k++) if (passed[k].in < best) decals[decalIdx++ % 64] = (Decal){passed[k].p, passed[k].n, now, 0};
                     end = Vector3Add(eye, Vector3Scale(ray.direction, fminf(best, 200)));
                     if (bi >= 0) {
                         hitAny = 1, hits++;
-                        int dmg = (head ? wep == 1 && !gkind(1) ? 90 : 150 : wep == 3 ? 150 : wep == 1 && gkind(1) ? 49 : 34) / (best > pen ? 2 : 1); // CS2 helmets: a pistol head shot leaves 10 hp, the Deagle's does not (53 x 3.9 x 0.93), its body shot does 49; wallbangs do half
+                        int dmg = (head ? wep == 1 && !gkind(1) ? 90 : 150 : wep == 3 ? 150 : wep == 1 && gkind(1) ? 49 : 34) * left; // CS2 helmets: a pistol head shot leaves 10 hp, the Deagle's does not (53 x 3.9 x 0.93), its body shot does 49; wallbangs do half
                         if (VAL) { // 5v5 has real shields; elsewhere against 150 (100 health + 50 shield), scaled to the bots' 100 hp and rounded up
                             int raw = val_dmg(GUN_I, best, head ? 0 : end.y < bots[bi].p.y + EYE * 0.42f ? 2 : 1);
-                            dmg = (S.mode == TAC ? raw : (raw * 2 + 2) / 3) / (best > pen ? 2 : 1);
+                            dmg = (int)((S.mode == TAC ? raw : (raw * 2 + 2) / 3) * left);
                         }
                         if (FNITE) dmg = wep == 3 ? head ? 260 : 116 : head ? 50 : 33;
                         if (S.mode == ARENA) arena_hit(bi, dmg, head, end, now);
                         else bot_hit(&bots[bi], dmg, head, end, eye, now); // head = one tap, body = 3 hits, sniper one-shots
                         RayCollision bl = map_ray((Ray){end, ray.direction}); // blood on the surface behind
                         if (!VAL && S.quality >= 2 && bl.hit && bl.distance < 2.5f) decals[decalIdx++ % 64] = (Decal){bl.point, bl.normal, now, 1};
-                        if (best > pen) msg = "WALLBANG", msgT = now;
+                        if (left < 1) msg = "WALLBANG", msgT = now;
                         if (!head) play_at(sImp[2], end); // thud into the body (heads get the helmet dink)
                     } else if (best < 200) play_at(sImp[(mapBlk >= 0 && THIN(&MAP[mapBlk])) || pcHit >= 0], end); // bullet on wall or crate
                     if (bi < 0 && pcHit >= 0 && best < 200) pc_damage(pcHit, wep == 3 ? 150 : wep == 1 ? 25 : 30, end, now); // built pieces take damage
@@ -4179,7 +4228,7 @@ int main(int argc, char **argv) {
             Vector2 wh = {-1, 0}, no = {0, 0};
             SetShaderValue(sh, olLoc, &wh, SHADER_UNIFORM_VEC2);
             iconKey = ik, iconPass = 1;
-            for (int j = 0; j < (VAL ? 10 : 6); j++) { int k = (int[]){0, 1, 2, 3, 4, 9, 8, 16, 24, 11}[j], w = k & 7; render_preview(&iconT[k], w == 4 ? 7 : w, item_of(k), -1, camLoc, now, 1024, 256, w == 1 || w == 2 ? 1.15f : 1.65f), GenTextureMipmaps(&iconT[k].texture), SetTextureFilter(iconT[k].texture, TEXTURE_FILTER_TRILINEAR); }
+            for (int j = 0; j < (VAL ? 21 : 6); j++) { int k = !VAL ? (int[]){0, 1, 2, 3, 4, 9}[j] : j < 20 ? VGUN[j] : 2, w = k & 7; render_preview(&iconT[k], w == 4 ? 7 : w, item_of(k), -1, camLoc, now, 1024, 256, w == 1 || w == 2 ? 1.15f : 1.65f), GenTextureMipmaps(&iconT[k].texture), SetTextureFilter(iconT[k].texture, TEXTURE_FILTER_TRILINEAR); }
             iconPass = 0, SetShaderValue(sh, olLoc, &no, SHADER_UNIFORM_VEC2);
         }
         static int shopKey, faceKey;
@@ -4188,7 +4237,7 @@ int main(int argc, char **argv) {
             float zero = 0;
             SetShaderValue(sh, shOnLoc, &zero, SHADER_UNIFORM_FLOAT);
             if (!VAL) for (int k = 0; k < 3; k++) render_preview(&buyRT[k < 2 ? k : 7], (int[]){0, 3, 1}[k], (int[]){S.rifleModel, S.sniperModel, 2}[k], -1, camLoc, now, 768, 360, 1.3f);
-            else for (int k = iconPass = 1, g; k < 10; k++, iconPass = k < 10) g = SHOP[k - 1].gun, render_preview(&buyRT[k - 1], (g & 7) == 4 ? 7 : g & 7, item_of(g), -1, camLoc, now, 640, 320, (g & 7) == 1 ? 1.45f : (g & 7) == 3 ? 1.3f : 1.45f);
+            else for (int k = iconPass = 1, g; k < 21; k++, iconPass = k < 21) g = SHOP[k - 1].gun, render_preview(&buyRT[k - 1], (g & 7) == 4 ? 7 : g & 7, item_of(g), -1, camLoc, now, 640, 320, (g & 7) == 1 ? 1.45f : (g & 7) == 3 ? 1.3f : 1.45f);
             shopKey = VAL ? ik + fin_key() : 0;
         }
         // ---------- 3D ----------

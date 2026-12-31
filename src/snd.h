@@ -187,8 +187,9 @@ static void snd_load(void) {
 // ----- what the game plays -----
 static int gun_snd(int mi) { // the sound of a weapon model
     return (int[]){[WP_PISTOL] = S.pistolModel & 1 || VAL ? GS_PISTOL : GS_MOTH, [WP_AK] = GS_AK, [WP_M4] = GS_M4, [WP_AWP] = GS_AWP, [WP_VANDAL] = GS_VANDAL, [WP_HUSH] = GS_HUSH, [WP_MOTH] = GS_MOTH, [WP_HERON] = GS_HERON, [WP_PUMP] = VAL ? GS_BREAKER : GS_PUMP,
-        [WP_SHERIFF] = GS_SHERIFF, [WP_WASP] = GS_SMG, [WP_KESTREL] = GS_KESTREL, [WP_STAG] = GS_STAG, [WP_DEAGLE] = GS_DEAGLE, [WP_KNIFE] = 0}[mi < WP_KNIFE ? mi : WP_KNIFE];
+        [WP_SHERIFF] = GS_SHERIFF, [WP_WASP] = GS_SMG, [WP_KESTREL] = GS_KESTREL, [WP_STAG] = GS_STAG, [WP_DEAGLE] = GS_DEAGLE, [WP_FINCH] = GS_PISTOL, [WP_HORNET] = GS_PISTOL, [WP_ROOK] = GS_DEAGLE, [WP_STUB] = GS_PUMP, [WP_GNAT] = GS_M4, [WP_MASTIFF] = GS_M4, [WP_BASTION] = GS_STAG, [WP_RAM] = GS_AK, [WP_TUSK] = GS_AK, [WP_GAVEL] = GS_BREAKER, [WP_LYNX] = GS_KESTREL, [WP_KNIFE] = 0}[mi < WP_KNIFE ? mi : WP_KNIFE];
 }
+static float gun_pitch(int mi) { return mi < WP_FINCH || mi > WP_LYNX ? 1 : (float[]){1.06f, 1.18f, 1.1f, 1.12f, 1.3f, 0.94f, 0.86f, 1.12f, 0.86f, 1.1f, 0.88f}[mi - WP_FINCH]; } // shortcut: the guns of v9.0 use the recordings of the others at another speed, own ones once the sound library is at hand (assets/sfx/make.py)
 static void step_sound(void) { // your own
     play_me(sStep[GetRandomValue(0, 5)], 0.8f, 0.92f + frand() * 0.16f);
     if (jumpH < 0.01f && pos.y > 0.3f && MD->v == NULL) play_me(sImp[1], 0.22f, 0.72f); // up on a crate
@@ -199,7 +200,7 @@ static void step_at(Vector3 p) { // somebody else walks
 }
 static void shot_at(int mi, Vector3 p) { // somebody else's gun: up close the shot, from far mostly its echo off the houses
     int k = gun_snd(mi);
-    float t = Clamp((Vector3Distance(p, earP) - 8) / 26, 0, 1), pt = 0.97f + frand() * 0.06f;
+    float t = Clamp((Vector3Distance(p, earP) - 8) / 26, 0, 1), pt = (0.97f + frand() * 0.06f) * gun_pitch(mi);
     snd_put(gunN[k][GetRandomValue(0, 2)], &p, 0.85f - 0.6f * t, pt, 13, 0.7f), snd_put(gunF[k], &p, 1.3f * t, pt, 34, 0.2f);
 }
 static void whizz(Vector3 a, Vector3 b) { // a bullet passed your head

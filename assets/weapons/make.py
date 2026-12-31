@@ -892,6 +892,150 @@ def stag():  # semi-automatic rifle, own design: long and slim, a tall sight rib
     solid([(5.4, -1.2), (-1.0, -1.2), (.0, -9.6), (6.0, -8.8)], 2.0, 'gun', .2, part=1), solid([(-.4, -9.2), (6.4, -8.3), (6.3, -9.5), (-.5, -10.4)], 2.4, 'orange', .18, part=1)
 
 
+# the guns of v9.0, all own designs. Shared: the trigger, the grip and the guard of a long gun, a barrel with its hole
+def trig(): solid(curve([(-4.9, -1.5), (-5.0, -2.6), (-4.4, -3.6)], 7) + curve([(-5.0, -3.7), (-5.9, -2.5), (-5.9, -1.5)], 7), .8, 'orange', .08)
+def guard(): solid([(-1.0, -1.4), (-1.1, -4.2), (-7.6, -5.0), (-9.4, -4.2), (-9.0, -3.2), (-7.4, -4.2), (-1.9, -3.5), (-1.8, -1.4)], 1.2, 'gun', .12)
+def hand(w=2.3): solid([(-7.7, -2.2), (-12.7, -2.2), (-13.6, -4.4), (-15.6, -11.8), (-15.2, -13.0), (-11.4, -13.4), (-10.6, -12.6), (-10.0, -8.6), (-9.6, -6.4), (-8.8, -4.6)], w, 'grip', .55, seg=3)
+def barrel(f0, f1, r, mat='black', u=2.6, s=0, part=0): cut(lathe([(f0, r), (f1 - .3, r), (f1, r - .15)], u, mat, s=s, n=32, part=part), lathe([(f1 - 1.2, r * .55), (f1 + 1, r * .55)], u, 'dark', s=s)), lathe([(f1 - 1.1, r * .5), (f1 - .9, r * .5)], u, 'rubber', s=s, part=part)
+def sights(f0, f1, u):  # an open rear sight and a post, both as high as each other
+    solid([(f0, u), (f0 + 3.2, u), (f0 + 2.8, u + 1.2), (f0 + .4, u + 1.2)], 2.2, 'dark', .12), solid([(f1, u - .4), (f1 + 2.6, u - .4), (f1 + 1.9, u + 2.6), (f1 + .9, u + 2.6)], .6, 'dark', .1), solid([(f1 + 1.0, u + 2.0), (f1 + 1.8, u + 2.0), (f1 + 1.7, u + 2.5), (f1 + 1.1, u + 2.5)], .7, 'orange', .04)
+    for s in (-1, 1): solid([(f0 + .4, u + 1.0), (f0 + 2.8, u + 1.0), (f0 + 2.3, u + 2.6), (f0 + .9, u + 2.6)], .42, 'dark', .1, s * .88)
+
+
+def sidearm(slide, nose, guard_f, body, low, mag_u, trim):  # a pistol: slide outline, muzzle, front of the guard, bottom of the grip
+    sl = solid(slide, 2.7, body, .2, part=3, seg=3)
+    top = max(u for f, u in slide)
+    cut(sl, *[solid([(f, 1.9), (f + .4, 1.9), (f + .9, top + .5), (f + .5, top + .5)], .5, 'dark', 0, s * 1.4) for f in (-6.2, -5.3, -4.4, -3.5) for s in (-1, 1)])
+    cut(sl, solid([(1.4, 3.0), (6.0, 3.0), (6.4, 5.4), (1.8, 5.4)], 2.0, 'dark', 0, .8), lathe([(nose - 2, .85), (nose + 3, .85)], 2.6, 'dark'))
+    solid([(1.5, 2.4), (5.9, 2.4), (6.2, top - .25), (1.9, top - .25)], 1.8, 'steel', .1), barrel(5, nose + .5, .72, 'steel', part=2)
+    solid([(-6.6, top - .1), (-4.9, top - .1), (-5.4, top + .6), (-6.4, top + .6)], 2.0, 'dark', .08, part=3), solid([(nose - 2.4, top - .2), (nose - 1.0, top - .2), (nose - 1.3, top + .6), (nose - 1.9, top + .6)], .5, trim, .05, part=3)
+    fr = solid([(nose - .6, 1.45), (nose - 1.2, .1), (guard_f, -.2), (guard_f - .2, -3.6), (guard_f - 1.2, -4.6), (1.2, -4.6), (-.4, -4.9), (-2.4, low + .9), (-3.0, low), (-7.5, low + .5), (-7.6, low + 1.4), (-6.0, -5.0), (-5.7, -2.6), (-6.6, -.4), (-8.2, .7), (-8.2, 1.2), (-7.0, 1.45)], 2.4, 'polymer', .32, seg=3)
+    cut(fr, solid([(guard_f - 1.2, -1.0), (guard_f - 1.3, -3.0), (guard_f - 2.0, -3.7), (1.6, -3.7), (.4, -1.8), (.9, -.8)], 6, 'dark', 0))
+    for s in (-1, 1): solid([(-1.0, -4.2), (-3.0, low + 1.3), (-6.8, low + 1.6), (-5.3, -4.8), (-4.4, -2.6)], .3, 'grip', .12, s * 1.18)
+    solid(curve([(3.8, -.6), (3.5, -1.9), (4.0, -3.1)], 8) + curve([(3.3, -3.2), (2.4, -1.9), (2.5, -.6)], 8), .85, trim, .1), pin(6.0, .5, .22, 2.8, 'dark'), pin(-3.4, -.1, .22, 2.8, 'dark')
+    solid([(-.9, -1.2), (-4.4, -1.0), (-6.8, -11.4), (-3.4, -11.8)] if mag_u > -13.5 else [(-.9, -1.2), (-4.4, -1.0), (-6.4, -10.0), (-7.6, mag_u + .6), (-4.2, mag_u)], 1.9, 'steel', .10, part=1)
+    solid([(-2.5, -11.6), (-7.4, -11.2), (-8.0, -12.4), (-7.4, -12.9), (-2.8, -13.2), (-2.2, -12.4)] if mag_u > -13.5 else [(-3.8, mag_u + .5), (-8.0, mag_u + .9), (-8.3, mag_u - .3), (-4.0, mag_u - .8)], 2.6, trim, .22, part=1, seg=3)
+
+
+def finch(): sidearm([(-7.0, 1.45), (12.6, 1.45), (12.9, 3.6), (12.2, 4.2), (-6.0, 4.2), (-7.0, 3.5)], 12.8, 7.0, 'black', -12.3, -13, 'white')  # the free pistol: short and plain
+
+
+def hornet():  # automatic pistol: a slotted brake and a long magazine
+    sidearm([(-7.4, 1.45), (13.4, 1.45), (14.0, 3.0), (12.6, 4.4), (-5.4, 4.4), (-7.4, 3.2)], 13.6, 7.4, 'gun', -12.0, -19, 'orange')
+    br = xsec([(-1.1, 1.3), (1.1, 1.3), (1.3, 1.8), (1.3, 3.4), (.8, 4.1), (-.8, 4.1), (-1.3, 3.4), (-1.3, 1.8)], 14.6, 19.0, 'black', .12, part=2)
+    cut(br, *[box(f, f + .6, 3.0, 5, 4, 'dark', 0) for f in (15.4, 16.6, 17.8)], lathe([(13, .6), (20, .6)], 2.6, 'dark')), solid([(8.4, .1), (12.4, .2), (12.0, -1.6), (9.0, -1.8)], 2.0, 'polymer', .2)
+
+
+def rook():  # heavy eight-shot pistol: a tall slab with a rib and a weight under the barrel
+    sidearm([(-7.8, 1.45), (16.0, 1.45), (17.2, 2.4), (16.6, 4.9), (-6.4, 4.9), (-7.8, 3.8)], 16.8, 8.2, 'nickel', -12.4, -13, 'orange')
+    solid([(16.4, 1.3), (15.6, -1.0), (9.0, -1.4), (8.4, .2), (8.4, 1.3)], 2.3, 'gun', .22, seg=3), box(-3.2, 14.6, 4.8, 5.15, .9, 'dark', .06, part=3)
+
+
+def twin(f0, f1, r, gap, part, mat='black'):  # two barrels side by side with a rib
+    for s in (-1, 1): barrel(f0, f1, r, mat, 2.2, s * gap, part)
+    box(f0, f1 - .6, 3.0, 3.5, .8, 'dark', .08, part=part), box(f0, f1 - 1, .9, 1.5, .7, 'dark', .05, part=part)
+
+
+def stub():  # sawn-off double barrel. Part 1: two shells where they meet the open breech, part 2: the hammers, part 3: the barrels, they tip down about (3, 0) (see part_mtx in main.c)
+    solid([(2.6, 3.7), (3.6, 1.0), (4.0, -.6), (2.0, -1.4), (-2.6, -1.4), (-6.8, -.8), (-8.0, 1.2), (-5.6, 3.7)], 3.6, 'gun', .3, seg=3)
+    solid([(-4.4, 2.6), (-7.6, 2.4), (-9.0, -.6), (-8.4, -4.0), (-8.6, -9.0), (-7.6, -11.6), (-4.0, -11.9), (-2.6, -10.4), (-3.0, -5.0), (-1.6, -1.2)], 2.7, 'walnut', .7, seg=4)
+    fr = solid([(6.4, .6), (6.6, -3.4), (5.4, -4.6), (0, -4.6), (-2.6, -3.4), (-2.6, .2)], 1.3, 'gun', .15)
+    cut(fr, solid([(5.4, -.8), (5.5, -3.0), (4.8, -3.7), (.4, -3.7), (-1.6, -2.8), (-1.6, -.8)], 6, 'dark', 0))
+    solid(curve([(3.4, -.8), (3.0, -1.9), (3.6, -3.1)], 8) + curve([(2.8, -3.2), (1.9, -1.9), (2.0, -.8)], 8), .8, 'orange', .1)
+    for s in (-1, 1): solid([(-5.0, 3.0), (-6.2, 3.4), (-7.6, 5.2), (-6.8, 5.5), (-5.0, 4.4), (-4.0, 3.4)], .7, 'steel', .1, s * .9, part=2)
+    twin(3.2, 23.0, 1.35, 1.3, 3), solid([(6.0, .8), (18.0, .8), (17.4, -1.2), (8.4, -1.4)], 3.4, 'walnut', .5, part=3, seg=4), solid([(21.2, 3.2), (22.4, 3.2), (22.0, 4.2), (21.5, 4.2)], .5, 'orange', .05, part=3)
+    for s in (-1, 1): lathe([(2.0, 1.08), (3.0, 1.08)], 2.2, 'brass', s=s * 1.3, n=20, part=1), lathe([(3.0, .98), (7.6, .98), (7.9, .7)], 2.2, 'red', s=s * 1.3, n=20, part=1)
+
+
+def gnat():  # small burst submachine gun: a stamped tube, a skeleton stock, the magazine in front
+    up = solid([(-13.4, 1.0), (11.0, 1.0), (12.0, 2.0), (11.4, 4.4), (-13.4, 4.4)], 2.8, 'gun', .35, seg=3)
+    cut(up, solid([(-2.6, 2.2), (3.0, 2.2), (3.4, 3.6), (-2.2, 3.6)], 1.0, 'dark', 0, 1.4), *[pin(f, 2.8, .55, 6, 'dark', n=16) for f in (6.4, 8.2, 10.0)])
+    solid([(-2.4, 2.3), (2.9, 2.3), (3.1, 3.5), (-2.1, 3.5)], .3, 'steel', .05, 1.0), barrel(11, 22, .85), lathe([(11.0, 1.4), (13.0, 1.4), (13.4, 1.1)], 2.6, 'dark')
+    solid([(-13.2, 1.2), (10.6, 1.2), (9.8, -.8), (6.2, -1.2), (5.8, -5.0), (0, -4.8), (-1.0, -1.6), (-7.6, -1.6), (-8.4, -2.8), (-12.4, -2.8), (-14.0, -.6)], 2.4, 'polymer', .25, seg=3), guard(), trig(), hand()
+    solid([(10.4, .9), (18.6, .7), (18.2, -1.0), (10.0, -1.2)], 2.3, 'polymer', .3, seg=3)
+    st = solid([(-13.0, 3.8), (-27.4, 3.6), (-27.4, -5.4), (-25.6, -5.4), (-13.4, .2)], 1.6, 'steel', .2)
+    cut(st, solid([(-14.4, 2.6), (-25.8, 2.4), (-25.8, -3.4), (-14.8, 1.0)], 6, 'dark', 0)), box(-28.8, -27.0, -6.2, 4.2, 2.9, 'rubber', .4, seg=3), sights(-9.8, 7.6, 4.4)
+    solid([(5.0, -1.4), (.9, -1.4), (.6, -15.4), (4.6, -15.8)], 1.8, 'dark', .18, part=1), solid([(.2, -15.0), (5.1, -15.5), (5.0, -16.8), (.1, -16.4)], 2.3, 'orange', .18, part=1)
+
+
+def mastiff():  # bullpup burst rifle look: a deep square front, the stock runs straight back
+    up = solid([(-14.0, 1.0), (24.0, 1.0), (25.4, 2.0), (24.4, 4.8), (-9.0, 4.8), (-14.0, 3.6)], 3.2, 'gun', .3, seg=3)
+    cut(up, solid([(-3.4, 2.1), (3.8, 2.1), (4.2, 3.7), (-3.0, 3.7)], 1.2, 'dark', 0, 1.7), *[solid([(f, 1.7), (f + 2.0, 1.7), (f + 3.0, 4.0), (f + 1.0, 4.0)], .6, 'dark', 0, s * 1.6) for f in (9.4, 13.0, 16.6, 20.2) for s in (-1, 1)])
+    solid([(-3.2, 2.2), (3.6, 2.2), (3.9, 3.5), (-2.9, 3.5)], .3, 'steel', .05, 1.15)
+    solid([(-14.4, 1.2), (25.0, 1.2), (23.6, -1.6), (9.0, -1.8), (7.2, -4.8), (-1.6, -4.4), (-2.4, -1.4), (-7.6, -1.5), (-8.6, -2.8), (-12.6, -2.8), (-15.2, -.4)], 2.9, 'polymer', .4, seg=3), guard(), trig(), hand(2.4)
+    st = solid([(-13.8, 3.8), (-14.2, -1.0), (-20.0, -2.4), (-29.6, -7.6), (-31.8, -7.6), (-31.8, 4.4), (-22.0, 4.4)], 3.0, 'polymer', .5, seg=4)
+    cut(st, solid([(-19.6, -.2), (-28.6, -.2), (-28.6, -4.6), (-20.6, -1.4)], 6, 'dark', 0)), box(-33.6, -31.4, -8.4, 4.6, 3.1, 'rubber', .45, seg=3)
+    barrel(24, 34, 1.0), lathe([(33.0, 1.4), (37.2, 1.4), (37.8, 1.1)], 2.6, 'dark', bevel=.1), lathe([(37.7, .6), (37.9, .6)], 2.6, 'rubber'), rail(-9.0, 6.0, 4.9), sights(-9.4, 19.4, 5.2)
+    solid([(6.6, -1.4), (-.9, -1.4), (.6, -11.0), (2.4, -16.4), (8.8, -14.6), (7.2, -9.6)], 2.1, 'polymer', .2, part=1), solid([(2.0, -16.0), (9.2, -14.0), (9.0, -15.4), (1.9, -17.4)], 2.5, 'orange', .18, part=1)
+
+
+def bastion():  # heavy marksman rifle: a long fluted barrel in a skeleton shroud
+    up = solid([(-14.0, 1.0), (13.0, 1.0), (14.4, 2.2), (13.4, 5.0), (-10.0, 5.0), (-14.0, 3.6)], 3.2, 'nickel', .26, seg=3)
+    cut(up, solid([(-3.4, 2.1), (4.4, 2.1), (4.8, 3.8), (-3.0, 3.8)], 1.2, 'dark', 0, 1.7), *[solid([(f, 4.2), (f + .6, 4.2), (f + 1.4, 5.6), (f + .8, 5.6)], 5, 'dark', 0) for f in (-8.6, -7.0, 8.0, 9.6)])
+    solid([(-3.2, 2.2), (4.2, 2.2), (4.5, 3.6), (-2.9, 3.6)], .3, 'steel', .05, 1.15)
+    solid([(-14.4, 1.2), (13.0, 1.2), (12.0, -1.2), (7.4, -1.5), (6.8, -4.6), (-1.6, -4.4), (-2.4, -1.4), (-7.6, -1.5), (-8.6, -2.8), (-12.6, -2.8), (-15.2, -.4)], 2.7, 'gun', .28, seg=3), guard(), trig(), hand(2.4)
+    solid([(-13.8, 4.2), (-14.4, .8), (-32.0, .4), (-32.0, 4.2)], 2.6, 'gun', .35, seg=3), solid([(-24.0, 1.0), (-27.0, 1.0), (-32.0, -7.2), (-29.0, -7.2)], 2.0, 'polymer', .3), box(-34.2, -31.8, -8.2, 4.8, 3.2, 'rubber', .45, seg=3), solid([(-18.4, 3.8), (-19.2, 5.4), (-28.0, 5.4), (-29.0, 3.8)], 2.9, 'polymer', .4, seg=3)
+    hg = xsec([(-1.3, -.4), (1.3, -.4), (2.1, 1.2), (2.1, 3.8), (1.0, 5.0), (-1.0, 5.0), (-2.1, 3.8), (-2.1, 1.2)], 13.0, 33.0, 'polymer', .2)
+    cut(hg, xsec([(-1.5, .6), (1.5, .6), (1.5, 4.2), (-1.5, 4.2)], 12, 34, 'dark', 0), *[solid([(f, 1.2), (f + 4.0, 1.2), (f + 5.2, 3.8), (f + 1.2, 3.8)], 8, 'dark', 0) for f in (15.0, 21.0, 27.0)])
+    barrel(13, 52, 1.05)
+    for f in (47.0, 49.0): lathe([(f, 1.55), (f + 1.2, 1.55)], 2.6, 'dark', n=32, bevel=.08)
+    box(-9.0, 32.0, 4.9, 5.5, 1.2, 'dark', .1), sights(-9.0, 28.6, 5.4)
+    solid([(6.0, -1.4), (-1.0, -1.4), (-.2, -11.4), (6.6, -10.4)], 2.2, 'gun', .2, part=1), solid([(-.6, -11.0), (7.0, -9.9), (6.9, -11.3), (-.7, -12.4)], 2.6, 'orange', .18, part=1)
+
+
+def lmg(rear, front, nose, r):  # what both machine guns share: receiver, stock, handle on top
+    B = 2.6
+    up = solid([(-14.6, 1.0), (rear, 1.0), (rear + 1.2, 2.2), (rear, 5.4), (-11.0, 5.4), (-14.6, 3.8)], 3.8, 'gun', .3, seg=3)
+    cut(up, solid([(-4.0, 1.9), (4.6, 1.9), (4.6, 3.6), (-4.0, 3.6)], 1.2, 'dark', 0, 2.0), box(-8.0, 5.0, 4.9, 6, 5, 'dark', 0))
+    box(-7.8, 4.8, 4.6, 5.5, 3.6, 'polymer', .2, seg=3), solid([(-3.8, 2.0), (4.4, 2.0), (4.4, 3.5), (-3.8, 3.5)], .3, 'steel', .05, 1.4)
+    solid([(-14.8, 1.2), (rear, 1.2), (rear - .8, -1.4), (-2.4, -1.6), (-7.6, -1.6), (-8.6, -2.8), (-12.6, -2.8), (-15.4, -.4)], 3.0, 'polymer', .3, seg=3), guard(), trig(), hand(2.5)
+    st = solid([(-14.2, 3.8), (-14.8, -1.0), (-21.0, -2.0), (-30.0, -7.8), (-33.0, -7.8), (-33.0, 4.2), (-23.0, 4.4)], 3.2, 'polymer', .5, seg=4)
+    cut(st, solid([(-20.0, 1.6), (-30.0, 1.8), (-30.0, -4.6), (-21.0, -.6)], 6, 'dark', 0)), box(-35.4, -32.6, -8.8, 4.6, 3.4, 'rubber', .5, seg=3)
+    barrel(rear, nose, r), lathe([(nose - 5.4, r + .45), (nose - 1.2, r + .7), (nose - .8, r + .3)], B, 'dark', bevel=.1)
+    for s in (-1, 1): solid([(front - 4, .2), (front - 2, .2), (front - 16, -1.6), (front - 18, -1.6)], .7, 'dark', .15, s * 1.8)
+
+
+def ram():  # light machine gun: a drum under a slim body, a finned barrel
+    lmg(14.0, 34.0, 50.0, 1.1)
+    sh_ = xsec([(-1.4, .1), (1.4, .1), (2.1, 1.4), (2.1, 3.8), (1.2, 4.9), (-1.2, 4.9), (-2.1, 3.8), (-2.1, 1.4)], 13.6, 31.0, 'polymer', .2)
+    cut(sh_, *[pin(f, 2.8, .8, 8, 'dark', n=20) for f in (17.0, 20.4, 23.8, 27.2)])
+    for f in range(33, 43, 2): lathe([(f, 1.55), (f + .8, 1.55)], 2.6, 'black', n=32, bevel=.06)
+    sights(-10.4, 27.0, 5.3), solid([(6.4, -1.4), (.6, -1.4), (.8, -4.4), (6.2, -4.4)], 2.4, 'gun', .15, part=1), pin(3.5, -8.6, 5.0, 4.4, 'gun', n=40, bevel=.35, part=1), pin(3.5, -8.6, 3.4, 4.7, 'dark', n=32, bevel=.1, part=1), pin(3.5, -8.6, 1.2, 5.0, 'orange', n=24, bevel=.1, part=1)
+
+
+def tusk():  # heavy machine gun: a carrying handle, a belt box, a thick shroud
+    lmg(17.0, 40.0, 58.0, 1.3)
+    sh_ = xsec([(-1.7, -.6), (1.7, -.6), (2.6, 1.0), (2.6, 4.0), (1.5, 5.4), (-1.5, 5.4), (-2.6, 4.0), (-2.6, 1.0)], 16.4, 38.0, 'gun', .25)
+    cut(sh_, xsec([(-1.8, .4), (1.8, .4), (1.8, 4.6), (-1.8, 4.6)], 15, 39, 'dark', 0), *[solid([(f, 1.3), (f + 2.6, 1.3), (f + 3.6, 3.7), (f + 1.0, 3.7)], 9, 'dark', 0) for f in (18.6, 23.4, 28.2, 33.0)])
+    solid([(8.0, 5.0), (9.6, 9.0), (19.6, 9.0), (21.0, 5.0), (19.4, 5.0), (18.6, 7.8), (11.0, 7.8), (10.2, 5.0)], 1.6, 'polymer', .4, seg=3)
+    sights(-10.4, 34.0, 5.6), box(-3.6, 9.6, -12.4, -2.0, 6.6, 'olive', .35, .2, part=1, seg=3), box(-4.0, 10.0, -3.2, -2.2, 7.0, 'dark', .15, .2, part=1), box(1.4, 4.6, -12.7, -12.2, 4.0, 'orange', .1, .2, part=1)
+    for i in range(6): rod((1.0, 2.6 - i * .95, -2.4), (6.0, 2.6 - i * .95, -2.4), .42, 'brass', 12, .04, part=1)
+
+
+def gavel():  # automatic shotgun with a drum
+    B = 2.6
+    up = solid([(-14.0, 1.0), (14.0, 1.0), (15.0, 2.2), (14.0, 5.0), (-10.4, 5.0), (-14.0, 3.6)], 3.5, 'gun', .3, seg=3)
+    cut(up, solid([(-3.0, 1.9), (5.4, 1.9), (5.4, 3.9), (-2.6, 3.9)], 1.3, 'dark', 0, 1.9)), solid([(-2.8, 2.0), (5.2, 2.0), (5.2, 3.8), (-2.4, 3.8)], .3, 'steel', .05, 1.3)
+    solid([(-14.4, 1.2), (14.0, 1.2), (13.0, -1.4), (-2.4, -1.6), (-7.6, -1.6), (-8.6, -2.8), (-12.6, -2.8), (-15.2, -.4)], 2.8, 'polymer', .3, seg=3), guard(), trig(), hand(2.5)
+    fg = solid([(13.4, .8), (30.0, .6), (29.6, -1.6), (13.0, -2.0)], 3.4, 'polymer', .5, seg=4)
+    cut(fg, *[box(f, f + .7, -3, -1.3, 5, 'dark', 0) for f in (15.6, 18.0, 20.4, 22.8, 25.2, 27.6)])
+    barrel(13.6, 37.0, 1.45), lathe([(33.0, 1.85), (37.4, 1.85), (37.8, 1.6)], B, 'dark', n=36, bevel=.1), lathe([(37.7, 1.05), (37.9, 1.05)], B, 'rubber'), box(14, 32, 4.0, 4.6, 1.2, 'dark', .1)
+    solid([(-13.8, 3.8), (-14.4, .4), (-29.0, -5.8), (-31.4, -5.8), (-31.4, 4.0)], 2.8, 'polymer', .5, seg=4), box(-33.4, -31.0, -6.8, 4.4, 3.2, 'rubber', .45, seg=3), sights(-10.0, 29.0, 4.9)
+    solid([(6.4, -1.4), (0, -1.4), (.2, -4.2), (6.2, -4.2)], 2.8, 'dark', .15, part=1), pin(3.2, -8.0, 4.6, 5.4, 'polymer', n=40, bevel=.4, part=1), [pin(3.2 + 2.9 * math.cos(a), -8.0 + 2.9 * math.sin(a), .8, 5.7, 'red', n=16, bevel=.06, part=1) for a in (.3, 1.55, 2.8, 4.1, 5.35)]
+
+
+def lynx():  # double-barrelled sniper. Part 1: two rounds, part 2: the barrels with the fore-end, they tip down about (3, 0)
+    solid([(2.6, 4.2), (3.6, 1.0), (4.2, -.8), (2.4, -2.0), (-8.0, -2.2), (-14.0, -1.4), (-14.6, 1.8), (-12.0, 4.2)], 3.5, 'gun', .3, seg=3), guard(), trig()
+    solid([(-12.4, 3.6), (-13.0, -1.6), (-14.0, -4.4), (-15.4, -10.8), (-14.4, -12.6), (-11.0, -12.8), (-9.8, -11.6), (-9.6, -6.0), (-7.4, -1.8), (-6.8, 1.6)], 2.6, 'walnut', .7, seg=4)
+    solid([(-12.0, 3.4), (-13.4, -2.0), (-18.0, -3.4), (-31.6, -8.2), (-32.6, -7.4), (-32.6, 3.2)], 2.9, 'walnut', .65, seg=4), box(-34.4, -32.2, -8.8, 3.4, 3.0, 'rubber', .45, seg=3), solid([(-18.0, 2.8), (-19.0, 4.8), (-29.0, 4.6), (-30.0, 2.8)], 2.7, 'grip', .5, seg=3)
+    twin(3.2, 54.0, 1.15, 1.15, 2), solid([(6.0, 1.0), (28.0, 1.2), (26.0, -.8), (8.4, -1.4)], 3.4, 'walnut', .55, part=2, seg=4), solid([(51.0, 3.3), (52.6, 3.3), (52.2, 4.8), (51.4, 4.8)], .4, 'orange', .05, part=2)
+    S = 7.6
+    for f in (-10.6, -3.0): solid([(f, 3.8), (f + 2.6, 3.8), (f + 2.2, S), (f + .4, S)], 1.8, 'dark', .15), lathe([(f + .4, 1.7), (f + 2.2, 1.7)], S, 'steel', bevel=.1)
+    lathe([(-17.6, 1.6), (-13.0, 1.7), (-11.2, 1.3), (2.6, 1.3), (5.6, 2.1), (12.4, 2.2)], S, 'black', n=40, bevel=.06), lathe([(12.1, 1.9), (12.5, 1.9)], S, 'glass', n=40), lathe([(-17.7, 1.4), (-17.3, 1.4)], S, 'glass', n=40)
+    box(-6.4, -3.8, S - 1.6, S + 1.6, 3.2, 'gun', .3, seg=3), post(-5.1, 0, S + 1.4, S + 2.6, .9, 'dark', n=16, bevel=.08)
+    for s in (-1, 1): lathe([(1.6, .82), (2.0, .82), (2.2, .72), (6.8, .72), (7.4, .5), (8.6, .5)], 2.2, 'brass', s=s * 1.15, n=20, part=1), lathe([(8.6, .48), (10.4, .12)], 2.2, 'orange', s=s * 1.15, n=16, part=1)
+
+
 # ---------- finish, bake, write ----------
 # ---------- grenades, after CS2's. Upright, the origin in the middle of the body, looked at from behind (-f). Part 0 stays in flight, 1: pin and ring (the molotov's lighter), 2: the lever ----------
 def spun(prof, mat, n=40, bevel=.05, part=0, turn=0, f=0, s=0): return lathe(prof, f, mat, s, n, bevel, part, 1, 1, turn)  # [(u, radius)] turned about the upright axis
@@ -1133,7 +1277,7 @@ def write(me, out, imgs):
     print(os.path.basename(out), 'tris', tri, 'KB', os.path.getsize(out) // 1024, 'box', lo.round(3).tolist(), hi.round(3).tolist(), flush=True)
 
 
-ALL = {'ak47': ak, 'm4': m4, 'vandal': vandal, 'awp': awp, 'pistol': pistol, 'hush': hush, 'moth': moth, 'heron': heron, 'breaker': breaker, 'sheriff': sheriff, 'deagle': deagle, 'wasp': wasp, 'kestrel': kestrel, 'stag': stag, 'karambit': karambit, 'butterfly': butterfly, 'bayonet': bayonet, 'dagger': dagger, 'kukri': kukri, 'he': he, 'flash': flash, 'smoke': smoke, 'molotov': molotov, 'incend': incend}
+ALL = {'ak47': ak, 'm4': m4, 'vandal': vandal, 'awp': awp, 'pistol': pistol, 'hush': hush, 'moth': moth, 'heron': heron, 'breaker': breaker, 'sheriff': sheriff, 'deagle': deagle, 'wasp': wasp, 'kestrel': kestrel, 'stag': stag, 'finch': finch, 'hornet': hornet, 'rook': rook, 'stub': stub, 'gnat': gnat, 'mastiff': mastiff, 'bastion': bastion, 'ram': ram, 'tusk': tusk, 'gavel': gavel, 'lynx': lynx, 'karambit': karambit, 'butterfly': butterfly, 'bayonet': bayonet, 'dagger': dagger, 'kukri': kukri, 'he': he, 'flash': flash, 'smoke': smoke, 'molotov': molotov, 'incend': incend}
 if __name__ == '__main__':
     want = list(ALL) if sys.argv[1] == 'all' else sys.argv[1].split(',')
     for w in want:

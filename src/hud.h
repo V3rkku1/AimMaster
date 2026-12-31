@@ -1,6 +1,6 @@
 // ---------- in-game HUD, one layout per game style ----------
 static void hud_ads(int W, int H) { // Valorant: the rifles throw a frame of light around the crosshair from their front sight. Sizes from Riot's own clips, the shape is ours
-    static const float R[4][2] = {{0.108f, 0.09f}, {0.102f, 0.075f}, {0.096f, 0.076f}, {0.118f, 0.092f}}; // Vandal, Hush, Stag, Wasp: half its size in screen heights
+    static const float R[9][2] = {{0.108f, 0.09f}, {0.102f, 0.075f}, {0.096f, 0.076f}, {0.118f, 0.092f}, {0.104f, 0.08f}, {0.118f, 0.092f}, {0.114f, 0.094f}, {0.118f, 0.098f}, {0.09f, 0.072f}}; // Vandal, Hush, Stag, Wasp, then guesses: half its size in screen heights
     if (adsK <= 0 || S.gun == 2 || (thirdP && ONMAP)) return;
     int g = gkind(0);
     float k = 0.7f + 0.3f * adsK, w = R[g][0] * H * k, h = R[g][1] * H * k, q = 0.36f * w, cx = W / 2.0f + sway.x * H, cy = H / 2.0f - sway.y * H;
@@ -18,7 +18,7 @@ static void hud_ads(int W, int H) { // Valorant: the rifles throw a frame of lig
         DrawRectangleGradientH((int)(cx - !s * l), (int)(cy + 0.165f * H - t / 2), (int)l, (int)t, s ? hot : Fade(hot, 0), s ? Fade(hot, 0) : hot);
     }
 }
-static RenderTexture iconT[25]; // white side silhouettes, by gun number
+static RenderTexture iconT[NGUN]; // white side silhouettes, by gun number
 static Shader clipSh; // draws only inside a circle: the round radar
 static int clipLoc;
 static void hbox(Rectangle r, float a) { // HUD backing: Valorant sharp navy, CS2 soft black

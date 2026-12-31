@@ -16,27 +16,47 @@ static const CsGun CSG[5] = {
 typedef struct {
     float rate, deploy, rec, eff, still, crouch, walk, run, air; // shots a second, recovery time, tap efficiency; still: exact below this part of the run speed; the rest degrees added while moving
     int prot; // shots before the sideways kick may change sides
-    float spr[4][2], pit[11][2], yaw[8][2]; // shots in a row, degrees
+    float spr[4][2], pit[14][2], yaw[11][2]; // shots in a row, degrees
     float jolt, back; // degrees the view jumps with the shot, seconds until it is back
     int mag; float reload, pace[2], zoom[2], dmg[3][3], far[2]; // pace: share of the knife's speed, plain and scoped; dmg: head, body, leg up to far[0] metres, up to far[1], beyond. 0: the same at any range
+    float ads, adsS, up; int burst, pen, pel, semi; float wide; // ads: shots a second down the sights (0: 90 %), adsS: what aiming takes off the spread, up: how fast the kick builds, degrees a second (0: 12). burst: shots a click down the sights. pen: through walls, 0 low, 1 medium, 2 high. pel: pellets, wide: how far they open, over the Bucky's. semi: a shot a click
 } ValGun;
 // jolt and back are measured frame by frame in 60 fps recordings of the game; Operator and Marshal in Riot's own clips, nine shots. shortcut: Guardian, Spectre, Sheriff and Bucky were not in them, those numbers are a guess
-static const ValGun VG[9] = {
+static const ValGun VG[20] = {
     {9.75f, 1, 0.375f, 6, 0.28f, 0.8f, 3, 6, 13, 6, {{0, 0.25f}, {1, 0.3f}, {2, 0.35f}, {5, 1}}, // Vandal
         {{0, 0}, {1, 0.4f}, {2, 0.9f}, {7, 7.6f}, {8.77f, 7.455f}, {10.49f, 8.084f}, {12.8f, 7.535f}, {14.87f, 8.163f}, {17.61f, 7.773f}, {19.82f, 8.362f}, {22.2f, 7.931f}},
-        {{0, 0}, {3, 0.15f}, {12.35f, 2}, {14.95f, 1.938f}, {17.17f, 2.081f}, {19.31f, 1.938f}, {21.81f, 2.119f}, {24.05f, 1.92f}}, 0.74f, 0.088f, 25, 2.5f, {0.8f, 0.76f}, {1.25f}, {{160, 40, 34}}},
+        {{0, 0}, {3, 0.15f}, {12.35f, 2}, {14.95f, 1.938f}, {17.17f, 2.081f}, {19.31f, 1.938f}, {21.81f, 2.119f}, {24.05f, 1.92f}}, 0.74f, 0.088f, 25, 2.5f, {0.8f, 0.76f}, {1.25f}, {{160, 40, 34}}, .adsS = 0.13f, .pen = 1},
     {11, 1, 0.35f, 4, 0.28f, 0.8f, 3, 6, 13, 8, {{0, 0.2f}, {1, 0.28f}, {2, 0.36f}, {4, 0.9f}}, // Phantom, here the Hush. Its last two sideways keys are left out: they repeat the wobble
         {{0, 0}, {1, 0.3f}, {2, 0.7f}, {7, 6.4f}, {9.08f, 6.767f}, {12.3f, 6.474f}, {15.28f, 6.963f}, {18.2f, 6.673f}, {21.13f, 7.124f}, {24.75f, 6.705f}, {27.91f, 7.092f}},
-        {{0, 0}, {3.16f, 0.092f}, {13, 1.8f}, {15.56f, 1.737f}, {18.19f, 1.835f}, {20.34f, 1.703f}, {22.01f, 1.805f}, {24.02f, 1.699f}}, 0.71f, 0.088f, 30, 2.5f, {0.8f, 0.76f}, {1.25f}, {{156, 39, 33}, {140, 35, 30}}, {20}},
-    {6.75f, 0.75f, 0.3f, 4, 0.28f, 0.5f, 1.1f, 2.3f, 7, 99, {{0, 0.3f}, {1, 0.65f}, {3, 1.65f}}, {{0, 0}, {5, 2}}, {{0, 0}}, 1.16f, 0.147f, 13, 1.5f, {0.85f}, {0}, {{105, 30, 26}, {88, 25, 21}}, {30}}, // Ghost
-    {0.6f, 1.5f, 0.375f, 1, 0.15f, 7.5f, 10, 15, 15, 99, {{0, 5}, {0.35f, 5.25f}}, {{0, 0}}, {{0, 0}}, 3.8f, 0.3f, 5, 3.7f, {0.76f, 0.72f}, {2.5f, 5}, {{255, 150, 120}}}, // Operator
-    {5.25f, 1, 0.3f, 10, 0.28f, 0.8f, 3, 6, 13.5f, 99, {{0, 0.1f}, {1, 0.3f}, {2, 1.1f}, {3, 1.6f}}, {{0, 0}, {1, 0.25f}, {2, 1}, {6, 5}}, {{0, 0}, {2, -0.1f}, {7, -1.25f}}, 1.05f, 0.15f, 12, 2.5f, {0.8f, 0.76f}, {1.5f}, {{195, 65, 49}}}, // Guardian, here the Stag
-    {13.333f, 0.75f, 0.45f, 3, 0.28f, 0.15f, 1, 2.5f, 10, 8, {{0, 0.4f}, {2, 0.85f}, {5, 1.05f}, {7, 1.4f}}, {{0, 0}, {1, 0.15f}, {2, 0.5f}, {9, 5}, {11, 5.4f}}, {{0, 0}, {6, 0.01f}, {13, 1.25f}}, 0.5f, 0.07f, 30, 2.25f, {0.85f, 0.76f}, {1.15f}, {{78, 26, 22}, {66, 22, 19}, {60, 20, 17}}, {15, 30}}, // Spectre, here the Wasp
-    {4, 1, 0.5f, 2, 0.28f, 0.5f, 1.2f, 3, 7, 99, {{0, 0.25f}, {1, 1.1f}, {2, 2.75f}}, {{0, 0}, {1, 1}, {2, 2}}, {{0, 0}}, 2, 0.2f, 6, 2.25f, {0.8f}, {0}, {{160, 55, 47}, {145, 50, 43}}, {30}}, // Sheriff
-    {1.5f, 1.25f, 0.375f, 1, 0.15f, 7.5f, 10, 15, 20, 99, {{0, 1}, {0.05f, 1.25f}}, {{0, 0}}, {{0, 0}}, 2.95f, 0.4f, 5, 2.5f, {0.8f, 0.9f}, {3.5f}, {{202, 101, 86}}}, // Marshal, here the Kestrel
-    {1.1f, 1, 0.4f, 1, 0.28f, 0.5f, 1, 2, 4, 99, {{0, 0}}, {{0, 0}}, {{0, 0}}, 2.2f, 0.25f, 5, 2.5f, {0.75f}, {0}, {{34, 17, 14}, {26, 13, 11}, {18, 9, 8}}, {8, 12}}, // Bucky, here the Breaker: fifteen pellets, damage for each
+        {{0, 0}, {3.16f, 0.092f}, {13, 1.8f}, {15.56f, 1.737f}, {18.19f, 1.835f}, {20.34f, 1.703f}, {22.01f, 1.805f}, {24.02f, 1.699f}}, 0.71f, 0.088f, 30, 2.5f, {0.8f, 0.76f}, {1.25f}, {{156, 39, 33}, {140, 35, 30}}, {20}, .adsS = 0.13f, .pen = 1},
+    {6.75f, 0.75f, 0.3f, 4, 0.28f, 0.5f, 1.1f, 2.3f, 7, 99, {{0, 0.3f}, {1, 0.65f}, {3, 1.65f}}, {{0, 0}, {5, 2}}, {{0, 0}}, 1.16f, 0.147f, 13, 1.5f, {0.85f}, {0}, {{105, 30, 26}, {88, 25, 21}}, {30}, .pen = 1, .semi = 1}, // Ghost
+    {0.6f, 1.5f, 0.375f, 1, 0.15f, 7.5f, 10, 15, 15, 99, {{0, 5}, {0.35f, 5.25f}}, {{0, 0}}, {{0, 0}}, 3.8f, 0.3f, 5, 3.7f, {0.76f, 0.72f}, {2.5f, 5}, {{255, 150, 120}}, .pen = 2, .semi = 1}, // Operator
+    {5.25f, 1, 0.3f, 10, 0.28f, 0.8f, 3, 6, 13.5f, 99, {{0, 0.1f}, {1, 0.3f}, {2, 1.1f}, {3, 1.6f}}, {{0, 0}, {1, 0.25f}, {2, 1}, {6, 5}}, {{0, 0}, {2, -0.1f}, {7, -1.25f}}, 1.05f, 0.15f, 12, 2.5f, {0.8f, 0.76f}, {1.5f}, {{195, 65, 49}}, .ads = 5.25f, .adsS = 0.13f, .pen = 2, .semi = 1}, // Guardian, here the Stag
+    {13.333f, 0.75f, 0.45f, 3, 0.28f, 0.15f, 1, 2.5f, 10, 8, {{0, 0.4f}, {2, 0.85f}, {5, 1.05f}, {7, 1.4f}}, {{0, 0}, {1, 0.15f}, {2, 0.5f}, {9, 5}, {11, 5.4f}}, {{0, 0}, {6, 0.01f}, {13, 1.25f}}, 0.5f, 0.07f, 30, 2.25f, {0.85f, 0.76f}, {1.15f}, {{78, 26, 22}, {66, 22, 19}, {60, 20, 17}}, {15, 30}, .adsS = 0.21f}, // Spectre, here the Wasp
+    {4, 1, 0.5f, 2, 0.28f, 0.5f, 1.2f, 3, 7, 99, {{0, 0.25f}, {1, 1.1f}, {2, 2.75f}}, {{0, 0}, {1, 1}, {2, 2}}, {{0, 0}}, 2, 0.2f, 6, 2.25f, {0.8f}, {0}, {{160, 55, 47}, {145, 50, 43}}, {30}, .pen = 2, .semi = 1}, // Sheriff
+    {1.5f, 1.25f, 0.375f, 1, 0.15f, 7.5f, 10, 15, 20, 99, {{0, 1}, {0.05f, 1.25f}}, {{0, 0}}, {{0, 0}}, 2.95f, 0.4f, 5, 2.5f, {0.8f, 0.9f}, {3.5f}, {{202, 101, 86}}, .pen = 1, .semi = 1}, // Marshal, here the Kestrel
+    {1.1f, 1, 0.4f, 1, 0.28f, 0.5f, 1, 2, 4, 99, {{0, 0}}, {{0, 0}}, {{0, 0}}, 2.2f, 0.25f, 5, 2.5f, {0.75f}, {0}, {{34, 17, 14}, {26, 13, 11}, {18, 9, 8}}, {8, 12}, .pel = 15, .semi = 1, .wide = 1}, // Bucky, here the Breaker: fifteen pellets, damage for each
+    // shortcut: jolt, back and prot of the guns below are taken from their nearest relative above, they are not published and were not in the recordings
+    {6.75f, 0.75f, 0.3f, 4, 0.28f, 0.5f, 1.1f, 2.3f, 7, 99, {{0, 0.4f}, {1, 0.8f}, {3, 1.8f}}, {{0, 0}, {3, 1}}, {{0, 0}}, 1.1f, 0.14f, 12, 1.75f, {0.85f}, {0}, {{78, 26, 22}, {66, 22, 19}}, {30}, .semi = 1}, // Classic, everybody's free pistol
+    {10, 1, 0.45f, 3, 0.28f, 0.5f, 0.8f, 2, 7, 99, {{0, 0.65f}, {1, 0.85f}, {2, 1.05f}, {4, 1.7f}}, {{0, 0}, {1, 0.4f}, {2, 0.9f}, {4, 5.5f}}, {{0, 0}, {2, 0}, {5, 1.25f}}, 0.8f, 0.09f, 15, 1.5f, {0.85f}, {0}, {{78, 26, 22}, {63, 21, 18}}, {20}}, // Frenzy, here the Hornet
+    {5.1f, 0.75f, 0.4f, 4, 0.28f, 0.5f, 1.2f, 2.7f, 7, 99, {{0, 0.275f}, {1, 0.55f}, {2, 0.9f}, {3, 2}}, {{0, 0}, {1, 0.55f}, {2, 1}, {4, 3}}, {{0, 0}}, 1.5f, 0.17f, 8, 1.5f, {0.85f}, {0}, {{152, 39, 33}, {128, 39, 33}, {112, 34, 28}}, {10, 30}, .pen = 1, .semi = 1}, // Bandit, here the Rook
+    {3, 0.75f, 0.375f, 1, 0.28f, 0.5f, 1, 2, 4, 99, {{0, 0}}, {{0, 0}}, {{0, 0}}, 2.4f, 0.25f, 2, 1.75f, {0.8f}, {0}, {{22, 11, 9}, {12, 6, 5}, {6, 3, 3}}, {7, 15}, .pel = 15, .semi = 1, .wide = 1.33f}, // Shorty, here the Stub
+    {16, 0.75f, 0.45f, 1, 0.28f, 0.15f, 1, 2.5f, 10, 4, {{0, 0.65f}, {6, 1.5f}}, {{0, 0}, {6, 5}, {11, 9}}, {{0, 0}, {10, 1.5f}}, 0.45f, 0.06f, 20, 2.25f, {0.85f, 0.76f}, {1.15f}, {{68, 27, 23}, {57, 23, 19}}, {15}, .ads = 8.4706f, .adsS = 0.4f, .burst = 4}, // Stinger, here the Gnat
+    {10, 1, 0.35f, 3, 0.28f, 0.8f, 3, 6, 13, 6, {{0, 0.3f}, {1, 0.4f}, {2, 0.5f}, {6, 1.25f}}, // Bulldog, here the Mastiff
+        {{0, 0}, {1, 0.35f}, {2, 0.8f}, {7, 5.5f}, {9.23f, 6.08f}, {11.78f, 5.818f}, {14.01f, 6.39f}, {16.51f, 5.964f}, {18.59f, 6.532f}, {20.88f, 6.153f}, {22.54f, 6.721f}},
+        {{0, 0}, {2, 0.1f}, {5, 0.5f}, {9, -1.507f}, {11.9f, -1.821f}, {14.85f, -1.647f}, {17.79f, -1.821f}, {19.83f, -1.63f}, {21.95f, -1.816f}, {24.11f, -1.68f}}, 0.74f, 0.088f, 24, 2.5f, {0.8f, 0.76f}, {1.25f}, {{116, 35, 30}}, .ads = 6.3157f, .adsS = 0.045f, .burst = 3, .pen = 1},
+    {7, 1, 0.4f, 9, 0.28f, 0.8f, 3, 6, 13, 6, {{0, 0.15f}, {1, 0.2f}, {2, 0.5f}, {5, 1}}, // Warden, here the Bastion
+        {{0, 0}, {1, 0.45f}, {2, 0.9f}, {3, 1.8f}, {4, 3.2f}, {6, 6}, {7.5f, 6.75f}, {8.77f, 7.455f}, {10.49f, 8.084f}, {12.8f, 7.535f}, {14.87f, 8.163f}, {17.61f, 7.773f}, {19.82f, 8.362f}, {22.2f, 7.931f}},
+        {{0, 0}, {3, 0.15f}, {8.36f, 1.337f}, {15.31f, 1.276f}, {17.53f, 1.418f}, {19.67f, 1.276f}, {22.17f, 1.457f}, {24.41f, 1.257f}}, 0.95f, 0.12f, 18, 2.5f, {0.8f, 0.76f}, {2}, {{200, 50, 42}}, .ads = 7, .adsS = 0.13f, .pen = 2},
+    {13, 1.25f, 0.65f, 1, 0.28f, 0.4f, 3, 6.5f, 10, 10, {{0, 1}, {12, 0.7f}}, {{0, 0}, {9, 6}, {19, 8}, {29, 10}, {39, 12}, {47, 13}}, // Ares, here the Ram
+        {{0.2f, 0}, {6, 0}, {10, 1.5f}, {15, 1.85f}, {20, 1.95f}, {27.7f, 2.4f}, {44, 2.75f}}, 0.55f, 0.07f, 50, 3.25f, {0.76f, 0.76f}, {1.15f}, {{75, 30, 26}, {70, 28, 24}}, {30}, .ads = 13, .adsS = 0.25f, .up = 2, .pen = 2},
+    {12, 1.25f, 0.65f, 1, 0.28f, 0.4f, 3, 6.5f, 10, 10, {{0, 0.8f}, {35, 1.1f}, {75, 1.3f}}, // Odin, here the Tusk
+        {{0, 0}, {1, 0.35f}, {2, 1}, {11.8f, 8.144f}, {27.39f, 11.5f}, {35, 13}, {44, 15}, {55, 15.75f}, {65.02f, 16.2f}, {75, 17}},
+        {{0, 0}, {1, 0}, {9, 1.65f}, {16.41f, 1.8f}, {25.2f, 2.5f}, {32.06f, 2}, {38.9f, 2.75f}, {47.57f, 2.6f}, {54.03f, 3.5f}, {63.37f, 3.15f}, {70.71f, 3.75f}}, 0.55f, 0.07f, 100, 5, {0.76f, 0.76f}, {1.15f}, {{95, 38, 32}, {78, 31, 26}}, {30}, .ads = 15.6f, .adsS = 0.13f, .up = 2, .pen = 2},
+    {3.5f, 1, 0.4f, 4, 0.28f, 0.5f, 1, 2, 4, 99, {{0, 0}, {3, 1.5f}}, {{0, 0}, {3, 5}, {4, 6}, {6, 5}, {7, 6.25f}}, {{0, 0}, {2, 2.5f}}, 1.6f, 0.2f, 5, 2.2f, {0.75f}, {0}, {{34, 17, 15}, {20, 10, 9}, {14, 7, 6}}, {10, 15}, .pel = 12, .wide = 0.83f}, // Judge, here the Gavel
+    {2.75f, 1.25f, 0.375f, 1, 0.15f, 7.5f, 10, 15, 20, 99, {{0, 3.5f}}, {{0, 0}, {1, 3}}, {{0, 0}}, 2.95f, 0.3f, 2, 3.8f, {0.8f, 0.8f}, {3.5f}, {{238, 140, 119}}, .pen = 2, .semi = 1}, // Outlaw, here the Lynx
 };
-static int vg_of(int g) { int w = g & 7, k = g >> 3; return w == 4 ? 8 : w == 3 ? k ? 7 : 3 : w == 1 ? k ? 6 : 2 : (int[]){0, 1, 4, 5}[k]; } // a gun number's line in the table above
+static int vg_of(int g) { static const signed char T[5][9] = {{0, 1, 4, 5, 14, 13, 16, 17, 15}, {9, 6, 2, 10, 11, 12}, {0}, {3, 7, 19}, {8, 18}}; return T[g & 7][g >> 3]; } // a gun number's line in the table above
 static int gun_i(int w) { return !VAL ? w == 3 ? 3 : w == 1 ? gkind(1) ? 4 : 2 : S.recoilPat : vg_of(GID(w == 2 || w > 4 || (w == 4 && FNITE) ? 0 : w)); }
 static int val_dmg(int gi, float d, int part) { const ValGun *g = &VG[gi]; return (int)g->dmg[g->far[0] && d > g->far[0] ? 1 + (g->far[1] && d > g->far[1]) : 0][part]; } // part: 0 head, 1 body, 2 leg
 #define GUN_I gun_i(wep)
@@ -47,7 +67,18 @@ static int val_dmg(int gi, float d, int part) { const ValGun *g = &VG[gi]; retur
 #define EXACT (!ONMAP && S.mode != SPRAY && S.mode != COUNTER) // aim drills train the hand: the first standing shot goes exactly where you aim
 #define RVIEW rview(rc.y) // how much of the kick the view shows
 #define DEPLOY (wep == 5 ? 1 : !REALGUN || wep == 2 ? 0.25f : VAL ? VLW->deploy : CSW->deploy)
-#define SHOT_GAP (VAL ? 1 / (VLW->rate * (ADS && gkind(0) != 2 ? 0.9f : 1)) : CSW->cyc)
+static float burstT; // the next click after a Finch burst
+static int burstL; // shots still to come of a burst: the Classic's right click, the Gnat and the Mastiff down the sights
+#define ALT_CLASSIC (VAL && !FNITE && wep == 1 && !gkind(1))
+static float shot_gap(void) {
+    const ValGun *g = VLW;
+    if (!VAL) return CSW->cyc;
+    if (ALT_CLASSIC && burstL) return 0.05f; // three rounds almost at once
+    if (ADS && g->burst) return burstL ? 1 / g->rate : g->burst / g->ads - (g->burst - 1) / g->rate;
+    if (g == &VG[17] && !ADS) return 1 / Lerp(g->rate, 15.6f, Clamp(sprayN / 24.0f, 0, 1)); // shortcut: the Odin speeds up while it fires, how fast is not published
+    return 1 / (ADS ? g->ads > 0 ? g->ads : g->rate * 0.9f : g->rate);
+}
+#define SHOT_GAP shot_gap()
 #define STILL (MV == 2 ? VLW->still : MOVES[MV].accurate) // part of the run speed below which moving costs no accuracy
 static const float BEST_STOP[4] = {0, 0.074f, 0.1f, 0}; // s from a full run to that, with the opposite key (rifles). The self-test measures it
 static Vector2 aimP, aimV, vpun; // CS2: aim punch (deg) and its speed, view punch
@@ -57,7 +88,7 @@ static Vector2 rc0;
 static float rview(float up) { return FNITE || ADS ? 1 : VAL ? 0.6f * Clamp((up - 0.4f) / 0.8f, 0, 1) : 0.45f; } // how much of the climb the view shows. CS2: view_recoil_tracking. Valorant: recordings show none after a single shot. shortcut: the 0.6 for a spray is an estimate, players pull against it
 static void val_jolt(float since) { // up at once, back before the next shot, so bullets never notice. Aim drills: a third of it
     float u = since / VLW->back, k = u >= 0 && u < 1 ? VLW->jolt * (REALGUN ? 1 : 0.3f) : 0;
-    vpun = wep == 3 ? (Vector2){gkind(3) ? 0 : -0.35f * k * sinf(u * 2 * PI) * (1 - u), k * (1 - u) * (gkind(3) ? 1 : fminf(1, 0.2f + u * 6))} : (Vector2){0, k * (1 - u * u)}; // snipers come back at an even speed; the Operator takes two frames to get up and shakes to the side
+    vpun = wep == 3 && gkind(3) < 2 ? (Vector2){gkind(3) ? 0 : -0.35f * k * sinf(u * 2 * PI) * (1 - u), k * (1 - u) * (gkind(3) ? 1 : fminf(1, 0.2f + u * 6))} : (Vector2){0, k * (1 - u * u)}; // snipers come back at an even speed; the Operator takes two frames to get up and shakes to the side
 }
 
 static float key_at(const float (*k)[2], int n, float x) { // straight lines between the keys; unused keys are zero
@@ -96,12 +127,12 @@ static Vector2 cs_kick(int gun, int scoped, int shot) { // x: angle from straigh
     made = 1;
     return tab[gun][scoped][shot & 63];
 }
-static void gun_reset(void) { rc = aimP = aimV = vpun = rc0 = (Vector2){0, 0}, apn = rIdx = stab = stab0 = 0, vSide = vSideTo = 1, sprayN = 0; }
+static void gun_reset(void) { rc = aimP = aimV = vpun = rc0 = (Vector2){0, 0}, apn = rIdx = stab = stab0 = 0, vSide = vSideTo = 1, sprayN = burstL = 0; }
 static void gun_kick(void) { // after a shot: what it does to the next one
     sprayN++;
     if (FNITE) { rc = (Vector2){Clamp(rc.x + (frand() - 0.5f) * 0.4f, -1, 1), fminf(rc.y + 0.35f, 3)}; return; } // a small climb, no pattern
     if (VAL) {
-        stab = fminf(stab + 1, 28);
+        stab = fminf(stab + 1, fmaxf(28, VLW->mag));
         if (sprayN > VLW->prot && frand() < 0.1f) vSideTo = -vSideTo;
         return;
     }
@@ -113,13 +144,13 @@ static void gun_tick(float dt, float idle) { // idle: seconds since the gun coul
     if (FNITE) { if (idle > 0.02f) rc = Vector2Scale(rc, expf(-dt * 7)); return; }
     if (VAL) {
         const ValGun *g = VLW;
-        float k = duck > 0.5f ? 0.85f : 1, u = Clamp(1 - idle / g->rec, 0, 1);
+        float k = duck > 0.5f ? g->up > 0 ? 0.6f : 0.85f : 1, u = Clamp(1 - idle / g->rec, 0, 1);
         val_jolt(idle + SHOT_GAP);
         vSide += Clamp(vSideTo - vSide, -dt * 2 / 0.6f, dt * 2 / 0.6f); // 0.6 s from one side to the other
         if (idle <= 0 && sprayN) { // the kick builds at 12 degrees a second towards the curve
             float run = !airborne && moveFrac > 0.6f ? 1.8f : 1; // patch 6.11
             k *= ADS ? 0.7f : 1;
-            rc0 = rc = Vector2MoveTowards(rc, (Vector2){key_at(g->yaw, 8, stab) * vSide * k, key_at(g->pit, 11, stab) * k * run}, 12 * run * dt), stab0 = stab;
+            rc0 = rc = Vector2MoveTowards(rc, (Vector2){key_at(g->yaw, 11, stab) * vSide * k, key_at(g->pit, 14, stab) * k * run}, (g->up > 0 ? g->up : 12) * run * dt), stab0 = stab;
         } else stab = stab0 * powf(u, g->eff), rc = Vector2Scale(rc0, u * u); // shortcut: how recovery time and tap efficiency combine is Riot's description put into a formula, not their code
         if (idle > g->rec) sprayN = 0, vSide = vSideTo = 1; // starts to the right again
         return;
@@ -144,9 +175,9 @@ static float cone(void) { // degrees: the next bullet lands somewhere in a circl
     if (!MV) f = 0;
     if (VAL) {
         const ValGun *g = VLW;
-        float lk = ((float)GetTime() - landT) / 0.23f, s = key_at(g->spr, 4, stab) * (duck > 0.5f ? wep == 3 ? 0.9f : 0.85f : 1);
+        float lk = ((float)GetTime() - landT) / 0.23f, s = key_at(g->spr, 4, stab) * (duck > 0.5f ? wep == 3 ? 0.9f : g->up > 0 ? 0.6f : 0.85f : 1);
         if (EXACT && wep != 3) s = fmaxf(s - g->spr[0][1], 0);
-        if (ADS) s = fmaxf(s * 1.15f - (gkind(0) == 3 ? 0.21f : 0.13f), 0);
+        if (ADS) s = fmaxf(s * 1.15f - g->adsS, 0);
         if (SCOPED) s = 0;
         return s + (airborne ? g->air : f < g->still ? 0 : duck > 0.5f ? g->crouch : f < 0.6f ? g->walk : g->run) + (lk < 1 && landV > 0 ? 0.7f * (1 - lk) : 0);
     }
@@ -165,8 +196,8 @@ static Vector2 miss_by(float r) { // where in the circle. Valorant spreads movin
     return (Vector2){cosf(a) * r, sinf(a) * r};
 }
 static const Vector2 *spray_path(int *n) { // where the bullets of a full magazine go if you do nothing: CS2 all 30, Valorant the ones that are the same every time
-    static Vector2 p[2][4][30];
-    static int made[2][4];
+    static Vector2 p[2][9][30];
+    static int made[2][9];
     int v = VAL, g = v ? gkind(0) : S.recoilPat;
     if (!made[v][g]) {
         int w = wep, sc = scope, fn = sprayN, air = airborne;
@@ -180,7 +211,7 @@ static const Vector2 *spray_path(int *n) { // where the bullets of a full magazi
         wep = w, scope = sc, sprayN = fn, airborne = air, duck = du, moveFrac = mf, apn = a, rIdx = ri, stab = s1, stab0 = s0, vSide = vs, vSideTo = vt, rc = k[0], aimP = k[1], aimV = k[2], vpun = k[3], rc0 = k[4];
     }
     const ValGun *q = &VG[gun_i(0)];
-    *n = !v ? 30 : q->prot + 1 < q->mag ? q->prot + 1 : q->mag;
+    *n = !v ? 30 : (int)fminf(30, fminf(q->prot + 1, q->mag));
     return p[v][g];
 }
 static void cs_landed(float fall) { // CS2: a landing opens the spread and dips the view, both by how hard it was. fall: units a second

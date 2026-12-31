@@ -170,7 +170,7 @@ static void seats(void) {
     seat_n = 0;
     for (int k = 0; k < NPL; k++) { int i = (net.id + k) % NPL; if (P[i].i.used && (!netOn || netLink)) seat[seat_n++] = i; }
 }
-static int own_gid(void) { return S.gun == 1 ? 3 + 8 * (VAL && S.sniperModel == 2) : VAL ? 8 * S.recoilPat : 0; } // the primary of your loadout
+static int own_gid(void) { return S.gun == 1 ? 3 + 8 * (VAL && S.sniperModel > 1 ? S.sniperModel - 1 : 0) : VAL ? 8 * S.recoilPat : 0; } // the primary of your loadout
 static int seat_fit(int i) { return i % 5 + 5 * (netOn && net.kind && P[i].i.team != P[net.id].i.team); }
 static Body seat_body(int i, Vector3 p, float yw) {
     int me = i == net.id, g = me ? own_gid() : gun_ok(P[i].s.gun) && (P[i].s.gun & 7) != 2 ? P[i].s.gun : 0;

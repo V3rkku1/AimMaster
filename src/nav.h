@@ -92,6 +92,28 @@ static int walled(Vector3 e, Vector3 p) { // a body standing at p has map betwee
     return 1;
 }
 #define THIN(b) ((b)->s.y < 4 && (b)->k < MB_FLOOR) // cover: bullets go through
+static int npass; // the walls a bullet went through, nearest first
+static struct { float in, out, left; Vector3 p, n; } passed[4]; // where it went in and came out, and how much of its damage is left behind that
+static RayCollision map_pass(Ray r, int pen) { // where a bullet stops. pen: Valorant's low, medium, high; -1: the CS2 style, only through cover and at half damage
+    static const float RES[6] = {2, 1.5f, 1, 3, 3, 3}, POW[3] = {0.9f, 2.2f, 4.5f}; // how hard a metre of each kind is, against a metre of crate; and how much of that a gun goes through. shortcut: the game does not publish these, they come from what is known to be bangable
+    float at = 0, pow = pen < 0 ? 3 : POW[pen], use = 0;
+    for (npass = 0;;) {
+        RayCollision m = map_ray((Ray){Vector3Add(r.position, Vector3Scale(r.direction, at)), r.direction});
+        m.distance += at;
+        if (!m.hit || mapBlk < 0 || npass > 3 || (pen < 0 && (npass || !THIN(&MAP[mapBlk])))) return m;
+        const Blk *b = &MAP[mapBlk];
+        float d = m.distance, out = d, res = pen < 0 || (!b->k && b->s.y < 4) ? 1 : RES[b->k];
+        if (Vector3DotProduct(m.normal, r.direction) > 0) use += (d - at) * res; // two blocks in one another: it was inside this one already
+        else {
+            RayCollision e = blk_ray((Ray){Vector3Add(r.position, Vector3Scale(r.direction, d + 5)), Vector3Negate(r.direction)}, b);
+            if (!e.hit || Vector3DotProduct(e.normal, r.direction) <= 0) return m; // more than five metres
+            out = d + 5 - e.distance, use += (out - d) * res;
+        }
+        if (use >= pow) return m;
+        passed[npass].in = d, passed[npass].out = out, passed[npass].left = pen < 0 ? 0.5f : 1 - 0.7f * use / pow, passed[npass].p = m.point, passed[npass++].n = m.normal, at = out + 0.02f;
+    }
+}
+static float pass_left(float d) { float l = 1; for (int i = 0; i < npass; i++) if (passed[i].in < d) l = passed[i].left; return l; } // of the damage, at that distance
 #define STEP_UP 0.75f // walked over without a jump
 #define BODY_H 2.9f
 static int in_block(float x, float z, float r) { // something in the way of a body standing on the floor there
