@@ -136,19 +136,33 @@ static void hud_feed(int W, float now) {
         if (*deg) txt(deg, x + l + mid + 26 * U + tw(them, 22), y + 8 * U, 18, Fade(WHITE, 0.7f * a));
     }
 }
-static void dm_board(int W, int H) { // deathmatch: everybody, the best on top
-    int o[NBOT + 1], n = dm_table(o);
-    Rectangle b = {W / 2.0f - 360 * U, H * 0.16f, 720 * U, (104 + 38 * n) * U};
-    float X[4] = {b.x + 80 * U, b.x + 360 * U, b.x + 450 * U, b.x + 550 * U}, y = b.y + 92 * U;
-    panel(b, 0.92f), txt(VDM ? TextFormat("DEATHMATCH   first to %d", VDM_KILLS) : "DEATHMATCH", b.x + 28 * U, b.y + 18 * U, 28, C_TEXT), txt(MAP_NAMES[S.siteMap], b.x + b.width - 28 * U - tw(MAP_NAMES[S.siteMap], 22), b.y + 22 * U, 22, C_MUTED);
+static void dm_rows(float x, float y, float w, const int *o, int from, int to) { // deathmatch: places from .. to, a line each
+    float X[4] = {x + 0.09f * w, x + 0.49f * w, x + 0.61f * w, x + 0.74f * w};
     txt("KILLS", X[1], y - 26 * U, 16, C_MUTED), txt("DEATHS", X[2], y - 26 * U, 16, C_MUTED), txt("K/D", X[3], y - 26 * U, 16, C_MUTED);
-    for (int i = 0; i < n; i++, y += 38 * U) {
+    for (int i = from; i < to; i++, y += 38 * U) {
         const struct Dm *p = &dm[o[i]];
         int me = o[i] == DM_ME;
-        DrawRectangleRec((Rectangle){b.x + 16 * U, y, b.width - 32 * U, 34 * U}, Fade(me ? C_GOLD : C_RED, me ? 0.3f : 0.1f)), txt(TextFormat("%d", i + 1), b.x + 34 * U, y + 6 * U, 21, C_MUTED);
+        DrawRectangleRec((Rectangle){x, y, w, 34 * U}, Fade(me ? C_GOLD : C_RED, me ? 0.3f : 0.1f)), txt(TextFormat("%d", i + 1), x + 18 * U, y + 6 * U, 21, C_MUTED);
         txt(me ? "You" : bot_name(o[i]), X[0], y + 5 * U, 23, me ? C_GOLD : C_TEXT), txt(TextFormat("%d", p->k), X[1], y + 5 * U, 23, C_TEXT), txt(TextFormat("%d", p->d), X[2], y + 5 * U, 23, C_TEXT), txt(TextFormat("%.1f", (float)p->k / (p->d ? p->d : 1)), X[3], y + 5 * U, 23, C_TEXT);
-        if (!me) gun_icon(p->gun, b.x + b.width - 30 * U, y + 5 * U, 22 * U, WHITE);
+        gun_icon(me ? MY_GUN : p->gun, x + w - 14 * U, y + 5 * U, 22 * U, WHITE);
     }
+}
+static void dm_board(int W, int H) { // everybody, the best on top
+    int o[NBOT + 1], n = dm_table(o);
+    Rectangle b = {W / 2.0f - 360 * U, H * 0.16f, 720 * U, (104 + 38 * n) * U};
+    panel(b, 0.92f), txt(VDM ? TextFormat("DEATHMATCH   first to %d", VDM_KILLS) : "DEATHMATCH", b.x + 28 * U, b.y + 18 * U, 28, C_TEXT), txt(MAP_NAMES[S.siteMap], b.x + b.width - 28 * U - tw(MAP_NAMES[S.siteMap], 22), b.y + 22 * U, 22, C_MUTED);
+    dm_rows(b.x + 16 * U, b.y + 92 * U, b.width - 32 * U, o, 0, n);
+}
+static void dm_final(Rectangle b) { // under the results: the same in two columns
+    int o[NBOT + 1], n = dm_table(o), h = (n + 1) / 2;
+    float w = b.width / 2 - 24 * U;
+    b.height = (54 + 38 * h) * U, panel(b, 0.7f);
+    dm_rows(b.x + 16 * U, b.y + 40 * U, w, o, 0, h), dm_rows(b.x + b.width - 16 * U - w, b.y + 40 * U, w, o, h, n);
+}
+static const char *dm_rank(void) { // your place
+    int o[NBOT + 1], n = dm_table(o), i = 0;
+    while (o[i] != DM_ME) i++;
+    return TextFormat("%d%s OF %d", i + 1, i / 10 == 1 ? "TH" : i % 10 == 0 ? "ST" : i % 10 == 1 ? "ND" : i % 10 == 2 ? "RD" : "TH", n);
 }
 static void spd_tick(float now) { // 64 times a second
     static float next;

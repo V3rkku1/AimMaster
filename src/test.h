@@ -985,9 +985,6 @@ static void bot_hit(Bot *b, int dmg, int kind, Vector3 at, Vector3 eye, float no
     float ttk = b->seen ? now - b->seen : 0.3f; // time from first contact
     kill_fx(kind, now);
     if (BUYS) money = (int)fminf(VAL ? 9000 : 16000, money + (VAL ? 200 : 300));
-    int left = 0;
-    for (int i = S.mode == TAC ? 4 : 0; i < (S.mode == TAC ? 9 : 3); i++) left += bots[i].hp > 0;
-    if (S.killCam && !netOn && !left && (S.mode == MATCH || S.mode == TAC) && !bombT && kind != 2 && killGun < 0 && Vector3Distance(eye, at) > 5) bcam.a = Vector3Lerp(eye, at, 0.6f / Vector3Distance(eye, at)), bcam.b = at, bcam.t = 1e-3f, bcamHead = kind == 1;
     if (VAL && S.mode == DM) pack_drop(b->p, now);
     kills++, heads += kind == 1, streak++, bestStreak = streak > bestStreak ? streak : bestStreak, ttkSum += ttk;
     if (S.mode == DM) dm_fell((int)(b - bots), NBOT, 0, 0, now);

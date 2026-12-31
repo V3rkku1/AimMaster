@@ -400,7 +400,7 @@ static void bind_row(Rectangle r, int i, const char *label) {
 static int field(int id, Rectangle r, char *s, int cap, const char *hint, int hide); // lobby.h
 #define FIND_ID 190
 static const char *TAB_NAMES[NTAB] = {"Mouse", "Crosshair", "Keys", "Game", "Weapons", "Fortnite", "Video", "HUD", "Audio"};
-enum { O_FROM, O_SENS, O_SADS, O_SSCOPE, O_DPI, O_FOV, O_COL, O_RGB, O_DOT = O_RGB + 3, O_LINE, O_LEN, O_GAP, O_THICK, O_XHREC, O_XHDYN, O_STYLE, O_MOVE, O_COUNT, O_LONG, O_SHORT, O_BOTS, O_MAP, O_CMAP, O_CMAPK, O_KCAM, O_RECOIL, O_RIFLE, O_LOAD, O_CHARM, O_CG, O_FNS = O_CG + 5, O_FNB, O_FNE, O_FNREL,
+enum { O_FROM, O_SENS, O_SADS, O_SSCOPE, O_DPI, O_FOV, O_COL, O_RGB, O_DOT = O_RGB + 3, O_LINE, O_LEN, O_GAP, O_THICK, O_XHREC, O_XHDYN, O_STYLE, O_MOVE, O_COUNT, O_LONG, O_SHORT, O_BOTS, O_MAP, O_CMAP, O_CMAPK, O_RECOIL, O_RIFLE, O_LOAD, O_CHARM, O_CG, O_FNS = O_CG + 5, O_FNB, O_FNE, O_FNREL,
        O_WIN, O_RES, O_FPS, O_VSYNC, O_QUAL, O_AUTOQ, O_ENV, O_TCOL, O_EDGE, O_HITM, O_PTS, O_SCORE, O_SHOWFPS, O_SPEED, O_WARN, O_HEAD, O_VOL, O_GUNS, O_KILLS, O_MENUS, O_MUSV, O_SHUF, O_BIND }; // from O_BIND on: a key
 static const struct { short o, tab; const char *sec, *name, *more; } OPTS[] = { // every setting, in the order it shows. more: other words people type to find it
     {O_FROM, T_AIM, "Sensitivity", "Sensitivity from", "game valorant cs2 fortnite convert"}, {O_SENS, T_AIM, "Sensitivity", "Sensitivity", "mouse speed aim edpi"},
@@ -416,7 +416,7 @@ static const struct { short o, tab; const char *sec, *name, *more; } OPTS[] = { 
     {O_BIND + B_NADE, T_KEYS, "Grenades and 5v5", "Take out grenade", "smoke flash nade ability"}, {O_BIND + B_NEXTNADE, T_KEYS, "Grenades and 5v5", "Next grenade", "smoke flash nade ability"}, {O_BIND + B_USE, T_KEYS, "Grenades and 5v5", "Use / plant", "defuse bomb spike"}, {O_BIND + B_BUY, T_KEYS, "Grenades and 5v5", "Buy menu", "shop"}, {O_BIND + B_DROP, T_KEYS, "Grenades and 5v5", "Drop weapon / bomb", "throw give spike knife"}, {O_BIND + B_PING, T_KEYS, "Grenades and 5v5", "Ping", "mark"},
     {O_BIND + B_RESTART, T_KEYS, "Round", "Restart round", "again"}, {O_BIND + B_SCORE, T_KEYS, "Round", "Scoreboard", "tab score"}, {O_BIND + B_THIRD, T_KEYS, "Round", "Third person", "camera view first"},
     {O_STYLE, T_GAME, "Play like", "Game style", "cs2 valorant"}, {O_MOVE, T_GAME, "Play like", "Movement in aim drills", "walk wasd"},
-    {O_COUNT, T_GAME, "Rounds", "Countdown", "start seconds"}, {O_LONG, T_GAME, "Rounds", "Round length", "time seconds duration"}, {O_SHORT, T_GAME, "Rounds", "5v5 match length", "short rounds"}, {O_KCAM, T_GAME, "Rounds", "Bullet camera", "slow motion killcam"},
+    {O_COUNT, T_GAME, "Rounds", "Countdown", "start seconds"}, {O_LONG, T_GAME, "Rounds", "Round length", "time seconds duration"}, {O_SHORT, T_GAME, "Rounds", "5v5 match length", "short rounds"},
     {O_BOTS, T_GAME, "Bots and maps", "Bot difficulty", "easy normal hard enemy level"}, {O_MAP, T_GAME, "Bots and maps", "Map", "dust haven split"}, {O_CMAP, T_GAME, "Bots and maps", "Custom map in Site Clear", "own model"}, {O_CMAPK, T_GAME, "Bots and maps", "Custom map scale", "size"},
     {O_RECOIL, T_GUNS, "Shooting", "Recoil", "kick spread spray"}, {O_RIFLE, T_GUNS, "Shooting", "Rifle", "vandal hush phantom ak m4 gun pattern"},
     {O_LOAD, T_GUNS, "Looks", "Skins, knife, gloves", "loadout finish model inventory"}, {O_CHARM, T_GUNS, "Looks", "Gun charm", "buddy duck"},
@@ -487,7 +487,6 @@ static void opt_row(int o, const char *n, Rectangle r) {
     case O_MAP: { int k = S.siteMap % NMAPS; if (cycler(63, r, n, NETLOCK ? "The server picks it" : "Combat modes and your server", MAP_NAMES[S.siteMap], &k, NMAPS) && !NETLOCK) S.siteMap = k; break; }
     case O_CMAP: toggle(53, r, n, cmapMsg, &S.customMap); break;
     case O_CMAPK: slider(58, r, n, "Multiplies the auto size. Applies on restart", &S.mapScale, 0.25f, 4, 0.05f, "%.2f"); break;
-    case O_KCAM: toggle(HSET + 25, r, n, "Slow motion along the shot that wins a round against bots", &S.killCam); break;
     case O_RECOIL: seg(62, r, n, S.recoil ? "Every gun kicks and spreads like the real one, except in hold-fire drills" : "Aim drills: no kick, no spread. Map modes always have both", (const char *[]){"Off", "On"}, &S.recoil, 2); break;
     case O_RIFLE: seg(64, r, n, VAL ? "The Loadout shows what each one is" : "The rifle's kick and speed", VAL ? (const char *[]){"Vandal", "Hush", "Stag", "Wasp", "Mastiff", "Gnat", "Ram", "Tusk", "Bastion"} : (const char *[]){"AK", "M4"}, &S.recoilPat, VAL ? 9 : 2), val_rifle(); break;
     case O_LOAD: {

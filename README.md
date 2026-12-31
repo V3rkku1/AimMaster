@@ -22,6 +22,16 @@ Kills on the map modes show a banner (Valorant style; the CS2 style shows a card
 HUD on the map modes: health, ammo with auto reload and R to reload early, and silhouettes of what you carry (layout per game style, see v4.4). Muzzle flashes light up the room on High.
 Sounds: every gun has its own shots, made by `assets/sfx/make.py` from CC0 recordings (The Free Firearm Sound Library). Hits, kills, casings, bullets flying by, rounds and menus are synthesized by the same script. `src/snd.h` mixes them: see New in v7.0.
 
+New in v9.6: **no more killcams, a better Deathmatch**.
+
+- **Killcams are gone**: the replay from the killer's eyes, and the slow-motion bullet camera with its setting. After a death you see who it was, then you are back.
+- **Back in 1.5 s** in Deathmatch (5.2 s before), online too. You come back with full magazines (you used to keep the half-empty ones), out of everybody's sight, about 14 to 28 m from the next enemy and looking along a way out. Shooting ends the spawn protection.
+- **Change guns at any time** against bots: the buy key opens all guns, free. One click and the menu is gone. It works while you are dead too, and the gun stays until the round ends.
+- **Bots** go where somebody is. From a spawn to the next fight: 5.3 s with 7 bots (8.0 before), 4.9 s with 10 (5.6), 4.5 s with 13 (4.8), measured with bots only, three minutes on each map.
+- **Your place** is on top of the screen, and the results show the table of everybody.
+- **Fix**: KILLED BY named the wrong bot when another one scored while you lay there.
+- Shortcut: online the gun is still the one from your inventory, the host checks it.
+
 New in v9.5: **everybody else holds the gun, stands and moves like in Valorant** (Valorant style), copied from two recordings of a replay seen from outside. This goes for bots, opponents, the killcam and online players.
 
 - **From the hip**: upright, the stock in front of the shoulder, the gun below the chin, the face free, elbows down.
@@ -222,7 +232,6 @@ New in v5.6: **movement and shooting rebuilt from the real numbers of both games
 - **Valorant movement**: stops as fast as Riot says: 0.16 s from a full run to standing with the opposite key, 0.17 s without. Shift walks at 56%, crouching at 33%. No gain in the air.
 - **Valorant shooting**: recoil and spread curves from the weapon files. The kick builds at 12 degrees a second, changes sides by chance after the 6th (Vandal) or 8th (Hush) bullet, and is gone 0.375 or 0.35 s after you let go. Walking, running, jumping and landing add their own spread.
 - **Aim down sights** (hold right click, Valorant rifles): 1.25x, slower fire, less kick, tighter first shot.
-- **Bullet camera**: the shot that wins a round in Match or 5v5 plays in slow motion, along the bullet. Click skips it. Settings > Game turns it off.
 - **Speed graph**: your speed over the last 4 seconds, the zone where shots are exact, every shot in green or red, and your last stop against the best possible one. Always on in Counter-Strafe, everywhere else in Settings > HUD.
 - **F6** in Spray Control and Counter-Strafe changes between CS2 and Valorant, to feel the difference.
 - **Real spread crosshair** (Settings > Crosshair): opens up as far as the next bullet can miss. "Recoil crosshair" is on in the CS2 style now, as in the game.
@@ -359,7 +368,7 @@ New in v4.3:
 - **Hold-fire drills** (Tracking, Strafe Track, Target Switch) have no spray kick and no pistol bloom: before, the spray pushed bullets off a target you were on. They start with the AK, also when your primary is the AWP.
 - **Light** (Medium and High): the scene is drawn in high dynamic range with glow around everything that gives light, and smooth edges also in Borderless. High adds floor reflections in the aim rooms and darker corners on the maps. Moving clouds, stars on Night Yard. If the graphics card can't do it, the game draws the old way.
 - **Effects**: star-shaped muzzle flash, spark streaks that bounce, dust off walls, tracers that travel, an HE fireball, volumetric-looking smoke, real flames for the molotov.
-- **Bots and the 1v1 opponent** wear a helmet, headset, plate carrier, pouches and knee pads. The killcam shows your real body instead of a doll.
+- **Bots and the 1v1 opponent** wear a helmet, headset, plate carrier, pouches and knee pads.
 - **Fixes**: "Custom" gun sound never played, "Off" still played a thump. Shadow edges on walls were jagged. Pausing no longer uses up the time of targets that expire. The round length on the home screen was always 60 SEC. The results graph no longer mixes 30, 60 and 120 s rounds.
 - Shortcut: reflections show the targets and the neon lines, not the gun or effects.
 
@@ -393,7 +402,6 @@ New in v3.9:
 - **Wallbangs**: bullets go through crates (not walls) at half damage, with a hole on both sides.
 - **Spray**: an M4-style pattern next to the AK one (Settings > Weapons), the pistol spreads out when you spam it, and an optional crosshair that follows the spray.
 - **Damage direction**: a red arc around the crosshair points to whoever hit you. Blood splats on the wall behind a bot you hit.
-- **Killcam**: after the death cam, 3 s replay of your last moves from the killer's eyes.
 - **Ranks**: Bronze I to Legend per mode, from your points per second (shown on the cards and the results). The thresholds are estimates.
 - **Progress graph**: the results screen plots your last 30 rounds of the mode (score and accuracy) from `history.csv`.
 - **Crosshair codes**: Settings > Crosshair > Copy code / Paste code (`AM1-...`) to share a crosshair.
@@ -407,7 +415,7 @@ Fixed in v3.9.1:
 - Still estimates: rank thresholds (no score data to tune them yet).
 
 Fixed in v3.9.2:
-- Pause now freezes the buy timer, spawn protection, bot flash blindness, reloads and the killcam timeline.
+- Pause now freezes the buy timer, spawn protection, bot flash blindness and reloads.
 - The knife no longer hits through walls.
 - Grenades and fire from an earlier round no longer carry into a 1v1 match.
 - The weapon list shows the knife name in capitals. In Bomb Plant it hides guns you haven't bought.

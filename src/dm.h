@@ -19,13 +19,15 @@ static int dm_table(int *o) { // everybody, the best first
     return qsort(o, n, sizeof *o, dm_order), n;
 }
 static int dm_best(void) { int b = 0; for (int i = 0; i < NBOT; i++) if (dm[i].k > dm[b].k) b = i; return b; }
-static void dm_goal(int i, float now) { // toward the noise, not where it stands already; hurt: to a health pack
+static void dm_goal(int i, float now) { // where somebody is, rather toward the noise, not where it stands already; hurt: to a health pack
     Bot *b = &bots[i];
     Vector3 to = b->p;
     float best = 1e9f;
     for (int k = 0; k < 6; k++) {
         Vector3 p = spot_rnd();
-        float c = (Vector3Distance(p, b->p) < 12 * WS ? 60 : 0) + (now - dmHotT < 8 ? 0.6f * Vector3Distance(p, dmHot) : 0) + frand() * 40;
+        float c = (Vector3Distance(p, b->p) < 12 * WS ? 60 : 0) + (now - dmHotT < 8 ? 0.3f * Vector3Distance(p, dmHot) : 0) + frand() * 20, near = 60 * WS;
+        for (int j = 0; j <= NBOT; j++) if (j != i && dm_up(j)) near = fminf(near, Vector3Distance(p, j == DM_ME ? pos : bots[j].p));
+        c += 1.2f * near;
         if (c < best) best = c, to = p;
     }
     for (int k = 0; VDM && b->hp < 60 && k < NA(packs); k++) if (packs[k].t && Vector3Distance(packs[k].p, b->p) < 22 * WS) to = packs[k].p;
@@ -33,15 +35,12 @@ static void dm_goal(int i, float now) { // toward the noise, not where it stands
     dm[i].walkT = frand() < (bot_style(i) == 2 ? 0.6f : 0.12f) ? now + 1.5f + 2 * frand() : 0; // quiet for a while
 }
 static void dm_spawn(int i, float now) {
-    Vector3 p = spot_rnd();
-    for (int t = 0, ok = 0; t < 24 && !ok; t++) { // where nobody looks
-        p = spot_rnd(), ok = 1;
-        for (int j = 0; j <= NBOT && ok; j++) ok = j == i || !dm_up(j) || (Vector3Distance(dm[j].eye, p) > 8 && !clear_line(dm[j].eye, up_eye(p)));
-    }
+    float yw;
+    Vector3 p = dm_place(i, &yw);
     static const unsigned char ANY[2][8] = {{0, 0, 0, 0, 0, 3, 9, 4}, {0, 8, 0, 8, 0, 8, 9, 3}};
     int want = bot_gun(i), k = dm[i].k, d = dm[i].d;
     bots[i] = (Bot){p, 100, 0, bot_rt(i), frand() * 6, .walk = 1};
-    dm[i] = (struct Dm){.yaw = frand() * 360, .eye = up_eye(p), .at = p, .tgt = -1, .side = 1, .gun = want >= 0 ? want : ANY[VAL][GetRandomValue(0, 7)], .k = k, .d = d, .safeT = now + 1.5f};
+    dm[i] = (struct Dm){.yaw = yw, .eye = up_eye(p), .at = p, .tgt = -1, .side = 1, .gun = want >= 0 ? want : ANY[VAL][GetRandomValue(0, 7)], .k = k, .d = d, .safeT = now + 1.5f};
     dm_goal(i, now);
 }
 static void dm_start(void) { memset(dm, 0, sizeof dm), memset(bots, 0, sizeof bots), dmHotT = -99; for (int i = 0; i < S.dmBots; i++) dm_spawn(i, (float)GetTime()); }
@@ -68,7 +67,7 @@ static void dm_shoot(int i, int j, float now) {
     if (!hit) return;
     int pel = w == 4 || (VAL && VG[vg_of(g)].pel) ? (int)((VAL ? 0.73f * VG[vg_of(g)].pel : 11) * Clamp(1.35f - d / (14 * WS), 0.2f, 1)) : 1;
     int dmg = VAL ? pel * val_dmg(vg_of(g), d, head ? 0 : 1 + (w < 3 && frand() < 0.15f)) : pel * gun_dmg(g, !head, d);
-    if (me) { if (player_hurt(dmg, p->eye, now)) p->k++, dm_feed(i, DM_ME, g, head, now); return; }
+    if (me) { if (player_hurt(dmg, p->eye, now)) p->k++, dm[DM_ME].tgt = i, dm[DM_ME].seenT = now, dm_feed(i, DM_ME, g, head, now); return; }
     bots[j].hitT = now, bots[j].hp -= VAL ? (dmg * 2 + 2) / 3 : dmg; // 150 with the shield, on a scale of 100
     if (dm[j].tgt < 0) dm[j].look = p->eye, dm[j].lookT = now + 1.2f;
     if (bots[j].hp <= 0) dm_fell(j, i, g, head, now);
@@ -77,6 +76,7 @@ static void dm_tick(float now, float dt, Vector3 eye) {
     static const float TURN[3] = {420, 620, 900};
     static int scan, led, near_;
     scan++, dm[DM_ME].eye = eye;
+    if (lastShotT > protT - 2) protT = 0; // your first shot ends the protection
     int top = dm[dm_best()].k, lead = kills > top;
     if (VDM && warm < 0 && now - t0 > 1) { // who is ahead, and the last stretch
         if (lead != led && kills + top > 3) msg = lead ? "You take the lead" : "You lost the lead", msgT = now, play(fxS[lead ? FX_JOIN : FX_NO]);
@@ -161,6 +161,16 @@ static int dm_test(void) { // a minute on every map with you dead: nobody stands
         for (int i = 0; i < S.dmBots; i++) k += dm[i].k;
         if (gone / alive < 2.5f * WS || idle > 0.12f * alive || k < 15 || in > 60) ok = 0, printf("deathmatch on %s: %.1f m/s, idle %.0f%%, %d kills, %d frames in a wall\n", MAP_NAMES[S.siteMap], gone / alive, 100 * idle / alive, k, in);
     }
+    S.siteMap = 0, deadUntil = 0, doors_reset(), dm_start(), php = 0;
+    int far = 0;
+    for (int t = 0; t < 40; t++) { // you come back loaded, unseen, not on top of anybody, and with the gun you took
+        ammo[0] = 0, reloadT = 1, wep = 2, own_gun(8), dm_respawn();
+        for (int i = 0; i < S.dmBots; i++) far += Vector3Distance(bots[i].p, pos) < 10 * WS || clear_line(up_eye(bots[i].p), up_eye(pos));
+        if (ammo[0] != mag(0) || reloadT || wep || MY_GUN != 8 || php != 100) ok = 0;
+    }
+    buy_item(3, 1), buy_item(20, 1); // the Moth is free, shields are not for sale
+    if (far > 4 || MY_GUN != 8 || ownPist != 2 || wep != 1 || !ok) printf("deathmatch respawn: %d near or in sight, gun %d %d\n", far, MY_GUN, ownPist), ok = 0;
+    own_none();
     S.mode = S.style = S.siteMap = 0, S.dmBots = lv, deadUntil = 0, php = 100, nfeed = 0, memset(bots, 0, sizeof bots), memset(packs, 0, sizeof packs);
     return ok;
 }

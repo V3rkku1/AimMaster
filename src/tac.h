@@ -229,7 +229,7 @@ static void tac_shift(float d) { // the clock was stopped for d seconds
 // ---------- hits, deaths, money ----------
 static void tac_dead(int v, int by, int gun, int head, float now) { // gun: weapon number, 5 HE, 6 fire, 7 the bomb
     int g = v != ME ? pl[v].gun : MY_GUN;
-    if (v == ME) own_none(), tac.specT = now + (by == ME ? 1.6f : 1.6f + KILLCAM), tac.by = by, tac.gun = gun;
+    if (v == ME) own_none(), tac.specT = now + 1.6f, tac.by = by, tac.gun = gun;
     if (!GUEST) net_down(v, by, gun, head);
     if (GUEST) { memmove(feed + 1, feed, 3 * sizeof(Feed)), feed[0] = (Feed){now, 0, head, gun, by, v}, nfeed += nfeed < 4; return; } // the rest is up to the host
     Plr *p = &pl[v];
@@ -272,7 +272,7 @@ static void tac_over(int atk, const char *why, int bomb, float now) { // the att
     if (mt.over) return;
     int won = atk != tac.atk, w = !won; // w: the team that won
     tac_call(w);
-    play(fxS[won ? FX_WIN : FX_LOSE]), mt.you += won, mt.them += !won, mt.won = won, mt.why = why, mt.over = fmaxf(now + 4.5f, deadUntil ? deathT + 1.6f + KILLCAM : 0), score += won ? 500 : 0, buyOpen = 0, msgT = -9;
+    play(fxS[won ? FX_WIN : FX_LOSE]), mt.you += won, mt.them += !won, mt.won = won, mt.why = why, mt.over = now + 4.5f, score += won ? 500 : 0, buyOpen = 0, msgT = -9;
     for (int i = 0; i < 10; i++) {
         int t = TEAM(i), l = tac.lost[t] > 4 ? 4 : tac.lost[t];
         if (VAL && t != w && pl[i].up && (t == tac.atk ? !bombT : bombT > 0)) { tac_pay(i, 1000); continue; } // lost and kept the guns: attackers who did not plant, defenders who let it go off
@@ -866,7 +866,7 @@ static int tac_test(void) { // every big map: ways into the sites, room for ten.
     deadUntil = 0, php = 100, mt.you = mt.them = HALF / 2, mt.over = now, money = 5000, tac_tick(now, dt, &eye);
     CK(tac.atk != atk && money == 800 && gun_price(pl[2].gun) <= 800 && pl[2].money <= 800 && ownGun < 0), tac.live = now;
     tac.carry = foe, tac_tick(now, dt, &eye), tac_hurt(foe, 500, 0, c, 0, eye, now), CK(tac.carry == -1 && !pl[foe].up && pl[c].k && Vector3Distance(bombP, bots[foe].p) < 0.1f && !pl[foe].armor);
-    tac_hurt(ME, 500, 0, 6, 0, eye, now), CK(deadUntil && !pl[ME].up && tac.spec < 0), now += 1.7f + KILLCAM, tac_tick(now, dt, &eye), CK(tac.spec >= 0 && Vector3Distance(pos, bots[tac.spec].p) < 0.1f && php == bots[tac.spec].hp);
+    tac_hurt(ME, 500, 0, 6, 0, eye, now), CK(deadUntil && !pl[ME].up && tac.spec < 0), now += 1.7f, tac_tick(now, dt, &eye), CK(tac.spec >= 0 && Vector3Distance(pos, bots[tac.spec].p) < 0.1f && php == bots[tac.spec].hp);
     for (int i = 4; i < ME; i++) tac_hurt(i, 500, 0, 0, 0, eye, now); // the others are all down
     tac_tick(now + dt, dt, &eye), CK(mt.you == 7 && mt.over > now && pl[0].k >= 4), tac_tick(mt.over, dt, &eye), CK(!deadUntil && php == 100 && !mt.over);
     mt.you = 13, mt.them = 12, mt.over = now, tac_tick(now, dt, &eye), CK(!mt.done && money == 6000), mt.you = 14, mt.over = now, tac_tick(now, dt, &eye), CK(mt.done);

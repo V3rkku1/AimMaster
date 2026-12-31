@@ -325,7 +325,7 @@ static void arena_side(int t) { // to the start of team t. The arena changes sid
     pos = (Vector3){p.x, MD->v ? floor_h(p.x, p.z) : 0, p.z}, vel = (Vector3){0}, yaw = t ? 180 : 0, pitch = 0;
 }
 static void arena_round(float now) { // everybody back on their feet, for the next round
-    mine.life = net.round, tac.spec = -1, deadUntil = 0, php = 100, parmor = ARMOR0, scope = recN = 0, reloadT = boltT = 0, duck = 0, dmgT = -9;
+    mine.life = net.round, tac.spec = -1, deadUntil = 0, php = 100, parmor = ARMOR0, scope = 0, reloadT = boltT = 0, duck = 0, dmgT = -9;
     memset(nades, 0, sizeof nades), memset(areas, 0, sizeof areas);
     for (int i = 0; i < 5; i++) ammo[i] = mag(i);
     wep = PRIM, lastWep = SLOT2, drawT = t0 = now, inspT = swingT = -9, gun_reset(), doors_reset(), arena_side(P[net.id].i.team), protT = now + CD;
@@ -377,7 +377,7 @@ static void net_died(int v, float now) { // everybody hears of every death from 
     if (by != v) P[by].i.kills++, net.tk[P[by].i.team] += net.kind != K_ARENA;
 }
 static void you_died(int by, int head, int gun, float now) { // by: player number
-    php = 0, deaths++, streak = 0, scope = 0, deadUntil = now + (net.kind == K_ARENA ? 1e6f : (net.kind == K_TAC ? 2.2f : 2.5f) + KILLCAM), tac.specT = now + 1.6f + KILLCAM, deathT = now, killerP = by == net.id ? up_eye(pos) : bot_head(&bots[BI(by)], now);
+    php = 0, deaths++, streak = 0, scope = 0, deadUntil = now + (net.kind == K_ARENA ? 1e6f : net.kind == K_TAC ? 2.2f : DM_WAIT), tac.specT = now + 1.6f, deathT = now, killerP = by == net.id ? up_eye(pos) : bot_head(&bots[BI(by)], now);
     mine.by = by, mine.byHead = head, mine.byGun = gun, P[net.id].s = mine;
     if (netWins) tac_dead(ME, FID(by), gun, head == 1, now); else net_died(net.id, now);
 }
@@ -519,7 +519,7 @@ static void round_tick(float now, float dt) { // the host's arena: who is still 
         if (s->life == net.round) came[t]++, up[t] += s->hp > 0, hp[t] += s->hp;
     }
     if (net.rst == R_WAIT) { if (now - net.rT >= CD) net.rst = R_LIVE, net.rT = now; return; }
-    if (net.rst == R_OVER) { if (now - net.rT > 5) next_round(now); return; } // long enough for the killcam
+    if (net.rst == R_OVER) { if (now - net.rT > 5) next_round(now); return; }
     if (!here[0] || !here[1]) { net.left = ROUND_L; if (now - net.rT > 2 && !up[0] && !up[1]) next_round(now); return; } // waits for somebody to play against
     net.left -= dt;
     if (now - net.rT < 1) return; // the last ones are still on their way
