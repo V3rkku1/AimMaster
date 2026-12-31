@@ -111,12 +111,12 @@ static void hud_feed(int W, float now) {
     for (int i = 0; i < nfeed; i++) {
         float a = Clamp(5 - (now - feed[i].t), 0, 1), h = 34 * U, y = VHUD ? (96 + 38 * i) * U : (24 + 40 * i) * U;
         if (a <= 0) continue;
-        int net10 = S.mode == ARENA, tm5 = S.mode == TAC || net10, by = feed[i].by, who = feed[i].who, own = tm5 && by == who, ta = net10 ? by != ME && !net_mates(ME, by) : tm5 && TEAM(by), tb5 = net10 ? who != ME && !net_mates(ME, who) : !tm5 || TEAM(who); // own: its own grenade, or the bomb
-        const char *us = !tm5 ? "You" : own ? "" : net10 ? net_name(by) : tac_name(by), *them = net10 ? net_name(who) : tm5 ? tac_name(who) : "Bot", *deg = tm5 ? "" : TextFormat("%.1f deg", feed[i].err); // deg: how far off you aimed when it came into view
+        int net10 = S.mode == ARENA, tm5 = S.mode == TAC || net10, by = feed[i].by, who = feed[i].who, own = tm5 && by == who, dmf = S.mode == DM, ta = net10 ? by != ME && !net_mates(ME, by) : dmf ? by != DM_ME : tm5 && TEAM(by), tb5 = net10 ? who != ME && !net_mates(ME, who) : dmf ? who != DM_ME : !tm5 || TEAM(who); // own: its own grenade, or the bomb
+        const char *us = dmf ? by == DM_ME ? "You" : bot_name(by) : !tm5 ? "You" : own ? "" : net10 ? net_name(by) : tac_name(by), *them = net10 ? net_name(who) : dmf ? who == DM_ME ? "You" : bot_name(who) : tm5 ? tac_name(who) : "Bot", *deg = tm5 || dmf ? "" : TextFormat("%.1f deg", feed[i].err); // deg: how far off you aimed when it came into view
         int g = feed[i].head == 2 ? 2 : feed[i].gun, hs = feed[i].head == 1;
         Color teal = {70, 160, 140, 255}, red = {200, 70, 78, 255}, blue = {150, 195, 245, 255}, sand = {232, 200, 110, 255};
         float ih = 26 * U, iw = ih * 4 * ((g & 7) > 4 ? 0.3f : (g & 7) == 1 || g == 2 ? 0.5f : 1), mid = iw + (hs ? 40 : 0) * U + 24 * U, fc = VHUD && S.mode == TAC ? 34 * U : 0, l = tw(us, 22) + 28 * U + (own ? 0 : fc), r = tw(them, 22) + tw(deg, 18) + (*deg ? 40 : 28) * U + fc, x = W - 24 * U - l - mid - r;
-        int mine = !tm5 || by == ME || who == ME;
+        int mine = dmf ? by == DM_ME || who == DM_ME : !tm5 || by == ME || who == ME;
         if (VHUD) { // the killer's side points into the other one, yellow edge: you are in it
             float e = x + l + mid + r, q = x + l + mid + 2 * U;
             if (mine) quad((Vector2){x - 2 * U, y - 2 * U}, (Vector2){e + 2 * U, y - 2 * U}, (Vector2){e + 2 * U, y + h + 2 * U}, (Vector2){x - 2 * U, y + h + 2 * U}, Fade((Color){232, 226, 96, 255}, a));
@@ -134,6 +134,20 @@ static void hud_feed(int W, float now) {
         if (hs) head_icon(x + l + iw + 34 * U, y + h / 2, Fade(WHITE, a));
         txt(them, x + l + mid + 14 * U, y + 5 * U, 22, Fade(VHUD ? V_CREAM : tb5 ? sand : blue, a));
         if (*deg) txt(deg, x + l + mid + 26 * U + tw(them, 22), y + 8 * U, 18, Fade(WHITE, 0.7f * a));
+    }
+}
+static void dm_board(int W, int H) { // deathmatch: everybody, the best on top
+    int o[NBOT + 1], n = dm_table(o);
+    Rectangle b = {W / 2.0f - 360 * U, H * 0.16f, 720 * U, (104 + 38 * n) * U};
+    float X[4] = {b.x + 80 * U, b.x + 360 * U, b.x + 450 * U, b.x + 550 * U}, y = b.y + 92 * U;
+    panel(b, 0.92f), txt(VDM ? TextFormat("DEATHMATCH   first to %d", VDM_KILLS) : "DEATHMATCH", b.x + 28 * U, b.y + 18 * U, 28, C_TEXT), txt(MAP_NAMES[S.siteMap], b.x + b.width - 28 * U - tw(MAP_NAMES[S.siteMap], 22), b.y + 22 * U, 22, C_MUTED);
+    txt("KILLS", X[1], y - 26 * U, 16, C_MUTED), txt("DEATHS", X[2], y - 26 * U, 16, C_MUTED), txt("K/D", X[3], y - 26 * U, 16, C_MUTED);
+    for (int i = 0; i < n; i++, y += 38 * U) {
+        const struct Dm *p = &dm[o[i]];
+        int me = o[i] == DM_ME;
+        DrawRectangleRec((Rectangle){b.x + 16 * U, y, b.width - 32 * U, 34 * U}, Fade(me ? C_GOLD : C_RED, me ? 0.3f : 0.1f)), txt(TextFormat("%d", i + 1), b.x + 34 * U, y + 6 * U, 21, C_MUTED);
+        txt(me ? "You" : bot_name(o[i]), X[0], y + 5 * U, 23, me ? C_GOLD : C_TEXT), txt(TextFormat("%d", p->k), X[1], y + 5 * U, 23, C_TEXT), txt(TextFormat("%d", p->d), X[2], y + 5 * U, 23, C_TEXT), txt(TextFormat("%.1f", (float)p->k / (p->d ? p->d : 1)), X[3], y + 5 * U, 23, C_TEXT);
+        if (!me) gun_icon(p->gun, b.x + b.width - 30 * U, y + 5 * U, 22 * U, WHITE);
     }
 }
 static void spd_tick(float now) { // 64 times a second
@@ -372,7 +386,16 @@ static void hud_build(int W, int H, float now, const Vector3 *eye) { // Creative
     ctxt(TextFormat("%.0f / %.0f", hp, pc_max(p, now)), W / 2.0f, b.y + 12 * U, 18, Fade(WHITE, 0.85f));
 }
 static void hud_kill(int W, int H, float now) {
-    float kt = now - killFxT;
+    float kt = now - killFxT, at = now - aceT - 0.42f; // the word lands with the chord of its sound
+    const Color red = {255, 70, 85, 255};
+    if (VHUD && at > 0 && at < 2.2f) { // ace: a band opens, the word drops onto it, a line of light runs through
+        float a = Clamp((2.2f - at) / 0.4f, 0, 1), in = sstep(0, 0.12f, at), y = H * 0.24f, w = 460 * U * in * (1 + 0.04f * at);
+        for (int i = 0, m = W / 2, k = (int)w; i < 2; i++) DrawRectangleGradientH(i ? m : m - k, (int)y, k, (int)(112 * U), Fade(red, i ? 0.8f * a : 0), Fade(red, i ? 0 : 0.8f * a));
+        for (int i = 0; i < 2; i++) DrawRectangleGradientH((int)(W / 2.0f - w), (int)(y + (i ? 110 : 0) * U), (int)(2 * w), (int)fmaxf(1, 2 * U), Fade(C_GOLD, a), Fade(V_CREAM, a));
+        ctxt("ACE", W / 2.0f, y + (4 - 40 * (1 - in)) * U, 104 + 90 * (1 - in), Fade(V_CREAM, a * in));
+        float x = W / 2.0f - w + 2 * w * fmodf(at * 1.1f, 1);
+        DrawRectanglePro((Rectangle){x, y + 56 * U, 10 * U, 112 * U}, (Vector2){5 * U, 56 * U}, 14, Fade(WHITE, 0.35f * a));
+    }
     if (kt < 0 || kt >= (VHUD ? 2.6f : 2)) return;
     float in = Clamp(kt / 0.16f, 0, 1), al = Clamp((2 - kt) / 0.4f, 0, 1) * in;
     if (!VHUD) { // CS2: a small card per kill in the chain

@@ -389,7 +389,7 @@ static void dt_wall(const Blk *b, int id) {
                     }
                 }
                 DT(G_FRAME, a, y, 0.05f, wh, 0, 0.05f), DT(G_FRAME, a, y + wh * 0.18f, w, 0.05f, 0, 0.045f);
-                if (PALT && (r & 3) == 1 && r < 27 && (S.siteMap == 15 || S.siteMap == 16 || S.siteMap == 6 || S.siteMap == 3)) { // flowers on the sill
+                if (PALT && (r & 3) == 1 && r < 27 && (S.siteMap == M_ASCENT || S.siteMap == M_BIND || S.siteMap == M_HAVEN)) { // flowers on the sill
                     DT(G_FRAME, a, y - wh / 2 - 0.02f, w, 0.22f, 0.19f, 0.42f);
                     for (int k = 0; k < 26; k++) leaf(DP(a + vr(-0.48f, 0.48f) * w, y - wh / 2 + vr(0.1f, 0.34f), vr(0.22f, 0.44f)), dt_out(), 0.16f, k % 4 ? k & 1 ? T_LEAF1 : T_LEAF : k & 8 ? T_AWN : T_SIGN);
                 }
@@ -442,7 +442,7 @@ static void vt_add(int k, int mt, Color c, int far) {
     vg[nvg].m = m, vg[nvg].mt = mt, vg[nvg].far = far, vg[nvg].em = mt == -3 ? 0.9f : 0, vg[nvg++].c = c;
 }
 static void vt_hills(Color air) { // hills: the farther, the more of the air's colour; windows of the high-rises
-    Color hill = S.siteMap == 13 || S.siteMap == 18 ? (Color){226, 232, 250, 255} : S.siteMap == 9 ? (Color){206, 150, 104, 255} : (Color){88, 132, 96, 255};
+    Color hill = S.siteMap == M_ICEBOX ? (Color){226, 232, 250, 255} : (Color){88, 132, 96, 255};
     vt_add(T_HILL, -1, ColorLerp(hill, air, 0.35f), 1), vt_add(T_HILL1, -1, ColorLerp(hill, air, 0.62f), 1), vt_add(T_PANE, -2, (Color){48, 78, 98, 255}, 1), vt_add(T_LIT, -3, (Color){255, 196, 120, 255}, 1);
 }
 static void vg_build(void) {
@@ -503,7 +503,7 @@ static void vg_build(void) {
         vt_add(T_FAR, MT_PLASTER, P->wall, 1), vt_add(T_FAR1, MT_PLASTER, P->side, 1), vt_add(T_FARROOF, MT_CONT, P->roof, 1);
         const Color *sk = PSKY[MD->mood ? MD->mood : THEME->sky];
         vt_add(T_STONE, MT_CONCRETE, ColorLerp(P->wall, (Color){170, 172, 170, 255}, 0.5f), 0), vt_hills((Color){sk[4].r, sk[4].g, sk[4].b, 255});
-        vt_add(T_SALT, MT_PLASTER, S.siteMap == 18 || S.siteMap == 13 ? (Color){244, 248, 255, 255} : (Color){236, 226, 246, 255}, 0), vt_add(T_WOOD, MT_WOOD, ColorBrightness(P->wood, 0.12f), 0), vt_add(T_GOLD, -1, (Color){226, 178, 84, 255}, 0), vt_add(T_CRYST, -1, S.siteMap == 17 ? (Color){244, 128, 190, 255} : (Color){132, 64, 200, 255}, 1);
+        vt_add(T_SALT, MT_PLASTER, S.siteMap == M_ICEBOX ? (Color){244, 248, 255, 255} : (Color){236, 226, 246, 255}, 0), vt_add(T_WOOD, MT_WOOD, ColorBrightness(P->wood, 0.12f), 0), vt_add(T_GOLD, -1, (Color){226, 178, 84, 255}, 0), vt_add(T_CRYST, -1, S.siteMap == M_LOTUS ? (Color){244, 128, 190, 255} : (Color){132, 64, 200, 255}, 1);
         if (vt[T_CRYST].n) vg[nvg - 1].em = 0.3f;
         if (!MD->v) return;
         vg_put(G_FLOOR, (Blk){{0, -0.05f, 0}, {w, 0.1f, w}});
@@ -532,7 +532,7 @@ static void vg_build(void) {
     vg_put(G_FLOOR, (Blk){{0, -0.05f, 0}, {w, 0.1f, w}});
     vt_add(T_FAR, MD->mWall, MD->v->wall, 1), vt_add(T_FAR1, MD->mSide, MD->v->side, 1), vt_add(T_STONE, MT_CONCRETE, tn, 0), vt_add(T_FARROOF, MT_CONT, (Color){112, 82, 70, 255}, 1);
     vt_hills(ColorBrightness(THEME->clear, -0.35f));
-    VG(G_FLOOR, S.siteMap == 13 || S.siteMap == 18 ? MT_PLASTER : MD->mFloor, MD->v->floor), VG(G_WALL, MD->mWall, MD->v->wall), VG(G_SIDE, MD->mSide, MD->v->side), VG(G_BAND, MD->mSide, ColorBrightness(MD->v->side, -0.25f)), VG(G_CONT, MT_CONT, ColorLerp(tr, tn, 0.35f));
+    VG(G_FLOOR, S.siteMap == M_ICEBOX ? MT_PLASTER : MD->mFloor, MD->v->floor), VG(G_WALL, MD->mWall, MD->v->wall), VG(G_SIDE, MD->mSide, MD->v->side), VG(G_BAND, MD->mSide, ColorBrightness(MD->v->side, -0.25f)), VG(G_CONT, MT_CONT, ColorLerp(tr, tn, 0.35f));
     VG(G_DARK, flat, ColorBrightness(tn, REAL ? -0.4f : -0.62f)), VG(G_CAP, flat, ColorBrightness(tn, -0.12f)), VG(G_TRIM, -1, tr);
     vg_radar();
 }

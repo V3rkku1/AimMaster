@@ -11,7 +11,7 @@ static void faces_render(int camLoc) { // head and shoulders of everyone, drawn 
         BeginTextureMode(faceT[i]), ClearBackground(BLANK), BeginMode3D(c);
         float y = TEAM(i) ? 205 : 155; // the teams look at each other
         Body b = {{0}, {0}, {0, EYE, 0}, y, 0, 0, i, 2, 0, -1, {92, 98, 112, 255}, tac_col(TEAM(i))};
-        fitI = i == ME ? 4 : TEAM(i) ? i + 5 : i, draw_body(&b, 0.4f * i, 2), fitI = 0;
+        fitI = i == ME ? 4 : netOn ? i % 5 + 5 * TEAM(i) : bot_fit(i, TEAM(i)), draw_body(&b, 0.4f * i, 2), fitI = 0;
         EndMode3D(), EndTextureMode(), GenTextureMipmaps(&faceT[i].texture);
     }
 }

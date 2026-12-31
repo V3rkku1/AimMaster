@@ -6,7 +6,7 @@
 // Health, armor, money, guns and grenades are kept by the host too (host_hurt, Kit), and it walks along: whoever is too fast, flies or goes through a wall is put back (walk_ok).
 // shortcut: the host does not count bullets in the magazine, and it sends everybody where all the others are, so a wallhack still works. Send only who can be seen or heard before you play for money.
 #define NPL 10
-#define MAGIC "AM91" // another number when the packets or the maps change
+#define MAGIC "AM92" // another number when the packets or the maps change
 #define MATCH_T (net.style ? 540.0f : 600.0f)
 #define ROUND_L 100.0f // seconds of an arena round
 #define LAG 0.05f // others are shown this far in the past, so that there is always a packet to move them toward
@@ -116,6 +116,11 @@ static void profile_save(void) {
     for (int i = 0; i < 6 && *recents[i]; i++) n += snprintf(t + n, sizeof t - n, "%s\n", recents[i]);
     SaveFileText(data_path("profile.txt"), t);
 }
+static void bots_load(void) { // bots.txt: a name a line
+    char *t = FileExists(data_path("bots.txt")) ? LoadFileText(data_path("bots.txt")) : NULL, *l = t;
+    for (int i = 0; l && *l && i < NPROF; i++) { int n = (int)strcspn(l, "\r\n"); snprintf(botName[i], sizeof botName[0], "%.*s", n, l), clean(botName[i], sizeof botName[0]), l += n, l += *l == '\r', l += *l == '\n'; }
+    if (t) UnloadFileText(t);
+}
 static void profile_load(void) {
     char *t = FileExists(data_path("profile.txt")) ? LoadFileText(data_path("profile.txt")) : NULL, *l = t;
     for (int i = 0; l && *l && i < 8; i++) {
@@ -180,7 +185,7 @@ static void srv_rules(void) { // from your settings, also when they change in th
     int t[2] = {0};
     net.kind = S.srvKind, net.limit = LIMIT, net.size[0] = S.srvA, net.size[1] = S.srvB;
     if (net.kind == K_TAC) net.size[0] = net.size[1] = 5; // bots take the empty seats
-    if (net.kind == K_TAC && S.siteMap == DUEL) S.siteMap = MAP_ORDER[VAL][0];
+    if (net.kind == K_TAC && S.siteMap == DUEL) S.siteMap = 0;
     net.max = net.kind ? net.size[0] + net.size[1] : S.srvMax;
     for (int i = 0; i < NPL; i++) if (P[i].i.used && t[P[i].i.team]++ >= net.size[P[i].i.team]) P[i].i.team ^= 1; // no room there any more
 }
@@ -296,7 +301,6 @@ static int walk_ok(int i, const PState *q, float now) { // can they have come he
 }
 #include "tacnet.h"
 // ---------- the match ----------
-static struct { Vector3 p; float t; } packs[16]; // health packs of the Valorant deathmatch
 static void pack_drop(Vector3 p, float now) {
     int k = 0;
     for (int i = 1; i < NA(packs); i++) if (packs[i].t < packs[k].t) k = i;
@@ -306,7 +310,7 @@ static void packs_tick(float now) { // the first one there gets it: full health,
     for (int k = 0; k < NA(packs); k++) {
         if (!packs[k].t) continue;
         if (now - packs[k].t > 10 || now < packs[k].t) packs[k].t = 0;
-        for (int i = 0; i < NBOT && now - packs[k].t > 0.5f; i++) if (bots[i].hp > 0 && Vector3Distance(bots[i].p, packs[k].p) < 1.2f) { packs[k].t = 0; if (HOST) P[PID(i)].s.hp = 100, P[PID(i)].kit.armor = ARMOR0; break; }
+        for (int i = 0; i < NBOT && now - packs[k].t > 0.5f; i++) if (bots[i].hp > 0 && Vector3Distance(bots[i].p, packs[k].p) < 1.2f) { packs[k].t = 0; if (HOST) P[PID(i)].s.hp = 100, P[PID(i)].kit.armor = ARMOR0; else if (!netOn) bots[i].hp = 100; break; }
         if (!packs[k].t || deadUntil || Vector3Distance(pos, packs[k].p) > 1.2f) continue;
         packs[k].t = 0, play(fxS[FX_EQUIP]);
         if (!GUEST) php = 100, parmor = ARMOR0;
@@ -749,7 +753,7 @@ static int judge_test(void) { // a guest shoots at another one, the host judges 
     for (int st = 0; st < 2; st++) {
         S.style = st, netOn = netHost = 1, memset(&net, 0, sizeof net), memset(P, 0, sizeof P), memset(bots, 0, sizeof bots), memset(opp, 0, sizeof opp);
         net.kind = K_DM, net.phase = PH_PLAY, net.max = 4, P[0].i.used = P[1].i.used = P[2].i.used = 1, killGun = -1;
-        Vector3 p = SITE_SPAWN, e = up_eye(p);
+        Vector3 p = {SITE_SPAWN.x, floor_h(SITE_SPAWN.x, SITE_SPAWN.z), SITE_SPAWN.z}, e = up_eye(p);
         float far = 0, open = 0, shut = 0, sd = 99;
         for (float a = 0; a < 360; a += 5) { float d = map_hit((Ray){e, forward_dir(a, 0)}); if (d > far) far = d, open = a; if (d < sd) sd = d, shut = a; }
         OKJ(far > 9 && sd < 20);
@@ -792,7 +796,7 @@ static int judge_test(void) { // a guest shoots at another one, the host judges 
         for (int i = 0; i < 30; i++) OKJ(STEP(0.08f, 0, 1 / 60.0f));
         OKJ(!P[1].fix && !STEP(9, 0, 0.1f) && P[1].fix == 1 && !STEP(0.05f, 0, 0.1f) && P[1].fix == 1), c.s.fix = 1, OKJ(STEP(0.05f, 0, 0.1f)); // put back, and it goes on once they know
         for (int i = 0; i < 100; i++) STEP(0, 0.05f, 1 / 60.0f), c.s.fix = P[1].fix;
-        OKJ(P[1].at.y < p.y + 2.2f && P[1].fix > 1);
+        OKJ(P[1].at.y < P[1].base + 1.6f * WS + 0.06f && P[1].fix > 1);
         walk_from(1, P[1].at, now), P[1].at = Vector3Add(p, Vector3Scale(forward_dir(shut, 0), sd - 0.4f)), fw = forward_dir(shut, 0), OKJ(!STEP(1.2f, 0, 0.3f)); // through a wall
         now += 9, P[1].kit.armor = 0, host_hurt(1, 2, 300, 1, 0, now), OKJ(!P[1].s.hp && P[1].s.deaths == 1 && P[1].s.by == 2 && P[1].s.byHead == 1);
         // what a guest makes of it
@@ -811,7 +815,7 @@ static int tacnet_test(void) { // --selftest: a host with one friend, then the s
     int ok = 1, st = S.style, md = S.mode, mp = S.siteMap;
 #define OK5(x) (ok &= (x) ? 1 : (printf("5v5 online test failed, line %d: %s\n", __LINE__, #x), 0))
     float now = 50;
-    S.style = 1, S.mode = TAC, S.siteMap = 4, netOn = netHost = 1, memset(&net, 0, sizeof net), memset(P, 0, sizeof P), memset(&mine, 0, sizeof mine), memset(&mt, 0, sizeof mt), memset(opp, 0, sizeof opp);
+    S.style = 1, S.mode = TAC, S.siteMap = M_SPLIT, netOn = netHost = 1, memset(&net, 0, sizeof net), memset(P, 0, sizeof P), memset(&mine, 0, sizeof mine), memset(&mt, 0, sizeof mt), memset(opp, 0, sizeof opp);
     net.kind = K_TAC, net.limit = 13, net.size[0] = net.size[1] = 5, net.max = NPL, net.phase = PH_LOBBY, P[0].i.used = 1, P[0].i.team = 1;
     CPkt c = {MAGIC, 'S', 255, .t = 1, .name = "Ann"};
     host_packet(&c, 11, 1, now), OK5(P[1].i.used == 1 && P[1].i.team == 1); // friends play together

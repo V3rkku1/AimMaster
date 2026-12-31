@@ -217,6 +217,7 @@ static void lobby_line(Vector3 eye, float yw, float now, int mode) { // CS2: the
     }
 }
 static RenderTexture seatRT[NPL], agentRT;
+static int botsPg, botSel; // the page of the bots is open, the one under the mouse
 static int seatKey[NPL], agentOn; // agentOn: the CS2 loadout shows you
 static void body_shot(RenderTexture *rt, int w, int h, const Body *b, float now, int camLoc, Camera3D c) { // one soldier into a picture
     if (rt->texture.width != w || rt->texture.height != h) {
@@ -229,6 +230,11 @@ static void body_shot(RenderTexture *rt, int w, int h, const Body *b, float now,
     BeginTextureMode(*rt), ClearBackground(BLANK), BeginMode3D(c), draw_body(b, now, 2), EndMode3D(), EndTextureMode();
 }
 static void lobby_render(int camLoc, float now) { // before the frame: pictures of the soldiers
+    if (state == MENU && botsPg) { // the bot under the mouse
+        int g = bot_gun(botSel), foe = botSel > 3;
+        Body b = {{0}, {0}, {0, EYE, 0}, 168 + 14 * sinf(now * 0.6f), -24, 0, botSel * 1.7f, g < 0 ? 0 : g, 0, -1, foe ? (Color){150, 46, 52, 255} : (Color){44, 92, 132, 255}, {58, 64, 76, 255}, 1};
+        fitI = bot_fit(botSel, foe), body_shot(&agentRT, (int)(300 * fmaxf(U, 1)), (int)(520 * fmaxf(U, 1)), &b, now, camLoc, (Camera3D){{0, 0.62f * EYE, 3.3f * EYE}, {0, 0.545f * EYE, 0}, {0, 1, 0}, 20.5f, CAMERA_PERSPECTIVE}), fitI = 0;
+    }
     if (state == INVENTORY && agentOn) {
         Body b = seat_body(net.id, (Vector3){0}, 172);
         body_shot(&agentRT, (int)(520 * fmaxf(U, 1)), (int)(860 * fmaxf(U, 1)), &b, now, camLoc, (Camera3D){{0, 0.62f * EYE, 3.3f * EYE}, {0, 0.545f * EYE, 0}, {0, 1, 0}, 20.5f, CAMERA_PERSPECTIVE});
@@ -261,7 +267,7 @@ static void quick_host(int a, int b) { // an arena of a against b on a map that 
     S.srvKind = a == 5 ? K_TAC : a ? K_ARENA : K_DM;
     if (a && a < 5) S.srvA = a, S.srvB = b;
     if (!netOn && !srv_open()) return;
-    srv_rules(), S.siteMap = a && a + b < 6 ? DUEL : MAP_ORDER[VAL][0], homePg = PG_HOME, uiEat = 1, msg = "Your server is open. Send the code to your friends", msgT = (float)GetTime();
+    srv_rules(), S.siteMap = a && a + b < 6 ? DUEL : 0, homePg = PG_HOME, uiEat = 1, msg = "Your server is open. Send the code to your friends", msgT = (float)GetTime();
 }
 static const char *rules_str(int kind, int a, int b) { return kind == K_DM || kind == K_TAC ? KINDS[kind] : TextFormat("%s   %dv%d", KINDS[kind], a, b); }
 static int kick_btn(int k, int i, float x, float y) { // the host's x on a player
@@ -330,9 +336,8 @@ static void seat_strip(int k, int i, Rectangle r) { // one line of the ten-playe
     kick_btn(k, i, r.x + r.width - 36 * U, r.y + 8 * U);
 }
 static void map_turn(int d) { // the next map of this style. A server also has the small arena
-    int n = map_count(VAL), k = S.siteMap == DUEL ? n : map_slot(VAL, S.siteMap), all = n + (netOn && net.kind != K_TAC);
-    k = (k + d + all) % all;
-    S.siteMap = k == n ? DUEL : MAP_ORDER[VAL][k];
+    int all = NMAPS + (netOn && net.kind != K_TAC);
+    S.siteMap = (S.siteMap + d + all) % all;
     if (!netOn) save_settings();
 }
 static int clip_code(char *out, int cap) { // a party code in the clipboard: looked for once a second
@@ -393,7 +398,7 @@ static void lobby_controls(float x, float y, float w, int quick) { // what is pl
         y += 182 * U;
     }
     if (ONMAP && !FNITE) { if ((d = pick_row(41, x, y, w, "MAP", MAP_NAMES[S.siteMap], !netOn || host))) map_turn(d == -1 ? -1 : 1); y += 66 * U; }
-    if (!netOn && BOTTED) { if ((d = pick_row(115, x, y, w, "BOTS", LEVELS[S.botLevel], 1))) S.botLevel = (S.botLevel + (d == -1 ? 2 : 1)) % 3, save_settings(); y += 66 * U; }
+    if (!netOn && BOTTED) { if ((d = pick_row(115, x, y, w, "BOTS", LEVELS[S.botLevel], 1))) S.botLevel = (S.botLevel + (d == -1 ? 2 : 1)) % 3, save_settings(); y += 62 * U; if (S.mode == TAC || S.mode == DM) { if (plain(BOTID + 75, (Rectangle){x, y, w, 40 * U}, "CUSTOMIZE BOTS", 20, Fade(C_ACCENT, 0.3f), 0)) botsPg = 1, uiEat = 1; y += 50 * U; } }
     if (netOn) {
         if ((d = pick_row(42, x, y, w, net.kind >= K_ARENA ? "ROUNDS TO WIN" : net.kind ? "TEAM KILLS TO WIN" : "KILLS TO WIN", TextFormat("%d", net.limit), host))) S.srvLimit = (S.srvLimit + (d == -1 ? 3 : 1)) % 4, srv_rules();
         y += 66 * U;
@@ -550,6 +555,42 @@ static void lobby_cs(int W, int H) {
     if (now - msgT < 5) { float w = tw(msg, 22) + 36 * U; rrect((Rectangle){cx - w / 2, H - 126 * U, w, 38 * U}, 5 * U, Fade(BLACK, 0.7f)), ctxt(msg, cx, H - 118 * U, 22, C_GOLD); }
 }
 
+// ---------- BOTS: a name, how good, a look, a gun and a temper for each ----------
+static void bots_page(int W, int H) {
+    static const char *HD[5] = {"NAME", "SKILL", "LOOK", "GUN", "STYLE"};
+    static const int AT[4] = {1, 10, 100, 1000}, N[4] = {4, 6, NGUNB, 3};
+    float x0 = fmaxf(40 * U, W / 2.0f - 800 * U), y = 172 * U, rh = 50 * U, pw = 330 * U, w = fminf(1600 * U, W - 2 * x0) - pw - 24 * U, k = (w - 330 * U) / 4, X[5] = {x0 + 60 * U, x0 + 330 * U, x0 + 330 * U + k, x0 + 330 * U + 2 * k, x0 + 330 * U + 3 * k};
+    txt("Your bots", x0, 88 * U, 56, C_TEXT);
+    panel((Rectangle){x0, y - 14 * U, w, H - y - 26 * U}, 0.78f), panel((Rectangle){x0 + w + 24 * U, y - 14 * U, pw, H - y - 26 * U}, 0.78f);
+    for (int i = 0; i < 5; i++) txt(HD[i], X[i] + 4 * U, y, 17, C_MUTED);
+    y += 26 * U;
+    for (int i = 0; i < NPROF; i++, y += rh) {
+        if (i == 0 || i == 4 || i == 9) txt(i ? i == 4 ? "ENEMIES IN 5V5" : "ONLY IN DEATHMATCH" : "YOUR TEAM IN 5V5", x0 + 18 * U, y + 4 * U, 15, i == 4 ? C_RED : i ? C_GOLD : C_ACCENT), y += 24 * U;
+        Rectangle r = {x0 + 10 * U, y, w - 20 * U, rh - 6 * U};
+        if (CheckCollisionPointRec(GetMousePosition(), r)) botSel = i;
+        DrawRectangleRec(r, Fade(WHITE, botSel == i ? 0.1f : 0.03f)), DrawRectangleRec((Rectangle){r.x, r.y, 3 * U, r.height}, i < 4 ? C_ACCENT : i < 9 ? C_RED : C_GOLD), txt(TextFormat("%d", i + 1), x0 + 26 * U, y + 11 * U, 22, C_MUTED);
+        const char *was = bot_name(i);
+        field(BOTID + i, (Rectangle){X[0], y + 3 * U, 250 * U, rh - 12 * U}, botName[i], sizeof botName[0], was, 0);
+        for (int c = 0; c < 4; c++) {
+            Rectangle q = {X[c + 1], y + 3 * U, k - 10 * U, rh - 12 * U};
+            int v = bot_opt(i, AT[c]), g = c == 2 ? bot_gun(i) : 0, d = 0, over = hover_track(HLOB + BOTID + NPROF + 4 * i + c, q);
+            const char *s = c == 0 ? SKILLS[v] : c == 1 ? LOOKSB[v] : c == 2 ? g < 0 ? "Any" : gun_name(g) : STYLESB[v];
+            DrawRectangleRec(q, Fade(v ? C_ACCENT : WHITE, (v ? 0.16f : 0.06f) + 0.08f * hov[HLOB + BOTID + NPROF + 4 * i + c]));
+            name_fit(s, q.x + q.width / 2, q.y + 9 * U, 22, q.width - 44 * U, v ? C_TEXT : C_MUTED), ctxt("<", q.x + 14 * U, q.y + 9 * U, 20, Fade(WHITE, 0.4f)), ctxt(">", q.x + q.width - 14 * U, q.y + 9 * U, 20, Fade(WHITE, 0.4f));
+            if (over && LPRESS) d = GetMouseX() < q.x + q.width * 0.35f ? N[c] - 1 : 1;
+            if (d) { do S.bot[i] += ((v + d) % N[c] - v) * AT[c], v = (v + d) % N[c]; while (c == 2 && v && bot_gun(i) < 0); ui(FX_TICK), save_settings(); } // past the guns this style does not have
+        }
+    }
+    float x = x0 + w + 40 * U, bw = pw - 32 * U, by = H - 238 * U;
+    draw_rt(&agentRT, (Rectangle){x, 200 * U, bw, H - 560 * U}, WHITE), ctxt(TextToUpper(bot_name(botSel)), x + bw / 2, H - 352 * U, 34, C_TEXT);
+    int d;
+    if ((d = pick_row(BOTID + 70, x, H - 306 * U, bw / 2 - 8 * U, "ALL BOTS", LEVELS[S.botLevel], 1))) S.botLevel = (S.botLevel + (d == -1 ? 2 : 1)) % 3, save_settings();
+    if ((d = pick_row(BOTID + 71, x + bw / 2 + 8 * U, H - 306 * U, bw / 2 - 8 * U, "IN DEATHMATCH", TextFormat("%d", S.dmBots), 1))) S.dmBots = (S.dmBots - 3 + (d == -1 ? 12 : 1)) % 13 + 3, save_settings();
+    if (plain(BOTID + 72, (Rectangle){x, by, bw, 48 * U}, "SHUFFLE", 22, Fade(WHITE, 0.14f), 0)) { for (int i = 0; i < NPROF; i++) S.bot[i] = GetRandomValue(1, 3) + 10 * GetRandomValue(1, 5) + 100 * GetRandomValue(1, NGUNB - 1) + 1000 * GetRandomValue(0, 2); save_settings(); }
+    if (plain(BOTID + 73, (Rectangle){x, by + 56 * U, bw, 48 * U}, "RESET", 22, Fade(WHITE, 0.14f), 0)) memset(S.bot, 0, sizeof S.bot), memset(botName, 0, sizeof botName), bots_save(), save_settings();
+    if (plain(BOTID + 74, (Rectangle){x, by + 112 * U, bw, 62 * U}, "DONE", 30, VAL ? V_RED : GO_GREEN, 0) || (typeId < 0 && IsKeyPressed(KEY_ESCAPE))) botsPg = 0, uiEat = 1, typeId = -1, bots_save();
+}
+
 // ---------- SERVERS ----------
 static void servers_page(int W, int H) {
     static char joinTo[64];
@@ -630,12 +671,14 @@ static void home_screen(int W, int H) { // state MENU
         if (netOn || !net_open(0)) srv_search(now);
     }
     quick_tick(now);
+    if (homePg != PG_HOME || netOn) botsPg = 0;
     if (homePg != PG_HOME && typeId < 0 && IsKeyPressed(KEY_ESCAPE)) page_go(PG_HOME);
     if (homePg == PG_MODES) menu_screen(W, H);
     else {
         if (VAL) DrawRectangleGradientV(0, 0, W, H, (Color){9, 34, 48, 196}, (Color){8, 20, 32, 236}), DrawCircleGradient(W / 2, (int)(H * 0.42f), H * 0.62f, Fade((Color){40, 120, 134, 255}, 0.3f), Fade((Color){40, 120, 134, 255}, 0));
-        else if (homePg == PG_SRV) DrawRectangle(0, 0, W, H, Fade((Color){12, 14, 18, 255}, 0.82f));
+        else if (homePg == PG_SRV || botsPg) DrawRectangle(0, 0, W, H, Fade((Color){12, 14, 18, 255}, 0.82f));
         if (homePg == PG_SRV) servers_page(W, H);
+        else if (botsPg) bots_page(W, H);
         else if (VAL) lobby_val(W, H);
         else lobby_cs(W, H);
     }

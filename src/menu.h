@@ -22,7 +22,7 @@ static void load_custom_sounds(void) {
 }
 static void play_gun(int i) { // three takes in turn, so a spray is not one sample looping
     if (S.gunSound == 4 && shotName) play_me(shotC, 1, 1);
-    else if (S.gunSound < 3) play_me(gunN[S.gunSound == 1 ? GS_PISTOL : S.gunSound ? GS_HUSH : gun_snd(wp_of(GID(wep), S.knife))][i % 3], 0.62f, S.gunSound ? 1 : gun_pitch(wp_of(GID(wep), S.knife)));
+    else if (S.gunSound < 3) play_me(gunN[S.gunSound == 1 ? GS_PISTOL : S.gunSound ? GS_HUSH : gun_snd(wp_of(GID(wep), S.knife))][i % 3], 0.62f, 1);
 }
 static float killFxT = -9;
 static int killN, killHead;
@@ -30,19 +30,25 @@ static void head_fx(Vector3 at) { // CS2 headshot: dink plus a spray of sparks o
     play(fxS[FX_DINK]);
     if (S.quality >= 2) burst(at, (Color){255, 230, 150, 255}, 10, 6);
 }
+static float aceT = -9;
+static void ace_fx(int you, float now) { snd_put(fxS[FX_ACE], NULL, you ? 1 : 0.5f, 1, 0, 0); if (you) aceT = now; }
 static void kill_fx(int head, float now) { // Valorant-style kill banner; kills within 4 s chain up to 5
+    int was = now - killFxT < 4 ? killN : 0;
     killN = now - killFxT < 4 ? (killN < 5 ? killN + 1 : 5) : 1, killFxT = now, killHead = head;
     snd_put(fxS[FX_KILL1 + (VAL ? killN - 1 : 0)], NULL, VAL ? 1 : 0.6f, 1, 0, 0);
+    if (VAL && S.mode != TAC && killN == 5 && was < 5) ace_fx(1, now); // outside of rounds: five in a row
 }
 static void play_hit(void) {
-    if (S.hitSound != 3) snd_put(S.hitSound < 3 ? hitS[S.hitSound] : killC, NULL, 1, 1 + fminf(streak, 12) * 0.025f, 0, 0); // rises with the streak
+    if (VAL && ONMAP && !FNITE && !S.hitSound) snd_put(fxS[FX_HIT], NULL, 0.9f, 0.96f + 0.08f * frand(), 0, 0); // on the maps the sound of a bullet that lands, no chime
+    else if (S.hitSound != 3) snd_put(S.hitSound < 3 ? hitS[S.hitSound] : killC, NULL, 1, 1 + fminf(streak, 12) * 0.025f, 0, 0); // rises with the streak
 }
 #define HSET 170 // hover slots: settings tabs and rows
 #define HTABS 200 // home: tabs, cards
 #define HCARDS 204
 #define HMAP (HCARDS + NM) // map chips
 #define HLOB (HMAP + NMAPS) // lobby, servers, inventory: see lobby.h, loadout.h
-#define NHOV (HLOB + 200 + (NWP + 5) * NSKIN)
+#define BOTID (200 + (NWP + 5) * NSKIN) // the page of the bots, counted from HLOB
+#define NHOV (HLOB + BOTID + 80)
 static float hov[NHOV];
 static int wasOver[NHOV], dragId = -1, typeId = -1, bindWait = -1;
 static const char *TG_NAMES[6] = {"Cyan", "Red", "Yellow", "Green", "Pink", "White"};
@@ -313,7 +319,6 @@ static float cs_fov(void) { // CS2: 90 deg across a 4:3 frame, so wider screens 
     return 2 * atanf(0.75f * a) * RAD2DEG;
 }
 static void set_style(int st) { // look, HUD, movement and gunplay follow S.style; this also takes over that game's sensitivity unit and FOV
-    if ((!netOn || netHost) && S.siteMap != DUEL && map_slot(st, S.siteMap) < 0) S.siteMap = MAP_ORDER[st][0]; // that game's maps
     S.style = st, val_rifle();
     if (S.sensCs < 2) S.sensCs = !st, S.recoilXh = !st, S.fov = st ? 103 : cs_fov(); // a Fortnite sensitivity and view stay
     if (!S.env || S.env == (st ? 6 : 4)) S.env = st ? 4 : 6; // each style's own arena and gun finish, unless you picked another
@@ -396,7 +401,7 @@ static int field(int id, Rectangle r, char *s, int cap, const char *hint, int hi
 #define FIND_ID 190
 static const char *TAB_NAMES[NTAB] = {"Mouse", "Crosshair", "Keys", "Game", "Weapons", "Fortnite", "Video", "HUD", "Audio"};
 enum { O_FROM, O_SENS, O_SADS, O_SSCOPE, O_DPI, O_FOV, O_COL, O_RGB, O_DOT = O_RGB + 3, O_LINE, O_LEN, O_GAP, O_THICK, O_XHREC, O_XHDYN, O_STYLE, O_MOVE, O_COUNT, O_LONG, O_SHORT, O_BOTS, O_MAP, O_CMAP, O_CMAPK, O_KCAM, O_RECOIL, O_RIFLE, O_LOAD, O_CHARM, O_CG, O_FNS = O_CG + 5, O_FNB, O_FNE, O_FNREL,
-       O_WIN, O_RES, O_FPS, O_VSYNC, O_QUAL, O_ENV, O_TCOL, O_EDGE, O_HITM, O_PTS, O_SCORE, O_SHOWFPS, O_SPEED, O_WARN, O_HEAD, O_VOL, O_GUNS, O_KILLS, O_MENUS, O_MUSV, O_SHUF, O_BIND }; // from O_BIND on: a key
+       O_WIN, O_RES, O_FPS, O_VSYNC, O_QUAL, O_AUTOQ, O_ENV, O_TCOL, O_EDGE, O_HITM, O_PTS, O_SCORE, O_SHOWFPS, O_SPEED, O_WARN, O_HEAD, O_VOL, O_GUNS, O_KILLS, O_MENUS, O_MUSV, O_SHUF, O_BIND }; // from O_BIND on: a key
 static const struct { short o, tab; const char *sec, *name, *more; } OPTS[] = { // every setting, in the order it shows. more: other words people type to find it
     {O_FROM, T_AIM, "Sensitivity", "Sensitivity from", "game valorant cs2 fortnite convert"}, {O_SENS, T_AIM, "Sensitivity", "Sensitivity", "mouse speed aim edpi"},
     {O_SADS, T_AIM, "Sensitivity", "ADS multiplier", "sensitivity sens aim down sights zoom right"}, {O_SSCOPE, T_AIM, "Sensitivity", "Scoped multiplier", "sensitivity sens sniper scope zoom"}, {O_DPI, T_AIM, "Sensitivity", "Mouse DPI", "cm 360 edpi"},
@@ -419,7 +424,7 @@ static const struct { short o, tab; const char *sec, *name, *more; } OPTS[] = { 
     {O_FNS, T_FN, "Building and editing", "Fortnite sensitivity", "mouse"}, {O_FNB, T_FN, "Building and editing", "While building", "sensitivity multiplier"}, {O_FNE, T_FN, "Building and editing", "While editing", "sensitivity multiplier"}, {O_FNREL, T_FN, "Building and editing", "Confirm edit on release", ""},
     {O_BIND + B_WALL, T_FN, "Build keys", "Wall", ""}, {O_BIND + B_FLOOR, T_FN, "Build keys", "Floor", ""}, {O_BIND + B_RAMP, T_FN, "Build keys", "Ramp", "stairs"}, {O_BIND + B_CONE, T_FN, "Build keys", "Cone", "roof"}, {O_BIND + B_EDIT, T_FN, "Build keys", "Edit", ""}, {O_BIND + B_RELOAD, T_FN, "Build keys", "Turn the piece", "rotate reload"},
     {O_WIN, T_VIDEO, "Window", "Display mode", "fullscreen borderless screen"}, {O_RES, T_VIDEO, "Window", "Resolution", "stretched 4:3 1920x1080 screen size"}, {O_FPS, T_VIDEO, "Window", "FPS limit", "frame rate hz max"}, {O_VSYNC, T_VIDEO, "Window", "VSync", "tearing input lag"},
-    {O_QUAL, T_VIDEO, "Look", "Quality", "graphics low high realistic fps performance shadows"}, {O_ENV, T_VIDEO, "Look", "Arena", "room theme background"}, {O_TCOL, T_VIDEO, "Look", "Target color", "colour ball"}, {O_EDGE, T_VIDEO, "Look", "Enemy edge", "outline highlight color colour"},
+    {O_QUAL, T_VIDEO, "Look", "Quality", "graphics low high realistic fps performance shadows"}, {O_AUTOQ, T_VIDEO, "Look", "Keep it smooth", "automatic auto quality fps lag stutter"}, {O_ENV, T_VIDEO, "Look", "Arena", "room theme background"}, {O_TCOL, T_VIDEO, "Look", "Target color", "colour ball"}, {O_EDGE, T_VIDEO, "Look", "Enemy edge", "outline highlight color colour"},
     {O_HITM, T_HUD, "When you hit", "Hit marker", "x"}, {O_PTS, T_HUD, "When you hit", "Points popup", "score numbers"},
     {O_SCORE, T_HUD, "While you play", "Score counter", "points box"}, {O_SHOWFPS, T_HUD, "While you play", "Show FPS", "frame rate counter ms"}, {O_SPEED, T_HUD, "While you play", "Speed graph", "velocity meter"}, {O_WARN, T_HUD, "While you play", "Warn about moving shots", "running message"}, {O_HEAD, T_HUD, "While you play", "Head-height line", "level gold"},
     {O_VOL, T_AUDIO, "Sound", "Master volume", "loud"}, {O_GUNS, T_AUDIO, "Sound", "Gun sound", "shot custom"}, {O_KILLS, T_AUDIO, "Sound", "Kill sound", "ding custom"}, {O_MENUS, T_AUDIO, "Sound", "Menu sounds", "click ui"}, {O_MUSV, T_AUDIO, "Music", "Music volume", "songs loud"}, {O_SHUF, T_AUDIO, "Music", "Shuffle", "songs random"}};
@@ -479,7 +484,7 @@ static void opt_row(int o, const char *n, Rectangle r) {
     case O_LONG: seg(55, r, n, "All modes. Best scores are kept per mode, not per length", (const char *[]){"30 s", "60 s", "120 s"}, &S.roundLen, 3); break;
     case O_SHORT: seg(HSET + 27, r, n, "First to 5: sides change after 4 rounds, about 10 minutes", (const char *[]){"First to 13", "First to 5"}, &S.shortM, 2); break;
     case O_BOTS: seg(56, r, n, "How fast bots react and how well they shoot", LEVELS, &S.botLevel, 3); break;
-    case O_MAP: { int k = map_slot(VAL, S.siteMap); if (k < 0) k = 0; if (cycler(63, r, n, NETLOCK ? "The server picks it" : "Combat modes and your server", MAP_NAMES[S.siteMap], &k, map_count(VAL)) && !NETLOCK) S.siteMap = MAP_ORDER[VAL][k]; break; }
+    case O_MAP: { int k = S.siteMap % NMAPS; if (cycler(63, r, n, NETLOCK ? "The server picks it" : "Combat modes and your server", MAP_NAMES[S.siteMap], &k, NMAPS) && !NETLOCK) S.siteMap = k; break; }
     case O_CMAP: toggle(53, r, n, cmapMsg, &S.customMap); break;
     case O_CMAPK: slider(58, r, n, "Multiplies the auto size. Applies on restart", &S.mapScale, 0.25f, 4, 0.05f, "%.2f"); break;
     case O_KCAM: toggle(HSET + 25, r, n, "Slow motion along the shot that wins a round against bots", &S.killCam); break;
@@ -514,6 +519,7 @@ static void opt_row(int o, const char *n, Rectangle r) {
     case O_HITM: toggle(48, r, n, "X on the crosshair when you hit", &S.hitMarker); break;
     case O_PTS: toggle(49, r, n, "+points next to the crosshair", &S.pointsPopup); break;
     case O_SCORE: toggle(50, r, n, "Score box in the top left while playing", &S.scoreHud); break;
+    case O_AUTOQ: toggle(HSET + 21, r, n, "Below 50 FPS for a few seconds: one step less quality", &S.autoQ); break;
     case O_SHOWFPS: toggle(6, r, n, "Also the average and the slowest frame, in milliseconds", &S.showFps); break;
     case O_SPEED: toggle(HSET + 24, r, n, "Your speed over the last 4 seconds, and which shots were exact. Always on in Counter-Strafe", &S.speedGraph); break;
     case O_WARN: toggle(68, r, n, "Says under the crosshair how fast you ran when a shot was off because of it", &S.shotHint); break;
@@ -1136,8 +1142,7 @@ static int chip(int id, float *x, float y, const char *s, int on) { // one of a 
 static float map_chips(float x, float y) { // pick the map right on the home screen (same setting as Settings > Game > Map)
     txt("MAP", x, y + 10 * U, 18, C_MUTED);
     x += 60 * U;
-    for (int k = 0; MAP_ORDER[VAL][k] >= 0; k++) {
-        int i = MAP_ORDER[VAL][k];
+    for (int i = 0; i < NMAPS; i++) {
         if (chip(HMAP + i, &x, y, MAP_NAMES[i], S.siteMap == i)) S.siteMap = i, save_settings();
     }
     return x;

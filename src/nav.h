@@ -132,7 +132,6 @@ typedef struct {
     Vector3 p; int hp; float seen, react, phase, hitT, deadT, err, shotT; // err: degrees off the head when first seen
     int walk, moving, nwp, iwp; Vector2 wp[4]; float stepT, blindT, defuse, face, ph; int plan; Vector2 v; // v: their speed, x and z; plan: see team_tick; ph: step phase; walk: roams spots or follows wp[]; blindT: flashed until; face: heading while walking
 } Bot;
-#define NBOT 16
 static struct { int cx, cz, nx, nz, st, side, pumped, blind; float t, react, place, shot; } foe; // the box fight bot's plan. cx, cz: its cell. st 0: boxed in, 1: a wall edited open or being shot, 2: walking to cell (nx, nz). t: next change, react: first shot, place: next piece, blind: tries since it last saw you
 static Bot bots[NBOT]; // 1v1 arena: bots[0] is the opponent, driven by the network
 // Bots find their way round the Valorant layouts on a grid: steps to the goal are counted outward from it, then each bot goes downhill

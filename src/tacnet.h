@@ -81,7 +81,7 @@ static void host_tick(float now) {
     int me = P[0].i.team;
     for (int i = 1; i < NPL; i++) if (P[i].i.used != 1 && pl[BI(i)].hum) { // somebody left: a bot goes on with what they had
         int k = BI(i), t = TEAM(k), s = side[t].site;
-        pl[k].hum = pl[k].use = pl[k].job = pl[k].shots = 0, memset(pl[k].nade, 0, sizeof pl[k].nade), bots[k].react = bot_rt();
+        pl[k].hum = pl[k].use = pl[k].job = pl[k].shots = 0, memset(pl[k].nade, 0, sizeof pl[k].nade), bots[k].react = bot_rt(k);
         if (t == tac.atk && !bombT && side[t].st < 2) tac_send(k, on_floor(way[s].out[0]), 0); else tac_guard(k, s, 0, 0);
     }
     fill_seats();

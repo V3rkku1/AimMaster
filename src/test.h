@@ -480,7 +480,7 @@ static int match_test(void) { // Match on every map: with nobody shooting back t
     int ok = 1, lv = S.botLevel, all = 0;
     Vector3 eye;
     S.mode = MATCH, S.botLevel = 1;
-    for (S.siteMap = 0; S.siteMap < NMAPS; S.siteMap += 2) {
+    for (S.siteMap = 0; S.siteMap < NMAPS; S.siteMap++) {
         float now = 5; // 0 would mean no bomb
         int flashes = 0, pushed = 0, met = 0;
         memset(&mt, 0, sizeof mt), memset(tb, 0, sizeof tb), memset(&tm, 0, sizeof tm), deadUntil = 0, deaths = 0, doors_reset(), siteI = 0;
@@ -560,7 +560,7 @@ static int lineup_test(void) { // Grenade Practice: the path shown is the path f
     for (int i = 0; i < 3; i++) lus[nlu++] = (Lineup){1 + i, i, 1.5f + i, 0, -2, 30, 10, {4, 0, 5}};
     lus_save();
     FILE *f = fopen(data_path(luFile), "a");
-    fprintf(f, "Lagoon,9,1,2,3,4,5,6,7,8\nNowhere,1,1,2,3,4,5,6,7,8\nLagoon,1,nan,2,3,4,5,6,7,8\nLagoon,1,1\nLagoon,1,1,2,3,4,5,6,7,8\n"), fclose(f);
+    fprintf(f, "Ascent,9,1,2,3,4,5,6,7,8\nNowhere,1,1,2,3,4,5,6,7,8\nAscent,1,nan,2,3,4,5,6,7,8\nAscent,1,1\nAscent,1,1,2,3,4,5,6,7,8\n"), fclose(f);
     lus_load(), CK(nlu == 4 && lus[2].map == 3 && lus[2].type == 2 && lus[2].x == 3.5f && lus[3].map == 0);
     lu_go(&lus[1]), CK(pos.x == 2.5f && yaw == 30 && nadeType == 1);
     remove(data_path(luFile)), luFile = "lineups.csv", nlu = luN = 0, luSel = -1, luBackOn = nadeType = nadeIdx = kills = hits = throwCnt = 0, nadeT = msgT = flashT = -9, S.siteMap = S.mode = 0, yaw = pitch = 0, pos = (Vector3){0}, memset(areas, 0, sizeof areas), memset(nades, 0, sizeof nades), boomT = -9;
@@ -584,7 +584,7 @@ static int nade_test(void) { // the numbers of CS2
     flash_len(0, 0, &a, &b), CK(a == 1.88f && b == 4.87f), flash_len(180, 1500 * UNIT, &a, &b), CK(fabsf(b - 0.475f) < 1e-3f);
     flashT = 10, flashFull = 1.88f, flashAll = 4.87f, CK(flashed(11.8f) == 1 && flashed(13.4f) < 0.55f && flashed(14.9f) == 0), flashT = -9;
     // what they leave: on a real map, beside a wall
-    S.siteMap = 5, doors_reset();
+    S.siteMap = M_CORRODE, doors_reset();
     Vector3 p = site_start(&a);
     for (int i = 0; i < 2; i++) { // in the open and wherever the bots stand: smoke has the same volume, and none of it is behind a wall that closes it off
         if (i) p = spot_at(SP0);
@@ -605,7 +605,7 @@ static int nade_test(void) { // the numbers of CS2
     memset(areas, 0, sizeof areas), memset(nades, 0, sizeof nades), php = 100, S.siteMap = S.mode = 0, pos = (Vector3){0}, dmgT = deathT = -9, tag = 0, doors_reset();
     return ok;
 }
-static int tac_soak(Plr *p, int dmg, int head);
+static int tac_soak(Plr *p, int dmg, int head), dm_test(void);
 static int selftest(void) {
     Vector3 eye = {0, EYE, 0}, t = grid_pos(2); // top right target
     float y = atan2f(t.x, -t.z) * RAD2DEG, p = atan2f(t.y - EYE, sqrtf(t.x * t.x + t.z * t.z)) * RAD2DEG;
@@ -752,7 +752,7 @@ static int selftest(void) {
         if (!c) printf("crosshair codes\n"), ok = 0;
         S = k;
     }
-    ok &= drill_test(), ok &= box_test(), ok &= feel_test(0), ok &= aim_drill_test(), ok &= range_test(), ok &= lineup_test(), ok &= nade_test(), ok &= hand_test(), ok &= match_test(), ok &= tac_test();
+    ok &= drill_test(), ok &= box_test(), ok &= feel_test(0), ok &= aim_drill_test(), ok &= range_test(), ok &= lineup_test(), ok &= nade_test(), ok &= hand_test(), ok &= match_test(), ok &= tac_test(), ok &= dm_test();
     int fs0 = S.fullscreen, w0 = S.w, h0 = S.h; // CS2 FOV: 90 across 4:3, 106.26 across 16:9
     S.fullscreen = 2, S.w = 1440, S.h = 1080, ok &= fabsf(cs_fov() - 90) < 0.01f, S.w = 1920, ok &= fabsf(cs_fov() - 106.26f) < 0.01f;
     S.fullscreen = fs0, S.w = w0, S.h = h0, S.mode = 0;
@@ -979,10 +979,11 @@ static void bot_hit(Bot *b, int dmg, int kind, Vector3 at, Vector3 eye, float no
     if (S.killCam && !netOn && !left && (S.mode == MATCH || S.mode == TAC) && !bombT && kind != 2 && killGun < 0 && Vector3Distance(eye, at) > 5) bcam.a = Vector3Lerp(eye, at, 0.6f / Vector3Distance(eye, at)), bcam.b = at, bcam.t = 1e-3f, bcamHead = kind == 1;
     if (VAL && S.mode == DM) pack_drop(b->p, now);
     kills++, heads += kind == 1, streak++, bestStreak = streak > bestStreak ? streak : bestStreak, ttkSum += ttk;
+    if (S.mode == DM) dm_fell((int)(b - bots), NBOT, 0, 0, now);
     lastPts = kill_points(ttk, shotsFired ? (float)hits / shotsFired : 1) + 50 * kind, score += lastPts; // knife kill +100
     pops[popIdx++ % 8] = (Pop){bot_head(b, now), now, 0.3f};
     float e = b->seen ? b->err : ang_to(eye, at);
     errSum += e, errN++;
     if (S.mode == TAC) { tac_dead((int)(b - bots), ME, killGun >= 0 ? killGun : kind == 2 ? 2 : GID(wep), kind == 1, now); return; }
-    memmove(feed + 1, feed, 3 * sizeof(Feed)), feed[0] = (Feed){now, e, kind, GID(wep)}, nfeed += nfeed < 4;
+    memmove(feed + 1, feed, 3 * sizeof(Feed)), feed[0] = (Feed){now, e, kind, GID(wep), NBOT, (int)(b - bots)}, nfeed += nfeed < 4;
 }

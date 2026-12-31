@@ -55,7 +55,7 @@ static void shape(const Blk *b) {
     } break;
     case SH_ROCK:
         lump(T_STONE, c, x, z, h, 13, 0.45f);
-        if (S.siteMap == 18) lump(T_SALT, AT(0, h * 0.9f, 0), x * 0.7f, z * 0.7f, h * 0.13f, 11, 0.8f);
+        if (S.siteMap == M_ICEBOX) lump(T_SALT, AT(0, h * 0.9f, 0), x * 0.7f, z * 0.7f, h * 0.13f, 11, 0.8f);
         else for (int i = 0; i < 3; i++) bush(AT(vr(-0.5f, 0.5f) * x, h, vr(-0.5f, 0.5f) * z), vr(0.4f, 0.8f), 0.25f, 40, 0.4f);
         break;
     case SH_SAND: lump(T_STONE, c, x, z, h, 13, 0.7f); break;
@@ -133,7 +133,7 @@ static void hang(Vector3 a, Vector3 b, float sag, int kind) { // things on the w
         for (int e = -1; e <= 1; e += 2) vt_face(k, q[0], q[1], q[2], q[3], Vector3Scale(n, (float)e), 0);
     }
 }
-static int hang_kind(void) { return S.siteMap == 6 || S.siteMap == 14 ? 1 : S.siteMap == 15 || S.siteMap == 3 || S.siteMap == 16 || S.siteMap == 9 ? 2 : S.siteMap == 4 ? 3 : 0; }
+static int hang_kind(void) { return S.siteMap == M_HAVEN ? 1 : S.siteMap == M_ASCENT || S.siteMap == M_BIND ? 2 : S.siteMap == M_SPLIT ? 3 : 0; }
 static void blossom(Vector3 c, float r) { // a lotus of light
     for (int l = 0; l < 2; l++) for (int i = 0; i < 7; i++) {
         float a = (i + 0.5f * l) * 2 * PI / 7, o = l ? 0.45f : 0.95f, u = l ? 1.15f : 0.75f, w = 0.42f * r;
@@ -191,7 +191,7 @@ static void paving(void) { // single slabs that have settled, drains, gravel: th
         if (c.y > 14 || !open_at(AT(0, 0.6f, 0)) || !open_at(AT(0.9f, 0.1f, 0.9f)) || !open_at(AT(-0.9f, 0.1f, -0.9f)) || !open_at(AT(0.9f, 0.1f, -0.9f)) || !open_at(AT(-0.9f, 0.1f, 0.9f)) || open_at(AT(0.9f, -0.12f, 0.9f)) || open_at(AT(-0.9f, -0.12f, -0.9f)) || open_at(AT(0.9f, -0.12f, -0.9f)) || open_at(AT(-0.9f, -0.12f, 0.9f))) continue; // level ground only
         if (r < 0.03f && !wood) prism(T_BRACE, c, 0.42f, 0.42f, 0.018f, 14, 0), prism(T_STONE, c, 0.52f, 0.52f, 0.012f, 14, 0);
         else if (r < 0.24f && !wood) for (int k = 0; k < 4; k++) { if (vr(0, 1) < 0.35f) continue; Blk b = {AT((k & 1 ? 0.42f : -0.42f), 0.005f, (k & 2 ? 0.42f : -0.42f)), {vr(0.7f, 0.82f), 0.02f, vr(0.7f, 0.82f)}}; vg_put(k == (int)(r * 100) % 4 ? G_CAP : G_FOOT, b); }
-        else if (S.siteMap != 18) for (int k = 0; k < 5; k++) { float s = vr(0.03f, 0.08f); Blk b = {AT(vr(-0.9f, 0.9f), s * 0.3f, vr(-0.9f, 0.9f)), {s, s * 0.6f, s * 1.3f}, 0, vr(0, 3)}; vg_put(G_FOOT, b); }
+        else if (S.siteMap != M_ICEBOX) for (int k = 0; k < 5; k++) { float s = vr(0.03f, 0.08f); Blk b = {AT(vr(-0.9f, 0.9f), s * 0.3f, vr(-0.9f, 0.9f)), {s, s * 0.6f, s * 1.3f}, 0, vr(0, 3)}; vg_put(G_FOOT, b); }
         else lump(T_SALT, c, vr(0.5f, 0.9f), vr(0.5f, 0.9f), 0.07f, 9, 1);
     }
 }

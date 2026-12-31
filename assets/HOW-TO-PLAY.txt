@@ -27,16 +27,16 @@ GAME STYLE
 Top bar, right: CS2 or VALORANT. Changes the look, HUD, movement and gunplay, and sets that game's sensitivity unit and FOV.
 Speeds, stops, jumps, recoil and spread use the numbers of the real games. The Valorant HUD and gun animations are timed on recordings of it.
 CS2: learn the fixed AK pattern, counter-strafe, bunny hop. Valorant: stop before you shoot, tap or short bursts, no bunny hops.
-CS2 maps: Saltworks, Ironyard, Sunkeep. Valorant maps: Relay, Vane, Terrace, Split, Corrode, Haven, Ascent, Bind, Lotus, Icebox. Both: Lagoon, Nightfall, Drydock, Campanile, Frostline, Jade.
+Maps in both styles: Ascent, Bind, Haven, Split, Lotus, Icebox, Corrode.
 Valorant guns: Collection. Rifles Vandal, Hush (silenced), Stag (one shot per click), Mastiff (bursts down the sights), Bastion (one shot per click); SMGs Wasp, Gnat; machine guns Ram, Tusk;
 pistols Finch (right click: three at once), Moth (silenced), Hornet (automatic), Rook, Sheriff (revolver, one to the head), Stub (two barrels); shotguns Breaker (right click: a shell that bursts), Gavel; snipers Heron, Kestrel (light), Lynx (two shots).
-Bullets go through crates and thin walls and lose damage. Deathmatch: first to 40, health packs where somebody falls.
+Bullets go through crates and thin walls and lose damage. Deathmatch: everybody against everybody, first to 40, health packs where somebody falls. Hold TAB for the table.
 Gun charm: Settings > Weapons. Colour of the edge round enemies: Settings > Video.
-Split: press Use (E) at a rope, forward and back climb, jump lets go. Vane: press Use (E) at a turning door. Relay: walk into a gate to come out of the other one. Bind: the gates go one way. Lotus: press Use (E) at a turning door, shoot the stone with the glowing veins to break it. Ascent: press Use (E) at the post beside a steel door to shut or open it. Icebox: Use (E) at a rope or under the zipline, forward and back move along it, jump lets go.
+Split: press Use (E) at a rope, forward and back climb, jump lets go. Bind: the gates go one way. Lotus: press Use (E) at a turning door, shoot the stone with the glowing veins to break it. Ascent: press Use (E) at the post beside a steel door to shut or open it. Icebox: Use (E) at a rope or under the zipline, forward and back move along it, jump lets go.
 
 5V5 (Combat tab)
 You and four bots against five. First to 13 with a lead of two, sides change after 12 rounds. Guns and grenades only, no abilities.
-Bots easy, normal or hard: in the lobby under the map, or on the Modes page.
+Bots easy, normal or hard: in the lobby under the map, or on the Modes page. CUSTOMIZE BOTS below it: name, skill, look, gun and style of each bot, and how many play in Deathmatch.
 Buy: B in the first 20 s of a round. Attack: hold E on a site for 3.2 s to plant, then keep them off the bomb for 40 s. Defend: kill them, hold out for 100 s, or hold E at the bomb for 5 s.
 Valorant style: 30 s buy phase behind barriers, 4 s to plant, 45 s to the bang, 7 s to defuse, light and heavy shields. A short match to 5: Settings > Game.
 One player carries the bomb. If it lies on the ground, walk over it. E also swaps your weapon for one on the ground.
