@@ -2,7 +2,8 @@
 // Included by main.c after the bots' legs (bots_tick) and the grenades. Players: 0-3 your team, 4-8 the others (the bots[] of that number), 9 you
 static const char *net_name(int b);
 static int gun_ok(int g), idOf[10];
-static void net_deal(int v, int by, int dmg, int head, int gun), net_down(int by, int gun, int head), net_seats(int fresh);
+static void net_tell(int v, int by, int dmg, int head, int gun), net_down(int v, int by, int gun, int head), net_seats(int fresh);
+static Kit *net_kit(int i);
 static const char *tac_name(int i) { return netWins ? net_name(i) : ((const char *[10]){"Mika", "Juno", "Taro", "Nils", "Ivar", "Lena", "Bruno", "Kato", "Dara", "You"})[i]; }
 #define FREEZE (VAL ? 30.0f : 8.0f) // seconds to buy before the round goes live
 #define BLOW_R 16.0f // the bomb hurts this far
@@ -158,7 +159,7 @@ static void tac_send(int i, Vector3 to, int quiet) {
     b->walk = b->nwp = 1, b->iwp = 0, b->plan = quiet, pl[i].post = 0, b->wp[0] = g, nav_to(i, g.x, g.y);
 }
 #define THERE(i) (bots[i].iwp >= bots[i].nwp)
-static void tac_pay(int i, int n) { if (pl[i].hum) { pl[i].paid += n; return; } int *m = i == ME ? &money : &pl[i].money; *m = (int)fminf(VAL ? 9000 : 16000, *m + n); }
+static void tac_pay(int i, int n) { int *m = i == ME ? &money : pl[i].hum ? &net_kit(i)->money : &pl[i].money; *m = (int)fminf(VAL ? 9000 : 16000, *m + n); }
 static Vector3 tac_feet(int i) { return i == ME ? pos : bots[i].p; }
 // ---------- what the Valorant HUD tells about a round, drawn in tacui.h ----------
 static struct { char s[64]; int by; float t; } said[5]; // team calls, the newest first
@@ -225,13 +226,14 @@ static void tac_shift(float d) { // the clock was stopped for d seconds
 
 // ---------- hits, deaths, money ----------
 static void tac_dead(int v, int by, int gun, int head, float now) { // gun: weapon number, 5 HE, 6 fire, 7 the bomb
-    if (v == ME) own_none(), tac.specT = now + (by == ME ? 1.6f : 1.6f + KILLCAM), tac.by = by, tac.gun = gun, net_down(by, gun, head);
+    int g = v != ME ? pl[v].gun : MY_GUN;
+    if (v == ME) own_none(), tac.specT = now + (by == ME ? 1.6f : 1.6f + KILLCAM), tac.by = by, tac.gun = gun;
+    if (!GUEST) net_down(v, by, gun, head);
     if (GUEST) { memmove(feed + 1, feed, 3 * sizeof(Feed)), feed[0] = (Feed){now, 0, head, gun, by, v}, nfeed += nfeed < 4; return; } // the rest is up to the host
     Plr *p = &pl[v];
     Vector3 at = tac_feet(v);
     if (by == ME && v != ME && p->hum) kill_fx(head, now), kills++, heads += head == 1, streak++, tac_pay(ME, VAL ? 200 : 300); // a bot's death pays in bot_hit
     p->killBy = by, p->killGun = gun, p->killHead = head;
-    int g = v != ME ? p->gun : MY_GUN;
     int foes = tac_alive(TEAM(v));
     p->up = 0, p->d++;
     if (by != v) pl[by].rk++, pl[by].sc += 50 + 20 * foes; // the first kill of a round counts most
@@ -248,7 +250,7 @@ static void tac_dead(int v, int by, int gun, int head, float now) { // gun: weap
 static void tac_hurt(int v, int dmg, int head, int by, int gun, Vector3 at, float now) { // every hit that is not one of your own bullets
     Plr *p = &pl[v];
     if (!p->up) return;
-    if (v != ME && AFAR(v)) { net_deal(v, by, dmg, head, gun); return; } // they take it off themselves
+    if (v != ME && GUEST) return;
     if (TEAM(v) != TEAM(by)) p->hurt |= 1 << by, p->look = pl[by].eye, p->lookT = now + 1.5f;
     if (v == ME) {
         int had = php + parmor, dead = player_hurt(dmg, by == ME ? at : pl[by].eye, now);
@@ -258,9 +260,11 @@ static void tac_hurt(int v, int dmg, int head, int by, int gun, Vector3 at, floa
     }
     Bot *b = &bots[v];
     int had = b->hp + p->armor;
-    b->hitT = now, b->hp -= tac_soak(p, dmg, head), tac_mark(by, v, had - (b->hp > 0 ? b->hp : 0) - p->armor, head);
+    if (p->hum) { Kit *k = net_kit(v); dmg = soak(&k->armor, dmg), p->armor = (int)ceilf(k->armor); } else dmg = tac_soak(p, dmg, head);
+    b->hitT = now, b->hp -= dmg, tac_mark(by, v, had - (b->hp > 0 ? b->hp : 0) - p->armor, head);
+    if (p->hum) net_tell(v, by, had - (b->hp > 0 ? b->hp : 0) - p->armor, head, gun);
     if (S.quality >= 2) burst(at, head ? WHITE : (Color){255, 90, 90, 255}, 4, 3);
-    if (b->hp <= 0) b->deadT = now, tac_dead(v, by, gun, head, now);
+    if (b->hp <= 0) b->hp = 0, b->deadT = now, tac_dead(v, by, gun, head, now);
 }
 static void tac_over(int atk, const char *why, int bomb, float now) { // the attackers won or lost. bomb: it went off or was defused
     if (mt.over) return;
@@ -332,6 +336,7 @@ static void tac_round(float now) { // both teams at their start, everyone buys
     if (!rd || rd == HALF || rd >= 2 * HALF) { // sides change at half time, then every round of overtime
         if (rd) tac.atk = !tac.atk;
         for (int i = 0; i < 10; i++) if (!pl[i].hum) pl[i].money = 0, tac_pay(i, i == ME ? -money : 0), tac_pay(i, rd >= 2 * HALF ? VAL ? 5000 : 6000 : 800), pl[i].gun = 1, pl[i].armor = 0, memset(pl[i].nade, 0, sizeof pl[i].nade);
+        for (int i = 0; i < ME; i++) if (pl[i].hum) { Kit *k = net_kit(i); k->money = 0, kit_none(k), tac_pay(i, rd >= 2 * HALF ? VAL ? 5000 : 6000 : 800); }
         own_none(), memset(tac.lost, 0, sizeof tac.lost);
         parmor = 0, wep = 1;
     }
@@ -636,7 +641,7 @@ static void tac_beep(float now) {
 static void tac_boom(float now) {
     snd_put(fxS[FX_BOOM], &bombP, 1.8f, 0.7f, 45, 1), boomT = now, boomP = bombP;
     for (int k = 0; k < 3; k++) burst(Vector3Add(bombP, (Vector3){0, 1 + k, 0}), (Color){255, 160, 60, 255}, 40, 12);
-    for (int i = GUEST ? ME : 0; i < 10; i++) { float r = Vector3Distance(tac_feet(i), bombP); if (r < BLOW_R && !(pl[i].hum)) tac_hurt(i, (int)(400 * (1 - r / BLOW_R)), 0, i, 7, bombP, now); } // every game does it to its own player
+    for (int i = 0; i < 10 && !GUEST; i++) { float r = Vector3Distance(tac_feet(i), bombP); if (r < BLOW_R) tac_hurt(i, (int)(400 * (1 - r / BLOW_R)), 0, i, 7, bombP, now); }
 }
 static void tac_bomb(float now, float dt) {
     pl[ME].use = pl[ME].up && BDOWN(B_USE) && hspeed() < 0.5f && !airborne;
@@ -683,17 +688,16 @@ static void tac_lay(int i, int g, float now) { // in front of player i. g: a gun
     if (g >= 0) drops[dropN++ % 12] = (typeof(drops[0])){p, g, now};
     else if (tac.carry == i) tac.carry = -1, tac.dropT = now, bombP = (Vector3){p.x, p.y + 0.05f, p.z}, nav_to(NAV_BOMB, p.x, p.z);
 }
-#define TOOK_LAY 200 // tac.took, for the host: I dropped tac.left. 201: the bomb. 210 on: I bought it for that player number
-static void tac_tell(int what, int g) { tac.took = what, tac.left = g, tac.nTook++; }
 static void tac_drop(float now) { // the gun in your hand; with the knife out the bomb
     if (!pl[ME].up || tac.who == ME || mt.over) return;
     int g = wep == 2 && tac.carry == ME ? -1 : wep == 1 && ownPist ? 1 + 8 * ownPist : wep == PRIM ? ownGun : -2;
     if (g < -1) { play(fxS[FX_NO]); return; }
-    if (GUEST) tac_tell(TOOK_LAY + (g < 0), g); else tac_lay(ME, g, now);
+    ev_add(EV_LAY, g < 0 ? 255 : g, 0);
+    if (!GUEST) tac_lay(ME, g, now);
     play(fxS[FX_EQUIP]);
     if (g < 0) return;
-    for (int k = 0; VAL && k < NSHOP; k++) if (SHOP[k].gun == g) bought &= ~(1u << k); // no money back for a gun that is gone
-    if ((g & 7) == 1) own_gun(1); else ownGun = -1, wep = 1;
+    Kit k = my_kit();
+    kit_lose(&k, g), kit_use(&k), wep = 1;
     drawT = now, reloadT = scope = 0, ammo[wep] = mag(wep);
 }
 static void tac_give(int i, int g, float now) { // somebody bought it for player i: a bot has it at once, a person finds it at their feet
@@ -711,7 +715,8 @@ static void tac_treat(int i, float now) { // you buy the gun mate i asks for
     int g = pl[i].ask - 1;
     if (g < 0 || money < gun_price(g)) { play(fxS[FX_NO]); return; }
     money -= gun_price(g), pl[i].ask = 0, pl[i].given = 1, play(fxS[FX_TICK]);
-    if (GUEST) tac_tell(TOOK_LAY + 10 + idOf[i], g); else tac_give(i, g, now);
+    ev_add(EV_TREAT, idOf[i], g);
+    if (!GUEST) tac_give(i, g, now);
 }
 static void tac_guns(float now) { // weapons on the ground: Use swaps, a bot with only a pistol takes one it walks over
     tac.pick = -1;
@@ -723,7 +728,7 @@ static void tac_guns(float now) { // weapons on the ground: Use swaps, a bot wit
     if (tac.pick < 0 || tac.who == ME || (!BPRESS(B_USE) && drops[tac.pick].gun != tac.ask - 1)) return; // what you asked for you take at once
     int g = drops[tac.pick].gun, had = (g & 7) == 1 ? ownPist ? 1 + 8 * ownPist : -1 : ownGun;
     if (g == tac.ask - 1) tac.ask = 0;
-    drops[tac.pick] = (typeof(drops[0])){pos, had, had < 0 ? 0 : now}, own_gun(g), tac.took = tac.pick, tac.left = had, tac.nTook++;
+    drops[tac.pick] = (typeof(drops[0])){pos, had, had < 0 ? 0 : now}, own_gun(g), ev_add(EV_TAKE, tac.pick, g);
     lastWep = SLOT2, wep = g & 7, drawT = now, reloadT = scope = 0, ammo[wep] = mag(wep), play_me(fxS[FX_EQUIP], 1, 1);
 }
 static void tac_next(float now) { site_reset(), tac_shift(now - roundT), msgT += now - roundT, roundT = now; } // tests have their own clock

@@ -453,7 +453,7 @@ static void vg_build(void) {
         const Blk *b = &MAP[i];
         Vector3 z = b->s, o = {0};
         int wall = b->k == MB_CRATE && z.y >= 4, small = b->k <= MB_CONT && !wall;
-        if (b->k == MB_BARREL || b->k == MB_DOOR) continue; // real models, doors that turn: drawn on their own
+        if (b->k == MB_BARREL || b->k == MB_DOOR || b->k == MB_SLAB) continue; // real models, doors that turn: drawn on their own
         if (wall) {
             PUT(i < MD->nOut ? G_WALL : G_SIDE, o, z);
             PUT(PALT ? G_FOOT : G_DARK, (Vector3){0, 0.2f - z.y / 2, 0}, (Vector3){z.x + 0.06f, 0.4f, z.z + 0.06f});
@@ -562,9 +562,26 @@ static void draw_vmap(void) {
             for (int e = 0; e < 3; e++) a_door(b, (Vector3){0, (e - 1) * (b->s.y / 2 - 0.1f), 0}, (Vector3){b->s.x + 0.06f, 0.2f, b->s.z + 0.02f}, tr, -1);
             a_door(b, (Vector3){0, 0, 0}, (Vector3){0.5f, b->s.y, 0.5f}, ColorBrightness(tr, -0.4f), -1);
         }
+        if (b->k == MB_SLAB && b->c.y > -9) { // half of a steel door, or of a stone with veins that glow blue, yellow, red
+            int k = nslab > 1 && (b == slab[1].b[0] || b == slab[1].b[1]), sw = MD->v->sw[k][0] > 0, z = b->s.z > b->s.x;
+            float w = z ? b->s.z : b->s.x, h = b->s.y, q = nslab ? (float)slab[k].hp / slab[k].full : 1;
+            Color vein = q > 0.66f ? (Color){70, 190, 255, 255} : q > 0.33f ? (Color){255, 200, 60, 255} : (Color){255, 70, 50, 255}, c = sw ? ColorLerp((Color){112, 124, 134, 255}, (Color){70, 50, 44, 255}, 1 - q) : (Color){150, 142, 128, 255};
+#define SLABP(u, v_, su, sv, d, col, mt) a_door(b, z ? (Vector3){0, v_, u} : (Vector3){u, v_, 0}, z ? (Vector3){b->s.x + (d), sv, su} : (Vector3){su, sv, b->s.z + (d)}, col, mt)
+            SLABP(0, 0, w, h, 0, c, sw ? MT_CONT : MT_CONCRETE);
+            for (int e = 0; e < 4 && sw; e++) SLABP(0, (e - 1.5f) * h / 4, w, 0.14f, 0.1f, ColorBrightness(c, -0.35f), -1);
+            if (sw) SLABP(0, h * 0.05f, w * 0.7f, 0.16f, 0.12f, MD->v->trim, -1);
+            set_em(0.9f);
+            for (int e = 0; e < 4 && !sw; e++) SLABP(w * ((e * 37 % 5) / 5.0f - 0.4f), h * ((e * 0.23f) - 0.38f), e & 1 ? w * 0.4f : 0.07f, e & 1 ? 0.07f : h * 0.24f, 0.04f, vein, -1);
+            set_em(0);
+        }
         int nx = (int)fmaxf(1, roundf(b->s.x / 0.7f)), nz = (int)fmaxf(1, roundf(b->s.z / 0.7f));
         for (int k = 0; b->k == MB_BARREL && k < nx * nz; k++)
             DrawModelEx(barrelM, (Vector3){b->c.x - b->s.x / 2 + (k % nx + 0.5f) * b->s.x / nx, b->c.y - b->s.y / 2 + barrelY, b->c.z - b->s.z / 2 + (k / nx + 0.5f) * b->s.z / nz}, (Vector3){0, 1, 0}, (float)(k * 137 % 360), (Vector3){barrelS, barrelS, barrelS}, barrel_col(k + i));
+    }
+    for (int i = 0; i < nslab; i++) if (slab[i].sw.x < 1e5f) { // the switch: a post with a lit button
+        Vector3 p = {slab[i].sw.x, floor_h(slab[i].sw.x, slab[i].sw.y), slab[i].sw.y};
+        box((Vector3){p.x, p.y + 0.6f, p.z}, (Vector3){0.34f, 1.2f, 0.34f}, (Color){72, 78, 88, 255}), box((Vector3){p.x, p.y + 1.24f, p.z}, (Vector3){0.44f, 0.1f, 0.44f}, (Color){44, 48, 56, 255});
+        set_em(1), box((Vector3){p.x, p.y + 1.31f, p.z}, (Vector3){0.24f, 0.07f, 0.24f}, slab[i].hp < 1 ? (Color){60, 60, 60, 255} : slab[i].shut ? (Color){255, 80, 60, 255} : (Color){90, 235, 120, 255}), set_em(0);
     }
 }
 static void draw_map(const Theme *T) {

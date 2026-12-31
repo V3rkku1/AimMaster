@@ -943,7 +943,7 @@ static void vm_build(MapDef *m) { // outlines become walls, ramps become steps
         Vector2 p = vm_at(v, k->x0, k->y0), q = vm_at(v, k->x1, k->y1);
         b[n] = k->w ? vm_bar(p, q, k->w * v->s, k->h0, k->h1, k->k) : (Blk){{(p.x + q.x) / 2, (k->h0 + k->h1) / 2, (p.y + q.y) / 2}, {fabsf(q.x - p.x), k->h1 - k->h0, fabsf(q.y - p.y)}, k->k}, b[n++].f = f;
     }
-    for (int i = 0; i < n; i++) { float g = b[i].k == MB_LOW ? 0.02f : b[i].k == MB_FLOOR || b[i].k == MB_ROOF ? 0.008f : 0; b[i].s.x += g, b[i].s.z += g; } // rails on stairs, floors on walls: faces in one plane would flicker
+    for (int i = 0; i < n; i++) { float g = b[i].k == MB_LOW || b[i].k == MB_SLAB ? 0.02f : b[i].k == MB_FLOOR || b[i].k == MB_ROOF ? 0.008f : 0; b[i].s.x += g, b[i].s.z += g; } // rails on stairs, floors on walls: faces in one plane would flicker
     float (*sp)[2] = malloc(v->nsp * sizeof *sp);
     for (int i = 0; i < v->nsp; i++) { Vector2 p = vm_at(v, v->sp[i][0], v->sp[i][1]); sp[i][0] = p.x, sp[i][1] = p.y; }
     Vector2 h = vm_at(v, v->duel[0], v->duel[1]), j = vm_at(v, v->duel[2], v->duel[3]);
@@ -1097,7 +1097,8 @@ static float flashT = -9, flashFull, flashAll, nadeT = -9; // player flashed at,
 static float dmgT = -9, parmor = 100; // damage indicator time; player armor (Kevlar + helmet)
 static Vector3 dmgFrom;
 static int net_person(int b);
-static void net_deal_for(int by, int v, int dmg, int head, int gun);
+static void host_hurt(int j, int by, int dmg, int head, int gun, float now);
+static int net_no(int b);
 static void arena_hit(int b, int dmg, int head, Vector3 at, float now), pack_drop(Vector3 p, float now);
 static int smoke_blocks(Vector3 a, Vector3 b);
 static void nades_shift(float d);
@@ -1202,6 +1203,7 @@ static float mvT, landAt, pressT = -9, duckT = -9, duckSp = 8; // the clock of m
 static Vector2 landVel;
 static int jumpHit, ducked; // jump pressed since the last step; the crouch key is down and counts
 static int player_hurt(int dmg, Vector3 from, float now);
+static void slab_shot(int blk, int dmg, float now), slab_dmg(int i, int dmg, float now);
 static void step_sound(void), land_sound(float hard); // snd.h
 static void box_reset(void), team_tick(float now), box_tick(float now, float dt, Vector3 eye), edsh_spawn(float now), bot_hit(Bot *b, int dmg, int kind, Vector3 at, Vector3 eye, float now), gates_doors(float now), site_reset(void), arena_reset(void), dm_respawn(void), bomb_plant(float now, Vector3 at), bots_tick(float now, float dt, Vector3 eye);
 static void cs_landed(float fall);
@@ -1392,7 +1394,7 @@ static float floor_at(void) { // floor height under the player; steps up to 0.75
 }
 static int shotsMoving, movPct; // movPct: how fast you ran at the last inaccurate shot, 0 in the air
 static float movT = -9;
-static void doors_reset(void) { doors_find(), vdT[0] = vdT[1] = -9, doors_set(0); }
+static void doors_reset(void) { int was = vdMap == S.siteMap; doors_find(); for (int i = 0; was && i < nslab; i++) nav_near(slab[i].c[0]); vdT[0] = vdT[1] = -9, doors_set(0); }
 static float hspeed(void) { return sqrtf(vel.x * vel.x + vel.z * vel.z); }
 static float wep_speed(int scoped) { // CS2 run speeds over the AK's 215 u/s: knife 250, pistol 240, Deagle 230, M4 225, AWP 200 (100 scoped)
     if (MV == 2) return BARE ? 1.25f : val_run(scoped); // Valorant over the rifle's 5.4 m/s (80 % of the knife's 6.75): Ghost 85 %, Operator 76 % (72 % scoped), rifles 76 % while aiming
@@ -1499,6 +1501,25 @@ static float vstop(float f, int counter) { // Valorant: how fast you lose speed 
 #define EYE_AT(duck) (EYE * (1 - 0.28f * sstep(0, 1, duck))) // eases into a crouch and out of it
 static float eye_y(void) { return EYE_AT(duck) + pos.y - (VAL || FNITE ? 0.05f : 0.02f) * land_dip() - stepLag; } // CS2 dips the view by angle instead, see cs_landed
 static int ropeOn; // 1 + the rope you hang on
+static Vector2 rope_dir(const short *r) { return Vector2Normalize(Vector2Subtract(vm_at(MD->v, r[0] + (abs(r[3]) > 1) * r[3], r[1] + (abs(r[3]) < 2) * r[3]), vm_at(MD->v, r[0], r[1]))); } // towards the ledge
+static int zip_ends(Vector3 *a, Vector3 *b) { // where your feet hang at the ends of the zipline. 0: there is none
+    const short *z = MD->v && !FNITE && !CUSTOM ? MD->v->zip : 0;
+    if (!z || !z[2]) return 0;
+    Vector2 p = vm_at(MD->v, z[0], z[1]), q = vm_at(MD->v, z[2], z[3]);
+    return *a = (Vector3){p.x, top_at(p.x, p.y, 99, 0) + 0.35f, p.y}, *b = (Vector3){q.x, top_at(q.x, q.y, 99, 0) + 0.35f, q.y}, 1;
+}
+static float zip_at(Vector3 p, float *u) { // how far feet at p are from hanging on it, 99: no line. u: 0..1 along it
+    Vector3 a, b;
+    if (!zip_ends(&a, &b)) return 99;
+    Vector3 d = Vector3Subtract(b, a);
+    return *u = Clamp(Vector3DotProduct(Vector3Subtract(p, a), d) / Vector3DotProduct(d, d), 0, 1), Vector3Distance(p, Vector3Add(a, Vector3Scale(d, *u)));
+}
+static int on_line(Vector3 p) { // somebody at p can hold on to a rope there
+    float u;
+    if (zip_at(p, &u) < 2) return 1;
+    for (int i = 0; i < NROPE && MD->v; i++) if (MD->v->rope[i][2] && Vector2Distance((Vector2){p.x, p.z}, vm_at(MD->v, MD->v->rope[i][0], MD->v->rope[i][1])) < 1.8f && p.y < MD->v->rope[i][2] / 100.0f + 0.1f) return 1;
+    return 0;
+}
 static int rope_near(void) { // the rope in reach, -1 none
     for (int i = 0; i < NROPE && ONMAP && MD->v && !FNITE && !CUSTOM; i++) {
         const short *r = MD->v->rope[i];
@@ -1506,11 +1527,27 @@ static int rope_near(void) { // the rope in reach, -1 none
     }
     return -1;
 }
+#define ZIP_V (9 * WS) // m/s
+static int zipOn;
+static int zip_move(float dt, int fw, int grab, int jump) { // Use: hang on. Forward takes you the way you look, back the other way, jump lets go. It brakes before the ends. 1: you hang
+    Vector3 a, b, f = forward_dir(yaw, 0);
+    float u, l, k = zip_at(pos, &u), sp = hspeed();
+    if (k > (zipOn ? 3 : 1.6f) || !(zipOn || grab) || !zip_ends(&a, &b)) return zipOn = 0;
+    if (!zipOn) step_sound(), sp = 0;
+    zipOn = 1, stepLag = 0, l = Vector3Distance(a, b);
+    Vector3 d = Vector3Scale(Vector3Subtract(b, a), 1 / l);
+    float want = fw * (Vector3DotProduct(f, d) > 0 ? ZIP_V : -ZIP_V), v = copysignf(sp, vel.x * d.x + vel.z * d.z);
+    v += Clamp(want - v, -30 * dt, 30 * dt), v = Clamp(v, -sqrtf(30 * u * l) - 1, sqrtf(30 * (1 - u) * l) + 1), u += v * dt / l, vel = Vector3Scale(d, v);
+    if (jump || u < 0 || u > 1) { vel.y = jump ? 2.5f : 0; return zipOn = 0; }
+    pos = Vector3Add(pos, Vector3Scale(vel, dt)), pos = Vector3Lerp(pos, Vector3Add(a, Vector3Scale(d, u * l)), Clamp(dt * 14, 0, 1));
+    if (fw && (footT += dt * 5) > 1) footT = 0, step_sound();
+    return 1;
+}
 static int rope_move(float dt, int up, int grab, int jump, int quiet) { // Use: hold on. Forward and back climb, jump lets go. 1: you hang
     int n = ropeOn ? ropeOn - 1 : grab ? rope_near() : -1;
     if (n < 0 || !MD->v || !MD->v->rope[n][2]) return ropeOn = 0;
     const short *r = MD->v->rope[n];
-    Vector2 q = vm_at(MD->v, r[0], r[1]), l = Vector2Normalize(Vector2Subtract(vm_at(MD->v, r[0], r[1] + r[3]), q)), at = Vector2Subtract(q, Vector2Scale(l, 0.5f)); // l: towards the ledge
+    Vector2 q = vm_at(MD->v, r[0], r[1]), l = rope_dir(r), at = Vector2Subtract(q, Vector2Scale(l, 0.5f)); // l: towards the ledge
     float top = r[2] / 100.0f, fl = floor_h(at.x, at.y);
     if (Vector2Distance((Vector2){pos.x, pos.z}, at) > 3) return ropeOn = 0; // moved elsewhere: a new round
     if (!ropeOn) step_sound();
@@ -1539,6 +1576,7 @@ static void move_player(float dt) {
         duckSp = fminf(duckSp + 3 * dt, 8);
     }
     duck = Clamp(duck + (crouch ? dt * (cs ? duckSp : 3.7f) : -dt * (cs ? 8 : 3.7f)), 0, 1); // Valorant 0.27 s, measured from footage
+    if (zip_move(dt, BDOWN(B_FWD) - BDOWN(B_BACK), BPRESS(B_USE), pressed)) { airborne = 1, moveFrac = hspeed() / mv->maxSpeed, jumpH = 0, vmTilt *= expf(-8 * dt); return; }
     if (rope_move(dt, BDOWN(B_FWD) - BDOWN(B_BACK), BPRESS(B_USE), pressed, walk)) {
         airborne = vel.y != 0, moveFrac = fabsf(vel.y) / mv->maxSpeed, jumpH = 0, vmTilt *= expf(-8 * dt); // climbing you miss, hanging still you do not
         return;
@@ -2140,14 +2178,20 @@ typedef struct {
     Vector3 eye, v, push, at, look, hold; // push: side steps, on top of the way. at: where the other team saw it last. look: turned to until lookT. hold: the angle it watches
     float yaw, pitch, seenT, lookT, fireT, goT, loadT, tossT; // loadT: reloading until then. tossT: threw a grenade of type toss
     int toss;
-    int up, gun, armor, nade[4], money, k, d, a, hurt, tgt, burst, job, stand, miss, post, rk, sc, shots, hum, use, nShot, nThrow, killBy, killGun, killHead, paid, ask, given; Nade thr; // ask: 1 + the gun they want a mate to buy, given: they got one this round. hum: a person at another computer plays it, paid: what they earned so far (their game keeps the purse), use: who holds the Use key. nShot, nThrow, thr, kill*: what the host tells the others about a bot: shots and throws so far, the last throw, who killed it. rk: kills this round, sc: combat score of the match. shots: gone from the magazine. gun: weapon number. hurt: a bit for everyone who hit it (assists). job: attack: which way in, defence: which site. miss: grenades it found no throw for
+    int up, gun, armor, nade[4], money, k, d, a, hurt, tgt, burst, job, stand, miss, post, rk, sc, shots, hum, use, nShot, nThrow, killBy, killGun, killHead, ask, given; Nade thr; // ask: 1 + the gun they want a mate to buy, given: they got one this round. hum: a person at another computer plays it, their gun, armor and money are copies of their Kit, use: who holds the Use key. nShot, nThrow, thr, kill*: what the host tells the others about a bot: shots and throws so far, the last throw, who killed it. rk: kills this round, sc: combat score of the match. shots: gone from the magazine. gun: weapon number. hurt: a bit for everyone who hit it (assists). job: attack: which way in, defence: which site. miss: grenades it found no throw for
 } Plr;
 static Plr pl[10];
 #define HOST (netOn && netHost)
+enum { EV_BUY, EV_SELL, EV_TAKE, EV_LAY, EV_TREAT, EV_DOOR, EV_HIT }; // what a guest did that the host has to agree to. a, b: shop number; drop number; gun, 255 the bomb; player number and gun; door; stone and damage
+#define NEV 8 // in every packet: each one is sent until seven others came after it
+typedef struct { unsigned char what, a, b; } Ev;
+static Ev evs[NEV];
+static unsigned char nEv;
+static void ev_add(int what, int a, int b) { if (netOn && !netHost) evs[nEv++ % NEV] = (Ev){what, a, b}; }
 #define GUEST (netOn && !netHost) // on somebody else's server: its host plays the bots and the rounds
 #define AFAR(i) (netWins && (GUEST || pl[(i)].hum)) // bots[i] is moved by another computer
 #define BOTUP(i, t) (TEAM(i) == (t) && bots[i].hp > 0 && !pl[i].hum) // a bot of team t that is still up
-static struct { int atk, carry, who, on, half, spec, shots, pick, took, left, nTook, ask, by, gun, lost[2]; float live, prog, dropT, beep, specT, steps, sayT; int bars, clutch[2], worth[2], callBy; const char *call; char los[10][10]; } tac; // bars: the barriers of the buy phase stand. atk: the attacking team. carry: who has the bomb, -1 nobody. who: plants or defuses, prog 0..1. live: the round starts. spec: the mate you watch. pick: weapon at your feet. ask: 1 + the gun you want a mate to buy. by, gun: what killed you
+static struct { int atk, carry, who, on, half, spec, shots, pick, ask, by, gun, lost[2]; float live, prog, dropT, beep, specT, steps, sayT; int bars, clutch[2], worth[2], callBy; const char *call; char los[10][10]; } tac; // bars: the barriers of the buy phase stand. atk: the attacking team. carry: who has the bomb, -1 nobody. who: plants or defuses, prog 0..1. live: the round starts. spec: the mate you watch. pick: weapon at your feet. ask: 1 + the gun you want a mate to buy. by, gun: what killed you
 #define SPEC ((S.mode == TAC || S.mode == ARENA) && tac.spec >= 0) // you watch a mate: the view, the health and the weapon are theirs
 static struct { int site, st; float go, util, think; } side[2]; // what each team is up to, see tac.h
 static int killGun = -1; // what the feed shows for a kill by a grenade: 5 HE, 6 fire
@@ -2226,19 +2270,56 @@ static int gun_price(int g) { for (int i = 0; i < NSHOP; i++) if (SHOP[i].gun ==
 static void own_gun(int g) { if ((g & 7) == 1) ownPist = g >> 3; else ownGun = g; gk[g & 7] = g >> 3; } // it takes the place of what was in that slot
 static void own_none(void) { ownGun = -1, ownPist = ownArmor = gk[1] = 0, memset(nadeCnt, 0, sizeof nadeCnt); }
 #define BURN_CT (nade_kind(3, 0) == 4) // your side carries incendiaries, a hundred more than a molotov
-#define COST(i) (SHOP[i].price + 100 * (SHOP[i].nade == 4 && BURN_CT))
+#define COST(i) cost(i, BURN_CT)
 static const char *buy_name(int i) { return SHOP[i].nade == 4 && BURN_CT ? "Incendiary" : SHOP[i].name ? SHOP[i].name : gun_name(SHOP[i].gun); }
 #define CASH (VAL ? "%d cr" : "$%d")
-static int swaps(int i) { // Valorant: what you bought this round and would lose by buying i. It is paid back
-    for (int k = 0; VAL && k < NSHOP; k++) if (k != i && bought >> k & 1 && (SHOP[i].gun >= 0 ? SHOP[k].gun >= 0 && ((SHOP[k].gun & 7) == 1) == ((SHOP[i].gun & 7) == 1) : SHOP[i].armor && SHOP[k].armor)) return k;
+typedef struct { int money, gun, pist, vest, nade[4]; float armor; unsigned bought; } Kit; // what somebody owns, the names as above. The host keeps one for every guest, with the same rules
+static Kit my_kit(void) { return (Kit){money, ownGun, ownPist, ownArmor, {nadeCnt[0], nadeCnt[1], nadeCnt[2], nadeCnt[3]}, parmor, bought}; }
+static void kit_use(const Kit *k) { money = k->money, ownGun = k->gun, ownPist = gk[1] = k->pist, ownArmor = k->vest, parmor = k->armor, bought = k->bought, memcpy(nadeCnt, k->nade, sizeof nadeCnt); if (ownGun >= 0) gk[ownGun & 7] = ownGun >> 3; }
+static void kit_none(Kit *k) { *k = (Kit){.money = k->money, .gun = -1}; }
+static void kit_round(Kit *k) { if (VAL && k->vest) k->vest = (int)k->armor; k->armor = k->vest, k->bought = 0; } // the next round: what the last one left of the armor
+static int cost(int i, int ct) { return SHOP[i].price + 100 * (SHOP[i].nade == 4 && ct); } // ct: their side carries incendiaries
+static int swaps(const Kit *o, int i) { // Valorant: what they bought this round and would lose by buying i. It is paid back
+    for (int k = 0; VAL && k < NSHOP; k++) if (k != i && o->bought >> k & 1 && (SHOP[i].gun >= 0 ? SHOP[k].gun >= 0 && ((SHOP[k].gun & 7) == 1) == ((SHOP[i].gun & 7) == 1) : SHOP[i].armor && SHOP[k].armor)) return k;
     return -1;
 }
 #define BUY_T (VAL && S.mode == TAC ? FREEZE : 20.0f) // seconds to buy
-static int buy_ok(int i) { // 0 can buy, 1 owned / at the limit, 2 too poor
+static int kit_ok(const Kit *o, int i, int ct) { // 0 can buy, 1 owned / at the limit, 2 too poor
     const Ware *w = &SHOP[i];
-    int got = w->gun >= 0 ? w->gun == ownGun || w->gun == 1 + 8 * ownPist : w->armor ? VAL ? parmor >= w->armor : ownArmor : nadeCnt[w->nade - 1] >= (w->nade == 2 ? 2 : 1) || nadeCnt[0] + nadeCnt[1] + nadeCnt[2] + nadeCnt[3] > 3, k = swaps(i); // CS limits: 2 flashes, 1 of the rest, 4 in all
-    return got ? 1 : money + (k < 0 ? 0 : COST(k)) < COST(i) ? 2 : 0;
+    const int *c = o->nade;
+    int got = w->gun >= 0 ? w->gun == o->gun || w->gun == 1 + 8 * o->pist : w->armor ? VAL ? o->armor >= w->armor : o->vest : c[w->nade - 1] >= (w->nade == 2 ? 2 : 1) || c[0] + c[1] + c[2] + c[3] > 3, k = swaps(o, i); // CS limits: 2 flashes, 1 of the rest, 4 in all
+    return got ? 1 : o->money + (k < 0 ? 0 : cost(k, ct)) < cost(i, ct) ? 2 : 0;
 }
+static int buy_ok(int i) { Kit k = my_kit(); return kit_ok(&k, i, BURN_CT); }
+static int kit_sell(Kit *o, int i, int ct) { // Valorant: what was bought this round goes back for its price. 1: done
+    if (!VAL || i >= NSHOP || !(o->bought >> i & 1) || !SHOP[i].price) return 0;
+    const Ware *w = &SHOP[i];
+    if (w->gun >= 0 && (w->gun & 7) == 1) { if (w->gun != 1 + 8 * o->pist) return 0; o->pist = 0; }
+    else if (w->gun >= 0) { if (w->gun != o->gun) return 0; o->gun = -1; }
+    else if (w->armor) { if (o->vest != w->armor) return 0; o->armor = o->vest = 0; }
+    else if (!o->nade[w->nade - 1]) return 0;
+    else o->nade[w->nade - 1]--;
+    o->money += cost(i, ct), o->bought &= ~(w->nade && o->nade[w->nade - 1] ? 0 : 1u << i);
+    return 1;
+}
+static void kit_gun(Kit *o, int g) { if ((g & 7) == 1) o->pist = g >> 3; else o->gun = g; }
+static int kit_buy(Kit *o, int i, int ct) {
+    if (i >= NSHOP || kit_ok(o, i, ct)) return 0;
+    const Ware *w = &SHOP[i];
+    int k = swaps(o, i);
+    if (k >= 0) kit_sell(o, k, ct);
+    o->money -= cost(i, ct), o->bought |= 1u << i;
+    if (w->gun >= 0) kit_gun(o, w->gun);
+    if (w->armor) o->armor = o->vest = w->armor;
+    if (w->nade) o->nade[w->nade - 1]++;
+    return 1;
+}
+static int kit_lose(Kit *o, int g) { // a dropped gun; no money back for it. 0: they do not have it
+    if (g == 1 + 8 * o->pist && o->pist) o->pist = 0; else if (g >= 0 && g == o->gun) o->gun = -1; else return 0;
+    for (int k = 0; VAL && k < NSHOP; k++) if (SHOP[k].gun == g) o->bought &= ~(1u << k);
+    return 1;
+}
+#define KIT_BEST(k) ((k)->gun >= 0 ? (k)->gun : 1 + 8 * (k)->pist)
 static void bomb_round(int won) { // money for the round; dying strips your gear
     money = (int)fminf(VAL ? 9000 : 16000, money + (won ? VAL ? 3000 : 3500 : 1900));
     if (!won && (S.mode != MATCH || php <= 0)) own_none();
@@ -2308,11 +2389,11 @@ static void range_tick(float now) {
     bots[++rangeN % 4] = (Bot){p, 100, 0, 0, frand() * 6}, bots[rangeN % 4].seen = now, rangeUp = 1, rangeT = now;
 }
 static void site_reset(void) { // player back to spawn, bots on random distinct spots (count and behavior per mode)
-    if (BUYS && VAL && ownArmor) ownArmor = (int)parmor; // what the last round left of it
+    if (BUYS) { Kit k = my_kit(); kit_round(&k), kit_use(&k), doors_reset(); }
     clearAt = 0, php = 100, parmor = ARMOR0;
     memset(nades, 0, sizeof nades), memset(areas, 0, sizeof areas);
     if (BUYS && ownGun >= 0) gk[ownGun & 7] = ownGun >> 3; // watching a mate may have changed them
-    if (BUYS) gk[1] = ownPist, bought = 0, roundT = (float)GetTime(), buyOpen = 0, parmor = ownArmor, wep = PRIM >= 0 ? PRIM : 1, lastWep = 2, drawT = roundT;
+    if (BUYS) gk[1] = ownPist, roundT = (float)GetTime(), buyOpen = 0, parmor = ownArmor, wep = PRIM >= 0 ? PRIM : 1, lastWep = 2, drawT = roundT;
     if (CUSTOM) { // random roomy spawn; bots 12-70 m away and out of its sight (relaxed if the map has no such spots)
         Vector3 sp = spots[GetRandomValue(0, nspots - 1)], c = {0};
         for (int i = 0; i < 50 && !roomy(sp); i++) sp = spots[GetRandomValue(0, nspots - 1)];
@@ -2462,7 +2543,6 @@ static void start_round(void) {
     if (BOTS) site_reset();
     doors_reset(), gateIn = 1;
     if (S.mode == ARENA) arena_reset();
-    if (netOn) vdOpen[0] = vdOpen[1] = 1, doors_set(1e9f); // online: stay open, the other games can't see them turn
     npc = nfix = demoB = 0, buildP = editI = -1, buildRot = preDir = 0, memset(preEdit, 0, sizeof preEdit), memset(gone, 0, sizeof gone);
     thirdP = FNITE; // the other modes start in first person
     if (FNITE) pos = (Vector3){BW / 2, 0, BW / 2}; // middle of a tile, not on a corner of the grid
@@ -3274,11 +3354,15 @@ static void build_tick(void) { play(fxS[FX_TICK]); }
 static void foe_trace(int i, int g, Vector3 h, Vector3 b, float now) { if (!HUSHED(wp_of(g, 0))) tracers[tracerIdx++ % 8] = (Tracer){foe_muz(i, h, b, now), b, now, -1}; }
 static void foe_shot(int i, int g, Vector3 h, Vector3 b, float now) { shot_at(wp_of(g, 0), h), whizz(h, b), foe_trace(i, g, h, b, now); } // bots[i] shoots gun g from its eye h at b
 static int bot_sees(Vector3 a, Vector3 b) { return clear_line(a, b) && !smoke_blocks(a, b); }
+static int soak(float *armor, int dmg) { // what gets through to a person
+    if (VAL) { int a = (int)fminf(*armor, roundf(dmg * 0.66f)); *armor -= a; return dmg - a; } // Valorant shields soak up two thirds until they are gone
+    if (*armor <= 0) return dmg;
+    return *armor = fmaxf(0, *armor - dmg * wear), (int)(dmg * pen);
+}
 static int player_hurt(int dmg, Vector3 from, float now) { // returns 1 on death. Kevlar takes ~22% while it lasts
     if (php <= 0 || deadUntil || S.mode == LINEUP || S.mode == RANGE) return 0;
     if (FNITE) { int a = (int)fminf(parmor, (float)dmg); parmor -= a, dmg -= a; } // Fortnite: the shield goes first
-    else if (VAL) { int a = (int)fminf(parmor, roundf(dmg * 0.66f)); parmor -= a, dmg -= a; } // Valorant shields soak up two thirds until they are gone
-    else if (parmor > 0) parmor = fmaxf(0, parmor - dmg * wear), dmg = (int)(dmg * pen);
+    else dmg = soak(&parmor, dmg);
     dmgFrom = from, dmgT = now, tag = 1, play(fxS[FX_MEAT]);
     if ((php -= dmg) > 0) { deathT = now - 0.3f; return 0; } // hurt: half-strength red flash
     php = 0, deaths++, streak = 0, deathT = msgT = now, msg = S.mode == SITE ? "Killed. Pre-aim the angle at head height" : "Killed", deadUntil = now + (FNITE ? 1.6f : 2.2f + KILLCAM), killerP = from, scope = 0;
@@ -3292,8 +3376,9 @@ static Vector2 pellet(const ValGun *g, int i) { // where pellet i flies beside t
 static Vector2 slug_bit(int i) { return i ? (Vector2){3.4f * cosf(i * PI / 2), 3.4f * sinf(i * PI / 2)} : (Vector2){0}; } // and the five pieces of a slug that has burst
 static float pellet_dmg(const ValGun *g, int part, float d) { return g ? val_dmg((int)(g - VG), d, part) * (S.mode == TAC ? 1 : 2 / 3.0f) : (part ? 9.5f : 16.5f) * Clamp(1.25f - d / 28, 0.1f, 1); } // full damage to 7 m
 #define SLUG_R (7.5f * WS) // where it bursts
-static int pump_fire(Vector3 eye, float ay, float ap, float now, Vector3 *end) { // ten pellets in a fixed pattern, one in the middle, three round it, six outside: aim decides, not luck. Valorant: the Breaker and the Stub fifteen, 1 + 5 + 9, the Gavel twelve. shortcut: pellets stop at the first wall, let them through once somebody misses it. 1 if it hit someone
-    float sum[NBOT] = {0};
+static int pump_fire(Vector3 eye, float ay, float ap, float now, Vector3 *end) { // ten pellets in a fixed pattern, one in the middle, three round it, six outside: aim decides, not luck. Valorant: the Breaker and the Stub fifteen, 1 + 5 + 9, the Gavel twelve. 1 if it hit someone
+    float sum[NBOT] = {0}, slabD = 0;
+    int slabB = -1;
     int hd[NBOT] = {0}, v = VAL && !FNITE, any = 0;
     Vector3 at[NBOT];
     const ValGun *g = VLW;
@@ -3308,16 +3393,18 @@ static int pump_fire(Vector3 eye, float ay, float ap, float now, Vector3 *end) {
     for (int i = 0; i < (v ? slug ? 5 : g->pel : 10); i++) {
         Vector2 o = v && slug ? Vector2Scale(slug_bit(i), far > 0) : pellet(v ? g : 0, i);
         Ray ray = {from, forward_dir(ay + o.x, ap + o.y)};
-        RayCollision m = map_ray(ray);
+        RayCollision m = map_pass(ray, v ? g->pen : -1); // each one goes through what its gun goes through
         float best = m.hit ? m.distance : 1e9f;
-        int head = 0, k = pcHit, bi = bot_ray(ray, now, &best, &head);
+        int head = 0, k = pcHit, wall = mapBlk, bi = bot_ray(ray, now, &best, &head);
         Vector3 e = Vector3Add(from, Vector3Scale(ray.direction, fminf(best, 60)));
         if (!i) *end = e;
-        if (bi >= 0) sum[bi] += pellet_dmg(v ? g : 0, head ? 0 : e.y < bots[bi].p.y + EYE * 0.42f ? 2 : 1, best), hd[bi] += head, at[bi] = e;
+        if (bi >= 0) sum[bi] += pellet_dmg(v ? g : 0, head ? 0 : e.y < bots[bi].p.y + EYE * 0.42f ? 2 : 1, best) * pass_left(best), hd[bi] += head, at[bi] = e;
         else if (k >= 0) pc_damage(k, 6, e, now);
+        else if (nslab && wall >= 0 && MAP[wall].k == MB_SLAB) slabD += pellet_dmg(v ? g : 0, 1, best), slabB = wall;
         else if (m.hit && S.quality >= 2) decals[decalIdx++ % 64] = (Decal){e, m.normal, now, 0};
     }
     for (int i = 0; i < NBOT; i++) if (sum[i] > 0) hits += !any, any = 1, bot_hit(&bots[i], (int)sum[i], hd[i] >= 5, at[i], eye, now);
+    slab_shot(slabB, (int)slabD, now);
     return any;
 }
 #include "boxfight.h"
@@ -3430,12 +3517,15 @@ static void nade_hand(int l, int r, Vector3 eye, float now, float dt) { // as in
     } else if (aimS = 1, (l || r) && now - drawT > DEPLOY && !(S.mode == TAC && now < tac.live)) pinT = now, aimS = l && r ? 0.5f : l;
 }
 static void nade_you(int dmg, int by, int gun, Vector3 at, float now) { // your own grenades and theirs hurt you, those of your team do not
-    if (S.mode != TAC) player_hurt(dmg, at, now);
+    if (GUEST) return; // the host has the same grenade
+    if (S.mode == ARENA) host_hurt(net_no(ME), net_no(by), dmg, 0, gun, now);
+    else if (S.mode != TAC) player_hurt(dmg, at, now);
     else if (by == ME || TEAM(by)) tac_hurt(ME, dmg, 0, by, gun, at, now);
 }
 static void nade_hurt(int i, int dmg, int by, int gun, Vector3 at, Vector3 eye, float now) { // bots[i], whoever that is in this mode
-    if (dmg < 1 || MATES(i, by)) return;
-    if (HOST && by != ME && net_person(by)) { net_deal_for(by, i, dmg, 0, gun); return; }
+    int self = HOST && i == by && net_person(i); // a guest in the way of their own
+    if (dmg < 1 || (MATES(i, by) && !self)) return;
+    if (HOST && ((by != ME && net_person(by)) || self)) { host_hurt(net_no(i), net_no(by), dmg, 0, gun, now); return; }
     killGun = gun;
     if (S.mode == ARENA) arena_hit(i, dmg, 0, at, now);
     else if (S.mode == TAC && by != ME) tac_hurt(i, dmg, 0, by, gun, at, now);
@@ -3451,6 +3541,7 @@ static void nade_go(Nade *n, Vector3 eye, float now) { // detonate
         for (int i = 0; i < NNADE; i++) if (areas[i].type == 2 && area_on(&areas[i], now) && Vector3Distance(areas[i].p, n->p) < 250 * UNIT) smk[i].hole = n->p, smk[i].holeT = now;
         pen = 0.6f, wear = 0.2f;
         for (int i = 0; i < NBOT && (!n->remote || HOST); i++) if (bots[i].hp > 0) nade_hurt(i, he_dmg(n->p, bots[i].p), n->by, 5, Vector3Add(bots[i].p, (Vector3){0, 1.2f, 0}), eye, now);
+        for (int i = 0; i < nslab && !GUEST; i++) slab_dmg(i, he_dmg(n->p, Vector3Subtract(slab[i].c[0], (Vector3){0, slab[i].b[0]->s.y / 2, 0})) * 2, now);
         int d = (n->remote ? HOST && !deadUntil : BOTS) ? he_dmg(n->p, pos) : 0;
         if (d) n->remote ? nade_hurt(ME, d, n->by, 5, pos, eye, now) : nade_you(d, n->by, 5, n->p, now);
         pen = 0.775f, wear = 0.5f;
@@ -3520,15 +3611,49 @@ static void nades_tick(float now, Vector3 eye) {
     }
 }
 static void door_turn_v(int i, float now) { if (now - vdT[i] > 1.4f) vdOpen[i] = !vdOpen[i], vdT[i] = now, play_at(sShing, vdoor[i]->c), play_at(fxS[FX_LAND], vdoor[i]->c); }
+static int swNear = -1; // the switch in reach
+static int slab_in(int i) { // somebody stands in it
+    for (int j = 0; j < 10; j++) if (j == ME ? !deadUntil : j < NBOT && bots[j].hp > 0) { Vector3 p = Vector3Subtract(j == ME ? pos : bots[j].p, Vector3Lerp(slab[i].c[0], slab[i].c[1], 0.5f)); if (fabsf(p.y + BODY_H / 2) < 4 && hypotf(p.x, p.z) < Vector3Length(slab[i].d) + 0.5f) return 1; }
+    return 0;
+}
+static void slab_turn(int i, float now) { if (slab[i].hp > 0 && now - slab[i].t > 1) slab[i].shut = !slab[i].shut, slab[i].t = now, play_at(sShing, slab[i].c[0]), play_at(fxS[FX_LAND], slab[i].c[1]); }
+static void slab_dmg(int i, int dmg, float now) {
+    if (slab[i].hp <= 0 || dmg < 1) return;
+    slab[i].hp -= dmg, slab[i].hitT = now;
+    if (slab[i].hp > 0) return;
+    slab[i].hp = 0, doors_set(now), nav_near(slab[i].c[0]);
+    for (int k = 0; k < 2; k++) { play_at(sImp[1], slab[i].c[k]), burst(slab[i].c[k], (Color){150, 144, 134, 255}, 30, 7); for (int j = 0; j < 5; j++) puff(slab[i].c[k], (Vector3){frand() - 0.5f, frand(), frand() - 0.5f}, (Color){150, 144, 134, 255}, 1.4f); }
+    play_at(fxS[FX_BOOM], slab[i].c[0]);
+}
+static void slab_shot(int blk, int dmg, float now) { // a bullet of yours stopped in that block
+    for (int i = 0; blk >= 0 && i < nslab; i++) if (&MAP[blk] == slab[i].b[0] || &MAP[blk] == slab[i].b[1]) { hitT = now; if (GUEST) ev_add(EV_HIT, i, dmg < 255 ? dmg : 255); else slab_dmg(i, dmg, now); }
+}
+static int slab_way(int i, Vector2 d, float now) { // bots[i] walks toward d and a shut door is in the way: shoots it down. 1: waits
+    Bot *b = &bots[i];
+    for (int k = 0; k < nslab; k++) {
+        Vector3 m = Vector3Lerp(slab[k].c[0], slab[k].c[1], 0.5f), v = Vector3Subtract(m, b->p);
+        float l = hypotf(v.x, v.z);
+        if (slab[k].hp <= 0 || slab[k].open > 0.8f || l > 4 || fabsf(v.y) > 4 || v.x * d.x + v.z * d.y < 0.5f * l) continue;
+        if (now - slab[k].hitT > 0.1f) slab_dmg(k, 39, now), b->shotT = now, foe_shot(i, S.mode == TAC ? pl[i].gun : 0, bot_head(b, now), Vector3Add(m, (Vector3){0, frand() - 0.5f, 0}), now);
+        return l < 2.6f;
+    }
+    return 0;
+}
 static void gates_doors(float now) { // walk into a gate: out of the other one, or out of its exit. Doors: Use, and bots open what is in their way
     if (vdMap != S.siteMap) doors_find();
     int nd = -1;
     for (int i = 0; i < nvd; i++) {
-        if (!netOn && Vector2Distance((Vector2){pos.x, pos.z}, (Vector2){vdoor[i]->c.x, vdoor[i]->c.z}) < DOOR_R + 1.4f) nd = i;
-        for (int j = 0; j < NBOT; j++) if (bots[j].hp > 0 && bots[j].moving && !vdOpen[i] && Vector2Distance((Vector2){bots[j].p.x, bots[j].p.z}, (Vector2){vdoor[i]->c.x, vdoor[i]->c.z}) < DOOR_R + (S.mode == TAC ? 6 : 1.5f)) door_turn_v(i, now); // 5v5: they run, the wing takes 1.4 s
+        if (Vector2Distance((Vector2){pos.x, pos.z}, (Vector2){vdoor[i]->c.x, vdoor[i]->c.z}) < DOOR_R + 1.4f) nd = i;
+        for (int j = 0; j < NBOT && !GUEST; j++) if (bots[j].hp > 0 && bots[j].moving && !vdOpen[i] && Vector2Distance((Vector2){bots[j].p.x, bots[j].p.z}, (Vector2){vdoor[i]->c.x, vdoor[i]->c.z}) < DOOR_R + (S.mode == TAC ? 6 : 1.5f)) door_turn_v(i, now); // 5v5: they run, the wing takes 1.4 s
     }
     doorNear = nd >= 0 && now - vdT[nd] > 1.4f ? now : doorNear;
-    if (nd >= 0 && BPRESS(B_USE) && !deadUntil) door_turn_v(nd, now);
+    if (nd >= 0 && BPRESS(B_USE) && !deadUntil) door_turn_v(nd, now), ev_add(EV_DOOR, nd, 0);
+    swNear = -1;
+    for (int i = 0; i < nslab; i++) {
+        if (slab[i].hp > 0 && nd < 0 && Vector2Distance((Vector2){pos.x, pos.z}, slab[i].sw) < 1.8f && fabsf(pos.y - floor_h(slab[i].sw.x, slab[i].sw.y)) < 1.5f) swNear = i, doorNear = now;
+        if (slab[i].shut && slab[i].open > 0.05f && !GUEST && slab_in(i)) slab[i].shut = 0, slab[i].t = now - 0.8f * (1 - slab[i].open); // opens again rather than crush somebody
+    }
+    if (swNear >= 0 && BPRESS(B_USE) && !deadUntil) slab_turn(swNear, now), ev_add(EV_DOOR, 2 + swNear, 0);
     doors_set(now);
     const short *g = MD->v ? MD->v->gate : 0;
     if (!g || !g[0] || CUSTOM || (S.mode == TAC && now < tac.live)) return;
@@ -3678,6 +3803,7 @@ static void bots_tick(float now, float dt, Vector3 eye) { // walking, deathmatch
         float sp = S.mode == TAC ? b->plan ? 2.4f : 4.9f : b->plan == 3 || (S.mode == MATCH && bombT) ? 4.4f : 2.4f; sp *= WS; // a push or a retake runs, and you hear it
         d = Vector2Scale(d, 1 / l);
         if (S.mode == TAC && tac_fire((Vector3){b->p.x + d.x * 0.6f, b->p.y, b->p.z + d.y * 0.6f}, now) > 0 && tac_fire(b->p, now) <= 0) { bot_go(b, (Vector2){0}, dt); continue; } // waits for the fire to burn out
+        if (nslab && slab_way(i, d, now)) { bot_go(b, (Vector2){0}, dt); continue; }
         if (bot_go(b, Vector2Scale(d, sp), dt) && !NAV) { if (!BUYS) bot_goal(b); else b->p.x += (frand() - 0.5f) * 0.1f; } // stuck
         if (S.mode == TAC && now < tac.live && bar_stop(&b->p, TEAM(i) != tac.atk)) { b->v = (Vector2){0}; continue; } // waits at the barrier
         sp = Vector2Length(b->v), b->face = sp > 0.5f ? atan2f(b->v.x, b->v.y) : atan2f(d.x, d.y);
@@ -3714,14 +3840,12 @@ static Body bot_body(int i, float now, Vector3 eye) { // bots[i], whoever it is 
 }
 #include "server.h"
 
-static void sell_item(int i) { // Valorant: what you bought this round goes back for its price
-    const Ware *w = &SHOP[i];
-    if (!VAL || i >= NSHOP || !(bought >> i & 1) || !w->price) return;
-    if (w->gun >= 0 && (w->gun & 7) == 1) { if (w->gun != 1 + 8 * ownPist) return; own_gun(1); }
-    else if (w->gun >= 0) { if (w->gun != ownGun) return; ownGun = -1; if (wep == (w->gun & 7)) wep = lastWep = 1; }
-    else if (w->armor) { if (ownArmor != w->armor) return; parmor = ownArmor = 0; }
-    else if (!nadeCnt[w->nade - 1]--) { nadeCnt[w->nade - 1] = 0; return; }
-    money += COST(i), bought &= ~(w->nade && nadeCnt[w->nade - 1] ? 0 : 1u << i), play(fxS[FX_TICK]);
+static void sell_item(int i) {
+    Kit k = my_kit();
+    int had = ownGun;
+    if (!kit_sell(&k, i, BURN_CT)) return;
+    kit_use(&k), ev_add(EV_SELL, i, 0), play(fxS[FX_TICK]);
+    if (had >= 0 && ownGun < 0 && wep == (had & 7)) wep = lastWep = 1;
 }
 static void throw_shell(Vector3 eye, float now) { // out of the right side of the gun
     Vector3 f = forward_dir(yaw, pitch), rt = Vector3Normalize(Vector3CrossProduct(f, (Vector3){0, 1, 0}));
@@ -3731,14 +3855,12 @@ static void throw_shell(Vector3 eye, float now) { // out of the right side of th
 #define SHELL_OUT (!MANUAL ? 0 : wep == 4 ? 0.36f : 0.43f * BOLT) // see bolt_cycle
 #define BOLT_SND (wep == 3 ? 0.64f * BOLT : 0.75f)
 static void buy_item(int i, float now) {
-    if (i >= NSHOP || buy_ok(i)) { play(fxS[FX_NO]); return; }
+    Kit k = my_kit();
+    if (!kit_buy(&k, i, BURN_CT)) { play(fxS[FX_NO]); return; }
     const Ware *w = &SHOP[i];
-    int k = swaps(i);
-    if (k >= 0) sell_item(k);
-    money -= COST(i), bought |= 1u << i, play(fxS[FX_TICK]);
-    if (w->gun >= 0) own_gun(w->gun), lastWep = wep, wep = w->gun & 7, ammo[wep] = mag(wep), drawT = now, reloadT = scope = 0, gun_reset();
-    if (w->armor) parmor = ownArmor = w->armor;
-    if (w->nade) nadeCnt[w->nade - 1]++, nadeType = w->nade - 1;
+    kit_use(&k), ev_add(EV_BUY, i, 0), play(fxS[FX_TICK]);
+    if (w->gun >= 0) lastWep = wep, wep = w->gun & 7, ammo[wep] = mag(wep), drawT = now, reloadT = scope = 0, gun_reset();
+    if (w->nade) nadeType = w->nade - 1;
 }
 static RenderTexture buyRT[NA(SHOP_VAL)]; // the guns of the buy menu, drawn before the frame
 static void buy_icon(int i, Vector2 c, float s) { // flat 2D icons for gear and grenades
@@ -4046,7 +4168,7 @@ int main(int argc, char **argv) {
             }
             if (S.mode == ARENA) arena_watch(now, &eye), nades_tick(now, eye);
             if (ONMAP && !FNITE && !CUSTOM) gates_doors(now);
-            if (VDM) packs_tick(now);
+            if (VDM && !netOn) packs_tick(now);
             if (ONMAP && !deadUntil && (!recN || now - recT[(recN - 1) % 128] > 1 / 30.0f)) recB[recN % 128] = self_body(eye, now), recT[recN % 128] = now, recN++; // killcam recording
             if (S.mode == BOXF || S.mode == EDSH) box_tick(now, dt, eye);
             if (FNITE && !deadUntil) creative_tick(eye, now), drill_tick(now);
@@ -4141,6 +4263,7 @@ int main(int argc, char **argv) {
                         if (left < 1) msg = "WALLBANG", msgT = now;
                         if (!head) play_at(sImp[2], end); // thud into the body (heads get the helmet dink)
                     } else if (best < 200) play_at(sImp[(mapBlk >= 0 && THIN(&MAP[mapBlk])) || pcHit >= 0], end); // bullet on wall or crate
+                    if (bi < 0 && nslab) slab_shot(mapBlk, gun_dmg(GID(wep), 1, best), now);
                     if (bi < 0 && pcHit >= 0 && best < 200) pc_damage(pcHit, wep == 3 ? 150 : wep == 1 ? 25 : 30, end, now); // built pieces take damage
                     if (bi < 0 && S.quality >= 2 && best < 200) { // bullet hole on any surface, sparks and a puff of plaster dust
                         decals[decalIdx++ % 64] = (Decal){end, mh.normal, now, 0};
@@ -4502,12 +4625,20 @@ int main(int argc, char **argv) {
         if (S.mode == TAC && !inMenu) bars_draw(now, eye);
         for (int i = 0; i < NROPE && ONMAP && !FNITE && !CUSTOM && MD->v && MD->v->rope[i][2]; i++) { // ropes
             const short *r = MD->v->rope[i];
-            Vector2 q = vm_at(MD->v, r[0], r[1]), l = Vector2Normalize(Vector2Subtract(vm_at(MD->v, r[0], r[1] + r[3]), q));
+            Vector2 q = vm_at(MD->v, r[0], r[1]), l = rope_dir(r);
             float t = r[2] / 100.0f + 0.9f, y0 = floor_h(q.x - l.x * 0.5f, q.y - l.y * 0.5f);
             caps((Vector3){q.x, y0 + 0.02f, q.y}, (Vector3){q.x, t, q.y}, 0.03f, (Color){52, 56, 66, 255});
             caps((Vector3){q.x, t, q.y}, (Vector3){q.x + l.x * 1.6f, t, q.y + l.y * 1.6f}, 0.045f, (Color){90, 96, 108, 255}), caps((Vector3){q.x + l.x * 1.6f, t, q.y + l.y * 1.6f}, (Vector3){q.x + l.x * 1.6f, r[2] / 100.0f - 0.4f, q.y + l.y * 1.6f}, 0.045f, (Color){90, 96, 108, 255});
             set_em(0.9f);
             for (float y = y0 + 0.4f; y < t; y += 0.8f) DrawModelEx(cyl, (Vector3){q.x, y, q.y}, (Vector3){0, 1, 0}, 0, (Vector3){0.042f, 0.09f, 0.042f}, MD->v->trim);
+            set_em(0);
+        }
+        Vector3 z0, z1;
+        if (ONMAP && zip_ends(&z0, &z1)) { // the zipline: a cable from post to post, a lit handle over whoever rides it
+            z0.y += 2.7f, z1.y += 2.7f;
+            for (int i = 0; i < 2; i++) { Vector3 p = i ? z1 : z0; caps((Vector3){p.x, p.y - 3.05f, p.z}, (Vector3){p.x, p.y + 0.15f, p.z}, 0.07f, (Color){90, 96, 108, 255}); }
+            caps(z0, z1, 0.03f, (Color){52, 56, 66, 255}), set_em(0.9f);
+            for (float u = 0.03f; u < 1; u += 0.06f) DrawModelEx(sphere, Vector3Lerp(z0, z1, u), (Vector3){0, 1, 0}, 0, (Vector3){0.05f, 0.05f, 0.05f}, MD->v->trim);
             set_em(0);
         }
         for (int i = 0; i < 2 && ONMAP && !FNITE && !CUSTOM && MD->v && MD->v->gate[0]; i++) { // gates: a lit disc, sparks winding up from it
@@ -4655,8 +4786,9 @@ int main(int argc, char **argv) {
                     if (BOTS && S.mode != TAC) ctxt(TextFormat("Respawn in %.1f", fmaxf(0, deadUntil - now)), W / 2.0f, H * 0.62f + 50 * U, 24, Fade(C_TEXT, dead));
                 }
                 if (ma > 0) ctxt(msg, W / 2.0f, H * 0.3f, 34, Fade(WHITE, ma));
-                if (!deadUntil && (ropeOn || rope_near() >= 0)) ctxt(ropeOn ? TextFormat("%s   let go", key_name(S.bind[B_JUMP])) : TextFormat("%s   climb", key_name(S.bind[B_USE])), W / 2.0f, H * 0.62f, 26, C_TEXT);
-                if (now - doorNear < 0.1f) ctxt(TextFormat("%s   turn the door", key_name(S.bind[B_USE])), W / 2.0f, H * 0.62f, 26, C_TEXT);
+                float zu;
+                if (!deadUntil && (ropeOn || zipOn || rope_near() >= 0 || zip_at(pos, &zu) < 1.6f)) ctxt(ropeOn || zipOn ? TextFormat("%s   let go", key_name(S.bind[B_JUMP])) : TextFormat(rope_near() < 0 ? "%s   ride" : "%s   climb", key_name(S.bind[B_USE])), W / 2.0f, H * 0.62f, 26, C_TEXT);
+                if (now - doorNear < 0.1f) ctxt(TextFormat(swNear < 0 ? "%s   turn the door" : slab[swNear].shut ? "%s   open the door" : "%s   close the door", key_name(S.bind[B_USE])), W / 2.0f, H * 0.62f, 26, C_TEXT);
                 int left = 0;
                 for (int i = 0; i < NBOT; i++) left += bots[i].hp > 0;
                 hud_kill(W, H, now);
@@ -4744,7 +4876,7 @@ int main(int argc, char **argv) {
                 for (int i = 0; i < NMAP; i++) {
                     Vector2 q = RP(MAP[i].c.x, MAP[i].c.z);
                     float bw = fmaxf(MAP[i].s.x * k, 1.5f), bh = fmaxf(MAP[i].s.z * k, 1.5f);
-                    if (MAP[i].k == MB_ROOF || MAP[i].k == MB_FLOOR) continue;
+                    if (MAP[i].k == MB_ROOF || MAP[i].k == MB_FLOOR || MAP[i].c.y < -9) continue;
                     DrawRectanglePro((Rectangle){q.x, q.y, bw, bh}, (Vector2){bw / 2, bh / 2}, -ang - MAP[i].yaw * RAD2DEG, MAP[i].s.y < 4 ? crate : wall);
                 }
                 float hf = atanf(tanf(FOV * DEG2RAD / 2)); // view cone

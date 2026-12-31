@@ -95,7 +95,7 @@ static int walled(Vector3 e, Vector3 p) { // a body standing at p has map betwee
 static int npass; // the walls a bullet went through, nearest first
 static struct { float in, out, left; Vector3 p, n; } passed[4]; // where it went in and came out, and how much of its damage is left behind that
 static RayCollision map_pass(Ray r, int pen) { // where a bullet stops. pen: Valorant's low, medium, high; -1: the CS2 style, only through cover and at half damage
-    static const float RES[6] = {2, 1.5f, 1, 3, 3, 3}, POW[3] = {0.9f, 2.2f, 4.5f}; // how hard a metre of each kind is, against a metre of crate; and how much of that a gun goes through. shortcut: the game does not publish these, they come from what is known to be bangable
+    static const float RES[8] = {2, 1.5f, 1, 3, 3, 3, 3, 1e6f}, POW[3] = {0.9f, 2.2f, 4.5f}; // how hard a metre of each kind is, against a metre of crate; and how much of that a gun goes through. shortcut: the game does not publish these, they come from what is known to be bangable
     float at = 0, pow = pen < 0 ? 3 : POW[pen], use = 0;
     for (npass = 0;;) {
         RayCollision m = map_ray((Ray){Vector3Add(r.position, Vector3Scale(r.direction, at)), r.direction});
@@ -140,11 +140,23 @@ static Bot bots[NBOT]; // 1v1 arena: bots[0] is the opponent, driven by the netw
 static Blk *vdoor[2]; // the turning doors of the map vdMap; shut 0, open a quarter turn
 static int nvd, vdOpen[2], vdMap = -1;
 static float vdT[2] = {-9, -9};
+static struct { Blk *b[2]; Vector3 c[2], d; Vector2 sw; int hp, full, shut; float t, hitT, open; } slab[2]; // pairs of slabs. c: where they stand shut, d: how far the second one slides, the first goes the other way. t: last switched, open: 0..1
+static int nslab;
+static void slab_put(int i, float o) { for (int k = 0; k < 2; k++) slab[i].b[k]->c = slab[i].hp > 0 ? Vector3Add(slab[i].c[k], Vector3Scale(slab[i].d, k ? o : -o)) : (Vector3){slab[i].c[k].x, -60, slab[i].c[k].z}; } // broken: deep in the ground
 static void doors_find(void) {
+    for (int i = 0; i < nslab; i++) for (int k = 0; k < 2; k++) slab[i].b[k]->c = slab[i].c[k];
+    nslab = 0;
+    for (int i = 0; MD->v && i + 1 < MD->n && nslab < 2; i++) if (MAP[i].k == MB_SLAB) {
+        Blk *a = (Blk *)&MAP[i], *b = (Blk *)&MAP[i + 1];
+        const short *q = MD->v->sw[nslab];
+        Vector3 d = Vector3Subtract(b->c, a->c);
+        int hp = q[0] ? 500 : 400;
+        slab[nslab] = (typeof(slab[0])){{a, b}, {a->c, b->c}, Vector3Scale(d, 0.98f), q[0] ? vm_at(MD->v, q[0], q[1]) : (Vector2){1e6f}, hp, hp, !q[0], -9, -9, q[0] > 0}, slab_put(nslab, slab[nslab].open), nslab++, i++;
+    }
     vdMap = S.siteMap, nvd = 0;
     for (int i = 0; MD->v && i < MD->n && nvd < 2; i++) if (MAP[i].k == MB_DOOR) vdoor[nvd] = (Blk *)&MAP[i], vdOpen[nvd++] = 0;
 }
-static void doors_set(float now) { for (int i = 0; i < nvd; i++) { float u = Clamp((now - vdT[i]) / 1.4f, 0, 1); u = u * u * (3 - 2 * u), vdoor[i]->yaw = PI / 2 * (vdOpen[i] ? u : 1 - u); } }
+static void doors_set(float now) { for (int i = 0; i < nvd; i++) { float u = Clamp((now - vdT[i]) / 1.4f, 0, 1); u = u * u * (3 - 2 * u), vdoor[i]->yaw = PI / 2 * (vdOpen[i] ? u : 1 - u); } for (int i = 0; i < nslab; i++) { float u = Clamp((now - slab[i].t) / 0.8f, 0, 1); slab_put(i, slab[i].open = slab[i].shut ? 1 - u : u); } }
 #define NVC 0.8f // cell, m
 #define NVN 280
 #define NROPE 3
@@ -155,6 +167,8 @@ static int nav_cell(float x, float z) { return (int)Clamp(floorf(z / NVC) + NVN 
 static Vector2 nav_at(int c) { return (Vector2){(c % NVN - NVN / 2 + 0.5f) * NVC, (c / NVN - NVN / 2 + 0.5f) * NVC}; }
 static unsigned char navR[NVN * NVN]; // a bit for each rope within reach
 static int nav_link(int a, int b) { return navH[a] >= 0 && navH[b] >= 0 && (navR[a] & navR[b] || fabsf(navH[a] - navH[b]) <= STEP_UP); }
+static void nav_put(int k) { Vector2 p = nav_at(k); int e = k % NVN < 1 || k % NVN > NVN - 2 || k < NVN || k >= NVN * (NVN - 1); navH[k] = e || in_block(p.x, p.y, 0.38f) ? -1 : floor_h(p.x, p.y); }
+static void nav_near(Vector3 p) { int c = nav_cell(p.x, p.z); for (int k = 0; navMap == S.siteMap && k < 121; k++) { int t = c + k % 11 - 5 + (k / 11 - 5) * NVN; if (t >= 0 && t < NVN * NVN) nav_put(t); } } // a way has opened there, or closed
 static void nav_to(int i, float x, float z) { // count from the goal
     static int q[NVN * NVN];
     unsigned short *D = navD[i];
@@ -164,7 +178,9 @@ static void nav_to(int i, float x, float z) { // count from the goal
         float dy[2];
         if (vdMap != S.siteMap) doors_find();
         for (int k = 0; k < nvd; k++) dy[k] = vdoor[k]->yaw, vdoor[k]->yaw = PI / 2; // bots open the doors they come to
-        for (int k = 0; k < NVN * NVN; k++) { Vector2 p = nav_at(k); int e = k % NVN < 1 || k % NVN > NVN - 2 || k < NVN || k >= NVN * (NVN - 1); navH[k] = e || in_block(p.x, p.y, 0.38f) ? -1 : floor_h(p.x, p.y); }
+        for (int k = 0; k < nslab; k++) if (slab[k].sw.x < 1e5f) slab_put(k, 1); // and shoot the ones that are shut
+        for (int k = 0; k < NVN * NVN; k++) nav_put(k);
+        for (int k = 0; k < nslab; k++) slab_put(k, slab[k].open);
         for (int k = 0; k < nvd; k++) vdoor[k]->yaw = dy[k];
         memset(navR, 0, sizeof navR);
         for (int r = 0; r < NROPE && MD->v && MD->v->rope[r][2]; r++) for (int k = 0; k < NVN * NVN; k++) if (Vector2Distance(nav_at(k), vm_at(MD->v, MD->v->rope[r][0], MD->v->rope[r][1])) < 1.5f) navR[k] |= 1 << r;
