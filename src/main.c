@@ -195,7 +195,7 @@ static int netWins; // online 5v5: rounds to win, 0 while you play none
 #define CD (netWins ? 0 : warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == DM && VAL ? 540.0f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v9.8"
+#define VERSION "v9.9"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors

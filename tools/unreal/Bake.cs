@@ -20,9 +20,9 @@ using SharpGLTF.Memory;
 using SharpGLTF.Schema2;
 using SkiaSharp;
 
-class Surf(string name, PbrMaterialDto? pbr, UTexture? color = null) // everything of one material, 65535 corners at most: raylib counts in 16 bits
+class Surf(string name, PbrMaterialDto? pbr, string slot, UTexture? color = null) // everything of one material, 65535 corners at most: raylib counts in 16 bits
 {
-    public string Name = name;
+    public string Name = name, Slot = slot;
     public PbrMaterialDto? Pbr = pbr;
     public UTexture? Color = color ?? pbr?.BaseColorTexture;
     public bool Masked => Pbr is { BlendMode: EBlendMode.BLEND_Masked, UseOpacity: true };
@@ -46,20 +46,35 @@ class Bake(int maxTexture, Body? body = null)
     readonly Dictionary<string, int> slots = []; // what the mesh wears, and on how many triangles
     public Dictionary<string, UObject> Skins = []; // what it wears instead: a material or a colour texture
 
-    public bool Wear(UObject skin) // false: nothing to see on it
+    List<string> parts = []; // the slot of every material of the file
+
+    (Vector4 Tint, UTexture? Color)? Look(UObject skin) // null: nothing to see on it
     {
+        if (slots.Count == 0) return null;
+        if (skin is UTexture t) return (Vector4.One, t);
         PbrMaterialDto? pbr = null;
-        if (skin is not UTexture)
-        {
-            if (skin is UMaterialInterface m) Try(skin.Name, () => pbr = cache.ResolveMaterial(m, EMaterialDepth.TopLayerOnly));
-            if (pbr is not { BlendMode: EBlendMode.BLEND_Opaque or EBlendMode.BLEND_Masked } || (pbr.BaseColorTexture == null && pbr.BaseColor == Vector4.One)) return false;
-        }
-        if (slots.Count == 0) return false;
-        var seen = true;
-        if ((skin as UTexture ?? pbr?.BaseColorTexture) is { } t) Try(t.Name, () => { seen = false; seen = t.Decode(maxTexture, opt) != null; });
-        if (!seen) return false;
-        Skins[Names.Slot(slots, skin.Name)] = skin;
-        return true;
+        if (skin is UMaterialInterface m) Try(skin.Name, () => pbr = cache.ResolveMaterial(m, EMaterialDepth.TopLayerOnly));
+        return pbr is { BlendMode: EBlendMode.BLEND_Opaque or EBlendMode.BLEND_Masked } && (pbr.BaseColorTexture != null || pbr.BaseColor != Vector4.One) ? (pbr.BaseColor, pbr.BaseColorTexture) : null;
+    }
+
+    public bool Wear(UObject skin)
+    {
+        if (Look(skin) is not { } look) return false;
+        var seen = look.Color == null;
+        if (!seen) Try(skin.Name, () => seen = look.Color!.Decode(maxTexture, opt) != null);
+        if (seen) Skins[Names.Slot(slots, skin.Name)] = skin;
+        return seen;
+    }
+
+    public string? Show(UObject skin, string file) // what AimMaster needs to draw it on the gun it has: number of the material, tint, and the texture in a file
+    {
+        if (Look(skin) is not { } look) return null;
+        using var bmp = look.Color?.Decode(512, opt)?.ToSkBitmap();
+        if (look.Color != null && bmp == null) return null;
+        File.Delete(file);
+        if (bmp != null) { using var jpg = bmp.Encode(SKEncodedImageFormat.Jpeg, 85); File.WriteAllBytes(file, jpg.ToArray()); }
+        static int Byte(float f) => (int)(Math.Clamp(f, 0, 1) * 255);
+        return parts.IndexOf(Names.Slot(slots, skin.Name)) is var part and >= 0 ? $"{part} {Byte(look.Tint.X)} {Byte(look.Tint.Y)} {Byte(look.Tint.Z)}" : null;
     }
 
     public void World(UWorld w, FTransform at)
@@ -155,7 +170,7 @@ class Bake(int maxTexture, Body? body = null)
             {
                 if (s.Pos.Count > 65532)
                 {
-                    open[id] = s = new Surf(id, s.Pbr, s.Color);
+                    open[id] = s = new Surf(id, s.Pbr, s.Slot, s.Color);
                     surfs.Add(s);
                     map.Clear();
                 }
@@ -193,7 +208,7 @@ class Bake(int maxTexture, Body? body = null)
         PbrMaterialDto? pbr = null;
         if (m != null) Try(id, () => pbr = cache.ResolveMaterial(m, EMaterialDepth.TopLayerOnly));
         if (pbr != null && pbr.BlendMode is not (EBlendMode.BLEND_Opaque or EBlendMode.BLEND_Masked)) return null;
-        surfs.Add(open[id] = s = new Surf(id, pbr, skin as UTexture));
+        surfs.Add(open[id] = s = new Surf(id, pbr, ptr?.Name ?? "", skin as UTexture));
         return s;
     }
 
@@ -260,10 +275,12 @@ class Bake(int maxTexture, Body? body = null)
         var model = ModelRoot.CreateModel();
         var mesh = model.CreateMesh("unreal");
         var mats = new Dictionary<string, Material>();
+        parts = [];
         foreach (var s in surfs.OrderBy(s => s.Masked)) // leaves and fences last: what is behind them has to be drawn already
         {
             if (!mats.TryGetValue(s.Name, out var mt))
             {
+                parts.Add(s.Slot);
                 mats[s.Name] = mt = model.CreateMaterial(s.Name).WithPBRMetallicRoughness(s.Color == s.Pbr?.BaseColorTexture && s.Pbr != null ? s.Pbr.BaseColor : Vector4.One, null, null, 0, 1);
                 if (Texture(model, s) is { } img) mt.FindChannel("BaseColor")!.Value.SetTexture(0, img);
                 if (s.Masked) mt.Alpha = AlphaMode.MASK;

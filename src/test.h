@@ -1,5 +1,6 @@
 // ./AimMaster --selftest, --feel. Included by main.c after the menus
 // Creative tests: every edit shape with bullets and on foot, drags, blueprints, 90s, random building and breaking
+static void mine_name(char *out, int cap, const char *dir, const char *game, const char *name); // import.h
 #define CK(...) ((__VA_ARGS__) ? 1 : (printf("creative test failed, line %d: %s\n", __LINE__, #__VA_ARGS__), ok = 0))
 static void tstep(int n, float vx, float vz) { for (int i = 0; i < n; i++) vel.x = vx, vel.z = vz, move_player(1 / 128.0f); }
 static int thits(Vector3 a, Vector3 d, float l) { return map_hit((Ray){a, d}) < l; }
@@ -709,6 +710,11 @@ static int selftest(void) {
         const char *bad = "# c|o|m|m|ent\nmap|A|c|t|../x.glb=http://a\ngun|B|c|t|sub/x.glb=http://a\ntank|C|c|t|x.glb=http://a\nsniper|D|c|t|d.gltf=http://a d.bin=http://b\r\n";
         ok &= catalog_parse((const char *)cat_txt, (int)(cat_txt_end - cat_txt), ci, 4) >= 2 && ci[0].kind == 1 && !strcmp(ci[0].id, "bolt_action_rifle_7_62_1k") && ci[1].kind == 2;
         ok &= catalog_parse(bad, (int)strlen(bad), ci, 4) == 1 && !strcmp(ci[0].name, "D") && !strcmp(ci[0].files, "d.gltf=http://a d.bin=http://b");
+    }
+    { // names of imports: safe as a file, and two long ones that differ at the end do not become one
+        char x[400], y[400];
+        mine_name(x, 400, "d", "../G", "SK: a/b"), ok &= !strcmp(x, "d/___G - SK_ a_b");
+        mine_name(x, 400, "d", "G", TextFormat("%0120d", 1)), mine_name(y, 400, "d", "G", TextFormat("%0120d", 2)), ok &= strcmp(x, y) != 0;
     }
     { char cu[128]; ok &= cover_url("{\"x\":1,\"cover_medium\":\"https:\\/\\/cdn.x\\/a\\/250.jpg\"}", cu, 128) && !strcmp(cu, "https://cdn.x/a/250.jpg") && !cover_url("{}", cu, 128); } // Deezer reply
     char mt[128], ma[32]; // music card: window titles of players

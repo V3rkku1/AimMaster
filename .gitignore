@@ -11,6 +11,8 @@ gun.gltf
 gun.obj
 history.csv
 /sniper.*
+imported/
+/skin.jpg
 /pistol.*
 /knife.*
 __pycache__/

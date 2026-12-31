@@ -91,6 +91,7 @@ static void collection(int W, int H) {
     if (d) S.card = (S.card + (d == -1 ? 7 : 1)) % 8, save_settings();
     if (tile(113, (Rectangle){x0, y0 + 548 * U, pw, 124 * U}, 4, S.hands, -1, 0, inv_item(4, S.hands)->name)) equip(4, (S.hands + 1) % 3, -1);
     hide_toggle(114, (Rectangle){x0, y0 + 684 * U, pw, 40 * U});
+    if (invReturn == MENU && plain(115, (Rectangle){x0, y0 + 732 * U, pw, 40 * U}, "MY IMPORTS", 17, Fade(WHITE, 0.1f), 0)) { fix_prim(), mine_open(INVENTORY); return; }
     static const signed char G[5][6][2] = {{{1, 1}, {1, 5}, {1, 3}, {1, 0}, {1, 4}, {1, 2}}, {{0, 6}, {0, 4}, {7, 0}, {7, 1}, {-1}, {-1}}, {{0, 5}, {0, 3}, {0, 0}, {0, 1}, {0, 9}, {0, 2}}, {{3, 2}, {3, 3}, {3, 0}, {3, 1}, {0, 7}, {0, 8}}, {{2, 0}, {2, 1}, {2, 2}, {2, 3}, {2, 4}, {-1}}}; // -1 nothing
     for (int c = 0; c < 5; c++) {
         float x = gx + c * (cw + gap), y = y0 + 36 * U;
@@ -136,6 +137,7 @@ static void cs_loadout(int W, int H) {
     }
     hide_toggle(142, (Rectangle){x0 + 16 * U, y0 + 270 * U, 176 * U, 36 * U});
     if (plain(143, (Rectangle){x0 + 16 * U, y0 + 316 * U, 176 * U, 36 * U}, "ONE FINISH FOR ALL", 16, Fade(WHITE, 0.1f), 0)) { S.gunSkin = fin_of(c, i) < 0 ? S.gunSkin : fin_of(c, i); for (int k = 0; k < WP_HE; k++) S.skin[k] = -1; save_settings(); }
+    if (invReturn == MENU && plain(144, (Rectangle){x0 + 16 * U, y0 + 362 * U, 176 * U, 36 * U}, "MY IMPORTS", 16, Fade(WHITE, 0.1f), 0)) { fix_prim(), mine_open(INVENTORY); return; }
     Rectangle me = {x0 + 206 * U, y0 + 8 * U, aw, bh - 8 * U};
     agentOn = 1, draw_rt(&agentRT, me, WHITE);
     static const char *HD[3] = {"PISTOLS", "RIFLES", "SNIPERS"};

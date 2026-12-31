@@ -22,6 +22,11 @@ Kills on the map modes show a banner (Valorant style; the CS2 style shows a card
 HUD on the map modes: health, ammo with auto reload and R to reload early, and silhouettes of what you carry (layout per game style, see v4.4). Muzzle flashes light up the room on High.
 Sounds: every gun has its own shots, made by `assets/sfx/make.py` from CC0 recordings (The Free Firearm Sound Library). Hits, kills, casings, bullets flying by, rounds and menus are synthesized by the same script. `src/snd.h` mixes them: see New in v7.0.
 
+New in v9.9: **see a skin before you take it, and keep them all**.
+
+- **Skins** of your games now come as pictures: your own gun wearing each of them. The page stays open, so click through as many as you like.
+- **My imports** (Downloads, Loadout or Collection): every gun, knife, player and skin you ever imported, from every game. One click puts it on, without the importer. Delete what you do not want.
+
 New in v9.8: **gun skins, a pistol, a knife, reload and footstep sounds from your games**.
 
 - **Skin** on every gun, knife and player card of Downloads > From your games: the game's own other skins for it, put on the part they are made for. One after the other, so a gold magazine can go on a red rifle.
@@ -536,7 +541,8 @@ Scale and up axis are detected (Source units, Z-up, or meters, Y-up). Walkable f
 1. **Pick a game.** Your Steam and Epic games made with Unreal are listed. For another one, drop its folder on the window. The very first time this fetches `UnrealImport.exe` (55 MB, built from `tools/unreal`, it reads the files with [CUE4Parse](https://github.com/FabianFG/CUE4Parse)).
 2. **Watch it fill.** Ten cards, each with a picture of what was found; a click on a sound plays it. Everything marked ON is in your game right away.
 3. **Change** shows the likely other ones and a search. **ON / OFF** goes back to the built-in one. The map plays in Site Clear.
-4. **Skin** lists the materials and colour textures that lie next to the gun or carry its name. A skin goes on the part its name fits best, else on the biggest one; the next one goes on top. **Change** and pick the same gun again to take them off. **Turn** flips a gun or knife that points the wrong way.
+4. **Skins** shows your gun in the materials and colour textures that lie next to it or carry its name. A skin goes on the part its name fits best, else on the biggest one; the next one goes on top. **Change** and pick the same gun again to take them off. **Turn** flips a gun or knife that points the wrong way.
+5. **My imports** keeps all of it for later, as files in the folder `imported` next to `AimMaster.exe`: 1 to 20 MB for each. The page shows the first 200 of a kind.
 
 It only asks when it has to: for the engine version when the game does not say it, and for the **AES key** of an encrypted game. It has no keys and does not look for any. Most Unreal 5 games also need mappings: it makes them from the game itself, or takes a `.usmap` file you put next to `AimMaster.exe`.
 

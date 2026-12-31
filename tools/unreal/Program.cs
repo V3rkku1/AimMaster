@@ -1,7 +1,7 @@
 // Takes a map, a player with its moves, guns and sounds out of an Unreal Engine 4 / 5 game on this computer and writes them as the files AimMaster loads. Reads the game with CUE4Parse (Apache 2.0).
 // It has no window: AimMaster (src/import.h) starts it and shows the screens. They talk in lines, "word<TAB>...". Lines without a tab only say what is going on.
 //   out: game name | open name | ask game, version, key or swap | look kind | took kind name | none kind | item path | bad why | end why
-//   in, after an ask: a game's number or folder | 5.3 | 0x... | list or skins<TAB>kind<TAB>part of a name | take or skin<TAB>kind<TAB>index in that list
+//   in, after an ask: a game's number or folder | 5.3 | 0x... | list or skins<TAB>kind<TAB>part of a name | take, skin or pic<TAB>kind<TAB>index in that list
 // What it takes is guessed from the names. Skipped: a look into AssetRegistry.bin for the types, opening the likely ones is enough.
 using System.Diagnostics;
 using System.IO.Compression;
@@ -96,7 +96,7 @@ const string NoMove = "/(abp|bs|am|ao)_|(back|bwd|left|right|_(l|r|b|bl|br|fl|fr
 
 var assets = provider.Files.Values.Where(f => f.IsUePackage).Select(f => (File: f, Path: "/" + f.PathWithoutExtension)).DistinctBy(a => a.Path, StringComparer.OrdinalIgnoreCase).ToList(); // patches bring the same file again
 var took = new string?[kinds.Length];
-var worn = new (GameFile Model, Dictionary<string, UObject> Skins)?[kinds.Length];
+var worn = new (GameFile Model, Bake Bake)?[kinds.Length];
 WwiseProvider? wwise = null;
 if (assets.Count == 0) return End("Nothing to read in there: the version, the key or the mappings are wrong.");
 for (var i = 0; i < kinds.Length; i++)
@@ -110,6 +110,7 @@ for (List<GameFile> list = []; ;) // ---------- and what to swap ----------
 {
     var c = Ask("swap").Split('\t');
     if (c.Length < 3 || !int.TryParse(c[1], out var kind) || kind < 0 || kind >= kinds.Length) return 0;
+    if (c[0] is "skins" or "list") Say("items", "");
     if (c[0] == "skins" && worn[kind] is { } of)
     {
         list = assets.Where(a => !IsFor(kinds.Length - 1, a.File) && Names.Skin(a.Path) && a.Path.Contains(c[2], StringComparison.OrdinalIgnoreCase)).Select(a => (a.File, a.Path, Fit: Names.Fit("/" + of.Model.PathWithoutExtension, a.Path)))
@@ -120,6 +121,12 @@ for (List<GameFile> list = []; ;) // ---------- and what to swap ----------
     {
         list = (c[2] == "" ? Rank(kind) : assets.Where(a => IsFor(kind, a.File) && a.Path.Contains(c[2], StringComparison.OrdinalIgnoreCase)).OrderBy(a => a.Path.Length).Select(a => a.File)).Take(200).ToList();
         foreach (var f in list) Say("item", f.PathWithoutExtension);
+    }
+    else if (c[0] == "pic" && int.TryParse(c[2], out var p) && p >= 0 && p < list.Count && worn[kind] is { } by)
+    {
+        string? look = null;
+        by.Bake.Try(list[p].Name, () => look = Load(list[p]) is { } skin ? by.Bake.Show(skin, Path.Combine(here, "skin.jpg")) : null);
+        Say("pic", $"{p}", look ?? "-1");
     }
     else if (c[0] == "skin" && int.TryParse(c[2], out var n) && n >= 0 && n < list.Count && worn[kind] is { } on)
     {
@@ -145,7 +152,8 @@ bool Take(int kind, GameFile f, bool guess, UObject? skin = null) // skin: on to
     var file = Path.Combine(here, kinds[kind].File);
     var o = Load(f);
     var note = "";
-    var skins = skin != null && worn[kind] is { } was ? new Dictionary<string, UObject>(was.Skins) : [];
+    var skins = skin != null && worn[kind] is { } was ? new Dictionary<string, UObject>(was.Bake.Skins) : [];
+    Bake? made = null;
     try
     {
         switch (kinds[kind].File)
@@ -169,13 +177,13 @@ bool Take(int kind, GameFile f, bool guess, UObject? skin = null) // skin: on to
                 foreach (var (clip, want, bonus, avoid) in moves)
                     foreach (var a in Best(assets, want, bonus, $"{NoMove}|({avoid})[^/]*$").Take(60))
                         if (Load(a) is UAnimSequence seq && Try(() => body.Take(clip, seq))) { Console.WriteLine($"  {clip}: {a.NameWithoutExtension}"); break; }
-                var figure = new Bake(1024, body) { Skins = skins };
+                var figure = made = new Bake(1024, body) { Skins = skins };
                 figure.Try(f.NameWithoutExtension, () => figure.Mesh(person, [], FTransform.Identity));
                 if ((skin != null && !figure.Wear(skin)) || !figure.Save(file, false)) return false;
                 note = $", {body.Clips.Count} of {moves.Length} moves";
                 break;
             default:
-                var gun = new Bake(2048) { Skins = skins };
+                var gun = made = new Bake(2048) { Skins = skins };
                 if (o is UStaticMesh or USkinnedAsset) gun.Try(f.NameWithoutExtension, () => gun.Mesh(o, [], FTransform.Identity));
                 else if (o is UBlueprintGeneratedClass b) gun.Try(f.NameWithoutExtension, () => gun.Scene(new BlueprintDto(b), FTransform.Identity));
                 else return false;
@@ -184,7 +192,7 @@ bool Take(int kind, GameFile f, bool guess, UObject? skin = null) // skin: on to
         }
     }
     catch (Exception e) { Console.WriteLine($"Left out {f.NameWithoutExtension}: {e.Message}"); return false; }
-    worn[kind] = (f, skins);
+    if (made != null) worn[kind] = (f, made);
     took[kind] = f.NameWithoutExtension + note + (skins.Count > 0 ? " in " + string.Join(", ", skins.Values.Select(x => x.Name)) : "");
     Say("took", $"{kind}", took[kind]!);
     return true;

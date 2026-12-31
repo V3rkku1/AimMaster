@@ -851,9 +851,9 @@ static void slot_use(int k, const char *path, const char *title) { // point the 
     save_settings();
 }
 static void dl_use(DlItem *d) { slot_use(d->kind, dl_main(d), d->name); }
-enum { IMP_OFF, IMP_GET, IMP_WAIT, IMP_GAME, IMP_VERSION, IMP_KEY, IMP_WORK, IMP_END }; // Downloads > From your games, import.h
+enum { IMP_OFF, IMP_GET, IMP_WAIT, IMP_GAME, IMP_VERSION, IMP_KEY, IMP_WORK, IMP_END, IMP_MINE }; // Downloads > From your games, import.h
 static int impAt;
-static void import_open(void), import_screen(int W, int H);
+static void import_open(void), import_screen(int W, int H), mine_open(int back);
 static void progress_screen(int W, int H) { // one small graph per skill: they share both axes, so they compare at a glance
     float x0 = W * 0.05f, gap = 16 * U, cw = (W - 2 * x0 - 2 * gap) / 3, y0 = 300 * U, ch = (H - 48 * U - y0 - gap) / 2;
     txt("Progress", x0, 84 * U, 56, C_TEXT);
@@ -928,6 +928,7 @@ static void downloads_screen(int W, int H) {
         if (netOn) snprintf(dlMsg, sizeof dlMsg, "Leave the server first");
         else import_open();
     }
+    if (button(HLOB + IMPID + 110, "My imports", W - x0 - 590 * U, 112 * U, 240 * U, 0)) mine_open(MENU);
     if (!ndl) txt("data/catalog.txt lists nothing", x0, 200 * U, 26, C_TEXT);
     float cw = 330 * U, chh = 340 * U, gap = 22 * U, y0 = 190 * U;
     int cols = (int)fmaxf(1, (W - 2 * x0 + gap) / (cw + gap));
