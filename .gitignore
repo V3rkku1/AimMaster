@@ -11,3 +11,5 @@ history.csv
 /sniper.*
 __pycache__/
 dist/
+tools/unreal/bin/
+tools/unreal/obj/

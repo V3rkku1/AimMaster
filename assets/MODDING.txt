@@ -31,6 +31,7 @@ Tips for models:
 If the game will not start after a change, delete the file you changed.
 Other ways to customize, built in: Settings > Game (custom map .obj / .glb), Loadout > Custom
 model for the rifle and the sniper, and music files in the "music" folder.
+Maps and guns out of Unreal Engine games: UnrealImport, a download of its own on the Releases page, see README.md.
 
 DOWNLOADS (main menu > Downloads)
 data/catalog.txt lists the models the Downloads screen offers. One line per model:

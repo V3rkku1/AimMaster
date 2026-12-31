@@ -518,6 +518,24 @@ Original attack-site map: spawn in the south, two doors (main lane and mid) into
 
 Scale and up axis are detected (Source units, Z-up, or meters, Y-up). Walkable floor is found by casting down a 1.25 m grid and keeping the largest connected area, so roofs and the skybox are skipped. Each life puts you on a random spot and 4 bots 12-70 m away, out of sight of your spawn. Maps belong to their owners: keep them local, never share or commit them.
 
+### Maps and guns from Unreal Engine games
+`UnrealImport.exe` (`UnrealImport-windows.zip` on the Releases page) reads the packed files of an Unreal Engine 4 or 5 game with [CUE4Parse](https://github.com/FabianFG/CUE4Parse) and writes the file AimMaster loads. Unzip it into the folder of `AimMaster.exe`, open a terminal there:
+
+```
+UnrealImport "D:\Games\MyGame\Content\Paks" UE5_3 Warehouse
+```
+
+1. The folder with the `.pak` / `.utoc` files, the engine version (or a game CUE4Parse knows by name, such as `Valorant`), and the name of a map, a mesh or a blueprint. Part of a name lists everything that matches.
+2. `--key 0x...` for an encrypted game, `--usmap file.usmap` for most Unreal 5 games (the mappings of exactly that build). You bring both, none are included.
+3. A map becomes `map.glb`: switch on Settings > Game > Custom map in Site Clear. A mesh becomes `gun.glb`, with `--sniper` `sniper.glb`: Loadout > Custom model. A file that was there before is kept as `.bak`.
+
+- Sublevels, World Partition, instances, foliage, landscapes and spline meshes come along, baked into one mesh per material. Textures are 512 px on maps, 2048 px on guns.
+- Left out: glass, decals and light shafts, lights, animations, and everything further than 290 m from the middle of the map (sky, scenery).
+- Materials keep their colour texture only. Landscapes made of several layers show one of them. Behind the gaps of leaves and fences you see the map, but no players.
+- Tested with the Unreal 5.8 and 6.0 projects CUE4Parse ships for its tests, not with a released game.
+- Only import from games you own, and check their terms: some forbid reading their files. Keep what you import to yourself.
+- Building it: `dotnet publish tools/unreal -c Release -r win-x64` (.NET 10 SDK). Test: `tools/unreal/test.sh <empty folder>`.
+
 ## Arenas
 Settings > Video > Arena: Midnight, Studio, Synthwave, Sandstone, Arctic, Ember.
 

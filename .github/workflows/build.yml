@@ -34,3 +34,25 @@ jobs:
             gh release upload latest AimMaster-latest-windows.zip --clobber --repo "$GITHUB_REPOSITORY"
             gh release edit latest --repo "$GITHUB_REPOSITORY" --notes "Built from $GITHUB_REF_NAME at ${GITHUB_SHA::7}. Unzip, run AimMaster.exe."
           fi
+  unreal: # the importer for Unreal maps and guns, a download of its own: it brings the .NET runtime along
+    needs: windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Test
+        run: tools/unreal/test.sh "$RUNNER_TEMP/cue4parse"
+      - name: Build
+        run: |
+          dotnet publish tools/unreal -c Release -r win-x64 -o out
+          cp "$RUNNER_TEMP/cue4parse/LICENSE" out/CUE4Parse-LICENSE.txt
+          cp "$RUNNER_TEMP/cue4parse/NOTICE" out/CUE4Parse-NOTICE.txt
+          (cd out && zip -q ../UnrealImport-windows.zip *)
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$GITHUB_REF" == refs/tags/* ]] && TAG=$GITHUB_REF_NAME || TAG=latest
+          gh release upload "$TAG" UnrealImport-windows.zip --clobber --repo "$GITHUB_REPOSITORY"
