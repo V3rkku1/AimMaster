@@ -372,6 +372,7 @@ static void draw_body(const Body *B, float now, int mode) { // mode 0: shadow (w
         DrawMesh(botM.meshes[m], mt, botM.transform);
     }
     set_em(0), set_bones(0);
+    if (mode == 2 && SOLDIER && VHUD) { Color f[3]; fit_colors(B->suit, f), draw_kit(f, fl * 0.35f, Vector3Length(Vector3Transform(B->p, rlGetMatrixModelview())) < 40); }
     if (mode == 2 && !SOLDIER) draw_gear(ColorBrightness(B->suit, -0.25f), fl * 0.35f);
     if (a->gun && mode != 1) {
         Matrix rm = a->rm;

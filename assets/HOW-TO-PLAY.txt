@@ -32,7 +32,7 @@ Valorant guns: Collection. Rifles Vandal, Hush (silenced), Stag (one shot per cl
 pistols Finch (right click: three at once), Moth (silenced), Hornet (automatic), Rook, Sheriff (revolver, one to the head), Stub (two barrels); shotguns Breaker (right click: a shell that bursts), Gavel; snipers Heron, Kestrel (light), Lynx (two shots).
 Bullets go through crates and thin walls and lose damage. Deathmatch: first to 40, health packs where somebody falls.
 Gun charm: Settings > Weapons. Colour of the edge round enemies: Settings > Video.
-Split: press Use (E) at a rope, forward and back climb, jump lets go. Vane: press Use (E) at a turning door. Relay: walk into a gate to come out of the other one. Bind: the gates go one way. Lotus: press Use (E) at a turning door.
+Split: press Use (E) at a rope, forward and back climb, jump lets go. Vane: press Use (E) at a turning door. Relay: walk into a gate to come out of the other one. Bind: the gates go one way. Lotus: press Use (E) at a turning door, shoot the stone with the glowing veins to break it. Ascent: press Use (E) at the post beside a steel door to shut or open it. Icebox: Use (E) at a rope or under the zipline, forward and back move along it, jump lets go.
 
 5V5 (Combat tab)
 You and four bots against five. First to 13 with a lead of two, sides change after 12 rounds. Guns and grenades only, no abilities.

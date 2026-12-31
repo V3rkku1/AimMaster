@@ -1057,6 +1057,7 @@ def ring(c, r, wire, mat, part, yaw=0, tilt=0, n=40):  # a wire ring round c (f,
 def label(text, u, r, size, mat, turn=0, flat=0, part=0, font=None):  # letters on a round body of radius r, middle at height u; turn: degrees round from the back to the right. flat: on a flat face that far off the axis
     c = bpy.data.curves.new('t', 'FONT')
     c.body, c.size, c.align_x, c.align_y, c.space_line = text, size, 'CENTER', 'CENTER', .95
+    if flat: c.resolution_u = 2
     if BOLD: c.font = bpy.data.fonts.load(BOLD, check_existing=True)
     o = bpy.data.objects.new('t', c)
     bpy.context.collection.objects.link(o)
@@ -1184,8 +1185,130 @@ def spun_arc(u0, u1, r, a0, a1, mat, part=0):  # a piece of paper on a round bod
     return outward(add(bm, mat, part))
 
 
+# ---------- fittings: what every gun gets on its flat sides, found by looking at the finished shape ----------
+MARKS = {'vandal': ('VANDAL', '7.62'), 'hush': ('HUSH', '5.56 SD'), 'moth': ('MOTH', '9x19'), 'heron': ('HERON', '.338'), 'breaker': ('BREAKER', '12 GA'), 'sheriff': ('SHERIFF', '.44'), 'deagle': ('DESERT E.', '.50 AE'),
+         'wasp': ('WASP', '5.7 SD'), 'kestrel': ('KESTREL', '.308'), 'stag': ('STAG', '6.5'), 'finch': ('FINCH', '9x19'), 'hornet': ('HORNET', '9x19'), 'rook': ('ROOK', '.45'), 'stub': ('STUB', '12 GA'), 'gnat': ('GNAT', '9x19'), 'mastiff': ('MASTIFF', '6.8'),
+         'bastion': ('BASTION', '7.62'), 'ram': ('RAM', '5.56'), 'tusk': ('TUSK', '7.62'), 'gavel': ('GAVEL', '12 GA'), 'lynx': ('LYNX', '.50'), 'm4': ('M4', '5.56'), 'awp': ('AWP', '.338'), 'pistol': ('P-9', '9x19'), 'ak47': ('AK', '7.62')}
+
+
+def fittings(name):  # seams with cut corners, screws, a name, a number, wear marks, sling loops. Thin: hands and hits do not notice
+    from mathutils.bvhtree import BVHTree
+    st, body = .4, list(parts)
+    tree = [BVHTree.FromPolygons([v.co for v in o.data.vertices], [p.vertices for p in o.data.polygons]) for o in body]
+    lo, hi = [min(v.co[i] for o in body for v in o.data.vertices) / K for i in (1, 2)], [max(v.co[i] for o in body for v in o.data.vertices) / K for i in (1, 2)]
+    nf, nu = int((hi[0] - lo[0]) / st) + 1, int((hi[1] - lo[1]) / st) + 1
+    serial = sum(map(ord, name)) * 7919 % 900000 + 100000
+    for sd in (1, -1):
+        who, dep = np.full((nf, nu), -1), np.zeros((nf, nu))
+        for i in range(nf):
+            for j in range(nu):
+                near = 1e9
+                for k, t in enumerate(tree):
+                    p, n, _, d = t.ray_cast(V(lo[0] + i * st, lo[1] + j * st, sd * 20), Vector((-sd, 0, 0)))
+                    if p and d < near: near = d; who[i, j] = k if n.x * sd > .995 else -1; dep[i, j] = p.x * sd / K
+        used, named, warned = who < 0, 0, 0
+        for round_ in range(9):  # the biggest flat rectangle left, one piece and one depth
+            best = (0,)
+            for i in range(nf):
+                for j in range(nu):
+                    if used[i, j]: continue
+                    top = nu
+                    for i2 in range(i, min(nf, i + 34)):
+                        j2 = j
+                        while j2 < top and not used[i2, j2] and who[i2, j2] == who[i, j] and abs(dep[i2, j2] - dep[i, j]) < .012: j2 += 1
+                        top = j2
+                        w, h = i2 - i, top - 1 - j
+                        if h < 2: break
+                        if w >= 5 and w * h > best[0]: best = (w * h, i, i2, j, top - 1)
+            if best[0] < 18: break
+            _, i, i2, j, j2 = best
+            used[max(0, i - 1):i2 + 2, max(0, j - 1):j2 + 2] = True
+            f0, f1, u0, u1, o, d = lo[0] + i * st + .1, lo[0] + i2 * st - .1, lo[1] + j * st + .1, lo[1] + j2 * st - .1, body[who[i, j]], dep[i, j]
+            part, mats = o['part'], o.data.materials[0].name
+            if mats in ('glass', 'rubber', 'red', 'orange', 'brass'): continue
+            flat = lambda pts, mat, h=.012: sheet(pts, mat, sd, d + h, part)
+            w, h = f1 - f0, u1 - u0
+            if mats == 'grip':  # ridges for the fingers
+                for e in range(int((h - .6) / .62)): flat([(f0 + .2, u0 + .4 + e * .62), (f1 - .2, u0 + .4 + e * .62), (f1 - .2, u0 + .6 + e * .62), (f0 + .2, u0 + .6 + e * .62)], 'rubber')
+                continue
+            if mats in ('walnut', 'wood'):  # checkering
+                if w > 2.4 and h > 1.2:
+                    a, b, g = (f0 + f1) / 2, (u0 + u1) / 2, min(h * .36, 1.3)
+                    for e in range(-int(min(w * .3, 3) / .42), int(min(w * .3, 3) / .42) + 1):
+                        for q in (-1, 1): flat([(a + e * .42 - q * g * .5, b - g), (a + e * .42 - q * g * .5 + .07, b - g), (a + e * .42 + q * g * .5 + .07, b + g), (a + e * .42 + q * g * .5, b + g)], 'rubber', .008)
+                continue
+            c, t = min(.5, (u1 - u0) * .3), .07
+            ring = [(f0 + c, u0), (f1, u0), (f1, u1 - c), (f1 - c, u1), (f0, u1), (f0, u0 + c)]
+            inner = [(f0 + c + t * .4, u0 + t), (f1 - t, u0 + t), (f1 - t, u1 - c - t * .4), (f1 - c - t * .4, u1 - t), (f0 + t, u1 - t), (f0 + t, u0 + c + t * .4)]
+            for a in range(6): b = (a + 1) % 6; flat([ring[a], ring[b], inner[b], inner[a]], 'rubber')
+            for f, u in [(f0 + .42, u1 - .42), (f1 - .42, u0 + .42)] if u1 - u0 > 1 else []:  # hexagon socket screws
+                pin(f, u, .25, .10, 'steel', sd * (d + .03), 12, 0, part), pin(f, u, .12, .03, 'rubber', sd * (d + .08), 6, 0, part)
+            if w > 4.4 and h > .9 and named < 2 and name in MARKS:
+                txt = MARKS[name][named] if named else MARKS[name][0]
+                size = min(1.05, h * .5, (w - 1.6) / (.72 * len(txt)))
+                label(txt, (u0 + u1) / 2 + size * .12, 0, size, 'white' if mats != 'steel' and mats != 'nickel' else 'ink', part=part, flat=1)
+                q = parts[-1]
+                for v in q.data.vertices: v.co = V((f0 + f1) / 2 - .2 - sd * v.co.x / K * -1, v.co.z / K, sd * (d + .015))
+                fix(q, sd)
+                if not named and h > 1.7:
+                    label('%d' % serial, u0 + h * .5 - size * .85, 0, size * .42, 'steel', part=part, flat=1)
+                    q = parts[-1]
+                    for v in q.data.vertices: v.co = V((f0 + f1) / 2 - .2 + sd * v.co.x / K, v.co.z / K, sd * (d + .015))
+                    fix(q, sd)
+                named += 1
+            elif w > 3 and h > 1 and round_ % 3 == 1:  # two long grooves
+                for e in (.36, .64): flat(cap(f0 + 1.1, f1 - 1.1, u0 + h * e, .1, 4), 'rubber', .008)
+            elif w > 3 and h > 1.4 and round_ > 1 and not warned:  # one warning triangle
+                warned = 1
+                a, b = (f0 + f1) / 2, u0 + h * .5
+                flat([(a - .55, b - .4), (a + .55, b - .4), (a, b + .55)], 'orange', .008), flat([(a - .07, b - .1), (a + .07, b - .1), (a + .05, b + .25), (a - .05, b + .25)], 'ink', .014), flat([(a - .07, b - .3), (a + .07, b - .3), (a + .07, b - .18), (a - .07, b - .18)], 'ink', .014)
+            elif w > 3 and h > 1:  # slanted cuts
+                n = min(5, int((w - 1.6) / .7))
+                for a in range(n): f = (f0 + f1) / 2 + (a - n / 2) * .7; flat([(f, u0 + h * .25), (f + .26, u0 + h * .25), (f + .26 + h * .2, u1 - h * .25), (f + h * .2, u1 - h * .25)], 'rubber', .008)
+    if hi[0] - lo[0] > 45:  # the fire selector over the grip, sling loops under the stock and the fore-end
+        for sd in (1, -1):
+            xs = [p.x * sd / K for t in tree for p in [t.ray_cast(V(-9.6, .2, sd * 20), Vector((-sd, 0, 0)))[0]] if p]
+            if not xs: continue
+            d = max(xs)
+            pin(-9.6, .2, .5, .3, 'dark', sd * (d + .1), 16, .04), solid([(-9.8, -.05), (-9.4, .45), (-8.0, .75), (-7.7, .5), (-8.0, .3)], .22, 'steel', .05, sd * (d + .28))
+            for k, m in enumerate(('red', 'white')): pin(-7.2 - k * .5, .75 + k * .5, .11, .04, m, sd * (d + .01), 10, 0)
+        for f in (lo[0] + 5, hi[0] * .55):
+            us = [(p.z / K, o['part']) for o, t in zip(body, tree) for p in [t.ray_cast(V(f, -30, 0), Vector((0, 0, 1)))[0]] if p]
+            if us: u, pt = min(us); solid([(f - .9, u + .3), (f + .9, u + .3), (f + .6, u - 1.2), (f - .6, u - 1.2)], .3, 'steel', .08, 0, pt), cut(parts[-1], solid([(f - .5, u - .15), (f + .5, u - .15), (f + .34, u - .9), (f - .34, u - .9)], 2, 'steel', 0))
+
+
+def sheet(pts, mat, sd, s, part):  # one face, seen from its side only
+    bm = bmesh.new()
+    bm.faces.new([bm.verts.new(V(f, u, sd * s)) for f, u in pts])
+    fix(add(bm, mat, part), sd)
+
+
+def fix(o, sd):  # loose letters look out of their side
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bmesh.ops.reverse_faces(bm, faces=[f for f in bm.faces if f.normal.x * sd < 0])
+    bm.to_mesh(o.data), bm.free()
+
+
+def look(o, path):  # both sides as pictures, no light: PREVIEW=<dir>
+    sc, me = bpy.context.scene, o.data
+    lo, hi = [min(v.co[i] for v in me.vertices) for i in range(3)], [max(v.co[i] for v in me.vertices) for i in range(3)]
+    for m in me.materials: t = m.node_tree; t.links.new(t.nodes['COL'].outputs[0], t.nodes['OUT'].inputs[0])
+    cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
+    bpy.context.collection.objects.link(cam)
+    cam.data.type, cam.data.ortho_scale, sc.camera = 'ORTHO', (hi[1] - lo[1]) * 1.03, cam
+    sc.render.resolution_x, sc.render.resolution_y, sc.cycles.samples, sc.view_settings.view_transform, sc.view_settings.exposure = 1000, 400, 4, 'Standard', 1.6
+    sc.world = bpy.data.worlds.new('w'); sc.world.color = (.1, .12, .15)
+    for sd in (1, -1):
+        cam.location, cam.rotation_euler = (sd * 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2), (math.pi / 2, 0, sd * math.pi / 2)
+        sc.render.filepath = '%s_%d.png' % (path, sd)
+        bpy.ops.render.render(write_still=True)
+    sc.collection.objects.unlink(cam)
+
+
 def finish(name, out, size):
     sc = bpy.context.scene
+    if name in MARKS: fittings(name)
     for o in parts:
         if o['bevel'] > 0:
             m = o.modifiers.new('bev', 'BEVEL')
@@ -1216,6 +1339,7 @@ def finish(name, out, size):
     sc.render.engine = 'CYCLES'
     sc.cycles.samples, sc.cycles.use_denoising = 4, False
     sc.render.bake.margin = 6
+    if os.environ.get('PREVIEW'): return look(o, os.path.join(os.environ['PREVIEW'], name))
     imgs = {}
     for kind in ('COL', 'ORM'):
         im = bpy.data.images.new(kind, size, size, float_buffer=True)

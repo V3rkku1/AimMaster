@@ -185,7 +185,7 @@ static int netWins; // online 5v5: rounds to win, 0 while you play none
 #define CD (netWins ? 0 : warm >= 0 || S.mode == ARENA ? 3.0f : (float)S.countdown)
 #define RLEN RLENM(S.mode)
 #define RLENM(m) (warm >= 0 ? 30.0f : (m) == DAILY ? 60.0f : (m) == BOXF ? 120.0f : (m) == MATCH || (m) == TAC ? 1e6f : (m) == DM && VAL ? 540.0f : (m) == RANGE ? 30 * (RANGE_UP + 0.5f) + 1 : S.roundLen == 0 ? 30.0f : S.roundLen == 2 ? 120.0f : ROUND) // Daily is always 60 s: same round for everyone
-#define VERSION "v9.0"
+#define VERSION "v9.1"
 
 #define C_ACCENT (FNITE ? (Color){112, 92, 255, 255} : VAL ? (Color){45, 212, 191, 255} : (Color){10, 132, 255, 255}) // violet on the Fortnite tab, teal for the Valorant style
 static const Color C_TEXT = {245, 245, 247, 255}, C_MUTED = {152, 152, 160, 255}, // Apple system colors
@@ -3098,17 +3098,27 @@ static void draw_gear(Color vest, float flash) {
     set_rough(0.6f);
 }
 static int fitI; // Valorant style: which outfit the next soldier wears, 0 .. 4 friends, 5 .. enemies
+static void fit_colors(Color suit, Color *f) { // top, trousers, vest and helmet
+    static const Color FIT[2][5][3] = {{{{226, 232, 234}, {58, 72, 92}, {40, 150, 160}}, {{70, 120, 168}, {52, 58, 72}, {232, 226, 210}}, {{46, 62, 86}, {150, 140, 124}, {86, 190, 176}}, {{120, 176, 184}, {60, 66, 86}, {48, 78, 122}}, {{212, 196, 168}, {54, 82, 98}, {60, 112, 146}}},
+                                           {{{236, 226, 214}, {66, 58, 72}, {202, 62, 64}}, {{92, 60, 118}, {48, 46, 60}, {236, 168, 66}}, {{52, 50, 62}, {166, 130, 100}, {214, 92, 52}}, {{198, 92, 70}, {74, 64, 70}, {70, 66, 84}}, {{226, 178, 96}, {84, 52, 62}, {130, 56, 92}}}};
+    memcpy(f, FIT[fitI > 4][fitI % 5], 3 * sizeof *f);
+    if (!ROUNDS && fitI > 4) f[2] = ColorLerp(f[2], RED, Clamp((suit.r - 58) / 92.0f, 0, 1)); // the vest turns red while it aims at you
+    for (int i = 0; i < 3; i++) f[i].a = 255;
+}
+#include "kit.h"
 static void draw_soldier(Color suit, float flash, int legs) { // meshes: shirt, trousers, vest, helmet, gloves, boots, hood, gear, lens. legs: only what you see of yourself
     Color cloth = ColorLerp(ColorLerp(suit, (Color){104, 102, 92, 255}, 0.6f), WHITE, flash), vest = ColorLerp(ColorBrightness(ColorLerp(suit, (Color){84, 78, 66, 255}, 0.45f), -0.15f), WHITE, flash), legsC = cloth;
     if (VHUD) { // clear plain colours, a different agent every time: top, trousers, vest and helmet
-        static const Color FIT[2][5][3] = {{{{226, 232, 234}, {58, 72, 92}, {40, 150, 160}}, {{70, 120, 168}, {52, 58, 72}, {232, 226, 210}}, {{46, 62, 86}, {150, 140, 124}, {86, 190, 176}}, {{120, 176, 184}, {60, 66, 86}, {48, 78, 122}}, {{212, 196, 168}, {54, 82, 98}, {60, 112, 146}}},
-                                           {{{236, 226, 214}, {66, 58, 72}, {202, 62, 64}}, {{92, 60, 118}, {48, 46, 60}, {236, 168, 66}}, {{52, 50, 62}, {166, 130, 100}, {214, 92, 52}}, {{198, 92, 70}, {74, 64, 70}, {70, 66, 84}}, {{226, 178, 96}, {84, 52, 62}, {130, 56, 92}}}};
-        const Color *f = FIT[fitI > 4][fitI % 5];
-        cloth = ColorLerp(f[0], WHITE, flash), legsC = ColorLerp(f[1], WHITE, flash), vest = ColorLerp(ROUNDS || fitI < 5 ? f[2] : ColorLerp(f[2], RED, Clamp((suit.r - 58) / 92.0f, 0, 1)), WHITE, flash), cloth.a = legsC.a = vest.a = 255; // vest turns red while it aims at you
+        Color f[3];
+        fit_colors(suit, f);
+        cloth = ColorLerp(f[0], WHITE, flash), legsC = ColorLerp(f[1], WHITE, flash), vest = ColorLerp(f[2], WHITE, flash), cloth.a = legsC.a = vest.a = 255;
     }
     set_bones(1), set_nrm(3), set_em(0);
     for (int m = 0; m < solM.meshCount; m++) {
         if (legs && m != 1 && m != 5) continue;
+        int k = VHUD && !legs ? KIT(fitI) : -1;
+        if (!k && m == 8) continue;
+        if ((k == 1 || k == 2 || k == 4) && (m == 3 || m == 8 || (m == 7 && k > 1))) continue; // no helmet under hair, a hood or a cap; no goggles with a visor
         Material mt = solM.materials[solM.meshMaterial[m]];
         float c = m < 2 && !VHUD ? 1 : m < 4 ? 0.5f : 0;
         SetShaderValue(sh, camoLoc, &c, SHADER_UNIFORM_FLOAT);
